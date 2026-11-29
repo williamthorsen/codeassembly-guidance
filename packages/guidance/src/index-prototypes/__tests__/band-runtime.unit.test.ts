@@ -3,7 +3,7 @@ import { Script } from 'node:vm';
 import { HTMLButtonElement, HTMLElement, Window } from 'happy-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { type BandData, renderBand } from '../band.ts';
+import { BAND_EXAMPLE_DATA, type BandData, renderBand } from '../band.ts';
 import { BAND_RUNTIME_SCRIPT } from '../band-runtime.ts';
 
 const DATA: BandData = {
@@ -24,6 +24,11 @@ const DATA: BandData = {
   ],
   lens: 'A lens',
 };
+
+const HOST_SELECTORS = {
+  controls: '[data-demo-band="controls"]',
+  notes: '[data-demo-band="notes"]',
+} as const;
 
 const openWindows: Window[] = [];
 
@@ -141,6 +146,17 @@ describe('demo band runtime', () => {
     expect(page.button('[data-action="notes"]').disabled).toBe(false);
   });
 
+  it('connects every control of the example data with the full set of hooks', () => {
+    const page = openPage({ data: BAND_EXAMPLE_DATA });
+    const disabled = page
+      .buttons()
+      .filter((element) => element.disabled)
+      .map((element) => element.textContent);
+
+    expect(page.errors).toStrictEqual([]);
+    expect(disabled).toStrictEqual(['Previous']);
+  });
+
   it('attaches the shadow roots when the parser did not', () => {
     const page = openPage({ declarative: false });
 
@@ -176,24 +192,36 @@ function openPage(options: { data?: BandData; hooks?: string[]; declarative?: bo
   );
   const calls: string[] = [];
   const recorders: Record<string, (...args: unknown[]) => void> = {
-    reset: () => calls.push('reset'),
-    step: (index, settings) => calls.push(`step ${String(index)} ${isInstant(settings) ? 'instant' : 'animated'}`),
-    jump: (key) => calls.push(`jump ${String(key)}`),
-    option: (group, choice) => calls.push(`option ${String(group)} ${String(choice)}`),
+    reset: () => {
+      calls.push('reset');
+    },
+    step: (index, settings) => {
+      calls.push(`step ${String(index)} ${isInstant(settings) ? 'instant' : 'animated'}`);
+    },
+    jump: (key) => {
+      calls.push(`jump ${String(key)}`);
+    },
+    option: (group, choice) => {
+      calls.push(`option ${String(group)} ${String(choice)}`);
+    },
   };
   const defined = options.hooks ?? Object.keys(recorders);
   const errors: string[] = [];
   Object.assign(window, {
     demoHooks: Object.fromEntries(defined.map((name) => [name, recorders[name]])),
   });
-  Object.assign(window.console, { error: (message: unknown) => errors.push(String(message)) });
+  Object.assign(window.console, {
+    error: (message: unknown) => {
+      errors.push(String(message));
+    },
+  });
   const run = (): void => {
     new Script(BAND_RUNTIME_SCRIPT).runInContext(window);
   };
   run();
 
-  const host = (part: string): HTMLElement => {
-    const found = window.document.querySelector(`[data-demo-band="${part}"]`);
+  const host = (part: 'controls' | 'notes'): HTMLElement => {
+    const found = window.document.querySelector(HOST_SELECTORS[part]);
     if (!(found instanceof HTMLElement)) {
       throw new TypeError(`the page does not contain the ${part} host`);
     }
@@ -211,6 +239,10 @@ function openPage(options: { data?: BandData; hooks?: string[]; declarative?: bo
     errors,
     run,
     button,
+    buttons: () =>
+      [...(host('controls').shadowRoot?.querySelectorAll('button') ?? [])].filter(
+        (element) => element instanceof HTMLButtonElement,
+      ),
     click: (selector: string) => {
       button(selector).click();
     },

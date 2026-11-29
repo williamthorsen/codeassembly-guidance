@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { checkBand } from './band-commands.ts';
 import { fail } from './failure.ts';
 import { intakeScreenshot } from './intake-screenshot.ts';
-import { isValidSlug, nextVersion, readManifest, resolveNumber, writeManifest } from './manifest.ts';
+import { formatId, isValidSlug, nextVersion, readManifest, resolveNumber, writeManifest } from './manifest.ts';
 import { formatPrototypeTitle, readPageTitle } from './page-title.ts';
 import { parseInputs, requireFlag } from './parse-args.ts';
 import type { IndexPrototypesFailure, IndexPrototypesResult, Manifest, ManifestEntry, Note } from './types.ts';
@@ -52,7 +53,11 @@ export async function register(
   const version = nextVersion(existing, slug);
   const title = requireFlag(values, 'title');
   const source = values['source'];
-  const mismatch = await checkSourceTitle(source, formatPrototypeTitle(setTitle, number, version, title));
+  const mismatch = await checkSource(
+    source,
+    formatPrototypeTitle(setTitle, number, version, title),
+    `${formatId(number, version)} ${title.trim()}`,
+  );
   if (mismatch !== null) {
     return mismatch;
   }
@@ -90,10 +95,15 @@ export async function register(
 // region | Helpers
 
 /**
- * Returns the failure for a source that cannot be read as a file or whose `<title>` is not `expected`, and `null` for
- * a conforming source or an absent one. A read error other than a missing file or a directory propagates.
+ * Returns the failure for a source that cannot be read as a file, whose `<title>` is not `expected`, or whose band
+ * departs from the standard band with `expectedFirstLine`, and `null` for a conforming source or an absent one. A read
+ * error other than a missing file or a directory propagates.
  */
-async function checkSourceTitle(source: string | undefined, expected: string): Promise<IndexPrototypesFailure | null> {
+async function checkSource(
+  source: string | undefined,
+  expected: string,
+  expectedFirstLine: string,
+): Promise<IndexPrototypesFailure | null> {
   if (source === undefined) {
     return null;
   }
@@ -108,7 +118,7 @@ async function checkSourceTitle(source: string | undefined, expected: string): P
   }
   const actual = readPageTitle(html);
   if (actual === expected) {
-    return null;
+    return checkBand(html, expectedFirstLine);
   }
   const found = actual === null ? 'found no <title>' : `found "${actual}"`;
   return fail('title-mismatch', `the source's <title> must be "${expected}"; ${found}`);

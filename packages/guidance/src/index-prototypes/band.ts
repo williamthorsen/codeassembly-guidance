@@ -33,10 +33,11 @@ const BandDataSchema = z
   .strict()
   .superRefine((data, context) => {
     reportDuplicateKeys(data.jumps ?? [], ['jumps'], context);
-    reportDuplicateKeys(data.options ?? [], ['options'], context);
-    for (const [index, group] of (data.options ?? []).entries()) {
+    const options = data.options ?? [];
+    reportDuplicateKeys(options, ['options'], context);
+    for (const [index, group] of options.entries()) {
       reportDuplicateKeys(group.choices, ['options', index, 'choices'], context);
-      if (!group.choices.some((choice) => choice.key === group.initial)) {
+      if (group.choices.every((choice) => choice.key !== group.initial)) {
         context.addIssue({
           code: 'custom',
           path: ['options', index, 'initial'],
@@ -48,6 +49,47 @@ const BandDataSchema = z
 
 /** The data from which the band is rendered. */
 export type BandData = z.infer<typeof BandDataSchema>;
+
+/** A band data object that uses every field, which `band-example` prints for a builder to adapt. */
+export const BAND_EXAMPLE_DATA: BandData = {
+  id: '1.1',
+  title: 'Next item',
+  origin: 'the api-tokens page',
+  steps: [
+    { caption: 'The owner opens the queue' },
+    { caption: 'The owner picks the first item, and `Next item` moves to the second' },
+  ],
+  jumps: [
+    { key: 'queue', label: 'Queue' },
+    { key: 'empty', label: 'Empty queue' },
+  ],
+  options: [
+    {
+      key: 'data',
+      label: 'Data',
+      choices: [
+        { key: 'day', label: '24 hours' },
+        { key: 'week', label: '7 days' },
+      ],
+      initial: 'day',
+    },
+  ],
+  lens: 'Puts the next item first, so that the owner works the queue without choosing',
+  dataModel: ['An item has a `priority` and a `dueAt`', 'The queue sorts by `priority`, then `dueAt`'],
+  api: ['`GET /items?status=open`', '`POST /items/{id}/done`'],
+};
+
+/** The skeleton of `window.demoHooks` that `band-example` prints, stating when the runtime calls each hook. */
+export const BAND_EXAMPLE_HOOKS = `window.demoHooks = {
+  // Called before every replay and by Reset: return the product to the state that the scene starts from.
+  reset() {},
+  // Called with each step's index from 0, in order, after reset. Apply the step without animation when instant.
+  step(index, { instant }) {},
+  // Called by a jump button with its key: show that view. The scene returns to its start without a reset.
+  jump(key) {},
+  // Called once per group with its initial choice when the band connects, then on each press.
+  option(groupKey, choiceKey) {},
+};`;
 
 /** The band block that a page contains, with the data embedded in it. */
 export interface ExtractedBand {
@@ -77,15 +119,18 @@ export function extractBand(html: string): ExtractedBand | 'missing' | 'unreadab
   }
 }
 
-/** Returns the page with the band block in place of its current one, or right after its `<body>` open tag. */
-export function insertBand(html: string, block: string): string | 'missing-body' {
+/**
+ * Returns the page with the band block in place of its current one, or right after its `<body>` open tag; returns
+ * `null` for a page without a band block or a `<body>` tag.
+ */
+export function insertBand(html: string, block: string): string | null {
   const current = extractBand(html);
   if (current !== 'missing' && current !== 'unreadable') {
     return html.replace(current.block, () => block);
   }
   const body = /<body(?:\s[^>]*)?>/i.exec(html);
   if (body === null) {
-    return 'missing-body';
+    return null;
   }
   const at = body.index + body[0].length;
   return `${html.slice(0, at)}\n${block}${html.slice(at)}`;
@@ -102,7 +147,7 @@ export function countLegacyDemoElements(html: string): number {
   const stripped = outside
     .replaceAll(/<!--[\s\S]*?-->/g, '')
     .replaceAll(/<(script|style)(?:\s[^>]*)?>[\s\S]*?<\/\1\s*>/gi, '');
-  return [...stripped.matchAll(/<[a-z][\w-]*\s(?:[^>]*\s)?data-demo(?=[\s=/>])/gi)].length;
+  return stripped.matchAll(/<[a-z][\w-]*\s(?:[^>]*\s)?data-demo(?=[\s=/>])/gi).toArray().length;
 }
 
 /** Validates band data, returning the parsed data or a message that names the first invalid field. */
@@ -179,7 +224,8 @@ function renderControls(data: BandData, hasNotes: boolean): string {
       ),
     );
   }
-  for (const group of data.options ?? []) {
+  const options = data.options ?? [];
+  for (const group of options) {
     const choices = group.choices.map((choice) =>
       renderButton(
         choice.label,
@@ -215,14 +261,16 @@ function renderNotes(data: BandData): string | null {
   if (data.lens !== undefined) {
     sections.push(`<section><h2>Lens</h2><p>${renderText(data.lens)}</p></section>`);
   }
-  for (const [heading, items] of [
+  const lists = [
     ['Data model', data.dataModel],
     ['API', data.api],
-  ] as const) {
-    if (items !== undefined && items.length > 0) {
-      const list = items.map((item) => `<li>${renderText(item)}</li>`).join('');
-      sections.push(`<section><h2>${heading}</h2><ul>${list}</ul></section>`);
+  ] as const;
+  for (const [heading, items] of lists) {
+    if (items === undefined || items.length === 0) {
+      continue;
     }
+    const list = items.map((item) => `<li>${renderText(item)}</li>`).join('');
+    sections.push(`<section><h2>${heading}</h2><ul>${list}</ul></section>`);
   }
   return sections.length === 0 ? null : `<div class="notes">${sections.join('')}</div>`;
 }
@@ -241,16 +289,17 @@ function reportDuplicateKeys(
 ): void {
   const seen = new Set<string>();
   for (const [index, item] of items.entries()) {
-    if (seen.has(item.key)) {
-      context.addIssue({ code: 'custom', path: [...path, index, 'key'], message: `repeats the key "${item.key}"` });
+    if (!seen.has(item.key)) {
+      seen.add(item.key);
+      continue;
     }
-    seen.add(item.key);
+    context.addIssue({ code: 'custom', path: [...path, index, 'key'], message: `repeats the key "${item.key}"` });
   }
 }
 
 /** Serializes the data for a JSON script element, escaping `<` so that the text cannot end the element. */
 function serializeData(data: BandData): string {
-  return JSON.stringify(data).replaceAll('<', String.raw`<`);
+  return JSON.stringify(data).replaceAll('<', String.raw`\u003c`);
 }
 
 // endregion | Helpers

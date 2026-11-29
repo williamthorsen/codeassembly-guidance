@@ -8,6 +8,7 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { isEnoent, isRecord } from '../lib/type-guards.ts';
+import { runBand, runBandData, runBandExample } from './band-commands.ts';
 import { COPY_PROBE_SCRIPT } from './copy-probe.ts';
 import { fail } from './failure.ts';
 import { isValidSlug, listLatestEntries, readManifest, resolveIds, writeManifest } from './manifest.ts';
@@ -53,6 +54,12 @@ export async function runIndexPrototypes(input: {
   }
 
   switch (args.command) {
+    case 'band':
+      return runBand(requireFlag(args.values, 'data'), requireFlag(args.values, 'page'));
+    case 'band-data':
+      return runBandData(requireFlag(args.values, 'page'));
+    case 'band-example':
+      return runBandExample();
     case 'copy-probe':
       return { ok: true, command: 'copy-probe', function: COPY_PROBE_SCRIPT };
     case 'describe-set':

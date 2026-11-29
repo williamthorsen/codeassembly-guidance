@@ -4,6 +4,9 @@ import { type FlagSpec, scanFlags, valueFlagMap } from '../lib/parse-flags.ts';
 import type { Note } from './types.ts';
 
 const COMMANDS = [
+  'band',
+  'band-data',
+  'band-example',
   'copy-probe',
   'describe-set',
   'probe-targets',
@@ -18,6 +21,7 @@ type Command = (typeof COMMANDS)[number];
 const COMMAND_NAMES: ReadonlySet<string> = new Set(COMMANDS);
 
 const FLAGS: readonly FlagSpec[] = [
+  { name: 'data', takesValue: true },
   { name: 'description', takesValue: true },
   { name: 'endpoint', takesValue: true },
   { name: 'file', takesValue: true },
@@ -26,6 +30,7 @@ const FLAGS: readonly FlagSpec[] = [
   { name: 'note', takesValue: true },
   { name: 'number', takesValue: true },
   { name: 'out', takesValue: true },
+  { name: 'page', takesValue: true },
   { name: 'screenshot', takesValue: true },
   { name: 'set-dir', takesValue: true },
   { name: 'set-title', takesValue: true },
@@ -37,6 +42,9 @@ const FLAGS: readonly FlagSpec[] = [
 ];
 
 const COMMAND_FLAGS: Record<Command, { required: readonly string[]; optional: readonly string[] }> = {
+  band: { required: ['data', 'page'], optional: [] },
+  'band-data': { required: ['page'], optional: [] },
+  'band-example': { required: [], optional: [] },
   'copy-probe': { required: [], optional: [] },
   'describe-set': { required: ['file', 'set-dir'], optional: [] },
   'probe-targets': { required: ['endpoint'], optional: [] },

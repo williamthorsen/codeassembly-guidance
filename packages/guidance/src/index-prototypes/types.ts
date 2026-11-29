@@ -54,13 +54,18 @@ export interface Manifest {
 
 /** Categorical error codes that the helper returns without an unexpected throw. */
 export type IndexPrototypesErrorCode =
+  | 'band-mismatch'
+  | 'band-missing'
   | 'endpoint-unreachable'
   | 'invalid-args'
+  | 'invalid-band-data'
   | 'invalid-manifest'
   | 'invalid-slug'
   | 'invalid-summary'
   | 'invalid-url'
+  | 'legacy-band'
   | 'manifest-not-found'
+  | 'missing-body'
   | 'missing-set-title'
   | 'not-png'
   | 'number-conflict'
@@ -83,6 +88,28 @@ export interface RegisterSuccess {
   command: 'register';
   manifestPath: string;
   entry: ManifestEntry;
+}
+
+/** The stdout payload of a successful `band`: the page into which the band was written. */
+export interface BandSuccess {
+  ok: true;
+  command: 'band';
+  page: string;
+}
+
+/** The stdout payload of a successful `band-data`: the band data embedded in the page. */
+export interface BandDataSuccess {
+  ok: true;
+  command: 'band-data';
+  data: unknown;
+}
+
+/** The stdout payload of `band-example`: a band data object that uses every field, and a skeleton of the hooks. */
+export interface BandExampleSuccess {
+  ok: true;
+  command: 'band-example';
+  data: unknown;
+  hooks: string;
 }
 
 /** The stdout payload of `copy-probe`: the probe's source, for the Playwright MCP's `browser_evaluate`. */
@@ -145,6 +172,9 @@ export interface RenderSuccess {
 
 /** The helper's full stdout payload: a discriminated union on `ok`. */
 export type IndexPrototypesResult =
+  | BandDataSuccess
+  | BandExampleSuccess
+  | BandSuccess
   | CopyProbeSuccess
   | DescribeSetSuccess
   | IndexPrototypesFailure

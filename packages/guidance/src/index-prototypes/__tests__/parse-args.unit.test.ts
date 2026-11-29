@@ -19,6 +19,18 @@ describe(parseArgs, () => {
     expect(() => parseArgs(['copy-probe', '--set-dir', '/s'])).toThrow(/copy-probe does not take --set-dir/);
   });
 
+  it('parses band-example without flags', () => {
+    expect(parseArgs(['band-example'])).toMatchObject({ command: 'band-example', values: {} });
+  });
+
+  it('refuses band without --page', () => {
+    expect(() => parseArgs(['band', '--data', 'band.json'])).toThrow('--page');
+  });
+
+  it('refuses --data on band-data', () => {
+    expect(() => parseArgs(['band-data', '--page', 'a.html', '--data', 'band.json'])).toThrow('--data');
+  });
+
   it('refuses a missing command', () => {
     expect(() => parseArgs(['--set-dir', '/s'])).toThrow(/a command is required/);
   });

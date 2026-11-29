@@ -137,7 +137,8 @@ describe(renderBand, () => {
   it('escapes `<` in the embedded data so that the data cannot end its script element', () => {
     const block = renderBand({ id: '1.1', title: '</script><b>' });
 
-    expect(block).toContain(String.raw`"title":"</script><b>"`);
+    expect(block).toContain(String.raw`"title":"\u003c/script>\u003cb>"`);
+    expect(block).not.toContain('</script><b>');
   });
 
   it('puts every visible part inside a data-demo host', () => {
@@ -161,13 +162,13 @@ describe(insertBand, () => {
 
   it('replaces an existing block', () => {
     const page = insertBand('<body><main></main></body>', renderBand({ id: '1.1', title: 'Old' }));
-    const replaced = typeof page === 'string' ? insertBand(page, block) : page;
+    const replaced = page === null ? null : insertBand(page, block);
 
     expect(replaced).toBe(`<body>\n${block}<main></main></body>`);
   });
 
   it('reports a page without a body tag', () => {
-    expect(insertBand('<main></main>', block)).toBe('missing-body');
+    expect(insertBand('<main></main>', block)).toBeNull();
   });
 });
 
