@@ -1,0 +1,256 @@
+import { z } from 'zod';
+
+import { BAND_RUNTIME_SCRIPT } from './band-runtime.ts';
+import { BAND_STYLES, CONTROLS_HOST_STYLE, NOTES_HOST_STYLE } from './band-styles.ts';
+
+export const BAND_START_MARKER = '<!-- demo-band:start -->';
+export const BAND_END_MARKER = '<!-- demo-band:end -->';
+
+const KeySchema = z.string().regex(/^[a-z0-9][a-z0-9-]*$/, 'must be lowercase letters, digits, and hyphens');
+const TextSchema = z.string().trim().min(1, 'must not be empty');
+
+const BandDataSchema = z
+  .object({
+    id: z.string().regex(/^[1-9]\d*\.[1-9]\d*$/, 'must be {number}.{version}'),
+    title: TextSchema,
+    origin: TextSchema.optional(),
+    steps: z.array(z.strictObject({ caption: TextSchema })).optional(),
+    jumps: z.array(z.strictObject({ key: KeySchema, label: TextSchema })).optional(),
+    options: z
+      .array(
+        z.strictObject({
+          key: KeySchema,
+          label: TextSchema,
+          choices: z.array(z.strictObject({ key: KeySchema, label: TextSchema })).min(2, 'must list two or more'),
+          initial: KeySchema,
+        }),
+      )
+      .optional(),
+    lens: TextSchema.optional(),
+    dataModel: z.array(TextSchema).optional(),
+    api: z.array(TextSchema).optional(),
+  })
+  .strict()
+  .superRefine((data, context) => {
+    reportDuplicateKeys(data.jumps ?? [], ['jumps'], context);
+    reportDuplicateKeys(data.options ?? [], ['options'], context);
+    for (const [index, group] of (data.options ?? []).entries()) {
+      reportDuplicateKeys(group.choices, ['options', index, 'choices'], context);
+      if (!group.choices.some((choice) => choice.key === group.initial)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['options', index, 'initial'],
+          message: `must be the key of one of the group's choices`,
+        });
+      }
+    }
+  });
+
+/** The data from which the band is rendered. */
+export type BandData = z.infer<typeof BandDataSchema>;
+
+/** The band block that a page contains, with the data embedded in it. */
+export interface ExtractedBand {
+  block: string;
+  data: unknown;
+}
+
+/**
+ * Locates the band block in `html` and parses the data embedded in it. Returns `'missing'` when the page does not
+ * contain a complete block, and `'unreadable'` when the block's data element is absent or is not JSON.
+ */
+export function extractBand(html: string): ExtractedBand | 'missing' | 'unreadable' {
+  const start = html.indexOf(BAND_START_MARKER);
+  const end = html.indexOf(BAND_END_MARKER, start);
+  if (start === -1 || end === -1) {
+    return 'missing';
+  }
+  const block = html.slice(start, end + BAND_END_MARKER.length);
+  const match = /<script type="application\/json" id="demo-band-data">([\s\S]*?)<\/script>/.exec(block);
+  if (match?.[1] === undefined) {
+    return 'unreadable';
+  }
+  try {
+    return { block, data: JSON.parse(match[1]) };
+  } catch {
+    return 'unreadable';
+  }
+}
+
+/** Returns the page with the band block in place of its current one, or right after its `<body>` open tag. */
+export function insertBand(html: string, block: string): string | 'missing-body' {
+  const current = extractBand(html);
+  if (current !== 'missing' && current !== 'unreadable') {
+    return html.replace(current.block, () => block);
+  }
+  const body = /<body(?:\s[^>]*)?>/i.exec(html);
+  if (body === null) {
+    return 'missing-body';
+  }
+  const at = body.index + body[0].length;
+  return `${html.slice(0, at)}\n${block}${html.slice(at)}`;
+}
+
+/**
+ * Returns the number of elements with a `data-demo` attribute that sit outside the page's band block. Comments and
+ * the contents of `<script>` and `<style>` elements are not read, so that a selector in the product's script does not
+ * count.
+ */
+export function countLegacyDemoElements(html: string): number {
+  const current = extractBand(html);
+  const outside = typeof current === 'string' ? html : html.replace(current.block, '');
+  const stripped = outside
+    .replaceAll(/<!--[\s\S]*?-->/g, '')
+    .replaceAll(/<(script|style)(?:\s[^>]*)?>[\s\S]*?<\/\1\s*>/gi, '');
+  return [...stripped.matchAll(/<[a-z][\w-]*\s(?:[^>]*\s)?data-demo(?=[\s=/>])/gi)].length;
+}
+
+/** Validates band data, returning the parsed data or a message that names the first invalid field. */
+export function parseBandData(value: unknown): { ok: true; data: BandData } | { ok: false; message: string } {
+  const result = BandDataSchema.safeParse(value);
+  if (result.success) {
+    return { ok: true, data: result.data };
+  }
+  const issue = result.error.issues[0];
+  const field = issue === undefined || issue.path.length === 0 ? 'the data' : issue.path.join('.');
+  return { ok: false, message: `${field}: ${issue?.message ?? 'is invalid'}` };
+}
+
+/**
+ * Renders the band block: the controls host, the notes host when the data has a note, the embedded data, and the
+ * runtime script. The same data always yields the same block.
+ */
+export function renderBand(data: BandData): string {
+  const notes = renderNotes(data);
+  return [
+    BAND_START_MARKER,
+    renderHost('controls', CONTROLS_HOST_STYLE, renderControls(data, notes !== null)),
+    ...(notes === null ? [] : [renderHost('notes', NOTES_HOST_STYLE, notes)]),
+    `<script type="application/json" id="demo-band-data">${serializeData(data)}</script>`,
+    `<script>${BAND_RUNTIME_SCRIPT}</script>`,
+    BAND_END_MARKER,
+  ].join('\n');
+}
+
+// region | Helpers
+
+/** Escapes text for use in HTML content and double-quoted attribute values. */
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+/** Renders a button that the runtime enables once it connects. */
+function renderButton(label: string, attributes: string, className?: string): string {
+  const classAttribute = className === undefined ? '' : ` class="${className}"`;
+  return `<button type="button"${classAttribute} ${attributes} disabled>${escapeHtml(label)}</button>`;
+}
+
+/** Renders the controls row. */
+function renderControls(data: BandData, hasNotes: boolean): string {
+  const steps = data.steps ?? [];
+  const firstLine = `${data.id} ${data.title}${data.origin === undefined ? '' : `, from ${data.origin}`}`;
+  const parts = [
+    `<span class="id">${renderText(firstLine)}</span>`,
+    renderGroup('Scene', [
+      renderButton('Previous', 'data-action="previous"'),
+      renderButton('Next', 'data-action="next"', 'primary'),
+      renderButton('Reset', 'data-action="reset"'),
+    ]),
+    [
+      '<p class="status">',
+      steps.length === 0 ? '' : `<span class="count" data-part="count">Step 0 of ${steps.length}</span>`,
+      `<span class="caption" data-part="caption" aria-live="polite">`,
+      steps.length === 0 ? 'This prototype does not have a scene' : 'Scene not started',
+      '</span></p>',
+    ].join(''),
+  ];
+  const jumps = data.jumps ?? [];
+  if (jumps.length > 0) {
+    parts.push(
+      renderGroup(
+        'Views',
+        jumps.map((jump) => renderButton(jump.label, `data-jump="${jump.key}"`)),
+        true,
+      ),
+    );
+  }
+  for (const group of data.options ?? []) {
+    const choices = group.choices.map((choice) =>
+      renderButton(
+        choice.label,
+        `data-option="${group.key}" data-choice="${choice.key}" aria-pressed="${String(choice.key === group.initial)}"`,
+      ),
+    );
+    parts.push(renderGroup(group.label, choices, true));
+  }
+  if (hasNotes) {
+    parts.push(renderButton('Notes', 'data-action="notes" aria-expanded="true"', 'end'));
+  }
+  return `<div class="row">${parts.join('')}</div>`;
+}
+
+/** Renders a labelled group of controls; a visible label is shown when `showLabel` is set. */
+function renderGroup(label: string, controls: string[], showLabel = false): string {
+  const visible = showLabel ? `<span class="label">${escapeHtml(label)}</span>` : '';
+  return `<div class="group" role="group" aria-label="${escapeHtml(label)}">${visible}${controls.join('')}</div>`;
+}
+
+/** Renders one host element and the declarative shadow root that contains its markup and the band's styles. */
+function renderHost(part: 'controls' | 'notes', style: string, content: string): string {
+  return [
+    `<div data-demo data-demo-band="${part}" style="${style}">`,
+    `<template shadowrootmode="open"><style>${BAND_STYLES}</style>${content}</template>`,
+    '</div>',
+  ].join('');
+}
+
+/** Renders the notes sections that the data contains, or `null` when it does not contain any. */
+function renderNotes(data: BandData): string | null {
+  const sections: string[] = [];
+  if (data.lens !== undefined) {
+    sections.push(`<section><h2>Lens</h2><p>${renderText(data.lens)}</p></section>`);
+  }
+  for (const [heading, items] of [
+    ['Data model', data.dataModel],
+    ['API', data.api],
+  ] as const) {
+    if (items !== undefined && items.length > 0) {
+      const list = items.map((item) => `<li>${renderText(item)}</li>`).join('');
+      sections.push(`<section><h2>${heading}</h2><ul>${list}</ul></section>`);
+    }
+  }
+  return sections.length === 0 ? null : `<div class="notes">${sections.join('')}</div>`;
+}
+
+/** Escapes plain text, rendering each matched pair of backticks as a code span and leaving an unmatched one literal. */
+function renderText(text: string): string {
+  const parts = text.split(/`([^`]+)`/);
+  return parts.map((part, index) => (index % 2 === 1 ? `<code>${escapeHtml(part)}</code>` : escapeHtml(part))).join('');
+}
+
+/** Adds an issue for each key that repeats an earlier key of the same list. */
+function reportDuplicateKeys(
+  items: ReadonlyArray<{ key: string }>,
+  path: Array<string | number>,
+  context: z.RefinementCtx,
+): void {
+  const seen = new Set<string>();
+  for (const [index, item] of items.entries()) {
+    if (seen.has(item.key)) {
+      context.addIssue({ code: 'custom', path: [...path, index, 'key'], message: `repeats the key "${item.key}"` });
+    }
+    seen.add(item.key);
+  }
+}
+
+/** Serializes the data for a JSON script element, escaping `<` so that the text cannot end the element. */
+function serializeData(data: BandData): string {
+  return JSON.stringify(data).replaceAll('<', String.raw`<`);
+}
+
+// endregion | Helpers
