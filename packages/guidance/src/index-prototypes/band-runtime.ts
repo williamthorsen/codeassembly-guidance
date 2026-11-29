@@ -6,8 +6,8 @@
  */
 export const BAND_RUNTIME_SCRIPT = `(() => {
   'use strict';
-  const controlsHost = document.querySelector('[data-demo-band="controls"]');
-  const notesHost = document.querySelector('[data-demo-band="notes"]');
+  const controlsHost = document.querySelector('demo-band-controls');
+  const notesHost = document.querySelector('demo-band-notes');
   const dataElement = document.getElementById('demo-band-data');
   if (controlsHost === null || dataElement === null || controlsHost.hasAttribute('data-demo-band-connected')) {
     return;

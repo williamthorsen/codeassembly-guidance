@@ -246,12 +246,15 @@ function renderGroup(label: string, controls: string[], showLabel = false): stri
   return `<div class="group" role="group" aria-label="${escapeHtml(label)}">${visible}${controls.join('')}</div>`;
 }
 
-/** Renders one host element and the declarative shadow root that contains its markup and the band's styles. */
+/**
+ * Renders one host element and the declarative shadow root that contains its markup and the band's styles. The host is
+ * a custom element, so that a product's element selectors, such as `div`, do not match it.
+ */
 function renderHost(part: 'controls' | 'notes', style: string, content: string): string {
   return [
-    `<div data-demo data-demo-band="${part}" style="${style}">`,
+    `<demo-band-${part} data-demo style="${style}">`,
     `<template shadowrootmode="open"><style>${BAND_STYLES}</style>${content}</template>`,
-    '</div>',
+    `</demo-band-${part}>`,
   ].join('');
 }
 

@@ -26,8 +26,8 @@ const DATA: BandData = {
 };
 
 const HOST_SELECTORS = {
-  controls: '[data-demo-band="controls"]',
-  notes: '[data-demo-band="notes"]',
+  controls: 'demo-band-controls',
+  notes: 'demo-band-notes',
 } as const;
 
 const openWindows: Window[] = [];

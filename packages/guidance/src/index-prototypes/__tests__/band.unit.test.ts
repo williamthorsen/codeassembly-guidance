@@ -129,7 +129,7 @@ describe(renderBand, () => {
     // The runtime script names every part, so only the markup outside it is read.
     const block = renderBand({ id: '1.1', title: 'Bare' }).replaceAll(/<script[\s\S]*?<\/script>/g, '');
 
-    expect(block).not.toContain('data-demo-band="notes"');
+    expect(block).not.toContain('<demo-band-notes');
     expect(block).not.toContain('data-action="notes"');
     expect(block).not.toContain('data-part="count"');
   });
@@ -143,7 +143,7 @@ describe(renderBand, () => {
 
   it('puts every visible part inside a data-demo host', () => {
     const outside = renderBand(FULL_DATA)
-      .replaceAll(/<div data-demo [^>]*>[\s\S]*?<\/template><\/div>/g, '')
+      .replaceAll(/<(demo-band-\w+) data-demo [^>]*>[\s\S]*?<\/template><\/\1>/g, '')
       .replaceAll(/<script[\s\S]*?<\/script>/g, '')
       .replaceAll(/<!--[\s\S]*?-->/g, '');
 

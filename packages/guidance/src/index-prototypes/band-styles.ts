@@ -71,15 +71,15 @@ export const BAND_CONTRAST_PAIRINGS: readonly BandTokenPairing[] = [
 
 /**
  * The inline style of the controls host. Position and stacking are repeated here, outside the shadow root, so that a
- * product rule on `div` cannot unstick the row; `align-self` and `grid-column` keep the band across the full width of
+ * product rule on `*` cannot unstick the row; `align-self` and `grid-column` keep the band across the full width of
  * a `<body>` laid out as a flex column or a grid.
  */
 export const CONTROLS_HOST_STYLE =
-  'display:block;position:sticky;top:0;z-index:2147483000;margin:0;width:auto;flex:none;align-self:stretch;grid-column:1/-1;';
+  'display:block;position:sticky;top:0;z-index:2147483000;margin:0;padding:0;width:auto;flex:none;align-self:stretch;grid-column:1/-1;';
 
 /** The inline style of the notes host, which scrolls with the page. */
 export const NOTES_HOST_STYLE =
-  'display:block;position:relative;margin:0;width:auto;flex:none;align-self:stretch;grid-column:1/-1;';
+  'display:block;position:relative;margin:0;padding:0;width:auto;flex:none;align-self:stretch;grid-column:1/-1;';
 
 /** The stylesheet that each of the band's shadow roots contains. */
 export const BAND_STYLES = [
