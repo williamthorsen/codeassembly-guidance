@@ -28,8 +28,8 @@ Off:
 
 On:
 
-- The page is self-contained and opens from `file://`, with its demo chrome in a band whose every part is inside an element that has `data-demo`, as the brief that built it required.
-- The band's first line is the page's id and title, `{number}.{version} {title}`, so that the developer reads which version they have open without returning to the index, and the page's `<title>` follows the rule in {skill:index-prototypes} "The set". Every step that sets a new id on the working file sets both.
+- The page is self-contained and opens from `file://`, with its demo chrome in the standard band of {skill:index-prototypes} "The demo band". The band's markup, styles, and script are the helper's: Refuse a command that changes how the band looks or behaves, and apply one that changes the scene, the view jumps, the options, or the notes by editing the band data and the page's `demoHooks`, then running `band`.
+- The band data's `id` and `title` are the page's, so that the band's first line reads `{number}.{version} {title}` and the developer reads which version they have open without returning to the index, and the page's `<title>` follows the rule in {skill:index-prototypes} "The set". Every step that sets a new id on the working file sets both, and runs `band`.
 - {rulebook:accessibility-conventions} is the floor: Check contrast and size when a command changes a colour or a text size, apply its placement, toggle, button-at-rest, and consequence-at-the-control rules when a command adds or moves a control, and apply its glanceable-state rule when a command adds or changes a list.
 - {rulebook:visual-design-conventions} is the floor for layout: Apply its spacing, alignment, mark, and role rules when a command adds or moves a block, a mark, or a control.
 - A new string on the product surface follows {rulebook:ui-copy-conventions}.
@@ -49,7 +49,7 @@ node {harness_home_dir}/skills/index-prototypes/index-prototypes.mjs resolve-ids
   --slugs {slug}
 ```
 
-Copy the base's latest source to `{scratch_dir}/{slug}-v{n}.html`, the working file, and set the band's first line and the `<title>` to the new id. A base reconstructed from a built product takes a new slug and starts at version 1, and its band's first line names the source after the id, such as `6.1 Start from as tabs, from the api-tokens page`. When the manifest does not have a set title yet, choose one per {skill:index-prototypes} "The set", and pass it as `--set-title` when the first snapshot is registered.
+Copy the base's latest source to `{scratch_dir}/{slug}-v{n}.html`, the working file, and its band data to `{scratch_dir}/{slug}-v{n}.band.json`. When the base does not have a data file, write one from the `data` that `band-data` returns for it; when the base has a hand-written band instead (`band-data` reports `band-missing`), write the data from that band's text, remove the band and its scene script from the working file, and write `demoHooks` from that script. Set the data's `id` and the `<title>` to the new id, then run `band` on the working file. A base reconstructed from a built product takes a new slug and starts at version 1, and its band data's `origin` names the source, so that the first line reads like `6.1 Start from as tabs, from the api-tokens page`. When the manifest does not have a set title yet, choose one per {skill:index-prototypes} "The set", and pass it as `--set-title` when the first snapshot is registered.
 
 ### 2. Serve the working file
 
@@ -79,17 +79,17 @@ Each turn, take every command in the developer's message as one batch:
 4. Append each applied command to the session's log, under the id of the version that it will enter, with the developer's reason when they gave one and the source id when it was a transplant.
 5. Reply with one line per command (applied, forked with its letters and their URLs, or refused with the reason), and nothing else. The developer looks at the browser, not at a description of it.
 
-Propose a new number when a batch replaces the layout or the model to the point that the earlier version's verdicts and notes no longer describe the page. On yes, the working file takes a new slug and the id that `resolve-ids` gives it in its band and its `<title>`, and its band names the version from which it came. The old slug keeps its last snapshot.
+Propose a new number when a batch replaces the layout or the model to the point that the earlier version's verdicts and notes no longer describe the page. On yes, the working file takes a new slug and the id that `resolve-ids` gives it in its band data and its `<title>`, its band data's `origin` names the version from which it came, and `band` rewrites the band. The old slug keeps its last snapshot.
 
 ### 5. Snapshot
 
 Snapshot when the developer asks for one, in any words ("snapshot", "keep this", "version it"), and at the end of the session before stopping. A snapshot creates a version: Until then the working file is unregistered, and a session that stops without one loses the work since the last.
 
-1. Copy the working file to `{set_dir}/{slug}-v{n}.html`.
+1. Copy the working file and its band data to `{set_dir}/{slug}-v{n}.html` and `{set_dir}/{slug}-v{n}.band.json`.
 2. Publish it with the Artifact tool: to the slug's existing artifact URL when the manifest's latest entry for the slug has one, so that the index card's link stays current, or as a new artifact for a new slug.
 3. Capture its screenshots per {skill:index-prototypes} step 3, and register it per its step 4 with `--number {number}`, `--source`, the set's note labels (copied from the latest entry, with any change that the batches made to them), and, for a new slug, a `--description` that names the version from which it came.
 4. Update the set's summary per {skill:index-prototypes} step 5, naming the version in `changes`, then render and republish the index per its step 6.
-5. The next batch opens the next version: Copy the snapshot to `{scratch_dir}/{slug}-v{n+1}.html` and set the band's id and the `<title>`.
+5. The next batch opens the next version: Copy the snapshot and its band data to `{scratch_dir}/{slug}-v{n+1}.html` and `{scratch_dir}/{slug}-v{n+1}.band.json`, set the data's `id` and the `<title>`, and run `band`.
 
 ### 6. Close
 

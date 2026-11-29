@@ -26,7 +26,7 @@ Your dispatch contains seven scalars:
 - **`set-title`**: The set's title, the product's name.
 - **`output`**: The path of the page that you write. Its directory is the prototype set.
 
-Build the prototype for your lens. Write only the files that the brief's rules of engagement allow. Choose the prototype's short title before writing the page. Put the id and the title, as `{id} {title}`, on the first line of the page's `data-demo` band, and make the page's `<title>` `{set-title} - {id} {title}`, such as `Top Right - 1.1 Next item`. Report the same title. Invoke the design skill that the brief names before writing markup.
+Build the prototype for your lens. Write only the files that the brief's rules of engagement allow. Choose the prototype's short title before writing the page, and make the page's `<title>` `{set-title} - {id} {title}`, such as `Top Right - 1.1 Next item`. Write the page's demo band per {skill?:index-prototypes} "The demo band", with its helper at `{harness_home_dir}/skills/index-prototypes/index-prototypes.mjs`: Run `band-example`, write the band data beside `output` as `{slug}-v{version}.band.json` with `id` and the title as its `id` and `title`, write `window.demoHooks` in the page's script, and run `band`. Never edit the band block that `band` writes. Report the same title. Invoke the design skill that the brief names before writing markup.
 
 ## Checking the page
 
@@ -38,7 +38,7 @@ The server refuses `file:` URLs. Serve the directory that contains `output` on a
 python3 -u -m http.server --bind 127.0.0.1 --directory "{directory of output}" 0
 ```
 
-Open `http://127.0.0.1:{port}/{file name of output}`, and stop the server before you reply.
+Open `http://127.0.0.1:{port}/{file name of output}`. Press Next through the whole scene and Previous back to its start, and confirm that each step leaves the state that its caption describes and that the console does not show a `demo band:` error. Stop the server before you reply.
 
 A browser call that ends in a timeout error, or that takes over 30 seconds by `date` read before and after it, is a defect of the page, most likely a loop that does not end. Fix the page and reload it; never retry the call unchanged. When the page still does not respond after a fix, report the defect in your reply rather than describe the page as working.
 
