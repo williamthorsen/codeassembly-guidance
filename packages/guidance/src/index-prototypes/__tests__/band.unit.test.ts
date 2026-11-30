@@ -193,6 +193,12 @@ describe(extractBand, () => {
 });
 
 describe(countLegacyDemoElements, () => {
+  it('does not count the hosts of a band whose embedded data is not JSON', () => {
+    const page = `<body>${renderBand(FULL_DATA).replace(/(id="demo-band-data">)[^<]*/, '$1{')}</body>`;
+
+    expect(countLegacyDemoElements(page)).toBe(0);
+  });
+
   it('counts data-demo elements outside the block, ignoring scripts and comments', () => {
     const page = [
       '<body>',

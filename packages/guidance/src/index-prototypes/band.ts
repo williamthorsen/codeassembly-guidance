@@ -102,12 +102,10 @@ export interface ExtractedBand {
  * contain a complete block, and `'unreadable'` when the block's data element is absent or is not JSON.
  */
 export function extractBand(html: string): ExtractedBand | 'missing' | 'unreadable' {
-  const start = html.indexOf(BAND_START_MARKER);
-  const end = html.indexOf(BAND_END_MARKER, start);
-  if (start === -1 || end === -1) {
+  const block = locateBand(html);
+  if (block === undefined) {
     return 'missing';
   }
-  const block = html.slice(start, end + BAND_END_MARKER.length);
   const match = /<script type="application\/json" id="demo-band-data">([\s\S]*?)<\/script>/.exec(block);
   if (match?.[1] === undefined) {
     return 'unreadable';
@@ -124,9 +122,9 @@ export function extractBand(html: string): ExtractedBand | 'missing' | 'unreadab
  * `null` for a page without a band block or a `<body>` tag.
  */
 export function insertBand(html: string, block: string): string | null {
-  const current = extractBand(html);
-  if (current !== 'missing' && current !== 'unreadable') {
-    return html.replace(current.block, () => block);
+  const current = locateBand(html);
+  if (current !== undefined) {
+    return html.replace(current, () => block);
   }
   const body = /<body(?:\s[^>]*)?>/i.exec(html);
   if (body === null) {
@@ -142,12 +140,22 @@ export function insertBand(html: string, block: string): string | null {
  * count.
  */
 export function countLegacyDemoElements(html: string): number {
-  const current = extractBand(html);
-  const outside = typeof current === 'string' ? html : html.replace(current.block, '');
+  const current = locateBand(html);
+  const outside = current === undefined ? html : html.replace(current, '');
   const stripped = outside
     .replaceAll(/<!--[\s\S]*?-->/g, '')
     .replaceAll(/<(script|style)(?:\s[^>]*)?>[\s\S]*?<\/\1\s*>/gi, '');
   return stripped.matchAll(/<[a-z][\w-]*\s(?:[^>]*\s)?data-demo(?=[\s=/>])/gi).toArray().length;
+}
+
+/**
+ * Returns the band block between its markers, whether or not its data is readable, or `undefined` when the page does
+ * not contain a complete block.
+ */
+export function locateBand(html: string): string | undefined {
+  const start = html.indexOf(BAND_START_MARKER);
+  const end = html.indexOf(BAND_END_MARKER, start);
+  return start === -1 || end === -1 ? undefined : html.slice(start, end + BAND_END_MARKER.length);
 }
 
 /** Validates band data, returning the parsed data or a message that names the first invalid field. */

@@ -88,12 +88,25 @@ describe('demo band commands', () => {
     expect(result).toMatchObject({ ok: false, error: 'missing-body' });
   });
 
+  it('repairs a band whose embedded data is not JSON, leaving one block', async () => {
+    const setDir = makeSetDir();
+    const page = path.join(setDir, 'a-v1.html');
+    await writePrototypeSource(page, 'Set - 1.1 Prototype a');
+    await writeFile(page, corruptBandData(await readFile(page, 'utf8')));
+
+    const result = await runBandCommand(await writeBandData(setDir, { id: '1.1', title: 'Prototype a' }), page);
+
+    expect(result).toMatchObject({ ok: true, command: 'band' });
+    expect((await readFile(page, 'utf8')).split(BAND_START_MARKER)).toHaveLength(2);
+  });
+
   it.each([
     [
       'a page without a band',
       (html: string) => html.replace(/<!-- demo-band:start -->[\s\S]*<!-- demo-band:end -->/, ''),
       'band-missing',
     ],
+    ['a band whose embedded data is not JSON', corruptBandData, 'band-mismatch'],
     ['an edited band', (html: string) => html.replace('Scene not started', 'Scene not begun'), 'band-mismatch'],
     [
       'a band that names another id',
@@ -121,6 +134,11 @@ describe('demo band commands', () => {
 });
 
 // region | Helpers
+
+/** Returns the page with its band's embedded data replaced by text that is not JSON. */
+function corruptBandData(html: string): string {
+  return html.replace(/(id="demo-band-data">)[^<]*/, '$1{');
+}
 
 /** Returns a new scratch set directory. */
 function makeSetDir(): string {
