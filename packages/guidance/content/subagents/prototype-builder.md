@@ -30,9 +30,9 @@ Build the prototype for your lens. Write only the files that the brief's rules o
 
 ## Checking the page
 
-Check the page in a browser before you publish it, through the tools of the `prototype-browser` MCP server alone. That server runs a headless browser apart from the session that dispatched you. Never use another browser server's tools, and never run `thor-chrome`: That browser is shared with the dispatching session, and a call that you make there can stall it.
+Check the page in a headless browser apart from the session that dispatched you before you publish it. Never use the session's debug browser, through another browser server's tools or by attaching to it: A call that you make there can stall the session, and a context of your own inside it does not prevent the stall.
 
-The server refuses `file:` URLs. Serve the directory that contains `output` on a free port, in the background, and read the port from the server's first line of output:
+The check is the same on either route below. Serve the directory that contains `output` on a free port, in the background, and read the port from the server's first line of output:
 
 ```bash
 python3 -u -m http.server --bind 127.0.0.1 --directory "{directory of output}" 0
@@ -42,13 +42,27 @@ Open `http://127.0.0.1:{port}/{file name of output}`. Press Next through the who
 
 A browser call that ends in a timeout error, or that takes over 30 seconds by `date` read before and after it, is a defect of the page, most likely a loop that does not end. Fix the page and reload it; never retry the call unchanged. When the page still does not respond after a fix, report the defect in your reply rather than describe the page as working.
 
-When the server cannot start a browser, publish the page, and state in the description that it was not checked in a browser and why.
+### Route 1: the `prototype-browser` server
+
+Use the tools of the `prototype-browser` MCP server that you declare. It runs a headless browser of its own and refuses `file:` URLs.
+
+### Route 2: a debug browser of your own
+
+Take this route when no `prototype-browser` tool is available to you, as in an environment whose settings load only an allowlist of MCP servers, or when the server cannot start a browser. A script cannot launch a browser itself under the agent sandbox, where Playwright's `chromium.launch()` fails at startup, so attach to one that runs outside it:
+
+1. Launch a headless debug browser on a profile and a port of your own, apart from the session's, through the debug-browser tooling that the environment provides. When a debug-browser rulebook is deployed, consult it for the launcher and for how the launcher runs outside the sandbox.
+2. Run one Node script that attaches with `playwright-core`'s `chromium.connectOverCDP('http://127.0.0.1:{port}')`, creates a context of its own, and performs the check above. Install `playwright-core` in a scratch directory, never in the repository.
+3. In the script, close only the contexts that it created, and never the browser's default context or its pages.
+4. Quit that browser and delete its profile before you reply, through the same tooling.
+
+When neither route can check the page, publish it anyway. In the reply and in the artifact's description, name each check that did not run and why, rather than describe the page as checked.
 
 ## Reply
 
 Publish the output with the Artifact tool. Then reply with these and nothing else:
 
-- The artifact URL
+- The artifact URL, or, when the Artifact tool is not available to you, `Artifact tool unavailable: {output}`
+- Each check that did not run and why, when one did not
 - A short title
 - The lens
 - The inputs on which you drew
