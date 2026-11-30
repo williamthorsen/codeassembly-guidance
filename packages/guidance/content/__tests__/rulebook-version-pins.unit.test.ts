@@ -45,7 +45,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'command-output-conventions',
-    { bodyHash: 'b3e250da29b3c3d871e76cfe9a32f7a404c077c519c2a85c0b43a95065674186', version: '1' },
+    { bodyHash: 'ceb439448e63c7c3496255684d51f1e50d64433af271fbd8916fb9e8e9725f0d', version: '2' },
   ],
   [
     'commit-conventions',
