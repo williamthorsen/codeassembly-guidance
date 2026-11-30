@@ -29,7 +29,7 @@ The set title is the product's name as the developer refers to it, without a qua
 
 A slug matches `[a-z0-9][a-z0-9-]{0,39}`. You choose each slug, before any prototype is built.
 
-The helper gives each slug a number at its first registration, and every later version of the slug keeps it. A version's id is `{number}.{version}`, and it is how the developer refers to a version: Name each one to them as `{id} {title}`, such as `3.2 Catalog first`; the index card leads with the same form, and the page itself states it as the first line of its `data-demo` band. A bare number names the slug whose entries have that number, at its latest version. When the manifest does not contain an entry with that number, ask which prototype they mean rather than guess. The slug stays the key in the manifest and in the verdicts.
+The helper gives each slug a number at its first registration, and every later version of the slug keeps it. A version's id is `{number}.{version}`, and it is how the developer refers to a version: Name each one to them as `{id} {title}`, such as `3.2 Catalog first`; the index card leads with the same form, and the page itself states it as the first line of its [demo band](#the-demo-band). A bare number names the slug whose entries have that number, at its latest version. When the manifest does not contain an entry with that number, ask which prototype they mean rather than guess. The slug stays the key in the manifest and in the verdicts.
 
 Resolve the ids before anything is built, and pass each number through when you register:
 
@@ -42,6 +42,28 @@ node {harness_home_dir}/skills/index-prototypes/index-prototypes.mjs resolve-ids
 The result's `ids` give each slug its `number`, `version`, and `id`.
 
 The set has one list of note labels: a few facts that differ from one prototype to the next and that a reviewer would compare, such as where search lives or what the home screen shows. Choose the labels before the set's first prototype is built, and write each one without a colon. Every prototype takes a note for every label, in the same order, so that the cards compare side by side. A later round reads the labels from the manifest's latest entries and keeps them, adding a label only when the round introduces something new to compare.
+
+## The demo band
+
+Every prototype page carries one standard demo band, which the helper writes: its controls row (the `{id} {title}` line, Previous, Next, Reset, the step count and caption, the view jumps, the demo option groups, and a Notes toggle), which stays at the top of the viewport, and its notes (lens, data model, API), which scroll with the page. Its markup, styles, and script are the helper's, and nobody edits them: The builder or refiner supplies the band's data and the page's scene hooks, and `register` reports a page whose band departs from the standard.
+
+Keep the band data beside the page as `{set_dir}/{slug}-v{n}.band.json`. Print a complete sample of the data and a skeleton of the hooks, and adapt them:
+
+```bash
+node {harness_home_dir}/skills/index-prototypes/index-prototypes.mjs band-example
+```
+
+The page's own script assigns `window.demoHooks` before the page finishes loading. The band calls `reset` and `step` when the data has steps, `jump` when it has jumps, and `option` when it has option groups; a page whose data has none of those does not need any hook. The band reaches any scene position, from Previous or Next, by calling `reset` and then `step` for each step before it, with `instant: true` for every step but the last one of a move forward, so write each step as a change to the state that the previous step leaves, applied without animation when `instant` is true. A jump does not call `reset`, and Reset does not change the option groups.
+
+Write the band into the page, and run the command again after every change to the data:
+
+```bash
+node {harness_home_dir}/skills/index-prototypes/index-prototypes.mjs band \
+  --data "{set_dir}/{slug}-v{n}.band.json" \
+  --page "{set_dir}/{slug}-v{n}.html"
+```
+
+`band` replaces the page's band, or inserts it right after `<body>`. It refuses a page that still contains a hand-written `data-demo` element (`legacy-band`): Remove that band and the script that drives it, write the data and the hooks from them, and run `band` again. To recover the data of a page that lacks a data file, run `band-data --page "{page}"` and write its `data` to the data file.
 
 ## Process
 
@@ -59,7 +81,7 @@ mktemp -d "${TMPDIR:-/tmp}/prototypes.XXXXXX"
 
 Choose a slug for each prototype, resolve the ids, and choose the set's note labels, per [The set](#the-set). Every build meets this contract:
 
-1. Write the page source to `{set_dir}/{slug}-v{n}.html`, with the `<title>` that [The set](#the-set) states and with `{id} {title}` as the first line of its `data-demo` band.
+1. Write the page source to `{set_dir}/{slug}-v{n}.html`, with the `<title>` that [The set](#the-set) states, and write its band with `band` from data whose `id` and `title` are the prototype's, per [The demo band](#the-demo-band).
 2. Publish that file with the Artifact tool.
 3. Report the artifact URL, a short title, the lens (the angle or constraint that distinguishes this prototype), the inputs on which it drew, a one-sentence description, and one line per note label as `{label}: {value}`.
 
@@ -114,7 +136,7 @@ node {harness_home_dir}/skills/index-prototypes/index-prototypes.mjs register \
   --screenshot "{working_dir}/.playwright-mcp/{slug}-v{n}.png"
 ```
 
-`register` checks the source's `<title>` against the rule in [The set](#the-set). On `title-mismatch`, correct the source's `<title>` to the expected title that the message names, republish the source to the prototype's artifact URL with the Artifact tool, reading the artifact first when this session did not publish it (a builder's publish counts as another), and register again. When the artifact cannot be republished, report the prototype as defective and leave it unregistered.
+`register` checks the source's `<title>` against the rule in [The set](#the-set), then its band against [The demo band](#the-demo-band). On `title-mismatch`, correct the source's `<title>` to the expected title that the message names; on `legacy-band`, `band-missing`, or `band-mismatch`, write the band with `band` as that section states, setting the data's `id` and `title` to the ones that the message names. Then republish the source to the prototype's artifact URL with the Artifact tool, reading the artifact first when this session did not publish it (a builder's publish counts as another), and register again. When the artifact cannot be republished, report the prototype as defective and leave it unregistered.
 
 Pass `--number` with the number that `resolve-ids` gave the slug. Pass one `--note` per note label, in the set's label order. Omit any optional flag that does not have a value. The result's `entry.version` must equal the `{n}` in the source's name; when it does not, the manifest already contained another version of the slug, so rename the source to match.
 
@@ -200,20 +222,25 @@ Then, in step 3, after each screenshot, pass the result's `function` to `browser
 
 Every command prints one JSON object. A success has `ok: true`. A failure has `ok: false`, an `error` code, and a `message`, and the command exits 1:
 
-| `error`                | Meaning                                                                                                                                 |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `endpoint-unreachable` | The browser's DevTools endpoint did not return its target list, or did not answer a close                                               |
-| `invalid-args`         | Unknown command, a flag that this command rejects, a missing required flag, or a `--note` that is not `{label}: {value}`                |
-| `invalid-manifest`     | `manifest.json` is not valid JSON or does not have the manifest layout                                                                  |
-| `invalid-slug`         | The slug does not match `[a-z0-9][a-z0-9-]{0,39}`                                                                                       |
-| `invalid-summary`      | The summary file is not valid JSON or does not have the summary layout                                                                  |
-| `invalid-url`          | The URL is not http or https                                                                                                            |
-| `manifest-not-found`   | The set does not have a manifest yet; register a prototype first                                                                        |
-| `missing-set-title`    | The set's first registration lacks `--set-title`                                                                                        |
-| `not-png`              | The screenshot is not a PNG file                                                                                                        |
-| `number-conflict`      | `--number` is not a positive integer, differs from the slug's number, or belongs to another slug                                        |
-| `page-too-large`       | The page would exceed the 16,000,000-byte artifact cap; nothing was written                                                             |
-| `screenshot-not-found` | The screenshot path does not exist                                                                                                      |
-| `source-not-found`     | The source path does not exist or is a directory                                                                                        |
-| `summary-not-found`    | The summary file does not exist                                                                                                         |
-| `title-mismatch`       | The source's `<title>` differs from `{set title} - {id} {title}`, or the source does not have one; the message names the expected title |
+| `error`                | Meaning                                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `band-mismatch`        | The band block differs from the rendering of its own data, its data is not valid, or its first line is not `{id} {title}`; the message names which |
+| `band-missing`         | The page does not contain a band block                                                                                                             |
+| `endpoint-unreachable` | The browser's DevTools endpoint did not return its target list, or did not answer a close                                                          |
+| `invalid-args`         | Unknown command, a flag that this command rejects, a missing required flag, or a `--note` that is not `{label}: {value}`                           |
+| `invalid-band-data`    | The band data file is missing, is not JSON, or fails the schema; the message names the field                                                       |
+| `invalid-manifest`     | `manifest.json` is not valid JSON or does not have the manifest layout                                                                             |
+| `invalid-slug`         | The slug does not match `[a-z0-9][a-z0-9-]{0,39}`                                                                                                  |
+| `invalid-summary`      | The summary file is not valid JSON or does not have the summary layout                                                                             |
+| `invalid-url`          | The URL is not http or https                                                                                                                       |
+| `legacy-band`          | The page contains a `data-demo` element outside the standard band                                                                                  |
+| `manifest-not-found`   | The set does not have a manifest yet; register a prototype first                                                                                   |
+| `missing-body`         | The page does not have a `<body>` tag to put the band in                                                                                           |
+| `missing-set-title`    | The set's first registration lacks `--set-title`                                                                                                   |
+| `not-png`              | The screenshot is not a PNG file                                                                                                                   |
+| `number-conflict`      | `--number` is not a positive integer, differs from the slug's number, or belongs to another slug                                                   |
+| `page-too-large`       | The page would exceed the 16,000,000-byte artifact cap; nothing was written                                                                        |
+| `screenshot-not-found` | The screenshot path does not exist                                                                                                                 |
+| `source-not-found`     | The source path does not exist or is a directory                                                                                                   |
+| `summary-not-found`    | The summary file does not exist                                                                                                                    |
+| `title-mismatch`       | The source's `<title>` differs from `{set title} - {id} {title}`, or the source does not have one; the message names the expected title            |

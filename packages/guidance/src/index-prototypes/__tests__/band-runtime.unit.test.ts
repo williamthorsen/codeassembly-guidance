@@ -1,0 +1,259 @@
+import { Script } from 'node:vm';
+
+import { HTMLButtonElement, HTMLElement, Window } from 'happy-dom';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { BAND_EXAMPLE_DATA, type BandData, renderBand } from '../band.ts';
+import { BAND_RUNTIME_SCRIPT } from '../band-runtime.ts';
+
+const DATA: BandData = {
+  id: '1.1',
+  title: 'Next item',
+  steps: [{ caption: 'First' }, { caption: 'Second' }, { caption: 'Third' }],
+  jumps: [{ key: 'list', label: 'List' }],
+  options: [
+    {
+      key: 'theme',
+      label: 'Theme',
+      choices: [
+        { key: 'light', label: 'Light' },
+        { key: 'dark', label: 'Dark' },
+      ],
+      initial: 'light',
+    },
+  ],
+  lens: 'A lens',
+};
+
+const HOST_SELECTORS = {
+  controls: 'demo-band-controls',
+  notes: 'demo-band-notes',
+} as const;
+
+const openWindows: Window[] = [];
+
+afterEach(async () => {
+  await Promise.all(openWindows.splice(0).map((window) => window.happyDOM.close()));
+});
+
+describe('demo band runtime', () => {
+  it('applies the initial choice of each option group on connect', () => {
+    const page = openPage();
+
+    expect(page.calls).toStrictEqual(['option theme light']);
+  });
+
+  it('replays every step from reset on Next, animating only the last', () => {
+    const page = openPage();
+    page.click('[data-action="next"]');
+    page.click('[data-action="next"]');
+    page.calls.length = 0;
+
+    page.click('[data-action="next"]');
+
+    expect(page.calls).toStrictEqual(['reset', 'step 0 instant', 'step 1 instant', 'step 2 animated']);
+    expect(page.text('[data-part="count"]')).toBe('Step 3 of 3');
+    expect(page.text('[data-part="caption"]')).toBe('Third');
+  });
+
+  it('replays the steps before the previous one without animation on Previous', () => {
+    const page = openPage();
+    for (let index = 0; index < 3; index += 1) {
+      page.click('[data-action="next"]');
+    }
+    page.calls.length = 0;
+
+    page.click('[data-action="previous"]');
+
+    expect(page.calls).toStrictEqual(['reset', 'step 0 instant', 'step 1 instant']);
+    expect(page.text('[data-part="caption"]')).toBe('Second');
+  });
+
+  it('disables Previous before the first step and Next at the last', () => {
+    const page = openPage();
+
+    expect(page.button('[data-action="previous"]').disabled).toBe(true);
+    expect(page.button('[data-action="next"]').disabled).toBe(false);
+    for (let index = 0; index < 3; index += 1) {
+      page.click('[data-action="next"]');
+    }
+    expect(page.button('[data-action="previous"]').disabled).toBe(false);
+    expect(page.button('[data-action="next"]').disabled).toBe(true);
+  });
+
+  it('returns to the start on Reset without changing the options', () => {
+    const page = openPage();
+    page.click('[data-choice="dark"]');
+    page.click('[data-action="next"]');
+    page.calls.length = 0;
+
+    page.click('[data-action="reset"]');
+
+    expect(page.calls).toStrictEqual(['reset']);
+    expect(page.text('[data-part="caption"]')).toBe('Scene not started');
+    expect(page.button('[data-choice="dark"]').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('calls the jump hook and returns the scene to the start without a reset', () => {
+    const page = openPage();
+    page.click('[data-action="next"]');
+    page.calls.length = 0;
+
+    page.click('[data-jump="list"]');
+
+    expect(page.calls).toStrictEqual(['jump list']);
+    expect(page.text('[data-part="count"]')).toBe('Step 0 of 3');
+  });
+
+  it('moves the pressed state to the chosen option', () => {
+    const page = openPage();
+    page.calls.length = 0;
+
+    page.click('[data-choice="dark"]');
+
+    expect(page.calls).toStrictEqual(['option theme dark']);
+    expect(page.button('[data-choice="light"]').getAttribute('aria-pressed')).toBe('false');
+    expect(page.button('[data-choice="dark"]').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('collapses and expands the notes with the Notes toggle', () => {
+    const page = openPage();
+
+    page.click('[data-action="notes"]');
+
+    expect(page.button('[data-action="notes"]').getAttribute('aria-expanded')).toBe('false');
+    expect(page.notesHost().style.display).toBe('none');
+    page.click('[data-action="notes"]');
+    expect(page.notesHost().style.display).toBe('block');
+  });
+
+  it('leaves the controls of a missing hook disabled and names the hook', () => {
+    const page = openPage({ hooks: ['reset', 'step'] });
+
+    expect(page.button('[data-jump="list"]').disabled).toBe(true);
+    expect(page.button('[data-choice="dark"]').disabled).toBe(true);
+    expect(page.button('[data-action="next"]').disabled).toBe(false);
+    expect(page.errors).toStrictEqual([
+      'demo band: window.demoHooks does not define jump',
+      'demo band: window.demoHooks does not define option',
+    ]);
+  });
+
+  it('needs no hooks when the data has only notes', () => {
+    const page = openPage({ data: { id: '1.1', title: 'Notes only', lens: 'A lens' }, hooks: [] });
+
+    expect(page.errors).toStrictEqual([]);
+    expect(page.button('[data-action="notes"]').disabled).toBe(false);
+  });
+
+  it('connects every control of the example data with the full set of hooks', () => {
+    const page = openPage({ data: BAND_EXAMPLE_DATA });
+    const disabled = page
+      .buttons()
+      .filter((element) => element.disabled)
+      .map((element) => element.textContent);
+
+    expect(page.errors).toStrictEqual([]);
+    expect(disabled).toStrictEqual(['Previous']);
+  });
+
+  it('attaches the shadow roots when the parser did not', () => {
+    const page = openPage({ declarative: false });
+
+    expect(page.button('[data-action="next"]').textContent).toBe('Next');
+    expect(page.notesHost().shadowRoot?.querySelector('h2')?.textContent).toBe('Lens');
+  });
+
+  it('connects once when the script runs twice', () => {
+    const page = openPage();
+    page.run();
+    page.calls.length = 0;
+
+    page.click('[data-action="next"]');
+
+    expect(page.calls).toStrictEqual(['reset', 'step 0 animated']);
+  });
+});
+
+// region | Helpers
+
+/**
+ * Opens the band in a happy-dom window with hooks that record each call, then runs the runtime script. `hooks` names
+ * the hooks that the page defines, and `declarative: false` removes `shadowrootmode` so that the script attaches the
+ * shadow roots itself.
+ */
+function openPage(options: { data?: BandData; hooks?: string[]; declarative?: boolean } = {}) {
+  const block = renderBand(options.data ?? DATA);
+  const markup = block.replace(/<script>[\s\S]*<\/script>/, '');
+  const window = new Window();
+  openWindows.push(window);
+  window.document.write(
+    `<!doctype html><html><body>${options.declarative === false ? markup.replaceAll(' shadowrootmode="open"', '') : markup}<main></main></body></html>`,
+  );
+  const calls: string[] = [];
+  const recorders: Record<string, (...args: unknown[]) => void> = {
+    reset: () => {
+      calls.push('reset');
+    },
+    step: (index, settings) => {
+      calls.push(`step ${String(index)} ${isInstant(settings) ? 'instant' : 'animated'}`);
+    },
+    jump: (key) => {
+      calls.push(`jump ${String(key)}`);
+    },
+    option: (group, choice) => {
+      calls.push(`option ${String(group)} ${String(choice)}`);
+    },
+  };
+  const defined = options.hooks ?? Object.keys(recorders);
+  const errors: string[] = [];
+  Object.assign(window, {
+    demoHooks: Object.fromEntries(defined.map((name) => [name, recorders[name]])),
+  });
+  Object.assign(window.console, {
+    error: (message: unknown) => {
+      errors.push(String(message));
+    },
+  });
+  const run = (): void => {
+    new Script(BAND_RUNTIME_SCRIPT).runInContext(window);
+  };
+  run();
+
+  const host = (part: 'controls' | 'notes'): HTMLElement => {
+    const found = window.document.querySelector(HOST_SELECTORS[part]);
+    if (!(found instanceof HTMLElement)) {
+      throw new TypeError(`the page does not contain the ${part} host`);
+    }
+    return found;
+  };
+  const button = (selector: string): HTMLButtonElement => {
+    const found = host('controls').shadowRoot?.querySelector(selector);
+    if (!(found instanceof HTMLButtonElement)) {
+      throw new TypeError(`the controls do not contain a button matching ${selector}`);
+    }
+    return found;
+  };
+  return {
+    calls,
+    errors,
+    run,
+    button,
+    buttons: () =>
+      [...(host('controls').shadowRoot?.querySelectorAll('button') ?? [])].filter(
+        (element) => element instanceof HTMLButtonElement,
+      ),
+    click: (selector: string) => {
+      button(selector).click();
+    },
+    notesHost: () => host('notes'),
+    text: (selector: string) => host('controls').shadowRoot?.querySelector(selector)?.textContent,
+  };
+}
+
+/** Returns true when a step's settings ask for the step without animation. */
+function isInstant(settings: unknown): boolean {
+  return typeof settings === 'object' && settings !== null && 'instant' in settings && settings.instant === true;
+}
+
+// endregion | Helpers
