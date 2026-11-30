@@ -38,14 +38,14 @@ const PINS = new Map<string, RulebookPin>([
     'accessibility-conventions',
     { bodyHash: '6b014971094dde25b20e34b337dc7f3a1890f08727491989da89c0c5cc962474', version: '7' },
   ],
-  ['cli-conventions', { bodyHash: '5b1f6c171be28b86b8f61d1ea798be8a232117ecec80ba7f5db83ca7844475e4', version: '6' }],
+  ['cli-conventions', { bodyHash: 'fb1eb559747e889a32c0a43f87daf589738783556bede340bed5af1bd3100c43', version: '7' }],
   [
     'codeassembly-content-specification',
     { bodyHash: '3fe193b63127779ef8ae5b44e1a6057007194bb73621583fc6bfe076a76dcbe2', version: '33' },
   ],
   [
     'command-output-conventions',
-    { bodyHash: 'b3e250da29b3c3d871e76cfe9a32f7a404c077c519c2a85c0b43a95065674186', version: '1' },
+    { bodyHash: 'ceb439448e63c7c3496255684d51f1e50d64433af271fbd8916fb9e8e9725f0d', version: '2' },
   ],
   [
     'commit-conventions',

@@ -2,7 +2,7 @@
 slug: cli-conventions
 description: 'How a command-line tool talks to its user: subcommands and options, standard option names, configuration, writing modes, help on every command, exit codes, error messages, unexpected crashes, JSON output, progress and outcome reports, check results, color, the split of logic from presentation, and help topics. Consult before writing or changing any command-line tool, in any language.'
 delivery: skill
-version: '6'
+version: '7'
 ---
 
 # CLI conventions
@@ -142,6 +142,7 @@ Example, for a crash caused by reading a property of an undefined value:
 ## JSON output
 
 - **A command whose output a script or an agent may read supports `--json`.** Parsing text written for a person breaks when its wording changes.
+- **A script or an agent that reads another tool's output reads its structured form when the tool offers one.** The command output conventions, which every session loads, state how to confirm that the form exists.
 - **Under `--json`, stdout contains one JSON document and nothing else.** A command that streams records as it finds them writes JSON Lines instead, one object per line.
 - **Progress, warnings, and errors still go to stderr in their usual form, and the exit code keeps its meaning.** A failure is not wrapped in a JSON envelope that exits 0, because a caller that checks the exit code would read it as success.
 - **A published field is part of the tool's interface.** Adding a field is safe; renaming, retyping, or removing one is a breaking change.
