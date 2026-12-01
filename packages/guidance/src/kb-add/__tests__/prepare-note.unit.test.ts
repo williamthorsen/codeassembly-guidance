@@ -17,6 +17,7 @@ const baseArgs: WriteArgs = {
   title: 'Working with Node streams',
   tags: ['streams'],
   domainDescription: null,
+  sources: [],
   auto: false,
   shared: false,
 };
@@ -46,6 +47,21 @@ describe(prepareNote, () => {
     const { record } = prepareNote({ args, aliases: emptyAliases, now: NOW, body: '' });
 
     expect(record.extra).not.toHaveProperty('diataxis');
+  });
+
+  it('writes --sources into extra, deduplicated in first-occurrence order', () => {
+    const args: WriteArgs = { ...baseArgs, sources: ['https://example.com/a', '#12', 'https://example.com/a'] };
+    const { record } = prepareNote({ args, aliases: emptyAliases, now: NOW, body: '' });
+
+    expect(record.extra['sources']).toEqual(['https://example.com/a', '#12']);
+    expect(renderAssertion(record).fields['sources']).toEqual(['https://example.com/a', '#12']);
+  });
+
+  it('omits the sources field when --sources is not supplied', () => {
+    const { record } = prepareNote({ args: baseArgs, aliases: emptyAliases, now: NOW, body: '' });
+
+    expect(record.extra).not.toHaveProperty('sources');
+    expect(renderAssertion(record).fields).not.toHaveProperty('sources');
   });
 
   it('stamps created, updated, and last-verified from one second-precision instant', () => {

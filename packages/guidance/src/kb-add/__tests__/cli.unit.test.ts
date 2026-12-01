@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 
 import { captureStdio } from '@williamthorsen/toolbelt.testing';
 import { describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 
 import { makeBodyStream } from '../../test-utils/make-body-stream.ts';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
@@ -30,6 +31,8 @@ describe(parseArgs, () => {
       'one, two,three',
       '--domain-description',
       'TypeScript language notes',
+      '--sources',
+      'https://example.com/a',
     ]);
 
     expect(parsed).toEqual({
@@ -40,6 +43,7 @@ describe(parseArgs, () => {
       title: 'My note',
       tags: ['one', 'two', 'three'],
       domainDescription: 'TypeScript language notes',
+      sources: ['https://example.com/a'],
       auto: false,
       shared: false,
     });
@@ -59,6 +63,23 @@ describe(parseArgs, () => {
     expect(parsed.kb).toBeNull();
     expect(parsed.folder).toBeNull();
     expect(parsed.tags).toEqual([]);
+    expect(parsed.sources).toEqual([]);
+  });
+
+  it('collects repeated --sources in argument order without splitting on commas', () => {
+    const parsed = parseWriteArgs(['--sources', 'https://example.com/a,b', '--title', 'Stub', '--sources=#12']);
+
+    expect(parsed.sources).toEqual(['https://example.com/a,b', '#12']);
+  });
+
+  it('throws when --sources is given without a value', () => {
+    expect(() => parseArgs(['--title', 'Stub', '--sources'])).toThrow(/--sources requires a value/);
+  });
+
+  it('rejects --sources alongside --survey', () => {
+    expect(() => parseArgs(['--survey', '--sources', 'https://example.com'])).toThrow(
+      /--survey takes only --kb; drop --sources/,
+    );
   });
 
   it('defaults --diataxis to null when omitted', () => {
@@ -319,6 +340,27 @@ describe(runAdd, () => {
 
     expect(result.record.recordType).toBe('assertion');
     expect(result.record.extra).not.toHaveProperty('diataxis');
+  });
+
+  it('writes --sources as the note frontmatter sources list', async () => {
+    const kbPath = await makeKb();
+
+    const result = await runAdd({
+      argv: ['--title', 'Sourced', '--sources', 'https://example.com/a', '--sources', 'owner/repo#12'],
+      stdin: makeBodyStream(''),
+      startDir: kbPath,
+      now: NOW,
+      home: kbPath,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!(result.ok && result.mode === 'write')) {
+      return;
+    }
+
+    const written = await readFile(result.path, 'utf8');
+    const frontmatter = parseYaml(written.split('---\n', 2)[1] ?? '');
+    expect(frontmatter).toMatchObject({ sources: ['https://example.com/a', 'owner/repo#12'] });
   });
 
   it('returns collision and does not overwrite an existing note', async () => {

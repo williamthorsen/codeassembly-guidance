@@ -21,8 +21,11 @@ import { surveyKb } from './survey.ts';
 import type { AddFailure, AddResult, ParsedArgs, SurveyResult, WriteArgs } from './types.ts';
 import { writeNote } from './write-note.ts';
 
-const VALUE_FLAGS = ['kb', 'folder', 'diataxis', 'title', 'tags', 'domain-description'] as const;
+const VALUE_FLAGS = ['kb', 'folder', 'diataxis', 'title', 'tags', 'domain-description', 'sources'] as const;
 type ValueFlag = (typeof VALUE_FLAGS)[number];
+// The flag that takes one value per use and collects every use. Its values are not comma-separated, because a URL
+// can contain a comma.
+const REPEATABLE_FLAG = 'sources';
 
 /** Executes the helper from `process.argv` and writes the JSON result to stdout. */
 async function main(): Promise<void> {
@@ -57,6 +60,7 @@ if (isEntryPoint(import.meta.url, 'kb-add')) {
  */
 export function parseArgs(argv: readonly string[]): ParsedArgs {
   const raw: Partial<Record<ValueFlag, string>> = {};
+  const sources: string[] = [];
   // Every flag that a survey does not accept, collected as seen, so that a stray one can be named back to the caller.
   const writeOnly = new Set<string>();
   let auto = false;
@@ -95,7 +99,11 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     if (value === null || value === '' || value.startsWith('--')) {
       throw new Error(`--${key} requires a value`);
     }
-    raw[key] = value;
+    if (key === REPEATABLE_FLAG) {
+      sources.push(value);
+    } else {
+      raw[key] = value;
+    }
     if (key !== 'kb') {
       writeOnly.add(`--${key}`);
     }
@@ -108,7 +116,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     return { mode: 'survey', kb: raw.kb ?? null };
   }
 
-  return buildWriteArgs({ raw, auto, shared });
+  return buildWriteArgs({ raw, sources, auto, shared });
 }
 
 /**
@@ -218,8 +226,13 @@ export async function runAdd(input: {
 // region | Helpers
 
 /** Assembles a write invocation from the raw flag values, applying each optional flag's default. */
-function buildWriteArgs(input: { raw: Partial<Record<ValueFlag, string>>; auto: boolean; shared: boolean }): WriteArgs {
-  const { raw, auto, shared } = input;
+function buildWriteArgs(input: {
+  raw: Partial<Record<ValueFlag, string>>;
+  sources: string[];
+  auto: boolean;
+  shared: boolean;
+}): WriteArgs {
+  const { raw, sources, auto, shared } = input;
 
   const title = raw.title;
   if (title === undefined) {
@@ -234,6 +247,7 @@ function buildWriteArgs(input: { raw: Partial<Record<ValueFlag, string>>; auto: 
     title,
     tags: raw.tags === undefined ? [] : parseTagList(raw.tags),
     domainDescription: raw['domain-description'] ?? null,
+    sources,
     auto,
     shared,
   };
