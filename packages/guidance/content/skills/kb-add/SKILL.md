@@ -37,7 +37,7 @@ By default the helper writes to the knowledge base discovered by walking up from
 
 A KB's `.kb/config.yaml` declares its `visibility`: `shared` for a KB published to collaborators, `private` otherwise; a KB that does not declare it counts as `private`. The helper refuses a write into a `shared` KB unless the invocation passes `--shared`, because a note published in that KB's history cannot be withdrawn.
 
-Never pass `--shared` by habit. Read the note's title, tags, and body as a collaborator would, and pass the flag only when they contain nothing unfit for that audience, such as a credential, a personal detail, or a workplace-internal fact. Otherwise, redirect the note to a private KB with `--kb <name>`, or report it uncaptured. When you cannot tell, do not pass the flag. In default mode, the user's confirmation of a proposal that names the KB as shared is the opt-in; in auto mode, the check is yours.
+Never pass `--shared` by habit. Read the note's title, tags, sources, and body as a collaborator would, and pass the flag only when they contain nothing unfit for that audience, such as a credential, a personal detail, or a workplace-internal fact. Otherwise, redirect the note to a private KB with `--kb <name>`, or report it uncaptured. When you cannot tell, do not pass the flag. In default mode, the user's confirmation of a proposal that names the KB as shared is the opt-in; in auto mode, the check is yours.
 
 <!-- include: ../../_partials/kb-standard-tags.md / -->
 
@@ -100,6 +100,7 @@ Pick the placement and metadata:
 - **Diátaxis label**: The note's Diátaxis classification (the default vocabulary is `howto`, `concept`, `reference`, `tutorial`).
 - **Title**: A concise, descriptive title. For `diataxis: howto`, propose imperative-led titles ("Configure pnpm workspaces") not interrogative ones ("How do I configure pnpm workspaces?"). The title is also the filename; keep it within a sane length and avoid filesystem-hostile characters.
 - **Tags**: Topic and category tags drawn from existing tag vocabulary when possible. Known aliases will be canonicalized at write time by the helper.
+- **Sources**: The URLs or references from which the note's knowledge came, such as a documentation page, an issue, or a pull request. Pass each with its own `--sources`. Omit the flag when the knowledge did not come from a source that a reader could consult.
 
 ### 5. Compose the body
 
@@ -107,7 +108,7 @@ Write the note body. Embed cross-references inline when the reference contribute
 
 ### 6. Present the proposal (default mode)
 
-In default mode, present the proposed KB, folder, Diátaxis label, title, tags, and body to the user. Name the domain that the folder matched, that domain's description, and the taxonomy file from which they came, so that the user can see what the placement was measured against. When the folder is a new domain, name it as new and propose the description that you will pass as `--domain-description`. When the survey reported an undeclared folder relevant to the choice, say so. When the survey reported `visibility: shared`, say that the KB is shared and that confirming the proposal writes into it with `--shared`. Wait for confirmation or a redirect. In auto mode, skip this step.
+In default mode, present the proposed KB, folder, Diátaxis label, title, tags, sources, and body to the user. Name the domain that the folder matched, that domain's description, and the taxonomy file from which they came, so that the user can see what the placement was measured against. When the folder is a new domain, name it as new and propose the description that you will pass as `--domain-description`. When the survey reported an undeclared folder relevant to the choice, say so. When the survey reported `visibility: shared`, say that the KB is shared and that confirming the proposal writes into it with `--shared`. Wait for confirmation or a redirect. In auto mode, skip this step.
 
 <!-- include: ../_partials/action-items.md / -->
 
