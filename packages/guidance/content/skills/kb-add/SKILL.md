@@ -22,6 +22,7 @@ The split is deliberate: The helper is narrow and mechanical; the classification
 | `--folder`             | Topic subpath beneath the assertions root (`content/assertions/`). The helper supplies the `assertions/` segment; pass the topic only. Defaults to `content/assertions/` itself. | No       |
 | `--kb`                 | Knowledge base name, or `@default` for the registry default. Overrides `.kb/` discovery; the registry default is reachable only via `--kb @default`.                             | No       |
 | `--shared`             | Permit a write into a KB whose `visibility` is `shared`. See [Shared KBs](#shared-kbs).                                                                                          | No       |
+| `--sources`            | One URL or reference from which the note's knowledge came, written to the note's `sources` list. Repeat the flag once per reference; it does not split on commas.                | No       |
 | `--survey`             | Report the destination's shape and exit. Takes `--kb` alone; writes nothing and does not read stdin. See [step 2](#2-survey-the-destination-kb).                                 | No       |
 | `--tags`               | Comma-separated tag list. Known aliases are canonicalized at write time.                                                                                                         | No       |
 | `--title`              | The note title; also doubles as the filename.                                                                                                                                    | Yes      |
@@ -118,7 +119,8 @@ Pipe the composed body to the bundled helper. A heredoc keeps multi-line bodies 
 cat <<'EOF' | node {harness_home_dir}/skills/kb-add/kb-add.mjs \
   --diataxis <label> --title "<title>" \
   [--kb <name>] [--folder <topic-subpath>] \
-  [--tags <comma,separated>] [--domain-description "<description>"] [--auto] [--shared]
+  [--tags <comma,separated>] [--sources <ref>]... [--domain-description "<description>"] \
+  [--auto] [--shared]
 <note body, may span multiple lines and contain any characters>
 EOF
 ```
@@ -128,7 +130,8 @@ A worked example:
 ```bash
 cat <<'EOF' | node {harness_home_dir}/skills/kb-add/kb-add.mjs \
   --diataxis howto --title "Configure pnpm workspaces" \
-  --folder engineering/tooling --tags "pnpm,workspaces"
+  --folder engineering/tooling --tags "pnpm,workspaces" \
+  --sources https://pnpm.io/workspaces
 Configure pnpm workspaces by adding a `pnpm-workspace.yaml` at the repo
 root that lists each package directory under `packages:`.
 EOF
