@@ -9,6 +9,7 @@ import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runAdd } from '../cli.ts';
 import { makeKb } from '../test-utils/make-kb.ts';
 import { NOW } from '../test-utils/now.ts';
+import { writeRegistry } from '../test-utils/write-registry.ts';
 
 const NOTE =
   '---\ntitle: A\nrecordType: assertion\ncreated: 2026-05-01\nupdated: 2026-05-01\ntags: [x]\n---\n\nBody.\n';
@@ -107,6 +108,50 @@ describe(runAdd, () => {
 
     expect(result.kb.name).toBe('locked');
     expect(result.kb.path).toBe(kbPath);
+  });
+
+  it('lists every registered KB with its declaration beside the surveyed store', async () => {
+    const surveyed = await makeKb();
+    const other = await makeKb();
+    await writeFile(join(other, '.kb', 'config.yaml'), 'scope: Engineering practice.\nkind: domain\n', 'utf8');
+    const homeDir = await writeRegistry({ practice: { path: other }, project: { path: surveyed } });
+
+    const result = await runAdd({
+      argv: ['--survey'],
+      stdin: makeBodyStream(''),
+      startDir: surveyed,
+      now: NOW,
+      home: homeDir,
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      mode: 'survey',
+      declared: false,
+      knowledgeBases: [
+        { name: 'practice', scope: 'Engineering practice.', kind: 'domain', declared: true },
+        { name: 'project', path: surveyed, scope: null, kind: null, declared: false },
+      ],
+    });
+  });
+
+  it('reports the failure with the registered KBs when the survey cannot resolve a destination', async () => {
+    const kbPath = await makeKb();
+    const homeDir = await writeRegistry({ primary: { path: kbPath } });
+
+    const result = await runAdd({
+      argv: ['--survey'],
+      stdin: makeBodyStream(''),
+      startDir: homeDir,
+      now: NOW,
+      home: homeDir,
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: 'missing-destination',
+      details: { knowledgeBases: [{ name: 'primary', path: kbPath, declared: false }] },
+    });
   });
 
   it('returns a survey without consuming stdin', async () => {

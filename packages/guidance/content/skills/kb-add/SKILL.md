@@ -33,6 +33,14 @@ A value-bearing flag accepts both `--diataxis howto` and `--diataxis=howto`. The
 
 By default the helper writes to the knowledge base discovered by walking up from the current directory for a `.kb/` folder. When the walk does not discover a `.kb/` and the caller does not pass `--kb`, the helper refuses to write rather than guessing a destination. `--kb <name>` names a specific entry from the merged `kb.yaml` registry and overrides discovery; `--kb @default` is the only way to reach the registry's `default_kb`. The chosen KB is shown in the proposal so that the user can redirect the write via `--kb` if it is wrong.
 
+Choose the KB by the note's domain, as the KBs' declared scopes state. Each KB's `.kb/config.yaml` declares a `scope`, one sentence stating what belongs in it, and a `kind`: `project` for a KB that serves one repository, named by its `repo`, or `domain` for a subject area. The survey reports the discovered KB's declaration and lists every registered KB with its own under `knowledgeBases`:
+
+- Check the note against the discovered KB's `scope` too. Discovery names where you are working, not what the note is about: When another KB's scope fits the note better, redirect the write with `--kb <name>`.
+- A `project` KB fits a note whose subject is that `repo`. The working directory's repository is evidence of the subject, not the subject itself: A lesson about general practice learned in one repository belongs in a `domain` KB.
+- Skip a KB that is marked `readonly: true`; it refuses the write.
+- Never infer a KB's scope from its name, its registry `description`, or its being `default_kb`.
+- A KB marked `declared: false`, or one that reports a `configError`, has an unknown scope. When it is the discovered KB and no declared KB's scope fits the note better, keep the discovered KB, and say in the proposal that it does not declare a scope. Never redirect a note to an undeclared KB on your own judgment: Ask the user where the note belongs. In auto mode, report the note uncaptured with the reason, rather than redirect it.
+
 ### Shared KBs
 
 A KB's `.kb/config.yaml` declares its `visibility`: `shared` for a KB published to collaborators, `private` otherwise; a KB that does not declare it counts as `private`. The helper refuses a write into a `shared` KB unless the invocation passes `--shared`, because a note published in that KB's history cannot be withdrawn.
@@ -81,6 +89,8 @@ node {harness_home_dir}/skills/kb-add/kb-add.mjs --survey [--kb <name>]
 It reports:
 
 - `kb`: The knowledge base to which the write will resolve, by the same rules.
+- `scope`, `kind`, `repo`, and `declared`: What that KB declares it is for; `declared` is false unless the declaration is complete.
+- `knowledgeBases`: Every registered KB with its `name`, `path`, `readonly` flag, and the same declaration fields, plus a `configError` when its config could not be read. Choose among them per [KB selection](#kb-selection); the resolved KB is the entry whose `path` matches `kb.path`.
 - `taxonomyPath`: The `.kb/taxonomy.yaml` from which the domains came.
 - `visibility`: `shared` or `private`; a write into a `shared` KB needs `--shared`, per [Shared KBs](#shared-kbs).
 - `domains`: Each declared domain with its `description`, its `provisional` flag, and the `noteCount` at or beneath it.
@@ -108,7 +118,7 @@ Write the note body. Embed cross-references inline when the reference contribute
 
 ### 6. Present the proposal (default mode)
 
-In default mode, present the proposed KB, folder, Diátaxis label, title, tags, sources, and body to the user. Name the domain that the folder matched, that domain's description, and the taxonomy file from which they came, so that the user can see what the placement was measured against. When the folder is a new domain, name it as new and propose the description that you will pass as `--domain-description`. When the survey reported an undeclared folder relevant to the choice, say so. When the survey reported `visibility: shared`, say that the KB is shared and that confirming the proposal writes into it with `--shared`. Wait for confirmation or a redirect. In auto mode, skip this step.
+In default mode, present the proposed KB, folder, Diátaxis label, title, tags, sources, and body to the user. Name the KB's declared scope, so that the user can see what the choice of KB was measured against. Name the domain that the folder matched, that domain's description, and the taxonomy file from which they came, so that the user can see what the placement was measured against. When the folder is a new domain, name it as new and propose the description that you will pass as `--domain-description`. When the survey reported an undeclared folder relevant to the choice, say so. When the survey reported `visibility: shared`, say that the KB is shared and that confirming the proposal writes into it with `--shared`. Wait for confirmation or a redirect. In auto mode, skip this step.
 
 <!-- include: ../_partials/action-items.md / -->
 
@@ -158,9 +168,9 @@ In auto mode, the user learns of an undeclared folder found by the survey from t
 
 On `ok: false`, act on the `error` code:
 
-- `no-kb-resolvable`: The explicit `--kb <name>` did not match any entry in the `kb.yaml` registry. Report the message and propose a corrected name (or, in auto mode, fail visibly with the categorical reason).
-- `missing-destination`: The helper did not discover a `.kb/`, and the invocation did not pass `--kb`. Ask the user where the note should go, passing `--kb <name>` for a specific KB or `--kb @default` for the registry default (or, in auto mode, fail visibly with the categorical reason).
-- `no-default`: `--kb @default` was given but `kb.yaml` does not configure a `default_kb`. Report the message; have the user name a KB explicitly or configure a default.
+- `no-kb-resolvable`: The explicit `--kb <name>` did not match any entry in the `kb.yaml` registry. Report the message and propose the KB from `details.knowledgeBases` whose scope fits the note, per [KB selection](#kb-selection) (or, in auto mode, fail visibly with the categorical reason).
+- `missing-destination`: The helper did not discover a `.kb/`, and the invocation did not pass `--kb`. Propose the KB from `details.knowledgeBases` whose scope fits the note, per [KB selection](#kb-selection), and ask the user to confirm it (or, in auto mode, fail visibly with the categorical reason).
+- `no-default`: `--kb @default` was given but `kb.yaml` does not configure a `default_kb`. Report the message, and propose the KB from `details.knowledgeBases` whose scope fits the note, per [KB selection](#kb-selection).
 - `readonly-kb`: The resolved KB is marked `readonly: true` in `kb.yaml`, so the write was refused. Report the message; have the user choose a writable KB with `--kb <name>`.
 - `shared-kb`: The resolved KB is shared and the invocation did not pass `--shared`. Act per [Shared KBs](#shared-kbs).
 - `invalid-args` / `invalid-title`: Report the helper's message and propose a corrected invocation.

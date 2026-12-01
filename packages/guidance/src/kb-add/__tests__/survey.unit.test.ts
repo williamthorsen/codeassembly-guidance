@@ -118,6 +118,30 @@ describe(surveyKb, () => {
     expect(survey.undeclaredFolders).toEqual([{ path: 'engineering', noteCount: 1 }]);
   });
 
+  it("reports the store's declared scope, kind, and repo", async () => {
+    const kbPath = await makeStore({
+      '.kb/config.yaml': 'scope: Decisions about the app.\nkind: project\nrepo: acme/app\n',
+    });
+
+    const survey = await surveyKb({ kbPath });
+
+    expect(survey).toMatchObject({
+      scope: 'Decisions about the app.',
+      kind: 'project',
+      repo: 'acme/app',
+      declared: true,
+    });
+  });
+
+  it('reports a store without a declaration as undeclared', async () => {
+    const kbPath = await makeStore({});
+
+    const survey = await surveyKb({ kbPath });
+
+    expect(survey).toMatchObject({ scope: null, kind: null, declared: false });
+    expect(survey).not.toHaveProperty('repo');
+  });
+
   it('names the taxonomy path even when the file does not exist', async () => {
     const kbPath = await makeStore({ 'content/assertions/engineering/Tooling.md': NOTE });
 

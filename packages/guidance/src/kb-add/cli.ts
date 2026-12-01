@@ -16,6 +16,7 @@ import { parseTagList } from '../kb-shared/tag-helpers.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { readAll } from '../lib/stream-helpers.ts';
 import { declareDomain } from './declare-domain.ts';
+import { listKnowledgeBases } from './list-knowledge-bases.ts';
 import { prepareNote } from './prepare-note.ts';
 import { surveyKb } from './survey.ts';
 import type { AddFailure, AddResult, ParsedArgs, SurveyResult, WriteArgs } from './types.ts';
@@ -318,11 +319,15 @@ async function resolveKb(input: {
 
   const failure: AddFailure = { ok: false, error: resolved.reason, message: formatKbResolutionFailure(resolved) };
   switch (resolved.reason) {
-    case 'no-kb-resolvable':
-      return { ok: false, failure: { ...failure, details: { requestedKb: resolved.requestedKb } } };
+    case 'no-kb-resolvable': {
+      const knowledgeBases = await listKnowledgeBases(input);
+      return { ok: false, failure: { ...failure, details: { requestedKb: resolved.requestedKb, knowledgeBases } } };
+    }
     case 'missing-destination':
-    case 'no-default':
-      return { ok: false, failure };
+    case 'no-default': {
+      const knowledgeBases = await listKnowledgeBases(input);
+      return { ok: false, failure: { ...failure, details: { knowledgeBases } } };
+    }
     case 'readonly-kb':
       return {
         ok: false,
@@ -346,8 +351,11 @@ async function runSurvey(input: { startDir: string; explicitKb: string | null; h
   }
 
   try {
-    const survey = await surveyKb({ kbPath: resolved.kb.path });
-    return { ok: true, mode: 'survey', kb: resolved.kb, ...survey };
+    const [survey, knowledgeBases] = await Promise.all([
+      surveyKb({ kbPath: resolved.kb.path }),
+      listKnowledgeBases(input),
+    ]);
+    return { ok: true, mode: 'survey', kb: resolved.kb, ...survey, knowledgeBases };
   } catch (error) {
     if (isKbLoaderError(error)) {
       return { ok: false, error: 'invalid-config', message: error.message };
