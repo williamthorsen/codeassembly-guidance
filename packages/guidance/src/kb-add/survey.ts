@@ -5,8 +5,10 @@ import { loadKbConfig, type StoreVisibility } from '@williamthorsen/kb/config';
 import { resolveKbDir, TAXONOMY_FILE } from '@williamthorsen/kb/layout';
 import { loadTaxonomy, resolveDomain } from '@williamthorsen/kb/taxonomy';
 
-/** A store's declared taxonomy compared with the folders that its notes actually occupy. */
-export interface KbSurvey {
+import { type DeclarationReport, reportDeclaration } from './list-knowledge-bases.ts';
+
+/** A store's declaration, and its declared taxonomy compared with the folders that its notes actually occupy. */
+export interface KbSurvey extends DeclarationReport {
   /** Absolute path of `.kb/taxonomy.yaml`, whether or not the file exists. */
   taxonomyPath: string;
   /** The store's effective visibility; a write into a `shared` store requires `--shared`. */
@@ -80,7 +82,13 @@ export async function surveyKb(input: { kbPath: string }): Promise<KbSurvey> {
     .toArray()
     .toSorted(compareByPath);
 
-  return { taxonomyPath: join(input.kbPath, TAXONOMY_FILE), visibility: config.visibility, domains, undeclaredFolders };
+  return {
+    ...reportDeclaration(config),
+    taxonomyPath: join(input.kbPath, TAXONOMY_FILE),
+    visibility: config.visibility,
+    domains,
+    undeclaredFolders,
+  };
 }
 
 // region | Helpers
