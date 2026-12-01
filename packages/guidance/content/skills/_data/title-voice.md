@@ -10,6 +10,7 @@ The rules apply to both authored strings: the ticket string, which becomes the i
   - Ticket: Playback stutters at speeds higher than 32x
   - Change: Fix playback stutter at speeds higher than 32x
 - **The subject, not the occasion.** A change string names what the diff does; a ticket string names the work wanted, or the symptom of a bug. Neither names the review, the meeting, or the conversation that raised it: never "Address review findings" or "Apply feedback".
+- **The work, not the people.** Neither string names a person: not who does the work, who is asked to act, or who raised it. "Request the feature-gate override for the staging site", not "Ask Jane Doe to enable the feature gate". When the work needs the name, the ticket's body states it; a commit message follows [`commit-conventions.md`](../../guidance/rulebooks/commit-conventions.md#commit-body).
 - **Specific over categorical.** "Disambiguate phase name mismatch between agents and factory layers", not "Phase name disambiguation".
 - **No jargon.** Use plain speech and the project's own vocabulary. Never use a term coined to describe the change.
 - **No ephemeral references.** The title must make sense to a reader who has only a `git log`: no ticket ID, pull-request number, review-finding ID, or run identifier. It does not contain a ticket reference; a template adds one to any surface that shows it.

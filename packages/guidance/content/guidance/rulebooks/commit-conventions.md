@@ -2,7 +2,7 @@
 slug: commit-conventions
 description: Commit title and body conventions, the work-type taxonomy, and branch naming. Consult before writing a commit message or naming a branch.
 delivery: skill
-version: '11'
+version: '12'
 ---
 
 # Git commit conventions
@@ -28,6 +28,8 @@ The branch name records the ticket. Include the ID at the end of the commit body
 ## Commit body
 
 **Body voice.** The body is a source that the entry drafter reads, not an entry that a reader meets. Report what the commit did, completely and factually, and leave the selecting to the drafter: It drops what the change's reader would not act on. The drafter also reads the diff, so what the body adds is the intent behind an edit, which the hunks do not show.
+
+**People's names.** A commit message, title and body alike, does not name a person who did the work, asked for it, or raised it: Git history keeps the name permanently, and every reader of the repository sees it. When the work needs the name, the ticket's body states it. Two cases keep a name: a trailer that records attribution, such as `Co-authored-by`, and a change whose subject is the name itself, such as a `CODEOWNERS` entry. The rule covers the merge commit too, whose body `merge-pr` composes from the pull request's `## What`.
 
 ### Body mechanics
 
