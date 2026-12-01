@@ -48,3 +48,7 @@ A finite verb takes the prefix for a second reason: This file reserves verb-led 
 - ❌ `children`, `default`, `retry`, `exists`: A collection, a value, a policy, a function; take `hasChildren`, `isDefault`, `shouldRetry`, `doesExist`
 
 Public and wire surfaces use the bare form when it passes: `ok`, `passed`.
+
+## Workspace packages
+
+Name a workspace package's directory in at most 20 characters, because it is the `{scope}` of every commit title, and the package name prefixes every release tag. Drop each word that the contents or the repository already imply: A LaunchAgent package does not need `scheduled`. The bound excludes a prefix that every package shares, such as `toolbelt.` in `toolbelt.cli`, and the directory name omits it.

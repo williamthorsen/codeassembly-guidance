@@ -86,7 +86,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'williamthorsen-code-layout-preferences',
-    { bodyHash: 'f8fcc4e941d25f6f66224201d7cf82ca1cc953b2164cc8ff859f6cb3b36412de', version: '7' },
+    { bodyHash: 'a0fc02279d9cec5121e8e134d65edc114f1f0619b8965b9116c2eb559fb3d9aa', version: '8' },
   ],
   [
     'williamthorsen-collaboration-preferences',
@@ -102,7 +102,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'williamthorsen-ticketing-preferences',
-    { bodyHash: '187c2dfc550410bf15fd28502ace9129f9ed03da78c611a3aa188da541a16d4d', version: '10' },
+    { bodyHash: '5b7cf87cdcaee45da90f49814f964ab43b6bb4e05ef5afd006d9e20f8b473543', version: '11' },
   ],
   [
     'williamthorsen-tooling-preferences',
