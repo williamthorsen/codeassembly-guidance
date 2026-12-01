@@ -30,6 +30,7 @@ const RULES: ReadonlyArray<TitleRule> = [
   { label: 'the imperative-voice contrast', pattern: /task-oriented/i },
   { label: 'the jargon prohibition', pattern: /coined to describe/i },
   { label: 'the no-backticks rule', pattern: /no backticks/i },
+  { label: 'the people-name prohibition', pattern: /the work, not the people/i },
   { label: 'the ticket-reference prohibition', pattern: /not contain a ticket reference/i },
 ];
 
