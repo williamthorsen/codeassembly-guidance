@@ -1,5 +1,220 @@
 [
   {
+    "version": "0.11.0",
+    "date": "2026-12-01",
+    "sections": [
+      {
+        "title": "🎉 Features",
+        "audience": "all",
+        "items": [
+          {
+            "description": "Adds a \"Records are evidence\" section to the ticket-evaluation guidance read by `design-and-plan`, which directs the agent to judge a proposal on the user need that it serves and on the design's merits, and to propose revising a record when its judgment disagrees with it. (#261)",
+            "hash": "a2cd5d1f9ca9fecdf306447c461355ac17c407ef",
+            "entry": 1
+          },
+          {
+            "description": "Adds a principle to `assess-ticket` and the `ticket-assessor` subagent that a record's statement or silence alone never decides a relevance or advisability verdict. (#261)",
+            "hash": "a2cd5d1f9ca9fecdf306447c461355ac17c407ef",
+            "entry": 2
+          },
+          {
+            "description": "Adds an instruction to the product-development section of the `williamthorsen-workflow-preferences` rulebook to weigh the design doc as evidence rather than authority within an iteration as well as at its end. (#261)",
+            "hash": "a2cd5d1f9ca9fecdf306447c461355ac17c407ef",
+            "entry": 3
+          },
+          {
+            "description": "Adds rules to `accessibility-conventions` that require a field to offer its valid values and to report an invalid value before the action runs, a long action to show its elapsed time, and a mode outside the product, such as test data, to be controlled in a separate affordance with a notice on every view, and extends its \"Consequence at the control\" rule to cover what an action costs, including a cost that stays when the action fails or is cancelled. (#263)",
+            "hash": "826a5c56e49e5fb2fcfa382eaa2e37a3c7f9cb42",
+            "entry": 1
+          },
+          {
+            "description": "Adds six rules to `visual-design-conventions`: marks explained where they are drawn, fixed meanings for danger, warning, and information styles, proximity that places revealed fields inside their choice, centred SVG icons, group headings set apart from their labels, and matching controls side by side. (#263)",
+            "hash": "826a5c56e49e5fb2fcfa382eaa2e37a3c7f9cb42",
+            "entry": 2
+          },
+          {
+            "description": "Adds a vocabulary rule and a closing copy check to `ui-copy-conventions`, and tightens its label rule to require a unique noun that reads without its surroundings and its error rule to require text that the page writes and a statement of what a failed or cancelled attempt changed or cost. (#263)",
+            "hash": "826a5c56e49e5fb2fcfa382eaa2e37a3c7f9cb42",
+            "entry": 3
+          },
+          {
+            "description": "Extends the interface guidance in the plan template used by `plan` and `design-and-plan`, and in `review-criteria`, to name the new input, progress, modes, proximity, hierarchy, severity, and vocabulary rules and to include the copy check of `ui-copy-conventions`. (#263)",
+            "hash": "826a5c56e49e5fb2fcfa382eaa2e37a3c7f9cb42",
+            "entry": 4
+          },
+          {
+            "description": "Renames the output of the `convert-agent-prompt` skill to a prompt-logic file and changes its default output path from `<base>.agent-logic.json` to `<base>.prompt-logic.json`, the name that the `codeassembly-agent-logic` package uses. (#264)",
+            "hash": "099b802e5ac40d4e7e4251594107c616c9f24afb",
+            "entry": 1
+          },
+          {
+            "description": "Adds a section titled \"The developer's focus\" to the `williamthorsen-collaboration-preferences` rulebook, which forbids an agent to bring a debug browser to the front of the developer's screen and directs it to open pages with `Target.createTarget` and `background: true` and to move the current tab with `browser_navigate` rather than call `/json/new`, `Target.activateTarget`, `Page.bringToFront`, or the `new` and `select` actions of `browser_tabs`. (#266)",
+            "hash": "4f46f32402b241f2db02e91d39feb32dd010b68d",
+            "entry": 1
+          },
+          {
+            "description": "Adds a \"Facts about the developer\" section to the shared agent instructions, which directs an agent to treat the facts in a deployed `developer-profile` rulebook as premises of its evaluations and recommendations, to keep them out of public repositories and external requests, and to ask once for a missing fact. (#267)",
+            "hash": "e4ff5b834c9f841c73c0a76580cf3d08051744f7",
+            "entry": 1
+          },
+          {
+            "description": "Adds a rule to `williamthorsen-collaboration-preferences` that directs an agent to hand a command that prompts for input, such as `sudo` or a browser login, to the developer's own terminal rather than through Claude Code's `!` prefix, overriding the harness prompt's suggestion of `! <command>` for an interactive login. (#273)",
+            "hash": "ec4dd7e9d685051d220636756a05261dd3a28635",
+            "entry": 1
+          },
+          {
+            "description": "Adds a selected-state rule to the `visual-design-conventions` rulebook, which states that a toggle's, a radio's, a segmented control's, or a list's selected state never takes the primary action's fill, and adds that condition to the rulebook's browser check and to the screen checks of the `usability-assessor` subagent. (#278)",
+            "hash": "68795688bba6b5e96987ec8ed7fdd5a671bbbe8f",
+            "entry": 1
+          },
+          {
+            "description": "Adds a rule to the `williamthorsen-collaboration-preferences` rulebook that directs an agent to keep its work independent of the developer's use of the machine, such as through a headless browser or input sent by the DevTools protocol, and limits a step that needs exclusive use of the machine or an application to one ask made before the step starts. (#279)",
+            "hash": "e4d445c192dfc63cea2e0a3f5a38afc2911ce68e",
+            "entry": 1
+          },
+          {
+            "description": "Adds a standard demo band for prototype pages, with a controls row that stays at the top of the viewport (the `{id} {title}` line, Previous, Next, Reset, the step caption, the view jumps, the option groups, and a Notes toggle), which the new `band` command of the `index-prototypes` helper writes into a page from a `.band.json` data file and the page's `window.demoHooks`. (#283)",
+            "hash": "746f00970f76de37d36088b060d2067f3bd610e3",
+            "entry": 1
+          },
+          {
+            "description": "Adds the `band-data` and `band-example` commands to the `index-prototypes` helper, which read the band data back out of a page and print a sample of the data with a skeleton of `window.demoHooks` for a builder to adapt. (#283)",
+            "hash": "746f00970f76de37d36088b060d2067f3bd610e3",
+            "entry": 2
+          },
+          {
+            "description": "Directs `prepare-prototype-brief`, `prototype-builder`, and `refine-prototype` to write each page's band with `band` and keep its data beside the page, in place of a band that the builder writes by hand. (#283)",
+            "hash": "746f00970f76de37d36088b060d2067f3bd610e3",
+            "entry": 3
+          },
+          {
+            "description": "Extends `register` to check a page's demo band as well as its `<title>`, reporting `legacy-band` for a hand-written `data-demo` element, `band-missing` for a page without a band, and `band-mismatch` for a band whose data is unreadable, whose first line is not the prototype's `{id} {title}`, or whose markup differs from the rendering of its own data. (#283)",
+            "migration": "Before registering a page that contains a hand-written `data-demo` band, remove that band and the script that drives it, write its content as band data and `window.demoHooks`, and run `band` on the page.",
+            "hash": "746f00970f76de37d36088b060d2067f3bd610e3",
+            "entry": 4
+          },
+          {
+            "description": "Makes desktop the primary viewport of the page that `prepare-prototype-brief` specifies, replacing the phone-width constraint with a usability floor of 360 CSS pixels and a requirement that a layout rule serving a narrow viewport never narrows, hides, or degrades the desktop layout. (#283)",
+            "hash": "746f00970f76de37d36088b060d2067f3bd610e3",
+            "entry": 5
+          },
+          {
+            "description": "Adds a rule to the `command-output-conventions` rulebook that directs an agent to read another tool's structured output, such as `--json` or `--porcelain`, when the tool offers one, and to confirm from the tool's help or a read-only probe that the subcommand emits that form rather than only accepting the flag. (#284)",
+            "hash": "61241d642ac634921fbe8bd43bdeb7638ae0678f",
+            "entry": 1
+          },
+          {
+            "description": "Adds a rule to the title voice in `title-voice.md` that forbids a ticket or change title from naming a person, and directs a name that the work needs to the ticket's body. (#289)",
+            "hash": "f6374611b53d86ed4eb171adda893d4099e80dbe",
+            "entry": 1
+          },
+          {
+            "description": "Adds a \"People's names\" rule to the `commit-conventions` rulebook that forbids a commit title or body, the merge commit's included, from naming a person, except in an attribution trailer such as `Co-authored-by` or in a change whose subject is the name, such as a `CODEOWNERS` entry. (#289)",
+            "hash": "f6374611b53d86ed4eb171adda893d4099e80dbe",
+            "entry": 2
+          },
+          {
+            "description": "Adds who did the work, asked for it, or raised it to the facts that the `entry-drafter` subagent leaves out of the lede and entries of a pull-request description. (#289)",
+            "hash": "f6374611b53d86ed4eb171adda893d4099e80dbe",
+            "entry": 3
+          },
+          {
+            "description": "Adds a \"Workspace packages\" section to `naming-conventions.md` that caps a workspace package's directory name at 20 characters, not counting a prefix that every package shares, and directs the author to drop each word that the package's contents or the repository already imply, because the directory name is the `{scope}` of every commit title and the package name prefixes every release tag. (#292)",
+            "hash": "77236ae5960284cdae8df83ad2424582e4e9dd95",
+            "entry": 1
+          },
+          {
+            "description": "Adds a `--sources` flag to the `kb-add` helper, which takes one URL or reference per use, keeps commas inside a value, drops duplicates, and writes the values to the note's frontmatter `sources` list. (#294)",
+            "hash": "fa4128b8024741a5cb5c5ff7528a3c2ad46ecd40",
+            "entry": 1
+          },
+          {
+            "description": "Updates the `kb-add` skill to have the agent choose the note's sources, show them in the proposal, and include them in the check that it makes before passing `--shared`. (#294)",
+            "hash": "fa4128b8024741a5cb5c5ff7528a3c2ad46ecd40",
+            "entry": 2
+          },
+          {
+            "description": "Directs `kb-add` to choose a note's knowledge base by the `scope` and `kind` declared in each KB's `.kb/config.yaml`, to redirect the write with `--kb` when another KB's scope fits the note better than the discovered KB's, and never to infer a scope from a KB's name, its registry `description`, or its being `default_kb`. (#295)",
+            "hash": "a31e87b8e2ff148dd03167019a10081b6719b523",
+            "entry": 1
+          },
+          {
+            "description": "Adds a `knowledgeBases` list to the `kb-add --survey` output and to the details of the `missing-destination`, `no-default`, and `no-kb-resolvable` failures, which reports every registered KB with its declared `scope`, `kind`, `repo`, and `readonly` flag, and adds the surveyed KB's own declaration to the survey. (#295)",
+            "hash": "a31e87b8e2ff148dd03167019a10081b6719b523",
+            "entry": 2
+          }
+        ]
+      },
+      {
+        "title": "🐛 Bug fixes",
+        "audience": "all",
+        "items": [
+          {
+            "description": "Fixes the issue that the Handoffs section of `williamthorsen-collaboration-preferences` did not treat as a handoff a move that substitutes for one, such as deferring a step to a fresh session or hand-building a substitute for a missing tool, or a step that an earlier handoff or plan had assigned to the developer. (#272)",
+            "hash": "4c8d4c048940531882f9e5d3081173eb43bb1475",
+            "entry": 1
+          },
+          {
+            "description": "Fixes the issue that the action-items sweep inlined by turn-closing skills did not check the draft for a step handed to the developer, such as \"this one's yours\" or a deferral to a fresh session that does not name the invocation that the session runs. (#272)",
+            "hash": "4c8d4c048940531882f9e5d3081173eb43bb1475",
+            "entry": 2
+          },
+          {
+            "description": "Fixes the issue that the proposed-change gate in `review-criteria` and the finding scheme let a review finding make the author's action conditional on a check that the reviewer could run, such as reading a dependency's documentation. (#272)",
+            "hash": "4c8d4c048940531882f9e5d3081173eb43bb1475",
+            "entry": 3
+          },
+          {
+            "description": "Fixes the issue that the blocked-step menu in `review-branch` suggested running a login command through the `!` prefix, which fails when the command prompts for input. (#273)",
+            "hash": "ec4dd7e9d685051d220636756a05261dd3a28635",
+            "entry": 2
+          },
+          {
+            "description": "Fixes the issue that the `option-format` partial did not exclude a release wait, a publish cycle, time in review, or a new branch, worktree, or session from an option's pros and cons, by adding a \"Merits, not logistics\" test that admits a delay only when the bullet names its effect on the code or the total effort. (#274)",
+            "hash": "f57afaafa5cacf69f3e34c47beaccc587d743480",
+            "entry": 1
+          },
+          {
+            "description": "Fixes the issue that an agent answered a developer's question and then kept working in the same turn, by adding a \"Questions end the turn\" section to the `collaborate` skill that directs the agent to stop after the answer and states that a proposal, a correction, agreement with one premise, or a request to plan does not authorize the work. (#275)",
+            "hash": "75c39ea5aefa115726ef302310edcbfe567866bf",
+            "entry": 1
+          },
+          {
+            "description": "Fixes the issue that the `option-format` partial let an agent treat an ask that the developer was still questioning or commenting on as decided, by stating that the gate decides a field only when the agent raises it. (#275)",
+            "hash": "75c39ea5aefa115726ef302310edcbfe567866bf",
+            "entry": 2
+          },
+          {
+            "description": "Fixes the issue that `prototype-builder` skipped its browser check without reporting it when its `prototype-browser` MCP server was not loaded, such as under settings that load only an allowlist of MCP servers, by directing the builder to attach to a headless debug browser of its own with `playwright-core` and to name in its reply each check that did not run, or to reply `Artifact tool unavailable: {output}` when it cannot publish the page. (#286)",
+            "hash": "d22630573bb8d374ec20ff8bea02587db300d151",
+            "entry": 1
+          },
+          {
+            "description": "Fixes the issue that `prepare-prototype-brief` dispatched a builder a second time, into the same limit, when the Artifact tool was not available to that builder, by directing the skill to publish the builder's page from its own session and to leave the lens out of the round only when that publish fails too. (#286)",
+            "hash": "d22630573bb8d374ec20ff8bea02587db300d151",
+            "entry": 2
+          },
+          {
+            "description": "Fixes the issue that the focus rule in `williamthorsen-collaboration-preferences` let an agent skip a check that needed the debug browser, by stating that the rule never justifies skipping a step and by directing the agent to launch the browser with `thor-chrome`, or to ask once for the launch when `thor-chrome` refuses it. (#287)",
+            "hash": "8540c15254edb796382b51e58d37ccee5b6ff54f",
+            "entry": 1
+          }
+        ]
+      },
+      {
+        "title": "📚 Documentation",
+        "audience": "dev",
+        "items": [
+          {
+            "description": "Adds a \"Developer profile\" section to the `codeassembly-guidance` README, which explains with an example that each user writes the `developer-profile` rulebook in a private content source and selects it under `rulebooks.use`. (#267)",
+            "hash": "e4ff5b834c9f841c73c0a76580cf3d08051744f7",
+            "entry": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.10.0",
     "date": "2026-11-24",
     "sections": [
