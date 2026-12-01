@@ -39,7 +39,7 @@ Choose the KB by the note's domain, as the KBs' declared scopes state. Each KB's
 - A `project` KB fits a note whose subject is that `repo`. The working directory's repository is evidence of the subject, not the subject itself: A lesson about general practice learned in one repository belongs in a `domain` KB.
 - Skip a KB that is marked `readonly: true`; it refuses the write.
 - Never infer a KB's scope from its name, its registry `description`, or its being `default_kb`.
-- When the KB that seems to fit is marked `declared: false`, or reports a `configError`, its scope is unknown: Ask the user where the note belongs. In auto mode, report the note uncaptured with the reason, rather than writing it.
+- A KB marked `declared: false`, or one that reports a `configError`, has an unknown scope. When it is the discovered KB and no declared KB's scope fits the note better, keep the discovered KB, and say in the proposal that it does not declare a scope. Never redirect a note to an undeclared KB on your own judgment: Ask the user where the note belongs. In auto mode, report the note uncaptured with the reason, rather than redirect it.
 
 ### Shared KBs
 

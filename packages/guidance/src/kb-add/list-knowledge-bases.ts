@@ -1,4 +1,4 @@
-import { type KbConfig, type KbKind, loadKbConfig } from '@williamthorsen/kb/config';
+import { type KbDeclaredKeys, type KbKind, loadKbConfig } from '@williamthorsen/kb/config';
 import { type KbRegistryEntry, tryLoadKbRegistry } from '@williamthorsen/kb/discovery';
 import { resolveKbDir } from '@williamthorsen/kb/layout';
 import { describeError } from '@williamthorsen/toolbelt.errors';
@@ -45,7 +45,7 @@ export async function listKnowledgeBases(input: { startDir: string; home?: strin
 }
 
 /** Reports the declaration contained in a loaded store config. */
-export function reportDeclaration(config: Pick<KbConfig, 'kind' | 'repo' | 'scope'>): DeclarationReport {
+export function reportDeclaration(config: KbDeclaredKeys): DeclarationReport {
   const scope = config.scope ?? null;
   const kind = config.kind ?? null;
   const declared = scope !== null && kind !== null && (kind !== 'project' || config.repo !== undefined);
