@@ -10,6 +10,7 @@ import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { parseArgs, runAdd } from '../cli.ts';
 import { makeKb } from '../test-utils/make-kb.ts';
 import { NOW } from '../test-utils/now.ts';
+import { writeRegistry } from '../test-utils/write-registry.ts';
 import type { WriteArgs } from '../types.ts';
 
 const FIXTURES = join(import.meta.dirname, 'fixtures');
@@ -299,6 +300,39 @@ describe(runAdd, () => {
 
     expect(result.error).toBe('no-kb-resolvable');
     expect(result.details?.requestedKb).toBe('nonexistent');
+  });
+
+  it.each([
+    { error: 'missing-destination', kbArgs: [] },
+    { error: 'no-default', kbArgs: ['--kb', '@default'] },
+    { error: 'no-kb-resolvable', kbArgs: ['--kb', 'nonexistent'] },
+  ])('lists each registered KB with its declaration on $error', async ({ error, kbArgs }) => {
+    const kbPath = await makeKb();
+    await writeFile(join(kbPath, '.kb', 'config.yaml'), 'scope: Engineering practice.\nkind: domain\n', 'utf8');
+    const homeDir = await writeRegistry({ practice: { path: kbPath } });
+
+    const result = await runAdd({
+      argv: [...kbArgs, '--diataxis', 'howto', '--title', 'Floating'],
+      stdin: makeBodyStream(''),
+      startDir: homeDir,
+      now: NOW,
+      home: homeDir,
+    });
+
+    expect(result).toMatchObject({ ok: false, error });
+    if (result.ok) {
+      return;
+    }
+    expect(result.details?.knowledgeBases).toEqual([
+      {
+        name: 'practice',
+        path: kbPath,
+        readonly: false,
+        scope: 'Engineering practice.',
+        kind: 'domain',
+        declared: true,
+      },
+    ]);
   });
 
   it('writes recordType: assertion and the Diátaxis --diataxis label into extra', async () => {

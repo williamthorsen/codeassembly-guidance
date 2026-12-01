@@ -8,6 +8,7 @@ import type { KbAssertion } from '@williamthorsen/kb/records';
 
 import type { KbResolutionErrorCode, ResolvedKb } from '../kb-shared/resolve-writable-kb.ts';
 import type { DomainPlacement } from './declare-domain.ts';
+import type { KnowledgeBaseListing } from './list-knowledge-bases.ts';
 import type { KbSurvey } from './survey.ts';
 
 /** Parsed command-line invocation of the kb-add helper: a read-only survey, or a note write. */
@@ -92,6 +93,9 @@ export type AddErrorCode =
 export interface AddErrorDetails {
   /** Path of the existing file, set when `error: 'collision'`. */
   existingPath?: string;
+  /** Every registered KB with its declaration, set when a failure leaves the choice of KB to the caller:
+   * `missing-destination`, `no-default`, and `no-kb-resolvable`. */
+  knowledgeBases?: KnowledgeBaseListing[];
   /** Name of the explicit KB that did not resolve, set when `error: 'no-kb-resolvable'` after `--kb` was supplied. */
   requestedKb?: string;
   /** Registry name of the readonly KB that refused the write, set when `error: 'readonly-kb'`. */
@@ -113,6 +117,8 @@ export interface SurveySuccess extends KbSurvey {
   mode: 'survey';
   /** The KB that was surveyed. */
   kb: ResolvedKb;
+  /** Every registered KB with its declaration, from which the caller chooses the destination. */
+  knowledgeBases: KnowledgeBaseListing[];
 }
 
 /** The helper's full stdout payload for a `--survey` invocation; failures are shared with the write path. */
