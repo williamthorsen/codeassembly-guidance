@@ -36,6 +36,9 @@ export interface WriteArgs {
   tags: string[];
   /** Description for a domain that the write declares; with `null`, the write declares it bare. */
   domainDescription: string | null;
+  /** URLs or references from which the note's knowledge came, in the order supplied; written to the note's extra
+   * `sources` field when non-empty. */
+  sources: string[];
   /** Whether the capture ran unconfirmed, which puts a declared domain under `provisional:`. */
   auto: boolean;
   /** Whether the caller opted into writing into a store whose `visibility` is `shared`. */

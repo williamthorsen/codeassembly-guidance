@@ -23,6 +23,9 @@ export function prepareNote(input: { args: WriteArgs; aliases: AliasMap; now: Da
   if (args.diataxis !== null) {
     extra['diataxis'] = args.diataxis;
   }
+  if (args.sources.length > 0) {
+    extra['sources'] = dedupeInOrder(args.sources);
+  }
 
   const record: KbAssertion = {
     recordType: 'assertion',
