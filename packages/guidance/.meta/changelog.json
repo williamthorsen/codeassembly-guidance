@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.11.1",
+    "date": "2026-12-04",
+    "sections": [{ "title": "Notes", "audience": "dev", "items": [{ "description": "Forced version bump." }] }]
+  },
+  {
     "version": "0.11.0",
     "date": "2026-12-01",
     "sections": [
