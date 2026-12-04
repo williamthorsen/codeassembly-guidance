@@ -13,7 +13,7 @@ The round's artifacts follow {skill:index-prototypes}: each prototype at `{set_d
 
 ## Inputs
 
-- **The ticket**, which states the idea and whatever intent is already settled. A ticket written from the [product-idea ticket template](../_data/product-idea-conventions.md) may also supply the parts of the ask and the inputs below, in its optional sections.
+- **The ticket**, which states the idea and whatever intent is already settled. A ticket written from the [product-idea ticket template](../_data/product-idea-conventions.md) may also supply the parts of the ask and the inputs below, in its optional sections. When the ticket states only the idea, step 2 settles its intent and scope first, and the ticket-level `ideation` artifact records them.
 - **The developer's ask**, in their own words: what the prototypes are for, what is decided, what is out of scope, and what a reviewer will look for. Take it as given, and never quote it into the brief unedited: Its vocabulary is the developer's, and the rules below decide what the builders read.
 - **The lenses**: one name and one paragraph each. When the ask does not supply them, propose three to five that diverge on purpose (the primary user, an operator, a hard constraint, a precedent, an audience) and ask.
 - **The deliverable kind**: a self-contained HTML page unless the ask says otherwise.
@@ -85,8 +85,8 @@ List the decisions already taken under "Settled intent," and state that they are
 
 Write the brief in this order, with these headings:
 
-1. **Context.** The ticket, quoted. The developer's motivating picture, restated in plain speech.
-2. **Settled intent.** Bullets. Each is a decision, with its reason when the reason constrains the design.
+1. **Context.** The ticket, quoted. The developer's motivating picture, restated in plain speech, from the idea as written back in the `ideation` artifact when one exists.
+2. **Settled intent.** Bullets. Each is a decision, with its reason when the reason constrains the design. When an `ideation` artifact exists, take the decisions from its `## Settled` and the exclusions from its `## Out of scope`.
 3. **Working terms.** Bullets, each a working term and the concept that it stands for. State that each term is a placeholder, and that the builder chooses its own wording for the concept on the product surface. Omit the section when the brief does not have any working terms.
 4. **Deliverable.** The file and its path per {skill:index-prototypes}; the constraints (self-contained, opens from `file://`, inline CSS and JavaScript, no framework, readable with JavaScript off, desktop as the primary viewport, still usable at 360 CSS pixels wide, every loop bounded by an iteration count or a time limit), stating that a layout rule that serves a narrow viewport never narrows, hides, or degrades the desktop layout; the mechanism that must run; the written scene, as the steps of the demo band; a full-screen mode when the product has an audience view. The demo chrome (the scene, the view jumps, the demo options, the lens note, the data-model note, the API list) is the standard band of {skill:index-prototypes} "The demo band", which the builder writes with its `band` command from the band data and the page's scene hooks, with the id from the dispatch block and the prototype's title as the data's `id` and `title`. The page's `<title>` is `{set title} - {id} {title}`, with the set title and the id from the dispatch block.
 5. **Sections.** Numbered, each a noun phrase plus what it contains and a length bound. None asks for persuasion; one is the scene, exhibited; one is the data-model note when the product stores data; one is the API list when the product has an API.
@@ -125,7 +125,25 @@ Resolve the set directory and the scratch directory per {skill:index-prototypes}
 
 ### 2. Gather the inputs
 
-Take the ticket and the ask. Propose lenses when the ask lacks them. Take the write allowance from the ask, and apply the default when the ask does not state one. Choose the set title (or read it from the manifest), a slug per lens, and the set's note labels, per {skill:index-prototypes} "The set", before anything is built, and resolve the slugs' ids per the same section, in the order of the lens sections.
+**Settle the idea first.** Skip this part when the ticket contains a `## Settled` section, when a ticket not written from the template states at least one decision about what the product does or does not do, or when the ticket directory contains an `ideation` artifact, and say in one line which of the three applies. Otherwise, settle the idea before anything else in this step:
+
+1. Write the idea back to the developer in plain speech: what the product is, whom it serves, and the picture that motivates it. Propose three to five roles from which to evaluate it, other than the builders', such as the primary user, an operator, and a skeptic, with others that the idea calls for. Each role is `{name}: {one-line description}`. The roles judge the idea; they are not the lenses, which come later in this step. Confirm the idea and the roles in one confirmation, and revise until the developer confirms both.
+2. Write the confirmed idea to `{scratch_dir}/idea.md`. Dispatch one {subagent:idea-evaluator} per role, all in one message, because evaluators do not share a browser. Send one {tool:Task} call per role, `subagent_type: idea-evaluator`, with this block and nothing else composed into it:
+
+   ```dispatch
+   ticket: {ticket artifact path, or ticket URL or reference}
+   idea: {scratch_dir}/idea.md
+   role: {name}: {one-line description}
+   output: {scratch_dir}/evaluation-{role slug}.md
+   ```
+
+   Dispatch an evaluator once more when it returns `failed` or without its file, and report a second failure.
+
+3. Read the evaluations, and present their needs, objections, and questions, merged and attributed to their roles, with a proposed `## Settled` and `## Out of scope`. Settle both with the developer in one confirmation, whose wording says that approval also adds the two sections to the ticket: The edit is remote state, and the approval is the developer's consent to it. Revise until the developer approves, or until the developer settles the sections and declines the edit.
+4. Save the outcome with {skill:save-artifact} as a ticket-level `ideation` artifact, with the ticket's title as its slug, and the sections `## Idea` (the idea as written back), `## Evaluations` (one `###` per role, each evaluation inlined unedited), `## Settled`, and `## Out of scope`. Save it whether or not the developer approved the edit: It is the record that a later session reads.
+5. With the developer's approval, write `## Settled` and `## Out of scope` into the ticket per the [platform-specific write](../_data/ticket-source-resolution.md#platform-specific-write), including its handling of a source without a write target. Place a missing section after `## Idea`, in the template's order. When `## Out of scope` already contains entries, keep them and add the settled ones; the confirmation shows the merged section.
+
+Then take the ticket and the ask. Propose lenses when the ask lacks them. Take the write allowance from the ask, and apply the default when the ask does not state one. Choose the set title (or read it from the manifest), a slug per lens, and the set's note labels, per {skill:index-prototypes} "The set", before anything is built, and resolve the slugs' ids per the same section, in the order of the lens sections.
 
 ### 3. Compose and check the brief
 
