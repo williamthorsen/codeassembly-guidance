@@ -90,6 +90,30 @@ describe('entry points', () => {
     expect(content).toContain('with `as a spike` after the ticket ref');
   });
 
+  it('routes a ticket by the product-idea template to the prototype round, alongside the judged match', async () => {
+    const content = await readContentFile(ENTRY_POINTS);
+    const route = content.split('\n').find((line) => line.startsWith('9. **Prototype round.**'));
+    expect(route).toMatch(
+      /contains the `## Idea` section of the \[product-idea ticket template\]\(\S*product-idea-conventions\.md\)/,
+    );
+    expect(route).toContain('the ticket is written from the product-idea template');
+    expect(route).toContain('the ticket calls for two or more competing prototypes of one idea, judged by reading it');
+  });
+
+  it.each([ENTRY_POINTS, 'skills/create-ticket/SKILL.md', 'skills/prepare-prototype-brief/SKILL.md'])(
+    'points %s to the product-idea ticket template',
+    async (path) => {
+      const content = await readContentFile(path);
+      expect(content).toContain('product-idea-conventions.md)');
+    },
+  );
+
+  it('requires the `## Idea` section in the product-idea ticket template', async () => {
+    const content = await readContentFile('skills/_data/product-idea-conventions.md');
+    expect(content).toContain('\n## Idea\n');
+    expect(content).toContain('`## Idea` is the only required section.');
+  });
+
   it('applies the data file from start-ticket and asks for a ref that the branch does not encode', async () => {
     const content = await readContentFile('skills/start-ticket/SKILL.md');
     expect(content).toContain('entry-points.md');
