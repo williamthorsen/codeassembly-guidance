@@ -5,7 +5,7 @@ A product-idea ticket states an idea for a product that a round of competing pro
 ## Product-idea ticket template
 
 ```markdown
-# {The idea, in a few words}
+# {Prototype …: the idea as an imperative task, per title voice}
 
 ## Idea
 
