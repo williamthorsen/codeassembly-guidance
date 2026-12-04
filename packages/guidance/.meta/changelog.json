@@ -1,5 +1,42 @@
 [
   {
+    "version": "0.12.0",
+    "date": "2026-12-04",
+    "sections": [
+      {
+        "title": "🎉 Features",
+        "audience": "all",
+        "items": [
+          {
+            "description": "Adds a product-idea mode to `create-ticket`, which writes the ticket from the new product-idea template when a request describes an idea to explore through a round of competing prototypes. (#299)",
+            "hash": "abaa95ed746109def3cb465a9b0d206c731b0074",
+            "entry": 1
+          },
+          {
+            "description": "Makes `start-ticket` route a ticket that contains the product-idea template's `## Idea` section to the prototype round, whether or not the ticket's wording calls for competing prototypes. (#299)",
+            "hash": "abaa95ed746109def3cb465a9b0d206c731b0074",
+            "entry": 2
+          },
+          {
+            "description": "Lets `prepare-prototype-brief` take what is settled, what is out of scope, the lenses, the deliverable kind, and the write allowance from the optional sections of a product-idea ticket. (#299)",
+            "hash": "abaa95ed746109def3cb465a9b0d206c731b0074",
+            "entry": 3
+          },
+          {
+            "description": "Adds a step to `prepare-prototype-brief` that runs when neither the ticket nor the developer's ask states a decision about the product, writing the idea back to the developer, dispatching the new `idea-evaluator` subagent once per role, and settling intent and scope before any lenses are proposed, with the result recorded in an `ideation` artifact and, on the developer's approval, in the ticket's `## Settled` and `## Out of scope` sections. (#300)",
+            "hash": "30a436efad8cd33e21cc8faeaa0779df0f9b96fc",
+            "entry": 1
+          },
+          {
+            "description": "Points the Idea and Opinions stages of product development in the `williamthorsen-workflow-preferences` rulebook to the ideation step of `prepare-prototype-brief`, and adds the `ideation` artifact to those that the end vision cites. (#300)",
+            "hash": "30a436efad8cd33e21cc8faeaa0779df0f9b96fc",
+            "entry": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.11.1",
     "date": "2026-12-04",
     "sections": [{ "title": "Notes", "audience": "dev", "items": [{ "description": "Forced version bump." }] }]

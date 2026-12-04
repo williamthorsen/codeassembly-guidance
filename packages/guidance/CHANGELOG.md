@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.12.0 — 2026-12-04
+
+### 🎉 Features
+
+- Adds a product-idea mode to `create-ticket`, which writes the ticket from the new product-idea template when a request describes an idea to explore through a round of competing prototypes. (#299)
+- Makes `start-ticket` route a ticket that contains the product-idea template's `## Idea` section to the prototype round, whether or not the ticket's wording calls for competing prototypes. (#299)
+- Lets `prepare-prototype-brief` take what is settled, what is out of scope, the lenses, the deliverable kind, and the write allowance from the optional sections of a product-idea ticket. (#299)
+- Adds a step to `prepare-prototype-brief` that runs when neither the ticket nor the developer's ask states a decision about the product, writing the idea back to the developer, dispatching the new `idea-evaluator` subagent once per role, and settling intent and scope before any lenses are proposed, with the result recorded in an `ideation` artifact and, on the developer's approval, in the ticket's `## Settled` and `## Out of scope` sections. (#300)
+- Points the Idea and Opinions stages of product development in the `williamthorsen-workflow-preferences` rulebook to the ideation step of `prepare-prototype-brief`, and adds the `ideation` artifact to those that the end vision cites. (#300)
+
 ## 0.11.1 — 2026-12-04
 
 ### Notes
