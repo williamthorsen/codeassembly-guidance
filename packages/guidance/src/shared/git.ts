@@ -1,5 +1,6 @@
 /** The git adapter for the shared helpers: every git invocation that they make, with its parsing. */
 import { execFile, execFileSync } from 'node:child_process';
+import path from 'node:path';
 import { promisify } from 'node:util';
 
 import { describeError } from '@williamthorsen/toolbelt.errors';
@@ -10,6 +11,11 @@ import { isRecord } from '../lib/type-guards.ts';
 export interface SharedGit {
   /** Returns the checked-out branch name, or an empty string on a detached HEAD. Throws when git fails. */
   findCurrentBranch(cwd: string): Promise<string>;
+  /**
+   * Returns the repository's main checkout, which is the same from every linked worktree, or a bare repository's own
+   * directory. Returns undefined when git cannot supply one, as outside a repository.
+   */
+  findMainWorktree(cwd: string): Promise<string | undefined>;
   /** Returns the named remote's fetch URL, or undefined when git reports an empty one. Throws when git fails. */
   findRemoteUrl(cwd: string, name: string): Promise<string | undefined>;
   /** Returns the working-tree root containing `startDir`, or git's own diagnostic when it cannot supply one. */
@@ -30,6 +36,7 @@ export type TopLevelResult = { readonly root: string } | { readonly failure: str
 /** The adapter that runs git. */
 export const realGit: SharedGit = {
   findCurrentBranch,
+  findMainWorktree,
   findRemoteUrl,
   findTopLevel,
   listRemotes,
@@ -61,6 +68,31 @@ function describeGitFailure(error: unknown): string {
 async function findCurrentBranch(cwd: string): Promise<string> {
   const { stdout } = await execFileAsync('git', ['-C', cwd, 'branch', '--show-current']);
   return stdout.trim();
+}
+
+/**
+ * Resolves the main checkout from the common git dir. A submodule's common dir is under the superproject's
+ * `.git/modules/`, and its config's `core.worktree` names the checkout; a repository's common dir is the checkout's
+ * `.git`; any other common dir is a bare repository.
+ */
+async function findMainWorktree(cwd: string): Promise<string | undefined> {
+  let commonDir: string;
+  try {
+    const { stdout } = await execFileAsync('git', [
+      '-C',
+      cwd,
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-common-dir',
+    ]);
+    commonDir = stdout.trim();
+  } catch {
+    return undefined;
+  }
+  if (commonDir === '') return undefined;
+  const coreWorktree = await readConfigFile(path.join(commonDir, 'config'), 'core.worktree');
+  if (coreWorktree !== undefined) return path.resolve(commonDir, coreWorktree);
+  return path.basename(commonDir) === '.git' ? path.dirname(commonDir) : commonDir;
 }
 
 /** Runs `git remote get-url` for the named remote. */
@@ -103,6 +135,16 @@ async function readConfig(cwd: string, key: string): Promise<string | undefined>
       return undefined;
     }
     throw error;
+  }
+}
+
+/** Runs `git config --file --get`, returning undefined when the key is not set or git cannot read the file. */
+async function readConfigFile(file: string, key: string): Promise<string | undefined> {
+  try {
+    const { stdout } = await execFileAsync('git', ['config', '--file', file, '--get', key]);
+    return stdout.trim();
+  } catch {
+    return undefined;
   }
 }
 

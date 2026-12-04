@@ -8,6 +8,8 @@ export interface FakeGitAnswers {
   config?: Map<string, string>;
   /** Errors that the named methods throw in place of answering. */
   errors?: Partial<Record<keyof SharedGit, Error>>;
+  /** The main checkout; omitted, it answers as a directory outside any repository. */
+  mainWorktree?: string;
   /** The remotes, in the order that git lists them. */
   remotes?: ReadonlyArray<{ name: string; url: string }>;
   topLevel?: TopLevelResult;
@@ -28,6 +30,7 @@ export function makeFakeGit(answers: FakeGitAnswers = {}): SharedGit {
   const config = answers.config ?? new Map<string, string>();
   return {
     findCurrentBranch: () => answerWith(errors.findCurrentBranch, () => answers.branch ?? 'main'),
+    findMainWorktree: () => answerWith(errors.findMainWorktree, () => answers.mainWorktree),
     findRemoteUrl: (_cwd, name) =>
       answerWith(errors.findRemoteUrl, () => {
         const remote = remotes.find((entry) => entry.name === name);

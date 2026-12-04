@@ -48,6 +48,56 @@ describe('realGit', () => {
     });
   });
 
+  describe('findMainWorktree', () => {
+    it('returns the checkout from its main worktree', async () => {
+      const repo = initRepo('my-repo');
+
+      await expect(realGit.findMainWorktree(repo)).resolves.toBe(repo);
+    });
+
+    it('returns the main checkout from a linked worktree', async () => {
+      const repo = initRepo('my-repo');
+      const linked = path.join(scratch, '2');
+      gitIn(repo, 'worktree', 'add', '--quiet', linked, '-b', 'linked');
+
+      await expect(realGit.findMainWorktree(linked)).resolves.toBe(repo);
+    });
+
+    it("returns a submodule's checkout, not its name, from the checkout and a linked worktree", async () => {
+      const source = initRepo('source');
+      const superproject = initRepo('super');
+      gitIn(
+        superproject,
+        '-c',
+        'protocol.file.allow=always',
+        'submodule',
+        'add',
+        '--quiet',
+        '--name',
+        'renamed',
+        source,
+        'vendor/other-dir',
+      );
+      const checkout = path.join(superproject, 'vendor', 'other-dir');
+      const linked = path.join(scratch, '7');
+      gitIn(checkout, 'worktree', 'add', '--quiet', linked, '-b', 'linked');
+
+      await expect(realGit.findMainWorktree(checkout)).resolves.toBe(checkout);
+      await expect(realGit.findMainWorktree(linked)).resolves.toBe(checkout);
+    });
+
+    it("returns a bare repository's own directory", async () => {
+      const bare = path.join(scratch, 'repo.git');
+      git('init', '--quiet', '--bare', bare);
+
+      await expect(realGit.findMainWorktree(bare)).resolves.toBe(bare);
+    });
+
+    it('returns undefined outside a repository', async () => {
+      await expect(realGit.findMainWorktree(scratch)).resolves.toBeUndefined();
+    });
+  });
+
   describe('listRemotes and findRemoteUrl', () => {
     it('lists the remotes and returns a remote URL', async () => {
       git('init', '--quiet');
@@ -104,7 +154,31 @@ describe('realGit', () => {
 
   /** Runs git in the scratch directory. */
   function git(...args: string[]): void {
-    execFileSync('git', ['-C', scratch, ...args], { stdio: 'ignore' });
+    gitIn(scratch, ...args);
+  }
+
+  /** Runs git in the given directory. */
+  function gitIn(dir: string, ...args: string[]): void {
+    execFileSync('git', ['-C', dir, ...args], { stdio: 'ignore' });
+  }
+
+  /** Creates a repository with one commit in a subdirectory of the scratch directory and returns its path. */
+  function initRepo(name: string): string {
+    const dir = path.join(scratch, name);
+    git('init', '--quiet', '--initial-branch=main', dir);
+    gitIn(
+      dir,
+      '-c',
+      'user.email=test@example.com',
+      '-c',
+      'user.name=Test',
+      'commit',
+      '--quiet',
+      '--allow-empty',
+      '-m',
+      'seed',
+    );
+    return dir;
   }
 
   // endregion | Helpers
