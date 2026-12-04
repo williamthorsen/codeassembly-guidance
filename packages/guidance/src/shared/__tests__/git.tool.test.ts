@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -91,6 +91,17 @@ describe('realGit', () => {
       git('init', '--quiet', '--bare', bare);
 
       await expect(realGit.findMainWorktree(bare)).resolves.toBe(bare);
+    });
+
+    it('returns the parent of a bare repository kept in a hidden directory beside its worktrees', async () => {
+      const source = initRepo('source');
+      const project = path.join(scratch, 'proj');
+      git('clone', '--quiet', '--bare', source, path.join(project, '.bare'));
+      await writeFile(path.join(project, '.git'), 'gitdir: ./.bare\n');
+      const linked = path.join(project, 'main-wt');
+      gitIn(project, 'worktree', 'add', '--quiet', linked, 'main');
+
+      await expect(realGit.findMainWorktree(linked)).resolves.toBe(project);
     });
 
     it('returns undefined outside a repository', async () => {

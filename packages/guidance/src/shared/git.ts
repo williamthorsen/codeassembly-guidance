@@ -13,7 +13,7 @@ export interface SharedGit {
   findCurrentBranch(cwd: string): Promise<string>;
   /**
    * Returns the repository's main checkout, which is the same from every linked worktree, or a bare repository's own
-   * directory. Returns undefined when git cannot supply one, as outside a repository.
+   * directory, or the parent of a hidden one. Returns undefined when git cannot supply one, as outside a repository.
    */
   findMainWorktree(cwd: string): Promise<string | undefined>;
   /** Returns the named remote's fetch URL, or undefined when git reports an empty one. Throws when git fails. */
@@ -72,8 +72,9 @@ async function findCurrentBranch(cwd: string): Promise<string> {
 
 /**
  * Resolves the main checkout from the common git dir. A submodule's common dir is under the superproject's
- * `.git/modules/`, and its config's `core.worktree` names the checkout; a repository's common dir is the checkout's
- * `.git`; any other common dir is a bare repository.
+ * `.git/modules/`, and its config's `core.worktree` names the checkout. A hidden common dir, such as a checkout's
+ * `.git` or a bare repository kept in `.bare` beside its worktrees, stands for its parent; any other common dir is a
+ * bare repository that names itself.
  */
 async function findMainWorktree(cwd: string): Promise<string | undefined> {
   let commonDir: string;
@@ -92,7 +93,7 @@ async function findMainWorktree(cwd: string): Promise<string | undefined> {
   if (commonDir === '') return undefined;
   const coreWorktree = await readConfigFile(path.join(commonDir, 'config'), 'core.worktree');
   if (coreWorktree !== undefined) return path.resolve(commonDir, coreWorktree);
-  return path.basename(commonDir) === '.git' ? path.dirname(commonDir) : commonDir;
+  return path.basename(commonDir).startsWith('.') ? path.dirname(commonDir) : commonDir;
 }
 
 /** Runs `git remote get-url` for the named remote. */
