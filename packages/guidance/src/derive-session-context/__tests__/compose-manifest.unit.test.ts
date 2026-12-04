@@ -348,28 +348,40 @@ describe(composeManifest, () => {
       expect(manifest.default_branch).toBe('upstream/trunk');
     });
 
-    it('falls back to repository.slug then to working-dir basename for project_slug', () => {
-      const fromRepo = composeManifest({
-        preferences: { repository: { slug: 'repo-slug' } },
-        projectStage: NO_STAGE,
-        subdirectoryStages: [],
-        branchName: 'main',
-        cwd: '/anything',
-        home: HOME,
-        now: NOW,
-      });
-      expect(fromRepo.project_slug).toBe('repo-slug');
+    it('takes project_slug from the preferences, then the main checkout, then the working directory', () => {
+      function compose(preferences: ResolvedPreferences, mainWorktreeDir?: string): string {
+        return composeManifest({
+          preferences,
+          projectStage: NO_STAGE,
+          subdirectoryStages: [],
+          branchName: 'main',
+          cwd: '/Users/test/repos/my-repo.worktrees/2',
+          home: HOME,
+          now: NOW,
+          mainWorktreeDir,
+        }).project_slug;
+      }
 
-      const fromCwd = composeManifest({
+      expect(compose({ project: { slug: 'project-slug' }, repository: { slug: 'repo-slug' } }, '/r/my-repo')).toBe(
+        'project-slug',
+      );
+      expect(compose({ repository: { slug: 'repo-slug' } }, '/r/my-repo')).toBe('repo-slug');
+      expect(compose({}, '/r/my-repo')).toBe('my-repo');
+      expect(compose({})).toBe('2');
+    });
+
+    it("drops the .git suffix of a bare repository's directory from project_slug", () => {
+      const manifest = composeManifest({
         preferences: {},
         projectStage: NO_STAGE,
         subdirectoryStages: [],
         branchName: 'main',
-        cwd: '/Users/test/repos/codeassembly',
+        cwd: '/r/wt',
         home: HOME,
         now: NOW,
+        mainWorktreeDir: '/r/my-repo.git',
       });
-      expect(fromCwd.project_slug).toBe('codeassembly');
+      expect(manifest.project_slug).toBe('my-repo');
     });
 
     it('expands ~ in artifact base_dir against home', () => {
