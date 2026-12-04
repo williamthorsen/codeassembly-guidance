@@ -36,6 +36,8 @@ export function composeManifest(input: {
   cwd: string;
   home: string;
   now: Date;
+  /** The repository's main checkout, which names the project when the preferences do not. */
+  mainWorktreeDir?: string | undefined;
   remoteUrl?: string | null;
 }): BranchManifest {
   const { preferences, projectStage, subdirectoryStages, branchName, cwd, home, now, remoteUrl = null } = input;
@@ -45,7 +47,7 @@ export function composeManifest(input: {
     ticketRefPrefix === undefined ? { branchName } : { branchName, ticketRefPrefix },
   );
 
-  const projectSlug = preferences.project?.slug ?? preferences.repository?.slug ?? path.basename(cwd);
+  const projectSlug = resolveProjectSlug(preferences, input.mainWorktreeDir ?? cwd);
 
   const scm = preferences.scm ?? DEFAULT_SCM;
 
@@ -113,6 +115,17 @@ export function resolveArtifactBaseDir(rawBaseDir: string, cwd: string, home: st
 }
 
 // region | Helpers
+
+/**
+ * Resolves the project slug from the preferences, falling back to the name of `projectDir`, without the `.git` suffix
+ * that a bare repository's directory takes.
+ */
+function resolveProjectSlug(preferences: ResolvedPreferences, projectDir: string): string {
+  const configured = preferences.project?.slug ?? preferences.repository?.slug;
+  if (configured !== undefined) return configured;
+  const name = path.basename(projectDir);
+  return name.endsWith('.git') && name !== '.git' ? name.slice(0, -'.git'.length) : name;
+}
 
 /**
  * Resolves the ticket base URL from preferences and, when a ticket id is also known, the full ticket URL built from

@@ -180,6 +180,11 @@ async function composeFromPreferences(input: {
   const subdirectoryStages = readSubdirectoryStages(projectPreferences, projectStage);
   const remoteName = readResult.preferences.repository?.default_remote?.name ?? DEFAULT_REMOTE_NAME;
   const remoteUrl = await resolveRemoteUrl(input.git, input.cwd, remoteName);
+  const { project, repository } = readResult.preferences;
+  const mainWorktreeDir =
+    project?.slug === undefined && repository?.slug === undefined
+      ? await input.git.findMainWorktree(input.cwd)
+      : undefined;
   return composeManifest({
     preferences: readResult.preferences,
     projectStage,
@@ -188,6 +193,7 @@ async function composeFromPreferences(input: {
     cwd: input.cwd,
     home: input.home,
     now: input.now,
+    mainWorktreeDir,
     remoteUrl,
   });
 }
