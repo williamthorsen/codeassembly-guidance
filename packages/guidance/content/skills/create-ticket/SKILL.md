@@ -62,6 +62,8 @@ Create the ticket body describing WHAT needs to be done: problem, context, and a
 
 **Spike mode.** If the ticket describes a spike, use the spike ticket template in [spike conventions](../_data/spike-conventions.md) in place of the skeleton above.
 
+**Product-idea mode.** If the request describes a product idea to explore through a round of competing prototypes, use the product-idea ticket template in [product-idea conventions](../_data/product-idea-conventions.md) in place of the skeleton above.
+
 <!-- include: ../_partials/ticket-composition.md / -->
 
 `create-ticket` does not produce a plan, so _the implementation_ is derived when the work is later planned; state the subject and outcomes, and leave mechanism for that step.

@@ -13,7 +13,7 @@ The round's artifacts follow {skill:index-prototypes}: each prototype at `{set_d
 
 ## Inputs
 
-- **The ticket**, which states the idea and whatever intent is already settled.
+- **The ticket**, which states the idea and whatever intent is already settled. A ticket written from the [product-idea ticket template](../_data/product-idea-conventions.md) may also supply the parts of the ask and the inputs below, in its optional sections.
 - **The developer's ask**, in their own words: what the prototypes are for, what is decided, what is out of scope, and what a reviewer will look for. Take it as given, and never quote it into the brief unedited: Its vocabulary is the developer's, and the rules below decide what the builders read.
 - **The lenses**: one name and one paragraph each. When the ask does not supply them, propose three to five that diverge on purpose (the primary user, an operator, a hard constraint, a precedent, an audience) and ask.
 - **The deliverable kind**: a self-contained HTML page unless the ask says otherwise.
