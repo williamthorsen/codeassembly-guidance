@@ -38,7 +38,7 @@ A product-idea ticket states an idea for a product that a round of competing pro
 
 `## Idea` is the only required section. Each optional section supplies one input of {skill?:prepare-prototype-brief}, which applies the default stated in its own "Inputs" section to a section that the ticket omits:
 
-- `## Settled`, `## Out of scope`, and `## What the reviewer looks for`: the parts of the developer's ask that state what is decided, what is out of scope, and what a reviewer will look for.
+- `## Settled`, `## Out of scope`, and `## What the reviewer looks for`: the parts of the developer's ask that state what is decided, what is out of scope, and what a reviewer will look for. When a ticket does not contain `## Settled`, {skill?:prepare-prototype-brief} settles the idea first, in its step 2, and with the developer's approval adds `## Settled` and `## Out of scope` to the ticket.
 - `## Lenses`: the lenses.
 - `## Deliverable`: the deliverable kind.
 - `## Write allowance`: the write allowance.

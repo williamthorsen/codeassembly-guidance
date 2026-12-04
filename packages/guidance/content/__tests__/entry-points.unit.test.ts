@@ -100,6 +100,14 @@ describe('entry points', () => {
     expect(route).toContain('the ticket calls for two or more competing prototypes of one idea, judged by reading it');
   });
 
+  it('counts an `ideation` artifact as a prototype-round artifact', async () => {
+    const content = await readContentFile(ENTRY_POINTS);
+    const route = content.split('\n').find((line) => line.startsWith('9. **Prototype round.**'));
+    expect(route).toContain('`idea-decisions`, `ideation`, or `refinement-log` artifact');
+    const conflict = content.split('\n').find((line) => line.startsWith('- **Conflicting evidence.**'));
+    expect(conflict).toContain('`idea-decisions`, `ideation`, or `refinement-log` artifact');
+  });
+
   it.each([ENTRY_POINTS, 'skills/create-ticket/SKILL.md', 'skills/prepare-prototype-brief/SKILL.md'])(
     'points %s to the product-idea ticket template',
     async (path) => {

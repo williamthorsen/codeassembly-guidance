@@ -2,7 +2,7 @@
 slug: williamthorsen-workflow-preferences
 description: William Thorsen's personal preferences for how work moves -- scope, branches and worktrees, guidance capture, and the arc of product development.
 delivery: ambient
-version: '18'
+version: '19'
 ---
 
 # William Thorsen's workflow preferences
@@ -41,11 +41,11 @@ Let a condition displace the default: an upstream that is unowned, unresponsive,
 
 When the developer starts a product, move the work through these stages in order, each producing one thing. Skip a stage when the product is small enough that its output is already obvious, and say which stage and why.
 
-1. Idea: Write the idea back to the developer and record it in the design doc.
-2. Opinions: Evaluate the idea from other roles and record the evaluations with it.
+1. Idea: Write the idea back to the developer through the ideation step of `prepare-prototype-brief`, which records it in an `ideation` artifact, and the settled intent and scope on the ticket, until the design doc exists.
+2. Opinions: Evaluate the idea from other roles in the same step, and record the evaluations in the `ideation` artifact.
 3. Brief: Flesh the idea out into a brief for a prototype round.
 4. Prototypes: Build competing prototypes of a rich feature set through `prepare-prototype-brief`, judge them through `index-prototypes`, decide every idea in the round's idea table through `prepare-prototype-brief`, and synthesize the prototypes through `refine-prototype`, which transfers the kept and adapted ideas to the winner, applies the developer's commands at sketch speed, and records each accepted change in a `refinement-log` artifact. A verdict on a prototype does not decide its ideas: Each idea is kept, adapted, deferred, or dropped by the developer's answer. Prototyping a rich feature set is how the product that could emerge becomes visible, so run the round before writing the vision.
-5. End vision: Write the purpose, the non-goals, the project's declared stage (maturity, sensitivity, and audience), the decisions with their reasons, and a rough structure from what the prototypes taught, citing the round's `idea-decisions` and `refinement-log` artifacts, and get the developer's approval. Record every decision on an idea in the design doc, so that a later session sees why an idea is absent.
+5. End vision: Write the purpose, the non-goals, the project's declared stage (maturity, sensitivity, and audience), the decisions with their reasons, and a rough structure from what the prototypes taught, citing the round's `ideation`, `idea-decisions`, and `refinement-log` artifacts, and get the developer's approval. Record every decision on an idea in the design doc, so that a later session sees why an idea is absent.
 6. MVP: Build the smallest product that does the product's one job. Put a prototype feature in it when the product cannot do that job without the feature, and leave the rest for increments.
 7. Increments: Add features one iteration at a time.
 
