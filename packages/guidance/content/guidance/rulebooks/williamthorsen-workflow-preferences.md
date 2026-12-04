@@ -41,7 +41,7 @@ Let a condition displace the default: an upstream that is unowned, unresponsive,
 
 When the developer starts a product, move the work through these stages in order, each producing one thing. Skip a stage when the product is small enough that its output is already obvious, and say which stage and why.
 
-1. Idea: Write the idea back to the developer through the ideation step of `prepare-prototype-brief`, which records it on the ticket and in an `ideation` artifact until the design doc exists.
+1. Idea: Write the idea back to the developer through the ideation step of `prepare-prototype-brief`, which records it in an `ideation` artifact, and the settled intent and scope on the ticket, until the design doc exists.
 2. Opinions: Evaluate the idea from other roles in the same step, and record the evaluations in the `ideation` artifact.
 3. Brief: Flesh the idea out into a brief for a prototype round.
 4. Prototypes: Build competing prototypes of a rich feature set through `prepare-prototype-brief`, judge them through `index-prototypes`, decide every idea in the round's idea table through `prepare-prototype-brief`, and synthesize the prototypes through `refine-prototype`, which transfers the kept and adapted ideas to the winner, applies the developer's commands at sketch speed, and records each accepted change in a `refinement-log` artifact. A verdict on a prototype does not decide its ideas: Each idea is kept, adapted, deferred, or dropped by the developer's answer. Prototyping a rich feature set is how the product that could emerge becomes visible, so run the round before writing the vision.
