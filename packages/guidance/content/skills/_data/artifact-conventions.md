@@ -125,7 +125,7 @@ When the deriver is not available (e.g., standalone scripts without Node.js), th
 2. If not found there, read from `~/.agents/preferences.yaml`
 3. If still not found, use the default base directory
 4. If `base_dir` is relative, resolve from project root. If absolute, use as-is.
-5. Read `project.slug` from `.agents/preferences.yaml`, falling back to `~/.agents/preferences.yaml`, then the bare directory name of the working directory.
+5. Read `project.slug` from `.agents/preferences.yaml`, falling back to `~/.agents/preferences.yaml`, then the directory name of the repository's main checkout, which is the same from every linked worktree and is a submodule's own checkout. Outside a repository, use the directory name of the working directory.
 
 ### Reader tolerance and authoring-time validation
 
@@ -613,4 +613,4 @@ Every level degrades gracefully:
 - Missing project `.agents/preferences.yaml` -> fall back to global `~/.agents/preferences.yaml`
 - Missing global preferences -> fall back to the default base directory
 - Missing `{base_dir}/` directory -> created automatically on first artifact save
-- Missing `project.slug` in preferences -> use the bare directory name of the working directory
+- Missing `project.slug` and `repository.slug` in preferences -> use the directory name of the repository's main checkout, per step 5 of the manual fallback
