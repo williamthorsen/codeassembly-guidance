@@ -12,6 +12,9 @@ disposition-challenger:
 handoff-reviewer:
   model: sonnet
 
+idea-evaluator:
+  model: inherit
+
 plan-reviewer:
   model: sonnet
 
