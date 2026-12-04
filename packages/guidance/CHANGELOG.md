@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.12.1 — 2026-12-04
+
+### 🐛 Bug fixes
+
+- Fixes the issue that `derive-session-context` set `project_slug` to the working directory's name when the preferences set neither `project.slug` nor `repository.slug`, so that a linked worktree named after its ticket filed artifacts under the ticket number; the fallback is now the name of the repository's main checkout, a submodule's own checkout, or a bare repository's directory without its `.git` suffix. (#302)
+
 ## 0.12.0 — 2026-12-04
 
 ### 🎉 Features
