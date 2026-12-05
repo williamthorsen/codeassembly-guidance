@@ -2,7 +2,7 @@
 slug: williamthorsen-workflow-preferences
 description: William Thorsen's personal preferences for how work moves -- scope, branches and worktrees, guidance capture, and the arc of product development.
 delivery: ambient
-version: '19'
+version: '20'
 ---
 
 # William Thorsen's workflow preferences
@@ -23,7 +23,7 @@ When telling the developer how to start or resume a ticket's work in a fresh ses
 
 Create an authorized worktree with Worktrunk, never with `git worktree add`, because Worktrunk runs the repository's setup hooks, such as `direnv allow` and `pnpm install`, and a worktree made by plain `git` lacks that setup: `wt switch --create <branch>` for a new branch, and `wt switch <branch>` for an existing one. Do not pass a path, because Worktrunk's path template places the worktree. Do not pass `--yes`, which approves the project's hook commands on the developer's behalf: When Worktrunk asks for approval, ask the developer.
 
-A session works only in its own repository and in its own ticket's worktree. For any other repository or ticket, filing the ticket is the limit of the session's work: Do not create a branch or a worktree there, commit, push, or open a pull request. Reading another repository is not restricted. A request from the developer for that work in this session governs, but a request to file a ticket does not ask for the ticket's work.
+A session works only in its own repository and in its own ticket's worktree. For any other repository or ticket, filing the ticket is the limit of the session's work: Do not create a branch or a worktree there, commit, push, or open a pull request. Reading another repository is not restricted. Work that does not have a ticket of its own is another ticket's work under the same limit, and so is a follow-up found after the current ticket's pull request merged, even when it concerns the same subject, because the merged ticket's work is closed. Offer to file its ticket with `create-ticket` and to name `start-ticket` for its worktree, and never offer to create its branch, implement it, or open its pull request, whether in an action item or in prose. Only a request that the developer initiates for that work in this session lifts the limit: The developer's acceptance of your own offer does not, and a request to file a ticket does not ask for the ticket's work.
 
 When a session works in its own ticket's worktree and that worktree is not its cwd, pass that worktree to every skill that takes a working directory, such as `create-commit`, or commit inline with `git -C`: A skill with `context: fork` starts in the session's cwd, and the skill listing does not show which skills fork.
 
