@@ -186,7 +186,9 @@ async function requireManifest(setDir: string): Promise<IndexPrototypesFailure |
   return read.manifest;
 }
 
-/** Writes the verdict file through a sibling temporary file and a rename, so that a reader never sees a partial file. */
+/**
+ * Writes the verdict file through a sibling temporary file and a rename, so that a reader never sees a partial file.
+ */
 async function writeVerdicts(setDir: string, verdicts: ReadonlyMap<string, Verdict>): Promise<string> {
   await mkdir(setDir, { recursive: true });
   const targetPath = path.join(setDir, VERDICTS_FILENAME);
