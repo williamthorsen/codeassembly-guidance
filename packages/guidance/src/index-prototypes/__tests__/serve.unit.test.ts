@@ -23,7 +23,13 @@ afterEach(async () => {
 });
 
 describe(startServer, () => {
-  it.each<[string, (setDir: string) => Promise<void>, string]>([
+  /** A set that `startServer` refuses: the case's name, how to prepare the set, and the error code. */
+  type RefusedSetCase = [string, (setDir: string) => Promise<void>, string];
+
+  /** A write that the server refuses: the case's name and the headers that it sends, given the server's port. */
+  type RefusedWriteCase = [string, (port: string) => Record<string, string>];
+
+  it.each<RefusedSetCase>([
     ['a set without a manifest', () => Promise.resolve(), 'manifest-not-found'],
     ['a set whose target is not local', (setDir) => registerPrototype(setDir, 'a', []), 'target-conflict'],
   ])('refuses %s', async (_case, prepare, error) => {
@@ -97,7 +103,7 @@ describe(startServer, () => {
     expect(response.status).toBe(200);
   });
 
-  it.each<[string, (port: string) => Record<string, string>]>([
+  it.each<RefusedWriteCase>([
     ['a foreign origin', (port) => ({ Origin: 'http://evil.example', Host: `127.0.0.1:${port}` })],
     ['a foreign host', () => ({ Host: 'evil.example' })],
     ['a non-JSON content type', () => ({ 'Content-Type': 'text/plain' })],
