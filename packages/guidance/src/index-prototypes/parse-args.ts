@@ -11,9 +11,11 @@ const COMMANDS = [
   'describe-set',
   'probe-targets',
   'record-index',
+  'record-verdicts',
   'register',
   'render',
   'resolve-ids',
+  'verdicts',
 ] as const;
 
 type Command = (typeof COMMANDS)[number];
@@ -50,12 +52,14 @@ const COMMAND_FLAGS: Record<Command, { required: readonly string[]; optional: re
   'describe-set': { required: ['file', 'set-dir'], optional: [] },
   'probe-targets': { required: ['endpoint'], optional: [] },
   'record-index': { required: ['set-dir', 'url'], optional: [] },
+  'record-verdicts': { required: ['file', 'set-dir'], optional: [] },
   register: {
     required: ['set-dir', 'slug', 'title'],
     optional: ['description', 'inputs', 'lens', 'note', 'number', 'screenshot', 'set-title', 'source', 'target', 'url'],
   },
   render: { required: ['out', 'set-dir'], optional: [] },
   'resolve-ids': { required: ['set-dir', 'slugs'], optional: [] },
+  verdicts: { required: ['set-dir'], optional: [] },
 };
 
 /**
