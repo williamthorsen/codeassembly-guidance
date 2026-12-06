@@ -4,7 +4,15 @@ import path from 'node:path';
 import { checkBand } from './band-commands.ts';
 import { fail } from './failure.ts';
 import { intakeScreenshot } from './intake-screenshot.ts';
-import { formatId, isValidSlug, nextVersion, readManifest, resolveNumber, writeManifest } from './manifest.ts';
+import {
+  DEFAULT_TARGET,
+  formatId,
+  isValidSlug,
+  nextVersion,
+  readManifest,
+  resolveNumber,
+  writeManifest,
+} from './manifest.ts';
 import { formatPrototypeTitle, readPageTitle } from './page-title.ts';
 import { parseInputs, requireFlag } from './parse-args.ts';
 import type { IndexPrototypesFailure, IndexPrototypesResult, Manifest, ManifestEntry, Note } from './types.ts';
@@ -30,9 +38,9 @@ export async function register(
   if (!isValidSlug(slug)) {
     return fail('invalid-slug', `slug "${slug}" must match [a-z0-9][a-z0-9-]{0,39}`);
   }
-  const url = requireFlag(values, 'url');
-  if (!isWebUrl(url)) {
-    return fail('invalid-url', `--url "${url}" is not an http or https URL`);
+  const url = readUrl(values['url']);
+  if (typeof url !== 'string' && url !== null) {
+    return url;
   }
 
   const read = await readManifest(setDir);
@@ -40,10 +48,11 @@ export async function register(
     return fail('invalid-manifest', read.message);
   }
   const existing = read.kind === 'ok' ? read.manifest : null;
-  const setTitle = values['set-title'] ?? existing?.title;
-  if (setTitle === undefined) {
-    return fail('missing-set-title', 'the first registration in a set requires --set-title');
+  const set = resolveSet(existing, values['set-title'], values['target']);
+  if ('error' in set) {
+    return set;
   }
+  const { setTitle, target } = set;
 
   const number = resolveRegistrationNumber(existing, slug, values['number']);
   if (typeof number !== 'number') {
@@ -84,6 +93,7 @@ export async function register(
 
   const manifest: Manifest = {
     title: setTitle,
+    target,
     indexUrl: existing?.indexUrl ?? null,
     summary: existing?.summary ?? null,
     entries: [...(existing?.entries ?? []), entry],
@@ -129,6 +139,14 @@ function isFileAbsenceError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'EISDIR');
 }
 
+/** Returns the registration's URL, `null` when it does not have one, or the failure for a URL that is not http(s). */
+function readUrl(url: string | undefined): string | null | IndexPrototypesFailure {
+  if (url === undefined) {
+    return null;
+  }
+  return isWebUrl(url) ? url : fail('invalid-url', `--url "${url}" is not an http or https URL`);
+}
+
 /**
  * Returns the number that a registration of `slug` takes: the one that the set assigns when `requested` is absent,
  * or the requested one once it is checked. A registered slug keeps its number, a new slug cannot take a number that
@@ -156,6 +174,40 @@ function resolveRegistrationNumber(
   }
   const holder = entries.find((entry) => entry.number === number);
   return holder === undefined ? number : fail('number-conflict', `number ${number} belongs to slug "${holder.slug}"`);
+}
+
+/**
+ * Returns the set's title and target after this registration: the given title or the recorded one, and the target
+ * that `resolveTarget` settles. The set's first registration must give a title.
+ */
+function resolveSet(
+  manifest: Manifest | null,
+  title: string | undefined,
+  target: string | undefined,
+): IndexPrototypesFailure | { setTitle: string; target: string } {
+  const setTitle = title ?? manifest?.title;
+  if (setTitle === undefined) {
+    return fail('missing-set-title', 'the first registration in a set requires --set-title');
+  }
+  const resolved = resolveTarget(manifest, target);
+  return typeof resolved === 'string' ? { setTitle, target: resolved } : resolved;
+}
+
+/**
+ * Returns the set's target: the one that its manifest records, or, on the set's first registration, the requested one
+ * or `claude-artifact`. A requested target that is not slug-shaped, or that differs from the recorded one, fails.
+ */
+function resolveTarget(manifest: Manifest | null, requested: string | undefined): string | IndexPrototypesFailure {
+  if (requested !== undefined && !isValidSlug(requested)) {
+    return fail('invalid-target', `--target "${requested}" must match [a-z0-9][a-z0-9-]{0,39}`);
+  }
+  if (manifest === null) {
+    return requested ?? DEFAULT_TARGET;
+  }
+  if (requested !== undefined && requested !== manifest.target) {
+    return fail('target-conflict', `the set's target is "${manifest.target}", not "${requested}"`);
+  }
+  return manifest.target;
 }
 
 /**

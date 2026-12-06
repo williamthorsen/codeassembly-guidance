@@ -17,6 +17,7 @@ import { probeTargets } from './probe-targets.ts';
 import { isWebUrl, register } from './register.ts';
 import { type IndexCard, PAGE_LIMIT_BYTES, PAGE_WARN_BYTES, renderIndexPage } from './render-index.ts';
 import type { IndexPrototypesResult, SetSummary } from './types.ts';
+import { recordVerdicts, reportVerdicts } from './verdicts.ts';
 
 /** Executes the helper from `process.argv`, writing the JSON result to stdout and exiting non-zero on a failure. */
 async function main(): Promise<void> {
@@ -68,12 +69,16 @@ export async function runIndexPrototypes(input: {
       return probeTargets(requireFlag(args.values, 'endpoint'));
     case 'record-index':
       return recordIndex(resolveSetDir(args.values), requireFlag(args.values, 'url'));
+    case 'record-verdicts':
+      return recordVerdicts(resolveSetDir(args.values), path.resolve(requireFlag(args.values, 'file')));
     case 'register':
       return register(resolveSetDir(args.values), args.values, args.notes, input.now);
     case 'render':
       return render(resolveSetDir(args.values), path.resolve(requireFlag(args.values, 'out')));
     case 'resolve-ids':
       return resolveIdsForSlugs(resolveSetDir(args.values), requireFlag(args.values, 'slugs'));
+    case 'verdicts':
+      return reportVerdicts(resolveSetDir(args.values));
     default: {
       const _exhaustive: never = args.command;
       throw new Error(`unhandled command: ${String(_exhaustive)}`);

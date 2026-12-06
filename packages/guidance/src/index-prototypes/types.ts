@@ -7,8 +7,8 @@ export interface ManifestEntry {
   /** ISO-8601 UTC timestamp of the registration. */
   registeredAt: string;
   title: string;
-  /** The published artifact's URL. */
-  url: string;
+  /** The published page's URL; `null` for a prototype that its set's target does not publish. */
+  url: string | null;
   /** Path of the prototype's source file, as the caller gave it. */
   source: string | null;
   lens: string | null;
@@ -46,6 +46,8 @@ export interface SetSummary {
 /** The `manifest.json` of one prototype set. */
 export interface Manifest {
   title: string;
+  /** The publish target that the set's first registration recorded, such as `claude-artifact` or `local`. */
+  target: string;
   /** The published index page's URL, once `record-index` has run. */
   indexUrl: string | null;
   summary: SetSummary | null;
@@ -62,7 +64,9 @@ export type IndexPrototypesErrorCode =
   | 'invalid-manifest'
   | 'invalid-slug'
   | 'invalid-summary'
+  | 'invalid-target'
   | 'invalid-url'
+  | 'invalid-verdicts'
   | 'legacy-band'
   | 'manifest-not-found'
   | 'missing-body'
@@ -73,7 +77,9 @@ export type IndexPrototypesErrorCode =
   | 'screenshot-not-found'
   | 'source-not-found'
   | 'summary-not-found'
-  | 'title-mismatch';
+  | 'target-conflict'
+  | 'title-mismatch'
+  | 'verdicts-file-not-found';
 
 /** The helper's stdout payload on a recoverable failure. */
 export interface IndexPrototypesFailure {
@@ -156,6 +162,15 @@ export interface ResolveIdsSuccess {
   ids: PrototypeId[];
 }
 
+/** The stdout payload of a successful `record-verdicts`: the slugs recorded, and those not in the manifest. */
+export interface RecordVerdictsSuccess {
+  ok: true;
+  command: 'record-verdicts';
+  path: string;
+  recorded: string[];
+  stale: string[];
+}
+
 /** The stdout payload of a successful `render`. */
 export interface RenderSuccess {
   ok: true;
@@ -170,6 +185,38 @@ export interface RenderSuccess {
   warning?: string;
 }
 
+/** One slug's verdict, as the index page saves it and the verdict file stores it. */
+export interface Verdict {
+  rejected: boolean;
+  /** An integer of at least 1, or `null` when unranked. */
+  rank: number | null;
+  winner: boolean;
+  /** ISO-8601 UTC timestamp of the verdict's last change. */
+  updatedAt: string;
+}
+
+/** A prototype that a verdict report names, by its latest manifest entry. */
+export interface VerdictItem {
+  slug: string;
+  id: string;
+  title: string;
+  rank: number | null;
+}
+
+/** The stdout payload of a successful `verdicts`. */
+export interface VerdictsSuccess {
+  ok: true;
+  command: 'verdicts';
+  /** True when no registered slug has a verdict. */
+  undecided: boolean;
+  winner: VerdictItem | null;
+  /** The unrejected, ranked prototypes other than the winner, in ascending rank. */
+  ranking: VerdictItem[];
+  rejected: VerdictItem[];
+  /** Slugs that have a verdict but are not in the manifest. */
+  stale: string[];
+}
+
 /** The helper's full stdout payload: a discriminated union on `ok`. */
 export type IndexPrototypesResult =
   | BandDataSuccess
@@ -180,6 +227,8 @@ export type IndexPrototypesResult =
   | IndexPrototypesFailure
   | ProbeTargetsSuccess
   | RecordIndexSuccess
+  | RecordVerdictsSuccess
   | RegisterSuccess
   | RenderSuccess
-  | ResolveIdsSuccess;
+  | ResolveIdsSuccess
+  | VerdictsSuccess;
