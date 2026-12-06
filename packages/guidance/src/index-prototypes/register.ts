@@ -4,7 +4,15 @@ import path from 'node:path';
 import { checkBand } from './band-commands.ts';
 import { fail } from './failure.ts';
 import { intakeScreenshot } from './intake-screenshot.ts';
-import { formatId, isValidSlug, nextVersion, readManifest, resolveNumber, writeManifest } from './manifest.ts';
+import {
+  DEFAULT_TARGET,
+  formatId,
+  isValidSlug,
+  nextVersion,
+  readManifest,
+  resolveNumber,
+  writeManifest,
+} from './manifest.ts';
 import { formatPrototypeTitle, readPageTitle } from './page-title.ts';
 import { parseInputs, requireFlag } from './parse-args.ts';
 import type { IndexPrototypesFailure, IndexPrototypesResult, Manifest, ManifestEntry, Note } from './types.ts';
@@ -30,8 +38,8 @@ export async function register(
   if (!isValidSlug(slug)) {
     return fail('invalid-slug', `slug "${slug}" must match [a-z0-9][a-z0-9-]{0,39}`);
   }
-  const url = requireFlag(values, 'url');
-  if (!isWebUrl(url)) {
+  const url = values['url'] ?? null;
+  if (url !== null && !isWebUrl(url)) {
     return fail('invalid-url', `--url "${url}" is not an http or https URL`);
   }
 
@@ -43,6 +51,10 @@ export async function register(
   const setTitle = values['set-title'] ?? existing?.title;
   if (setTitle === undefined) {
     return fail('missing-set-title', 'the first registration in a set requires --set-title');
+  }
+  const target = resolveTarget(existing, values['target']);
+  if (typeof target !== 'string') {
+    return target;
   }
 
   const number = resolveRegistrationNumber(existing, slug, values['number']);
@@ -84,6 +96,7 @@ export async function register(
 
   const manifest: Manifest = {
     title: setTitle,
+    target,
     indexUrl: existing?.indexUrl ?? null,
     summary: existing?.summary ?? null,
     entries: [...(existing?.entries ?? []), entry],
@@ -156,6 +169,23 @@ function resolveRegistrationNumber(
   }
   const holder = entries.find((entry) => entry.number === number);
   return holder === undefined ? number : fail('number-conflict', `number ${number} belongs to slug "${holder.slug}"`);
+}
+
+/**
+ * Returns the set's target: the one that its manifest records, or, on the set's first registration, the requested one
+ * or `claude-artifact`. A requested target that is not slug-shaped, or that differs from the recorded one, fails.
+ */
+function resolveTarget(manifest: Manifest | null, requested: string | undefined): string | IndexPrototypesFailure {
+  if (requested !== undefined && !isValidSlug(requested)) {
+    return fail('invalid-target', `--target "${requested}" must match [a-z0-9][a-z0-9-]{0,39}`);
+  }
+  if (manifest === null) {
+    return requested ?? DEFAULT_TARGET;
+  }
+  if (requested !== undefined && requested !== manifest.target) {
+    return fail('target-conflict', `the set's target is "${manifest.target}", not "${requested}"`);
+  }
+  return manifest.target;
 }
 
 /**

@@ -72,12 +72,16 @@ function formatTimestamp(iso: string): string {
   return `${normalized.slice(0, 10)} ${normalized.slice(11, 16)} UTC`;
 }
 
-/** Renders one prototype's card, with its verdict controls hidden until the page script reveals them. */
+/**
+ * Renders one prototype's card, with its verdict controls hidden until the page script reveals them. A card without a
+ * URL renders its thumbnail and heading without links.
+ */
 function renderCard(card: IndexCard, count: number): string {
   const { entry } = card;
   const slug = escapeHtml(entry.slug);
   const title = escapeHtml(entry.title);
-  const url = escapeHtml(entry.url);
+  const url = entry.url === null ? null : escapeHtml(entry.url);
+  const label = `${formatId(entry.number, entry.version)} ${title}`;
   const titleId = `title-${slug}`;
   const thumbnail =
     card.shot === null
@@ -91,10 +95,14 @@ function renderCard(card: IndexCard, count: number): string {
 
   return [
     `<article class="card" tabindex="0" aria-labelledby="${titleId}" data-slug="${slug}" data-number="${entry.number}" data-id="${formatId(entry.number, entry.version)}" data-title="${title}" data-registered="${escapeHtml(entry.registeredAt)}">`,
-    `<a class="thumb" href="${url}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${thumbnail}</a>`,
+    url === null
+      ? `<div class="thumb" aria-hidden="true">${thumbnail}</div>`
+      : `<a class="thumb" href="${url}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${thumbnail}</a>`,
     '<div class="body">',
     '<div class="badges" data-role="badges"></div>',
-    `<h2 id="${titleId}"><a href="${url}" target="_blank" rel="noopener">${formatId(entry.number, entry.version)} ${title}</a></h2>`,
+    url === null
+      ? `<h2 id="${titleId}">${label}</h2>`
+      : `<h2 id="${titleId}"><a href="${url}" target="_blank" rel="noopener">${label}</a></h2>`,
     `<p class="meta">${slug} · ${escapeHtml(formatTimestamp(entry.registeredAt))}</p>`,
     ...(chips.length === 0 ? [] : [`<ul class="chips">${chips.join('')}</ul>`]),
     ...(entry.description === null ? [] : [`<p class="description">${escapeHtml(entry.description)}</p>`]),

@@ -7,6 +7,9 @@ import type { Manifest, ManifestEntry, Note, PrototypeId, SetSummary } from './t
 
 export const MANIFEST_FILENAME = 'manifest.json';
 
+/** The target of a set whose manifest predates targets, and of a first registration that does not name one. */
+export const DEFAULT_TARGET = 'claude-artifact';
+
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The outcome of reading a set's manifest. */
@@ -49,7 +52,8 @@ export function nextVersion(manifest: Manifest | null, slug: string): number {
 
 /**
  * Reads and validates the manifest in `setDir`. A manifest written before a field existed reads with that field's
- * default: numbers assigned in order of each slug's first registration, a `null` summary, and an empty list of notes.
+ * default: numbers assigned in order of each slug's first registration, a `null` summary, an empty list of notes, and
+ * the `claude-artifact` target.
  */
 export async function readManifest(setDir: string): Promise<ManifestRead> {
   const manifestPath = resolveManifestPath(setDir);
@@ -138,7 +142,11 @@ export async function writeManifest(setDir: string, manifest: Manifest): Promise
 type StoredEntry = Omit<ManifestEntry, 'notes' | 'number'> & { notes?: Note[]; number?: number };
 
 /** A manifest as stored on disk, whose summary is absent in a manifest written before summaries existed. */
-type StoredManifest = Omit<Manifest, 'entries' | 'summary'> & { entries: StoredEntry[]; summary?: SetSummary | null };
+type StoredManifest = Omit<Manifest, 'entries' | 'summary' | 'target'> & {
+  entries: StoredEntry[];
+  summary?: SetSummary | null;
+  target?: string;
+};
 
 /** Returns true when `value` has the layout of one note. */
 function isNote(value: unknown): value is Note {
@@ -176,7 +184,7 @@ function isStoredEntry(value: unknown): value is StoredEntry {
     Number.isSafeInteger(value['version']) &&
     typeof value['registeredAt'] === 'string' &&
     typeof value['title'] === 'string' &&
-    typeof value['url'] === 'string' &&
+    isNullableString(value['url']) &&
     isNullableString(value['source']) &&
     isNullableString(value['lens']) &&
     Array.isArray(value['inputs']) &&
@@ -194,6 +202,7 @@ function isStoredManifest(value: unknown): value is StoredManifest {
   }
   return (
     typeof value['title'] === 'string' &&
+    (value['target'] === undefined || typeof value['target'] === 'string') &&
     (value['indexUrl'] === null || typeof value['indexUrl'] === 'string') &&
     (value['summary'] === undefined || value['summary'] === null || isSetSummary(value['summary'])) &&
     Array.isArray(value['entries']) &&
@@ -226,6 +235,7 @@ function normalizeManifest(manifest: StoredManifest): Manifest {
   }
   return {
     ...manifest,
+    target: manifest.target ?? DEFAULT_TARGET,
     summary: manifest.summary ?? null,
     entries: manifest.entries.map((entry) => {
       const number = numbers.get(entry.slug);

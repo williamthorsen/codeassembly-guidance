@@ -175,6 +175,19 @@ describe(readManifest, () => {
     expect(read).toMatchObject({ kind: 'ok', manifest: { summary: null, entries: [{ slug: 'a', notes: [] }] } });
   });
 
+  it('reads a manifest without a target as a claude-artifact set, and an entry without a URL', async () => {
+    const setDir = makeScratchDir('index-prototypes-manifest-');
+    await writeFile(
+      path.join(setDir, 'manifest.json'),
+      JSON.stringify({ title: 'T', indexUrl: null, entries: [{ ...buildEntry('a', 1), url: null }] }),
+      'utf8',
+    );
+
+    const read = await readManifest(setDir);
+
+    expect(read).toMatchObject({ kind: 'ok', manifest: { target: 'claude-artifact', entries: [{ url: null }] } });
+  });
+
   it.each([
     ['a summary without shared', { changes: null, try: [] }, []],
     ['a summary whose try is not a list', { shared: 'S', changes: null, try: 'x' }, []],
@@ -228,7 +241,7 @@ function buildEntry(slug: string, version: number, number = 1): ManifestEntry {
 
 /** Builds a manifest around `entries`. */
 function buildManifest(entries: ManifestEntry[]): Manifest {
-  return { title: 'Set', indexUrl: null, summary: null, entries };
+  return { title: 'Set', target: 'claude-artifact', indexUrl: null, summary: null, entries };
 }
 
 /** Returns `entry` without its number, as a manifest written before numbers existed stores it. */

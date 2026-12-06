@@ -289,6 +289,50 @@ describe(runIndexPrototypes, () => {
     expect(result).toMatchObject({ ok: false, error: 'invalid-url' });
   });
 
+  it('registers a prototype without a URL', async () => {
+    const setDir = makeSetDir();
+
+    const result = await runIndexPrototypes({
+      argv: ['register', '--set-dir', setDir, '--set-title', 'S', '--slug', 'a', '--title', 'A', '--target', 'local'],
+      now: NOW,
+    });
+
+    expect(result).toMatchObject({ ok: true, entry: { slug: 'a', url: null } });
+    expect(await readManifestFile(setDir)).toMatchObject({ target: 'local', entries: [{ url: null }] });
+  });
+
+  it("records claude-artifact as the target of a set whose first registration doesn't name one", async () => {
+    const setDir = makeSetDir();
+
+    await register(setDir, 'a', NOW, ['--set-title', 'S']);
+
+    expect(await readManifestFile(setDir)).toMatchObject({ target: 'claude-artifact' });
+  });
+
+  it('keeps the recorded target across a later registration with or without --target', async () => {
+    const setDir = makeSetDir();
+    await register(setDir, 'a', NOW, ['--set-title', 'S', '--target', 'local']);
+
+    await register(setDir, 'b', NOW, []);
+    const result = await register(setDir, 'c', NOW, ['--target', 'local']);
+
+    expect(result).toMatchObject({ ok: true });
+    expect(await readManifestFile(setDir)).toMatchObject({ target: 'local' });
+  });
+
+  it.each<[string, string[], string]>([
+    ['a target that differs from the recorded one', ['--target', 'local'], 'target-conflict'],
+    ['a target that is not slug-shaped', ['--target', 'Local Host'], 'invalid-target'],
+  ])('refuses %s without writing', async (_case, flags, error) => {
+    const setDir = makeSetDir();
+    await register(setDir, 'a', NOW, ['--set-title', 'S']);
+
+    const result = await register(setDir, 'b', NOW, flags);
+
+    expect(result).toMatchObject({ ok: false, error });
+    expect(await readManifestFile(setDir)).toMatchObject({ target: 'claude-artifact', entries: [{ slug: 'a' }] });
+  });
+
   it('refuses a source whose title differs from the rule and writes nothing', async () => {
     const setDir = makeSetDir();
     const source = path.join(setDir, 'a-v1.html');

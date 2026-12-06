@@ -63,6 +63,19 @@ describe(renderIndexPage, () => {
     expect(page).toContain('href="https://claude.ai/artifact/dense" target="_blank" rel="noopener"');
   });
 
+  it('renders the thumbnail and heading of a card without a URL without links', () => {
+    const page = renderIndexPage({
+      title: 'T',
+      summary: null,
+      cards: [{ entry: buildEntry({ slug: 'dense', url: null }), shot: null }],
+    });
+
+    expect(page).toContain('<div class="thumb" aria-hidden="true">');
+    expect(page).toContain('<h2 id="title-dense">1.1 Prototype dense</h2>');
+    expect(page).toContain('aria-labelledby="title-dense"');
+    expect(page).not.toContain('<a ');
+  });
+
   it('offers a rank for every position in the set', () => {
     const page = renderIndexPage({
       title: 'T',
@@ -175,6 +188,7 @@ describe('render command', () => {
     await writeFile(path.join(setDir, 'shots', 'a-v2.png'), buildPng(4, 2));
     await writeManifestFile(setDir, {
       title: 'Set',
+      target: 'claude-artifact',
       indexUrl: 'https://claude.ai/artifact/index',
       summary: null,
       entries: [
@@ -215,6 +229,7 @@ describe('render command', () => {
     const setDir = makeSetDir();
     await writeManifestFile(setDir, {
       title: 'Set',
+      target: 'claude-artifact',
       indexUrl: null,
       summary: { shared: 'Same data.', changes: null, try: [] },
       entries: [buildEntry({ slug: 'a' })],
@@ -229,6 +244,7 @@ describe('render command', () => {
     const setDir = makeSetDir();
     await writeManifestFile(setDir, {
       title: 'Set',
+      target: 'claude-artifact',
       indexUrl: null,
       summary: null,
       entries: [buildEntry({ slug: 'a', shot: 'shots/a-v1.png' })],
@@ -302,6 +318,7 @@ async function makeSetDirWithShotOfSize(size: number): Promise<string> {
   await writeFile(path.join(setDir, 'shots', 'a-v1.png'), Buffer.alloc(size));
   await writeManifestFile(setDir, {
     title: 'Set',
+    target: 'claude-artifact',
     indexUrl: null,
     summary: null,
     entries: [buildEntry({ slug: 'a', shot: 'shots/a-v1.png' })],

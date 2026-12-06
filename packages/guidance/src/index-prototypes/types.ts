@@ -7,8 +7,8 @@ export interface ManifestEntry {
   /** ISO-8601 UTC timestamp of the registration. */
   registeredAt: string;
   title: string;
-  /** The published artifact's URL. */
-  url: string;
+  /** The published page's URL; `null` for a prototype that its set's target does not publish. */
+  url: string | null;
   /** Path of the prototype's source file, as the caller gave it. */
   source: string | null;
   lens: string | null;
@@ -46,6 +46,8 @@ export interface SetSummary {
 /** The `manifest.json` of one prototype set. */
 export interface Manifest {
   title: string;
+  /** The publish target that the set's first registration recorded, such as `claude-artifact` or `local`. */
+  target: string;
   /** The published index page's URL, once `record-index` has run. */
   indexUrl: string | null;
   summary: SetSummary | null;
@@ -62,6 +64,7 @@ export type IndexPrototypesErrorCode =
   | 'invalid-manifest'
   | 'invalid-slug'
   | 'invalid-summary'
+  | 'invalid-target'
   | 'invalid-url'
   | 'legacy-band'
   | 'manifest-not-found'
@@ -73,6 +76,7 @@ export type IndexPrototypesErrorCode =
   | 'screenshot-not-found'
   | 'source-not-found'
   | 'summary-not-found'
+  | 'target-conflict'
   | 'title-mismatch';
 
 /** The helper's stdout payload on a recoverable failure. */

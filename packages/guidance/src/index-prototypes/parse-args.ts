@@ -37,6 +37,7 @@ const FLAGS: readonly FlagSpec[] = [
   { name: 'slug', takesValue: true },
   { name: 'slugs', takesValue: true },
   { name: 'source', takesValue: true },
+  { name: 'target', takesValue: true },
   { name: 'title', takesValue: true },
   { name: 'url', takesValue: true },
 ];
@@ -50,8 +51,8 @@ const COMMAND_FLAGS: Record<Command, { required: readonly string[]; optional: re
   'probe-targets': { required: ['endpoint'], optional: [] },
   'record-index': { required: ['set-dir', 'url'], optional: [] },
   register: {
-    required: ['set-dir', 'slug', 'title', 'url'],
-    optional: ['description', 'inputs', 'lens', 'note', 'number', 'screenshot', 'set-title', 'source'],
+    required: ['set-dir', 'slug', 'title'],
+    optional: ['description', 'inputs', 'lens', 'note', 'number', 'screenshot', 'set-title', 'source', 'target', 'url'],
   },
   render: { required: ['out', 'set-dir'], optional: [] },
   'resolve-ids': { required: ['set-dir', 'slugs'], optional: [] },
