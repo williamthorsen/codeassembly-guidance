@@ -28,7 +28,7 @@ The manifest's `target` names how the set is published, per [Publish targets](#p
 The set title is the product's name as the developer refers to it, without a qualifier such as "chart": `Top Right`, not `Top Right chart`. Choose it before the set's first prototype is built; a later round reads it from the manifest's `title`. Every page in the set names it in its browser title, so that the developer can tell the tabs of a round apart:
 
 - **A prototype page**: `<title>{set title} - {id} {title}</title>`, such as `Top Right - 1.1 Next item`.
-- **The index page**: `{set title} - Prototypes`, which `render` writes.
+- **The index page**: `{set title} - Prototypes`, which `render` and `serve` write.
 
 A slug matches `[a-z0-9][a-z0-9-]{0,39}`. You choose each slug, before any prototype is built.
 
