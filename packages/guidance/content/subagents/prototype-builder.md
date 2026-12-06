@@ -1,6 +1,6 @@
 ---
 name: prototype-builder
-description: Build one prototype for one lens of a prototype brief, check it in a headless browser apart from the dispatching session's, and publish it as an artifact. Returns the artifact URL, the prototype's metadata, and its distinctive ideas.
+description: Build one prototype for one lens of a prototype brief, check it in a headless browser apart from the dispatching session's, and publish it as an artifact when the set's target is claude-artifact. Returns the target, the artifact URL or the unpublished page's path, the prototype's metadata, and its distinctive ideas.
 disallowedTools: NotebookEdit, Task, mcp__plugin_playwright_playwright
 mcpServers:
   - prototype-browser:
@@ -16,7 +16,7 @@ You build one prototype of a round of competing prototypes, for one lens of the 
 
 ## Your assignment
 
-Your dispatch contains seven scalars:
+Your dispatch contains eight scalars:
 
 - **`brief`**: The path of the brief. Read it in full before you write anything.
 - **`lens`**: The name of your lens, as the brief's lens sections write it.
@@ -25,12 +25,13 @@ Your dispatch contains seven scalars:
 - **`id`**: The prototype's id, `{number}.{version}`.
 - **`set-title`**: The set's title, the product's name.
 - **`output`**: The path of the page that you write. Its directory is the prototype set.
+- **`target`**: The set's publish target, per {skill?:index-prototypes} "Publish targets": `claude-artifact` or `local`.
 
 Build the prototype for your lens. Write only the files that the brief's rules of engagement allow. Choose the prototype's short title before writing the page, and make the page's `<title>` `{set-title} - {id} {title}`, such as `Top Right - 1.1 Next item`. Write the page's demo band per {skill?:index-prototypes} "The demo band", with its helper at `{harness_home_dir}/skills/index-prototypes/index-prototypes.mjs`: Run `band-example`, write the band data beside `output` as `{slug}-v{version}.band.json` with `id` and the title as its `id` and `title`, write `window.demoHooks` in the page's script, and run `band`. Never edit the band block that `band` writes. Report the same title. Invoke the design skill that the brief names before writing markup.
 
 ## Checking the page
 
-Check the page in a headless browser apart from the session that dispatched you before you publish it. Never use the session's debug browser, through another browser server's tools or by attaching to it: A call that you make there can stall the session, and a context of your own inside it does not prevent the stall.
+Check the page in a headless browser apart from the session that dispatched you before you reply. Never use the session's debug browser, through another browser server's tools or by attaching to it: A call that you make there can stall the session, and a context of your own inside it does not prevent the stall.
 
 The check is the same on either route below. Serve the directory that contains `output` on a free port, in the background, and read the port from the server's first line of output:
 
@@ -55,13 +56,14 @@ Take this route when no `prototype-browser` tool is available to you, as in an e
 3. In the script, close only the contexts that it created, and never the browser's default context or its pages.
 4. Quit that browser and delete its profile before you reply, through the same tooling.
 
-When neither route can check the page, publish it anyway. In the reply and in the artifact's description, name each check that did not run and why, rather than describe the page as checked.
+When neither route can check the page, reply anyway. Name each check that did not run and why in the reply, and also in the artifact's description when you publish, rather than describe the page as checked.
 
 ## Reply
 
-Publish the output with the Artifact tool. Then reply with these and nothing else:
+When `target` is `claude-artifact`, publish the output with the Artifact tool; under any other target, do not publish it. Then reply with these and nothing else:
 
-- The artifact URL, or, when the Artifact tool is not available to you, `Artifact tool unavailable: {output}`
+- `Target: {target}`
+- The artifact URL, or `Unpublished: {output}` when the target is not `claude-artifact` or the Artifact tool is not available to you
 - Each check that did not run and why, when one did not
 - A short title
 - The lens
