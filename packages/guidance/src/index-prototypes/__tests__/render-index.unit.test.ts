@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runIndexPrototypes } from '../cli.ts';
-import { INDEX_PAGE_SCRIPT, SHORTCUT_KEYS, VERDICTS_COLLECTION } from '../index-page-script.ts';
-import { PAGE_LIMIT_BYTES, PAGE_WARN_BYTES, renderIndexPage } from '../render-index.ts';
+import { HTTP_VERDICT_STORE, INDEX_PAGE_SCRIPT, SHORTCUT_KEYS, VERDICTS_COLLECTION } from '../index-page-script.ts';
+import { buildLocalCard, PAGE_LIMIT_BYTES, PAGE_WARN_BYTES, renderIndexPage } from '../render-index.ts';
 import { buildPng } from '../test-utils/build-png.ts';
 import { THEME_TOKENS } from '../tokens.ts';
 import type { Manifest, ManifestEntry } from '../types.ts';
@@ -178,6 +178,62 @@ describe(renderIndexPage, () => {
     expect(INDEX_PAGE_SCRIPT).toContain(`const COLLECTION = '${VERDICTS_COLLECTION}';`);
     expect(INDEX_PAGE_SCRIPT).not.toMatch(/<\/script/i);
     expect(() => new Script(INDEX_PAGE_SCRIPT)).not.toThrow();
+  });
+});
+
+describe('local mode', () => {
+  it('renders a complete document whose main element selects the HTTP verdict store', () => {
+    const page = renderIndexPage({ title: 'Set', summary: null, cards: [], mode: 'local' });
+
+    expect(page.startsWith('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">')).toBe(true);
+    expect(page).toContain('<title>Set - Prototypes</title>');
+    expect(page).toContain(`</head>\n<body>\n<main data-verdict-store="${HTTP_VERDICT_STORE}">`);
+    expect(page.endsWith('</body>\n</html>\n')).toBe(true);
+  });
+
+  it('renders a relative screenshot path and link in place of the data URI and the URL', () => {
+    const page = renderIndexPage({
+      title: 'T',
+      summary: null,
+      cards: [{ entry: buildEntry({ slug: 'dense' }), shot: 'shots/dense-v1.png', href: 'dense-v1.html' }],
+      mode: 'local',
+    });
+
+    expect(page).toContain('<img src="shots/dense-v1.png" alt="Screenshot of Prototype dense">');
+    expect(page).toContain('<a href="dense-v1.html" target="_blank" rel="noopener">1.1 Prototype dense</a>');
+    expect(page).not.toContain('claude.ai');
+  });
+});
+
+describe(buildLocalCard, () => {
+  it('links a source inside the set directory and a screenshot on disk, relative to the set directory', async () => {
+    const setDir = makeSetDir();
+    await mkdir(path.join(setDir, 'shots'), { recursive: true });
+    await writeFile(path.join(setDir, 'shots', 'a b-v1.png'), buildPng(1, 1));
+
+    const card = await buildLocalCard(
+      setDir,
+      buildEntry({ slug: 'a', url: null, source: path.join(setDir, 'a b-v1.html'), shot: 'shots/a b-v1.png' }),
+    );
+
+    expect(card).toMatchObject({ shot: 'shots/a%20b-v1.png', href: 'a%20b-v1.html' });
+  });
+
+  it('leaves out a link to a source outside the set directory, and a screenshot missing from disk', async () => {
+    const setDir = makeSetDir();
+
+    const card = await buildLocalCard(
+      setDir,
+      buildEntry({ slug: 'a', url: null, source: path.join(setDir, '..', 'a-v1.html'), shot: 'shots/a-v1.png' }),
+    );
+
+    expect(card).toMatchObject({ shot: null, href: null });
+  });
+
+  it('leaves out the link of an entry without a source', async () => {
+    const card = await buildLocalCard(makeSetDir(), buildEntry({ slug: 'a', url: null }));
+
+    expect(card.href).toBeNull();
   });
 });
 

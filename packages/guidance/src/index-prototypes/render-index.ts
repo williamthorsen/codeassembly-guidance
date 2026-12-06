@@ -1,4 +1,7 @@
-import { INDEX_PAGE_SCRIPT } from './index-page-script.ts';
+import { access } from 'node:fs/promises';
+import path from 'node:path';
+
+import { HTTP_VERDICT_STORE, INDEX_PAGE_SCRIPT } from './index-page-script.ts';
 import { formatId } from './manifest.ts';
 import { formatIndexTitle } from './page-title.ts';
 import { renderTokenDeclarations } from './tokens.ts';
@@ -10,27 +13,42 @@ export const PAGE_WARN_BYTES = 12_000_000;
 /** The artifact page cap, above which `render` refuses to write the page. */
 export const PAGE_LIMIT_BYTES = 16_000_000;
 
-/** One card's input: the latest registration of a slug and its screenshot bytes, if any. */
+/** One card's input: the latest registration of a slug, and its screenshot and link, if any. */
 export interface IndexCard {
   entry: ManifestEntry;
-  shot: Buffer | null;
+  /** The screenshot's bytes to embed, or its path relative to the page. */
+  shot: Buffer | string | null;
+  /** The card's link, when it differs from the entry's URL. */
+  href?: string | null;
 }
 
 /**
- * Renders the index page as Artifact page content: the `<title>` and `<style>` first, without a document wrapper,
- * which the Artifact tool adds at publish time.
+ * Builds the card of a served index page: The screenshot and the link are paths relative to the set directory, and
+ * each is `null` when its file is missing or the source lies outside the set directory.
+ */
+export async function buildLocalCard(setDir: string, entry: ManifestEntry): Promise<IndexCard> {
+  const shot = entry.shot !== null && (await isReadable(path.join(setDir, entry.shot))) ? entry.shot : null;
+  return { entry, shot: shot === null ? null : encodePath(shot), href: buildSourceLink(setDir, entry.source) };
+}
+
+/**
+ * Renders the index page. In `artifact` mode, the default, the page is Artifact page content: the `<title>` and
+ * `<style>` first, without a document wrapper, which the Artifact tool adds at publish time. In `local` mode, it is a
+ * complete document for `serve`, whose script saves verdicts through the HTTP verdict store.
  */
 export function renderIndexPage(input: {
   title: string;
   summary: SetSummary | null;
   cards: readonly IndexCard[];
+  mode?: 'artifact' | 'local';
 }): string {
+  const local = input.mode === 'local';
   const title = escapeHtml(input.title);
   const count = input.cards.length;
-  return [
+  const content = [
     `<title>${escapeHtml(formatIndexTitle(input.title))}</title>`,
     `<style>${renderStyles()}</style>`,
-    '<main>',
+    local ? `<main data-verdict-store="${HTTP_VERDICT_STORE}">` : '<main>',
     '<header>',
     `<h1>${title}</h1>`,
     ...(input.summary === null ? [] : [renderSummary(input.summary)]),
@@ -46,11 +64,44 @@ export function renderIndexPage(input: {
     '</div>',
     '</main>',
     `<script>${INDEX_PAGE_SCRIPT}</script>`,
+  ];
+  if (!local) {
+    return [...content, ''].join('\n');
+  }
+  return [
+    '<!doctype html>',
+    '<html lang="en">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    ...content.slice(0, 2),
+    '</head>',
+    '<body>',
+    ...content.slice(2),
+    '</body>',
+    '</html>',
     '',
   ].join('\n');
 }
 
 // region | Helpers
+
+/** Returns the link to a registered source relative to the set directory, or `null` when it lies outside it. */
+function buildSourceLink(setDir: string, source: string | null): string | null {
+  if (source === null) {
+    return null;
+  }
+  const relative = path.relative(setDir, path.resolve(source));
+  if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {
+    return null;
+  }
+  return encodePath(relative);
+}
+
+/** Percent-encodes each segment of a relative path for use as a URL path. */
+function encodePath(relative: string): string {
+  return relative.split(path.sep).map(encodeURIComponent).join('/');
+}
 
 /** Escapes text for use in HTML content and double-quoted attribute values. */
 function escapeHtml(value: string): string {
@@ -80,13 +131,14 @@ function renderCard(card: IndexCard, count: number): string {
   const { entry } = card;
   const slug = escapeHtml(entry.slug);
   const title = escapeHtml(entry.title);
-  const url = entry.url === null ? null : escapeHtml(entry.url);
+  const link = card.href === undefined ? entry.url : card.href;
+  const url = link === null ? null : escapeHtml(link);
   const label = `${formatId(entry.number, entry.version)} ${title}`;
   const titleId = `title-${slug}`;
   const thumbnail =
     card.shot === null
       ? `<span class="placeholder">No screenshot for v${entry.version}</span>`
-      : `<img src="data:image/png;base64,${card.shot.toString('base64')}" alt="Screenshot of ${title}">`;
+      : `<img src="${typeof card.shot === 'string' ? escapeHtml(card.shot) : `data:image/png;base64,${card.shot.toString('base64')}`}" alt="Screenshot of ${title}">`;
   const chips = [
     ...(entry.lens === null ? [] : [`<li class="chip">Lens: ${escapeHtml(entry.lens)}</li>`]),
     ...entry.inputs.map((input) => `<li class="chip">${escapeHtml(input)}</li>`),
@@ -115,6 +167,16 @@ function renderCard(card: IndexCard, count: number): string {
     '</div>',
     '</article>',
   ].join('\n');
+}
+
+/** Returns true when the file at `filePath` can be read. */
+async function isReadable(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Renders a card's notes as a definition list in their stored order. */
