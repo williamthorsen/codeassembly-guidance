@@ -51,6 +51,7 @@ const DECLARED_KEYS: ReadonlySet<string> = new Set([
   'set-title',
   'sha',
   'slug',
+  'target',
   'ticket',
   'ticket-source',
   'tier',
