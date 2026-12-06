@@ -15,6 +15,7 @@ const COMMANDS = [
   'register',
   'render',
   'resolve-ids',
+  'serve',
   'verdicts',
 ] as const;
 
@@ -59,6 +60,7 @@ const COMMAND_FLAGS: Record<Command, { required: readonly string[]; optional: re
   },
   render: { required: ['out', 'set-dir'], optional: [] },
   'resolve-ids': { required: ['set-dir', 'slugs'], optional: [] },
+  serve: { required: ['set-dir'], optional: [] },
   verdicts: { required: ['set-dir'], optional: [] },
 };
 

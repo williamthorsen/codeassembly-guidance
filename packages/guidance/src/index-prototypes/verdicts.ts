@@ -11,9 +11,65 @@ import type { IndexPrototypesFailure, IndexPrototypesResult, Manifest, Verdict, 
 export const VERDICTS_FILENAME = 'verdicts.json';
 
 /**
- * Merges the slug-keyed verdict documents in the JSON file at `filePath` into the set's verdict file, keeping for each
- * slug the document with the later `updatedAt`; on a tie, the incoming document replaces the stored one.
+ * Merges `incoming` into the set's verdict file, keeping for each slug the document with the later `updatedAt`; on a
+ * tie, the incoming document replaces the stored one. Returns the merged verdicts, or a message naming the stored
+ * file's defect, in which case nothing is written.
  */
+export async function mergeVerdicts(
+  setDir: string,
+  incoming: ReadonlyMap<string, Verdict>,
+): Promise<Map<string, Verdict> | string> {
+  const stored = await readVerdicts(setDir);
+  if (typeof stored === 'string') {
+    return stored;
+  }
+  const merged = new Map(stored);
+  for (const [slug, verdict] of incoming) {
+    const current = merged.get(slug);
+    if (current === undefined || verdict.updatedAt >= current.updatedAt) {
+      merged.set(slug, verdict);
+    }
+  }
+  await writeVerdicts(setDir, merged);
+  return merged;
+}
+
+/** Parses a slug-keyed verdict object, returning the verdicts in its order or a message that names `label`. */
+export function parseVerdictsText(text: string, label: string): Map<string, Verdict> | string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return `${label} is not valid JSON`;
+  }
+  if (!isRecord(parsed)) {
+    return `${label} must contain an object keyed by slug`;
+  }
+  const verdicts = new Map<string, Verdict>();
+  for (const [slug, value] of Object.entries(parsed)) {
+    const verdict = parseVerdict(slug, value);
+    if (typeof verdict === 'string') {
+      return `${label}: ${verdict}`;
+    }
+    verdicts.set(slug, verdict);
+  }
+  return verdicts;
+}
+
+/** Reads the set's verdict file, returning an empty map when it is absent, or a message naming its defect. */
+export async function readVerdicts(setDir: string): Promise<Map<string, Verdict> | string> {
+  const verdictsPath = path.join(setDir, VERDICTS_FILENAME);
+  try {
+    return parseVerdictsText(await readFile(verdictsPath, 'utf8'), verdictsPath);
+  } catch (error) {
+    if (isEnoent(error)) {
+      return new Map();
+    }
+    throw error;
+  }
+}
+
+/** Merges the slug-keyed verdict documents in the JSON file at `filePath` into the set's verdict file. */
 export async function recordVerdicts(setDir: string, filePath: string): Promise<IndexPrototypesResult> {
   const manifest = await requireManifest(setDir);
   if ('error' in manifest) {
@@ -33,19 +89,11 @@ export async function recordVerdicts(setDir: string, filePath: string): Promise<
   if (typeof incoming === 'string') {
     return fail('invalid-verdicts', incoming);
   }
-  const stored = await readVerdicts(setDir);
-  if (typeof stored === 'string') {
-    return fail('invalid-verdicts', stored);
+  const merged = await mergeVerdicts(setDir, incoming);
+  if (typeof merged === 'string') {
+    return fail('invalid-verdicts', merged);
   }
-
-  const merged = new Map(stored);
-  for (const [slug, verdict] of incoming) {
-    const current = merged.get(slug);
-    if (current === undefined || verdict.updatedAt >= current.updatedAt) {
-      merged.set(slug, verdict);
-    }
-  }
-  const verdictsPath = await writeVerdicts(setDir, merged);
+  const verdictsPath = path.join(setDir, VERDICTS_FILENAME);
   const registered = new Set(manifest.entries.map((entry) => entry.slug));
   const recorded = incoming.keys().toArray();
   return {
@@ -137,41 +185,6 @@ function parseVerdict(slug: string, value: unknown): Verdict | string {
     return `the verdict of "${slug}" must have a string "updatedAt"`;
   }
   return { rejected, rank, winner, updatedAt };
-}
-
-/** Parses a slug-keyed verdict object, returning the verdicts in file order or a message naming the file's defect. */
-function parseVerdictsText(text: string, filePath: string): Map<string, Verdict> | string {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return `${filePath} is not valid JSON`;
-  }
-  if (!isRecord(parsed)) {
-    return `${filePath} must contain an object keyed by slug`;
-  }
-  const verdicts = new Map<string, Verdict>();
-  for (const [slug, value] of Object.entries(parsed)) {
-    const verdict = parseVerdict(slug, value);
-    if (typeof verdict === 'string') {
-      return `${filePath}: ${verdict}`;
-    }
-    verdicts.set(slug, verdict);
-  }
-  return verdicts;
-}
-
-/** Reads the set's verdict file, returning an empty map when it is absent, or a message naming its defect. */
-async function readVerdicts(setDir: string): Promise<Map<string, Verdict> | string> {
-  const verdictsPath = path.join(setDir, VERDICTS_FILENAME);
-  try {
-    return parseVerdictsText(await readFile(verdictsPath, 'utf8'), verdictsPath);
-  } catch (error) {
-    if (isEnoent(error)) {
-      return new Map();
-    }
-    throw error;
-  }
 }
 
 /** Returns the set's manifest, or the failure for a set whose manifest is missing or invalid. */
