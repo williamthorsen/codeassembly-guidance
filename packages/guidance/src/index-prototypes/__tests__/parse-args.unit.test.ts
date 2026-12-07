@@ -15,6 +15,15 @@ describe(parseArgs, () => {
     expect(parseArgs(['copy-probe'])).toEqual({ command: 'copy-probe', values: {}, notes: [] });
   });
 
+  it('parses serve with --set-dir alone, and refuses any other flag', () => {
+    expect(parseArgs(['serve', '--set-dir', '/s'])).toEqual({
+      command: 'serve',
+      values: { 'set-dir': '/s' },
+      notes: [],
+    });
+    expect(() => parseArgs(['serve', '--set-dir', '/s', '--url', 'http://x'])).toThrow(/serve does not take --url/);
+  });
+
   it('refuses --set-dir on copy-probe', () => {
     expect(() => parseArgs(['copy-probe', '--set-dir', '/s'])).toThrow(/copy-probe does not take --set-dir/);
   });

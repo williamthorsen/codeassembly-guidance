@@ -16,6 +16,7 @@ import { parseArgs, type ParsedArgs, parseInputs, requireFlag, resolveSetDir } f
 import { probeTargets } from './probe-targets.ts';
 import { isWebUrl, register } from './register.ts';
 import { type IndexCard, PAGE_LIMIT_BYTES, PAGE_WARN_BYTES, renderIndexPage } from './render-index.ts';
+import { serve } from './serve.ts';
 import type { IndexPrototypesResult, SetSummary } from './types.ts';
 import { recordVerdicts, reportVerdicts } from './verdicts.ts';
 
@@ -23,7 +24,9 @@ import { recordVerdicts, reportVerdicts } from './verdicts.ts';
 async function main(): Promise<void> {
   try {
     const result = await runIndexPrototypes({ argv: process.argv.slice(2), now: new Date() });
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    // `serve` keeps running, so its result is one line that a caller can read before the process ends.
+    const text = result.ok && result.command === 'serve' ? JSON.stringify(result) : JSON.stringify(result, null, 2);
+    process.stdout.write(`${text}\n`);
     if (!result.ok) {
       process.exitCode = 1;
     }
@@ -77,6 +80,8 @@ export async function runIndexPrototypes(input: {
       return render(resolveSetDir(args.values), path.resolve(requireFlag(args.values, 'out')));
     case 'resolve-ids':
       return resolveIdsForSlugs(resolveSetDir(args.values), requireFlag(args.values, 'slugs'));
+    case 'serve':
+      return serve(resolveSetDir(args.values));
     case 'verdicts':
       return reportVerdicts(resolveSetDir(args.values));
     default: {

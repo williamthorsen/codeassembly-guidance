@@ -3,7 +3,8 @@ import { Script } from 'node:vm';
 import { type Element, HTMLElement, Window } from 'happy-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { INDEX_PAGE_SCRIPT } from '../index-page-script.ts';
+import { isRecord } from '../../lib/type-guards.ts';
+import { HTTP_VERDICT_STORE, INDEX_PAGE_SCRIPT } from '../index-page-script.ts';
 import { renderIndexPage } from '../render-index.ts';
 import type { ManifestEntry } from '../types.ts';
 
@@ -201,6 +202,73 @@ describe('index page script', () => {
 
     expect(page.store.writes).toEqual([]);
   });
+
+  describe('with the HTTP verdict store', () => {
+    it('loads the served verdicts and shows controls', async () => {
+      const page = await openPage({
+        http: {},
+        verdicts: { b: { rejected: false, rank: null, winner: true, updatedAt: '2026-10-03T02:00:00Z' } },
+      });
+
+      expect(page.order()[0]).toBe('b');
+      expect(page.controlsHidden()).toEqual([false, false, false]);
+      expect(page.element('#shortcuts').hidden).toBe(false);
+      expect(page.server.requests).toEqual([{ method: 'GET', url: 'verdicts' }]);
+    });
+
+    it('posts one verdict per action as JSON and renders the merged response', async () => {
+      const page = await openPage({ http: {} });
+
+      page.click('a', 'reject');
+      await settle();
+
+      const post = page.server.requests.at(-1);
+      expect(post).toEqual({
+        method: 'POST',
+        url: 'verdicts',
+        contentType: 'application/json',
+        body: { a: expect.objectContaining({ rejected: true, rank: null, winner: false }) },
+      });
+      expect(page.badges('a')).toEqual(['Rejected']);
+    });
+
+    it('turns read-only when the server refuses a write', async () => {
+      const page = await openPage({ http: { postStatus: 403 } });
+
+      page.click('a', 'reject');
+      await settle();
+
+      expect(page.text('#status')).toMatch(/read-only/);
+      expect(page.element('[data-slug="a"] [data-action="reject"]').hasAttribute('disabled')).toBe(true);
+    });
+
+    it('reports a failed write without changing the verdicts', async () => {
+      const page = await openPage({ http: { postStatus: 500 } });
+
+      page.click('a', 'reject');
+      await settle();
+
+      expect(page.text('#status')).toMatch(/not saved/);
+      expect(page.badges('a')).toEqual([]);
+    });
+
+    it('hides controls when the verdicts cannot be loaded', async () => {
+      const page = await openPage({ http: { getStatus: 500 } });
+
+      expect(page.controlsHidden()).toEqual([true, true, true]);
+      expect(page.text('#status')).toMatch(/could not be loaded/);
+    });
+
+    it('re-reads the verdicts when the page becomes visible again', async () => {
+      const page = await openPage({ http: {} });
+      page.server.verdicts.set('c', { rejected: true, rank: null, winner: false, updatedAt: '2026-10-03T02:00:00Z' });
+
+      page.document.dispatchEvent(new page.window.Event('visibilitychange'));
+      await settle();
+
+      expect(page.badges('c')).toEqual(['Rejected']);
+    });
+  });
 });
 
 // region | Helpers
@@ -275,23 +343,68 @@ function findHTMLElement(element: Element | null): HTMLElement | undefined {
   return element === null ? undefined : assertIsHTMLElement(element);
 }
 
-/** Renders a three-prototype index into a happy-dom window with a fake `claude.use`, runs the page script, and settles. */
+/**
+ * Builds a fake `fetch` for the serving helper's `verdicts` endpoint: `GET` returns the stored verdicts, and `POST`
+ * merges the body into them, each answering with `status` when that is not 200.
+ */
+function createServer(initial: Record<string, VerdictData>, options: { getStatus?: number; postStatus?: number }) {
+  const verdicts = new Map(Object.entries(initial));
+  const requests: { method: string; url: string; contentType?: string | undefined; body?: unknown }[] = [];
+  const respond = (status: number, value: unknown) => ({
+    status,
+    ok: status >= 200 && status < 300,
+    json: () => Promise.resolve(value),
+  });
+  const fetch = async (
+    url: string,
+    init: { method?: string; headers?: Record<string, string>; body?: string } = {},
+  ) => {
+    await Promise.resolve();
+    const method = init.method ?? 'GET';
+    if (method === 'GET') {
+      requests.push({ method, url });
+      return respond(options.getStatus ?? 200, Object.fromEntries(verdicts));
+    }
+    const body: unknown = JSON.parse(init.body ?? '{}');
+    requests.push({ method, url, contentType: init.headers?.['Content-Type'], body });
+    const status = options.postStatus ?? 200;
+    if (status === 200 && isRecord(body)) {
+      const posted = Object.entries(body).filter((pair): pair is [string, VerdictData] => isRecord(pair[1]));
+      for (const [slug, data] of posted) {
+        verdicts.set(slug, data);
+      }
+    }
+    return respond(status, Object.fromEntries(verdicts));
+  };
+  return { fetch, requests, verdicts };
+}
+
+/**
+ * Renders a three-prototype index into a happy-dom window with a fake `claude.use`, or with a fake serving helper
+ * when `http` is given, runs the page script, and settles.
+ */
 async function openPage(options: {
   verdicts?: Record<string, VerdictData>;
   canWrite?: boolean | null;
   db?: boolean;
   refuseWrites?: boolean;
+  http?: { getStatus?: number; postStatus?: number };
 }) {
   const html = renderIndexPage({
     title: 'Set',
     summary: null,
     cards: SLUGS.map((slug, index) => ({ entry: buildEntry(slug, index), shot: null })),
   });
-  const body = html.slice(html.indexOf('<main>'), html.indexOf('<script>'));
+  const main = options.http === undefined ? '<main>' : `<main data-verdict-store="${HTTP_VERDICT_STORE}">`;
+  const body = html.slice(html.indexOf('<main>'), html.indexOf('<script>')).replace('<main>', () => main);
   const window = new Window();
   openWindows.push(window);
   window.document.write(`<!doctype html><html><body>${body}</body></html>`);
   const store = createStore(options.verdicts ?? {}, options.refuseWrites ?? false);
+  const server = createServer(options.verdicts ?? {}, options.http ?? {});
+  if (options.http !== undefined) {
+    Object.assign(window, { fetch: server.fetch });
+  }
   const user = { can: () => Promise.resolve(options.canWrite === undefined ? true : options.canWrite) };
   Object.assign(window, {
     claude: {
@@ -315,6 +428,9 @@ async function openPage(options: {
   const cards = () => [...window.document.querySelectorAll('.card')].map(assertIsHTMLElement);
   return {
     store,
+    server,
+    window,
+    document: window.document,
     element,
     text: (selector: string) => element(selector).textContent,
     order: () => cards().map((card) => card.dataset['slug']),

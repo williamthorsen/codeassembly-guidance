@@ -185,6 +185,14 @@ export interface RenderSuccess {
   warning?: string;
 }
 
+/** The stdout payload of a successful `serve`: the URL of the running server and the set that it serves. */
+export interface ServeSuccess {
+  ok: true;
+  command: 'serve';
+  url: string;
+  setDir: string;
+}
+
 /** One slug's verdict, as the index page saves it and the verdict file stores it. */
 export interface Verdict {
   rejected: boolean;
@@ -231,4 +239,5 @@ export type IndexPrototypesResult =
   | RegisterSuccess
   | RenderSuccess
   | ResolveIdsSuccess
+  | ServeSuccess
   | VerdictsSuccess;
