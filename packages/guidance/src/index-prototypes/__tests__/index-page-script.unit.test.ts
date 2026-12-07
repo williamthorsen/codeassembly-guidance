@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { isRecord } from '../../lib/type-guards.ts';
 import { HTTP_VERDICT_STORE, INDEX_PAGE_SCRIPT } from '../index-page-script.ts';
-import { renderIndexPage } from '../render-index.ts';
-import type { ManifestEntry } from '../types.ts';
+import { type IndexCard, renderIndexPage } from '../render-index.ts';
+import type { ManifestEntry, Verdict } from '../types.ts';
 
 type VerdictData = Record<string, unknown>;
 
@@ -203,6 +203,51 @@ describe('index page script', () => {
     expect(page.store.writes).toEqual([]);
   });
 
+  describe('with the static verdict store', () => {
+    it('shows the embedded verdicts read-only, without controls or the shortcut hint', async () => {
+      const page = await openPage({
+        staticVerdicts: {
+          b: { rejected: false, rank: null, winner: true, updatedAt: '2026-10-03T02:00:00Z' },
+          c: { rejected: true, rank: null, winner: false, updatedAt: '2026-10-03T02:00:00Z' },
+        },
+      });
+
+      expect(page.order()).toEqual(['b', 'a', 'c']);
+      expect(page.badges('b')).toEqual(['Winner']);
+      expect(page.badges('c')).toEqual(['Rejected']);
+      expect(page.controlsHidden()).toEqual([true, true, true]);
+      expect(page.element('#shortcuts').hidden).toBe(true);
+      expect(page.element('#rejected-toggle').hidden).toBe(false);
+      expect(page.text('#status')).toBe(
+        'Verdicts are read-only on this page. Give them to the session that published it.',
+      );
+    });
+
+    it('states that the page is read-only when the set has no verdicts', async () => {
+      const page = await openPage({ staticVerdicts: {} });
+
+      expect(page.badges('a')).toEqual([]);
+      expect(page.text('#status')).toMatch(/read-only/);
+    });
+
+    it('ignores shortcut keys on a focused card', async () => {
+      const page = await openPage({ staticVerdicts: {} });
+
+      page.focus('a');
+      page.press('x');
+      await settle();
+
+      expect(page.badges('a')).toEqual([]);
+    });
+
+    it('reports verdicts that cannot be loaded when the data element is missing', async () => {
+      const page = await openPage({ staticVerdicts: {}, dropVerdictsData: true });
+
+      expect(page.text('#status')).toMatch(/could not be loaded/);
+      expect(page.controlsHidden()).toEqual([true, true, true]);
+    });
+  });
+
   describe('with the HTTP verdict store', () => {
     it('loads the served verdicts and shows controls', async () => {
       const page = await openPage({
@@ -279,6 +324,11 @@ function assertIsHTMLElement(element: Element): HTMLElement {
     throw new TypeError(`expected an HTMLElement, got ${element.tagName}`);
   }
   return element;
+}
+
+/** Builds one card per test slug, each without a screenshot. */
+function buildCards(): IndexCard[] {
+  return SLUGS.map((slug, index) => ({ entry: buildEntry(slug, index), shot: null }));
 }
 
 /** Builds a manifest entry registered `minute` minutes past the hour. */
@@ -389,14 +439,13 @@ async function openPage(options: {
   db?: boolean;
   refuseWrites?: boolean;
   http?: { getStatus?: number; postStatus?: number };
+  staticVerdicts?: Record<string, Verdict>;
+  dropVerdictsData?: boolean;
 }) {
-  const html = renderIndexPage({
-    title: 'Set',
-    summary: null,
-    cards: SLUGS.map((slug, index) => ({ entry: buildEntry(slug, index), shot: null })),
-  });
-  const main = options.http === undefined ? '<main>' : `<main data-verdict-store="${HTTP_VERDICT_STORE}">`;
-  const body = html.slice(html.indexOf('<main>'), html.indexOf('<script>')).replace('<main>', () => main);
+  const body =
+    options.staticVerdicts === undefined
+      ? sliceBody(options.http === undefined ? '<main>' : `<main data-verdict-store="${HTTP_VERDICT_STORE}">`)
+      : sliceStaticBody(options.staticVerdicts, options.dropVerdictsData ?? false);
   const window = new Window();
   openWindows.push(window);
   window.document.write(`<!doctype html><html><body>${body}</body></html>`);
@@ -461,6 +510,28 @@ async function openPage(options: {
       );
     },
   };
+}
+
+/** Returns an artifact page's markup from `<main>` up to the page script, with `<main>` replaced by `main`. */
+function sliceBody(main: string): string {
+  const html = renderIndexPage({ title: 'Set', summary: null, cards: buildCards() });
+  return html.slice(html.indexOf('<main>'), html.indexOf('<script>')).replace('<main>', () => main);
+}
+
+/**
+ * Returns a static page's markup from `<main>` up to the page script, with its verdict data element, which the
+ * renderer validates, or without it.
+ */
+function sliceStaticBody(verdicts: Record<string, Verdict>, dropData: boolean): string {
+  const html = renderIndexPage({
+    title: 'Set',
+    summary: null,
+    cards: buildCards(),
+    mode: 'static',
+    verdicts: new Map(Object.entries(verdicts)),
+  });
+  const body = html.slice(html.indexOf('<main '), html.indexOf('<script>'));
+  return dropData ? body.replace(/<script type="application\/json"[^]*?<\/script>/, '') : body;
 }
 
 /** Lets pending promise callbacks and zero-delay timers run. */

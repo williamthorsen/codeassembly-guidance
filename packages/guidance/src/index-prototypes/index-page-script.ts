@@ -7,15 +7,23 @@ export const SHORTCUT_KEYS = ['←', '→', '↑', '↓', 'x', 'w', '1–9'] as 
 /** The `data-verdict-store` value on `<main>` that selects the HTTP verdict store of a page that `serve` renders. */
 export const HTTP_VERDICT_STORE = 'http';
 
+/** The `data-verdict-store` value on `<main>` that selects a static page's embedded, read-only verdicts. */
+export const STATIC_VERDICT_STORE = 'static';
+
+/** The id of the JSON data element that contains a static page's verdicts. */
+export const VERDICTS_DATA_ID = 'index-verdicts';
+
 /**
  * The index page's client script. It reads verdicts from the `verdicts` collection once the `db` capability resolves,
- * or from the serving helper's `verdicts` endpoint when `<main>` selects the HTTP store, renders them onto the
+ * from the serving helper's `verdicts` endpoint when `<main>` selects the HTTP store, or from the page's own data
+ * element when `<main>` selects the static store, renders them onto the
  * server-rendered cards, and writes a verdict only on a viewer's action.
  */
 export const INDEX_PAGE_SCRIPT = `(() => {
   'use strict';
   const COLLECTION = '${VERDICTS_COLLECTION}';
   const HTTP_STORE = '${HTTP_VERDICT_STORE}';
+  const STATIC_STORE = '${STATIC_VERDICT_STORE}';
   const grid = document.getElementById('grid');
   const summary = document.getElementById('summary');
   const status = document.getElementById('status');
@@ -299,8 +307,16 @@ export const INDEX_PAGE_SCRIPT = `(() => {
   }
 
   async function connect() {
-    if (grid.closest('main').dataset.verdictStore === HTTP_STORE) {
+    const store = grid.closest('main').dataset.verdictStore;
+    if (store === HTTP_STORE) {
       await connectHttp();
+      return;
+    }
+    // A static page leaves the store unset, so the render hides every verdict control.
+    if (store === STATIC_STORE) {
+      applyVerdicts(Object.entries(JSON.parse(document.getElementById('${VERDICTS_DATA_ID}').textContent)));
+      rejectedToggle.hidden = false;
+      setStatus('Verdicts are read-only on this page. Give them to the session that published it.');
       return;
     }
     const claude = window.claude;

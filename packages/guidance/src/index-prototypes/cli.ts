@@ -11,14 +11,14 @@ import { isEnoent, isRecord } from '../lib/type-guards.ts';
 import { runBand, runBandData, runBandExample } from './band-commands.ts';
 import { COPY_PROBE_SCRIPT } from './copy-probe.ts';
 import { fail } from './failure.ts';
-import { isValidSlug, listLatestEntries, readManifest, resolveIds, writeManifest } from './manifest.ts';
+import { DEFAULT_TARGET, isValidSlug, listLatestEntries, readManifest, resolveIds, writeManifest } from './manifest.ts';
 import { parseArgs, type ParsedArgs, parseInputs, requireFlag, resolveSetDir } from './parse-args.ts';
 import { probeTargets } from './probe-targets.ts';
 import { isWebUrl, register } from './register.ts';
 import { type IndexCard, PAGE_LIMIT_BYTES, PAGE_WARN_BYTES, renderIndexPage } from './render-index.ts';
 import { serve } from './serve.ts';
 import type { IndexPrototypesResult, SetSummary } from './types.ts';
-import { recordVerdicts, reportVerdicts } from './verdicts.ts';
+import { readVerdicts, recordVerdicts, reportVerdicts } from './verdicts.ts';
 
 /** Executes the helper from `process.argv`, writing the JSON result to stdout and exiting non-zero on a failure. */
 async function main(): Promise<void> {
@@ -182,7 +182,8 @@ async function recordIndex(setDir: string, url: string): Promise<IndexPrototypes
 
 /**
  * Renders the set's index page from the latest version of each slug and writes it to `outPath`, refusing a page over
- * the artifact cap. A recorded screenshot that is missing from disk renders as the placeholder and is reported.
+ * the artifact cap. A recorded screenshot that is missing from disk renders as the placeholder and is reported. A set
+ * whose target is neither `claude-artifact` nor `local` gets the static page, which embeds the set's verdicts.
  */
 async function render(setDir: string, outPath: string): Promise<IndexPrototypesResult> {
   const read = await readManifest(setDir);
@@ -204,7 +205,14 @@ async function render(setDir: string, outPath: string): Promise<IndexPrototypesR
     cards.push({ entry, shot });
   }
 
-  const page = renderIndexPage({ title: manifest.title, summary: manifest.summary, cards });
+  const page = await renderForTarget(setDir, manifest.target, {
+    title: manifest.title,
+    summary: manifest.summary,
+    cards,
+  });
+  if (typeof page !== 'string') {
+    return page;
+  }
   const bytes = Buffer.byteLength(page, 'utf8');
   if (bytes > PAGE_LIMIT_BYTES) {
     return fail('page-too-large', `the page is ${bytes} bytes, over the ${PAGE_LIMIT_BYTES}-byte artifact cap`);
@@ -224,6 +232,25 @@ async function render(setDir: string, outPath: string): Promise<IndexPrototypesR
       warning: `the page is ${bytes} bytes, approaching the ${PAGE_LIMIT_BYTES}-byte artifact cap`,
     }),
   };
+}
+
+/**
+ * Renders the index page in the mode that the set's target selects, reading the verdicts that a static page embeds.
+ * Returns the failure when the set's verdict file cannot be read.
+ */
+async function renderForTarget(
+  setDir: string,
+  target: string,
+  input: { title: string; summary: SetSummary | null; cards: readonly IndexCard[] },
+): Promise<string | IndexPrototypesResult> {
+  if (target === DEFAULT_TARGET || target === 'local') {
+    return renderIndexPage(input);
+  }
+  const verdicts = await readVerdicts(setDir);
+  if (typeof verdicts === 'string') {
+    return fail('invalid-verdicts', verdicts);
+  }
+  return renderIndexPage({ ...input, mode: 'static', verdicts });
 }
 
 /** Resolves the id that the next registration of each slug in the comma-separated `slugs` takes, without writing. */

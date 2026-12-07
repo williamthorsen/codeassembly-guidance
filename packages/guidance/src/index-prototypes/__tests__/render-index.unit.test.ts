@@ -6,11 +6,18 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runIndexPrototypes } from '../cli.ts';
-import { HTTP_VERDICT_STORE, INDEX_PAGE_SCRIPT, SHORTCUT_KEYS, VERDICTS_COLLECTION } from '../index-page-script.ts';
+import {
+  HTTP_VERDICT_STORE,
+  INDEX_PAGE_SCRIPT,
+  SHORTCUT_KEYS,
+  STATIC_VERDICT_STORE,
+  VERDICTS_COLLECTION,
+  VERDICTS_DATA_ID,
+} from '../index-page-script.ts';
 import { buildLocalCard, PAGE_LIMIT_BYTES, PAGE_WARN_BYTES, renderIndexPage } from '../render-index.ts';
 import { buildPng } from '../test-utils/build-png.ts';
 import { THEME_TOKENS } from '../tokens.ts';
-import type { Manifest, ManifestEntry } from '../types.ts';
+import type { Manifest, ManifestEntry, Verdict } from '../types.ts';
 
 const NOW = new Date('2026-10-03T01:19:36.000Z');
 
@@ -205,6 +212,41 @@ describe('local mode', () => {
   });
 });
 
+describe('static mode', () => {
+  it('renders a complete document whose main element selects the static store and embeds the verdicts', () => {
+    const verdict: Verdict = { rejected: false, rank: 1, winner: true, updatedAt: '2026-10-03T02:00:00Z' };
+    const page = renderIndexPage({
+      title: 'Set',
+      summary: null,
+      cards: [{ entry: buildEntry({ slug: 'a' }), shot: buildPng(4, 2) }],
+      mode: 'static',
+      verdicts: new Map([['a', verdict]]),
+    });
+
+    expect(page.startsWith('<!doctype html>\n<html lang="en">')).toBe(true);
+    expect(page).toContain(`<body>\n<main data-verdict-store="${STATIC_VERDICT_STORE}">`);
+    expect(page).toContain(
+      `<script type="application/json" id="${VERDICTS_DATA_ID}">${JSON.stringify({ a: verdict })}</script>`,
+    );
+    expect(page).toContain('data:image/png;base64,');
+    expect(page).toContain('href="https://claude.ai/artifact/a"');
+  });
+
+  it('escapes every < in the embedded verdicts so that the data cannot close its element', () => {
+    const page = renderIndexPage({
+      title: 'Set',
+      summary: null,
+      cards: [],
+      mode: 'static',
+      verdicts: new Map([['a', { rejected: false, rank: null, winner: false, updatedAt: '</script><b>' }]]),
+    });
+
+    const data = page.slice(page.indexOf(`id="${VERDICTS_DATA_ID}">`), page.indexOf('</script>'));
+    expect(data).not.toContain('<');
+    expect(data).toContain(String.raw`\u003c/script>`);
+  });
+});
+
 describe(buildLocalCard, () => {
   it('links a source inside the set directory and a screenshot on disk, relative to the set directory', async () => {
     const setDir = makeSetDir();
@@ -329,6 +371,78 @@ describe('render command', () => {
     const result = await render(setDir, path.join(setDir, 'index.html'));
 
     expect(result).toMatchObject({ ok: false, error: 'page-too-large' });
+    await expect(readFile(path.join(setDir, 'index.html'), 'utf8')).rejects.toThrow(/ENOENT/);
+  });
+
+  it('writes the static page with the set verdicts for a target other than claude-artifact and local', async () => {
+    const setDir = makeSetDir();
+    await writeManifestFile(setDir, {
+      title: 'Set',
+      target: 'acme-pages',
+      indexUrl: null,
+      summary: null,
+      entries: [buildEntry({ slug: 'a', url: 'https://pages.example.com/a' })],
+    });
+    const verdict: Verdict = { rejected: true, rank: null, winner: false, updatedAt: '2026-10-03T02:00:00Z' };
+    await writeFile(path.join(setDir, 'verdicts.json'), JSON.stringify({ a: verdict }), 'utf8');
+
+    const result = await render(setDir, path.join(setDir, 'index.html'));
+
+    const page = await readFile(path.join(setDir, 'index.html'), 'utf8');
+    expect(result).toMatchObject({ ok: true, cards: 1 });
+    expect(page).toContain(`<main data-verdict-store="${STATIC_VERDICT_STORE}">`);
+    expect(page).toContain(JSON.stringify({ a: verdict }));
+    expect(page).toContain('href="https://pages.example.com/a"');
+  });
+
+  it('writes the static page without verdicts when the set has no verdict file', async () => {
+    const setDir = makeSetDir();
+    await writeManifestFile(setDir, {
+      title: 'Set',
+      target: 'acme-pages',
+      indexUrl: null,
+      summary: null,
+      entries: [buildEntry({ slug: 'a' })],
+    });
+
+    await render(setDir, path.join(setDir, 'index.html'));
+
+    expect(await readFile(path.join(setDir, 'index.html'), 'utf8')).toContain(`id="${VERDICTS_DATA_ID}">{}</script>`);
+  });
+
+  it.each(['claude-artifact', 'local'])('writes the page without embedded verdicts for a %s set', async (target) => {
+    const setDir = makeSetDir();
+    await writeManifestFile(setDir, {
+      title: 'Set',
+      target,
+      indexUrl: null,
+      summary: null,
+      entries: [buildEntry({ slug: 'a' })],
+    });
+    await writeFile(path.join(setDir, 'verdicts.json'), 'not json', 'utf8');
+
+    await render(setDir, path.join(setDir, 'index.html'));
+
+    const page = await readFile(path.join(setDir, 'index.html'), 'utf8');
+    expect(page).toBe(
+      renderIndexPage({ title: 'Set', summary: null, cards: [{ entry: buildEntry({ slug: 'a' }), shot: null }] }),
+    );
+  });
+
+  it('refuses a static page whose verdict file cannot be parsed, without writing it', async () => {
+    const setDir = makeSetDir();
+    await writeManifestFile(setDir, {
+      title: 'Set',
+      target: 'acme-pages',
+      indexUrl: null,
+      summary: null,
+      entries: [buildEntry({ slug: 'a' })],
+    });
+    await writeFile(path.join(setDir, 'verdicts.json'), 'not json', 'utf8');
+
+    const result = await render(setDir, path.join(setDir, 'index.html'));
+
+    expect(result).toMatchObject({ ok: false, error: 'invalid-verdicts' });
     await expect(readFile(path.join(setDir, 'index.html'), 'utf8')).rejects.toThrow(/ENOENT/);
   });
 
