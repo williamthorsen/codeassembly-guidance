@@ -1,11 +1,12 @@
 import { access } from 'node:fs/promises';
 import path from 'node:path';
 
-import { HTTP_VERDICT_STORE, INDEX_PAGE_SCRIPT, STATIC_VERDICT_STORE, VERDICTS_DATA_ID } from './index-page-script.ts';
+import { INDEX_PAGE_SCRIPT } from './index-page-script.ts';
 import { formatId } from './manifest.ts';
 import { formatIndexTitle } from './page-title.ts';
 import { renderTokenDeclarations } from './tokens.ts';
 import type { ManifestEntry, Note, SetSummary, Verdict } from './types.ts';
+import { HTTP_VERDICT_STORE, STATIC_VERDICT_STORE, VERDICTS_DATA_ID } from './verdict-store-connectors.ts';
 
 /** A page size above which `render` warns that the page is approaching the artifact cap. */
 export const PAGE_WARN_BYTES = 12_000_000;

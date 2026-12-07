@@ -6,18 +6,17 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runIndexPrototypes } from '../cli.ts';
-import {
-  HTTP_VERDICT_STORE,
-  INDEX_PAGE_SCRIPT,
-  SHORTCUT_KEYS,
-  STATIC_VERDICT_STORE,
-  VERDICTS_COLLECTION,
-  VERDICTS_DATA_ID,
-} from '../index-page-script.ts';
+import { INDEX_PAGE_SCRIPT, SHORTCUT_KEYS } from '../index-page-script.ts';
 import { buildLocalCard, PAGE_LIMIT_BYTES, PAGE_WARN_BYTES, renderIndexPage } from '../render-index.ts';
 import { buildPng } from '../test-utils/build-png.ts';
 import { THEME_TOKENS } from '../tokens.ts';
 import type { Manifest, ManifestEntry, Verdict } from '../types.ts';
+import {
+  HTTP_VERDICT_STORE,
+  STATIC_VERDICT_STORE,
+  VERDICTS_COLLECTION,
+  VERDICTS_DATA_ID,
+} from '../verdict-store-connectors.ts';
 
 const NOW = new Date('2026-10-03T01:19:36.000Z');
 

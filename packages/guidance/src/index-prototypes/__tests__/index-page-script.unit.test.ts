@@ -4,9 +4,10 @@ import { type Element, HTMLElement, Window } from 'happy-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { isRecord } from '../../lib/type-guards.ts';
-import { HTTP_VERDICT_STORE, INDEX_PAGE_SCRIPT } from '../index-page-script.ts';
+import { INDEX_PAGE_SCRIPT } from '../index-page-script.ts';
 import { type IndexCard, renderIndexPage } from '../render-index.ts';
 import type { ManifestEntry, Verdict } from '../types.ts';
+import { HTTP_VERDICT_STORE } from '../verdict-store-connectors.ts';
 
 type VerdictData = Record<string, unknown>;
 
