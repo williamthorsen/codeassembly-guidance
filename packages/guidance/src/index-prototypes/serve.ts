@@ -135,9 +135,16 @@ async function handleRequest(input: {
   port: number;
   queueWrite: <T>(write: () => Promise<T>) => Promise<T>;
 }): Promise<void> {
-  const { setDir, request, response } = input;
+  const { setDir, request, response, port } = input;
   const pathname = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
   const method = request.method ?? 'GET';
+
+  // A page on another site that rebinds its hostname to 127.0.0.1 sends its own hostname as `Host`.
+  if (!isAllowedHost(request, port)) {
+    request.resume();
+    sendText(response, 403, 'The server answers only requests addressed to 127.0.0.1 or localhost');
+    return;
+  }
 
   if (pathname === '/verdicts') {
     if (method === 'GET') {
@@ -162,6 +169,12 @@ async function handleRequest(input: {
   await sendStaticFile(response, setDir, pathname);
 }
 
+/** Returns true when a request's `Host` names the server by its loopback address or `localhost`. */
+function isAllowedHost(request: IncomingMessage, port: number): boolean {
+  const { host } = request.headers;
+  return host !== undefined && buildAllowedHosts(port).has(host);
+}
+
 /** Returns true when an error reports that a path is a directory. */
 function isDirectoryError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'EISDIR';
@@ -169,14 +182,11 @@ function isDirectoryError(error: unknown): boolean {
 
 /** Returns true when a write request comes from the server's own origin as JSON. */
 function isSameOriginJson(request: IncomingMessage, port: number): boolean {
-  const hosts = buildAllowedHosts(port);
   const mediaType = (request.headers['content-type'] ?? '').split(';', 1)[0]?.trim().toLowerCase();
-  const { host, origin } = request.headers;
+  const { origin } = request.headers;
   return (
     mediaType === 'application/json' &&
-    host !== undefined &&
-    hosts.has(host) &&
-    (origin === undefined || [...hosts].some((allowed) => origin === `http://${allowed}`))
+    (origin === undefined || [...buildAllowedHosts(port)].some((allowed) => origin === `http://${allowed}`))
   );
 }
 

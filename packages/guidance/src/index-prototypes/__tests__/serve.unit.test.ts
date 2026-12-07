@@ -75,6 +75,15 @@ describe(startServer, () => {
     }
   });
 
+  it.each(['/', '/verdicts', '/a-v1.html'])('refuses a read of %s addressed to a foreign host', async (route) => {
+    const { server } = await startLocalSet();
+
+    const response = await send(server, { path: route, headers: { Host: 'rebound.example' } });
+
+    expect(response.status).toBe(403);
+    expect(response.body).toMatch(/^The server answers only/);
+  });
+
   it('accepts a verdict that reportVerdicts then reports', async () => {
     const { server, setDir } = await startLocalSet();
 
