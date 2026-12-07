@@ -1,5 +1,63 @@
 [
   {
+    "version": "0.13.0",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "🎉 Features",
+        "audience": "all",
+        "items": [
+          {
+            "description": "Adds an exception to the branches-and-pull-requests rule in the `williamthorsen-workflow-preferences` rulebook, which lets a repository's own guidance name a class of commit and the checks that must pass locally before such a commit goes straight to the default branch, and which forbids inferring the exemption from the kind of change. (#306)",
+            "hash": "68dfed8db5b636a8e9b8cde9431867afd424d45b",
+            "entry": 1
+          },
+          {
+            "description": "Adds a publish target to a prototype set's manifest, which `register` sets from `--target` on the set's first registration and defaults to `claude-artifact`, and lets `register` record a prototype without `--url`. (#310)",
+            "hash": "1a677c46aeb69537c8e28c7fd9d95673eca014aa",
+            "entry": 1
+          },
+          {
+            "description": "Adds the `record-verdicts` and `verdicts` commands to the `index-prototypes` helper, which merge the index page's verdict rows into the set's `verdicts.json` and report the winner, the ranking, the rejections, and the stale verdicts from that file, in place of the prose rules from which the skill worked them out. (#310)",
+            "hash": "1a677c46aeb69537c8e28c7fd9d95673eca014aa",
+            "entry": 2
+          },
+          {
+            "description": "Adds the `local` publish target to the `index-prototypes`, `prepare-prototype-brief`, and `refine-prototype` skills and the `prototype-builder` subagent, which choose `local` when the Artifact tool is not loaded, register each prototype without publishing it, and stop on a set whose recorded target the session cannot reach. (#312)",
+            "hash": "7c1cdc9a3665146bd073aef831433f53abef5c79",
+            "entry": 1
+          },
+          {
+            "description": "Adds the `serve` command to the `index-prototypes` helper, which serves a `local` set's index page and files on 127.0.0.1 and merges each verdict saved on the page into the set's `verdicts.json`, refusing any request whose `Host` header names another host. (#312)",
+            "hash": "7c1cdc9a3665146bd073aef831433f53abef5c79",
+            "entry": 2
+          },
+          {
+            "description": "Adds the `prototype-publishing` guidance hook to `index-prototypes`, to which a machine binds a rulebook that names a host and states how to publish a page to it, and which the prototype skills rank ahead of `claude-artifact` and `local` when they choose a set's publish target. (#313)",
+            "hash": "ec55240cc9ac5d261128bbd9bc680e8278245c95",
+            "entry": 1
+          },
+          {
+            "description": "Makes the `index-prototypes` helper's `render` command write a static index page for a set whose publish target is neither `claude-artifact` nor `local`, which embeds the set's recorded verdicts and shows them read-only, and makes it fail with `invalid-verdicts` when it cannot parse the verdict file. (#313)",
+            "hash": "ec55240cc9ac5d261128bbd9bc680e8278245c95",
+            "entry": 2
+          }
+        ]
+      },
+      {
+        "title": "🐛 Bug fixes",
+        "audience": "all",
+        "items": [
+          {
+            "description": "Fixes the issue that `williamthorsen-workflow-preferences` left work without a ticket, and a follow-up found after the current ticket's pull request merged, outside the rule that limits a session's work on another ticket to filing that ticket. (#305)",
+            "hash": "2f8895cb2bf96baf2442334e892fb191d6301f60",
+            "entry": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.12.1",
     "date": "2026-12-04",
     "sections": [

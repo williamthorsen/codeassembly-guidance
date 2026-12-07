@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.13.0 — 2026-12-07
+
+### 🎉 Features
+
+- Adds an exception to the branches-and-pull-requests rule in the `williamthorsen-workflow-preferences` rulebook, which lets a repository's own guidance name a class of commit and the checks that must pass locally before such a commit goes straight to the default branch, and which forbids inferring the exemption from the kind of change. (#306)
+- Adds a publish target to a prototype set's manifest, which `register` sets from `--target` on the set's first registration and defaults to `claude-artifact`, and lets `register` record a prototype without `--url`. (#310)
+- Adds the `record-verdicts` and `verdicts` commands to the `index-prototypes` helper, which merge the index page's verdict rows into the set's `verdicts.json` and report the winner, the ranking, the rejections, and the stale verdicts from that file, in place of the prose rules from which the skill worked them out. (#310)
+- Adds the `local` publish target to the `index-prototypes`, `prepare-prototype-brief`, and `refine-prototype` skills and the `prototype-builder` subagent, which choose `local` when the Artifact tool is not loaded, register each prototype without publishing it, and stop on a set whose recorded target the session cannot reach. (#312)
+- Adds the `serve` command to the `index-prototypes` helper, which serves a `local` set's index page and files on 127.0.0.1 and merges each verdict saved on the page into the set's `verdicts.json`, refusing any request whose `Host` header names another host. (#312)
+- Adds the `prototype-publishing` guidance hook to `index-prototypes`, to which a machine binds a rulebook that names a host and states how to publish a page to it, and which the prototype skills rank ahead of `claude-artifact` and `local` when they choose a set's publish target. (#313)
+- Makes the `index-prototypes` helper's `render` command write a static index page for a set whose publish target is neither `claude-artifact` nor `local`, which embeds the set's recorded verdicts and shows them read-only, and makes it fail with `invalid-verdicts` when it cannot parse the verdict file. (#313)
+
+### 🐛 Bug fixes
+
+- Fixes the issue that `williamthorsen-workflow-preferences` left work without a ticket, and a follow-up found after the current ticket's pull request merged, outside the rule that limits a session's work on another ticket to filing that ticket. (#305)
+
 ## 0.12.1 — 2026-12-04
 
 ### 🐛 Bug fixes
