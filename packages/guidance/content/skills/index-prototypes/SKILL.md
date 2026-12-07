@@ -1,6 +1,6 @@
 ---
 name: index-prototypes
-description: 'Index the prototypes of a ticket on one page, published as an artifact or served locally, with a screenshot of each and shared verdicts (reject, rank, winner). Use when a session or its subagents produce two or more prototypes, mockups, or variants.'
+description: 'Index the prototypes of a ticket on one page, published as an artifact, served locally, or published to a host that a guidance hook adds, with a screenshot of each and shared verdicts (reject, rank, winner). Use when a session or its subagents produce two or more prototypes, mockups, or variants.'
 user-invocable: true
 supported-harnesses: [claude]
 ---
@@ -105,7 +105,7 @@ mktemp -d "${TMPDIR:-/tmp}/prototypes.XXXXXX"
 Choose a slug for each prototype, resolve the ids, and choose the set's note labels, per [The set](#the-set). Every build meets this contract:
 
 1. Write the page source to `{set_dir}/{slug}-v{n}.html`, with the `<title>` that [The set](#the-set) states, and write its band with `band` from data whose `id` and `title` are the prototype's, per [The demo band](#the-demo-band).
-2. Under `claude-artifact`, publish that file with the Artifact tool. Under `local`, do not publish it.
+2. Under a bound target, publish that file as [Publish targets](#publish-targets) states. Under `claude-artifact`, publish it with the Artifact tool. Under `local`, do not publish it.
 3. Report the target, the artifact URL when the page was published, a short title, the lens (the angle or constraint that distinguishes this prototype), the inputs on which it drew, a one-sentence description, and one line per note label as `{label}: {value}`.
 
 When a subagent builds a prototype, dispatch a {subagent:prototype-builder} with the dispatch block of {skill?:prepare-prototype-brief} step 5. When the session does not have a brief from that skill, first write one to the scratch directory that states what to build, the lens, the note labels, and the files that the builder may write. The builder meets the contract and checks the page in a headless browser apart from this session's. Dispatch builders one at a time, waiting for each reply, because builders that run at once share one browser. Build a prototype in the main session the same way.
@@ -159,9 +159,9 @@ node {harness_home_dir}/skills/index-prototypes/index-prototypes.mjs register \
   --screenshot "{working_dir}/.playwright-mcp/{slug}-v{n}.png"
 ```
 
-`register` checks the source's `<title>` against the rule in [The set](#the-set), then its band against [The demo band](#the-demo-band). On `title-mismatch`, correct the source's `<title>` to the expected title that the message names; on `legacy-band`, `band-missing`, or `band-mismatch`, write the band with `band` as that section states, setting the data's `id` and `title` to the ones that the message names. Under `claude-artifact`, then republish the source to the prototype's artifact URL with the Artifact tool, reading the artifact first when this session did not publish it (a builder's publish counts as another); when the artifact cannot be republished, report the prototype as defective and leave it unregistered. Then register again.
+`register` checks the source's `<title>` against the rule in [The set](#the-set), then its band against [The demo band](#the-demo-band). On `title-mismatch`, correct the source's `<title>` to the expected title that the message names; on `legacy-band`, `band-missing`, or `band-mismatch`, write the band with `band` as that section states, setting the data's `id` and `title` to the ones that the message names. Under `claude-artifact`, then republish the source to the prototype's artifact URL with the Artifact tool, reading the artifact first when this session did not publish it (a builder's publish counts as another); under a bound target, republish it to its URL as [Publish targets](#publish-targets) states. When the page cannot be republished, report the prototype as defective and leave it unregistered. Then register again.
 
-Pass `--number` with the number that `resolve-ids` gave the slug. Pass one `--note` per note label, in the set's label order. Omit any optional flag that does not have a value, including `--url` for a prototype that its set's target does not publish. Pass `--target` only on the set's first registration, and only for a target other than `claude-artifact`, such as `--target local`; a later registration that names a different target fails with `target-conflict`. The result's `entry.version` must equal the `{n}` in the source's name; when it does not, the manifest already contained another version of the slug, so rename the source to match.
+Pass `--number` with the number that `resolve-ids` gave the slug. Pass one `--note` per note label, in the set's label order. Omit any optional flag that does not have a value, including `--url` for a prototype that its set's target does not publish. Pass `--target` only on the set's first registration, and only for a target other than `claude-artifact`, such as `--target local` or a bound target's name; a later registration that names a different target fails with `target-conflict`. The result's `entry.version` must equal the `{n}` in the source's name; when it does not, the manifest already contained another version of the slug, so rename the source to match.
 
 ### 5. Describe the set
 
@@ -191,7 +191,7 @@ Every round rewrites the whole summary.
 
 ### 6. Show the index
 
-Under `claude-artifact`, render the index and publish it:
+Under `claude-artifact` or a bound target, render the index and publish it:
 
 ```bash
 node {harness_home_dir}/skills/index-prototypes/index-prototypes.mjs render \
@@ -199,7 +199,9 @@ node {harness_home_dir}/skills/index-prototypes/index-prototypes.mjs render \
   --out "{scratch_dir}/prototypes-index.html"
 ```
 
-Report a `warning` or a non-empty `missingShots` to the developer. Then publish the rendered file with the Artifact tool:
+Report a `warning` or a non-empty `missingShots` to the developer. Under a bound target, the rendered file is a complete page that shows the set's verdicts read-only. Publish it as [Publish targets](#publish-targets) states: a first publish when `indexUrl` is `null`, and a republish to `indexUrl` otherwise. A first index does not show any verdicts yet.
+
+Under `claude-artifact`, publish the rendered file with the Artifact tool:
 
 - **First publish** (`indexUrl` is `null`): Pass `icon: "gallery"`, a one-sentence `description`, and `capabilities: {db: {}, user: {}}`.
 - **Republish** (`indexUrl` is set): Pass `url` set to `indexUrl` and omit `capabilities` and `icon`, so that the page keeps its declaration, its icon, and its verdicts. In a session that has not yet read or published the index, read it with the Artifact tool's `read` action first.
@@ -215,7 +217,7 @@ The server renders the index from the manifest on each request, so a later regis
 
 ### 7. Record the index URL
 
-Under `claude-artifact`, after the first publish, record the URL in the manifest:
+Under `claude-artifact` or a bound target, after the first publish, record the URL in the manifest:
 
 ```bash
 node {harness_home_dir}/skills/index-prototypes/index-prototypes.mjs record-index \
@@ -225,7 +227,7 @@ node {harness_home_dir}/skills/index-prototypes/index-prototypes.mjs record-inde
 
 ### 8. Check the page and hand it over
 
-Under `claude-artifact`, after the first publish, list the `verdicts` collection once with the ArtifactData tool (`action: "list"`, the index URL, `collection: "verdicts"`). An empty list is the expected result. Under `local`, open the served URL with the Playwright MCP tools and confirm that every card and its verdict controls render, without pressing a control, which would record a verdict. Then give the developer the index link alone, with one line saying what you exercised and what you could not.
+Under `claude-artifact`, after the first publish, list the `verdicts` collection once with the ArtifactData tool (`action: "list"`, the index URL, `collection: "verdicts"`). An empty list is the expected result. Under `local`, open the served URL with the Playwright MCP tools and confirm that every card and its verdict controls render, without pressing a control, which would record a verdict. Under a bound target, open the published index with the Playwright MCP tools and confirm that every card renders and that the page states that its verdicts are read-only. Then give the developer the index link alone, with one line saying what you exercised and what you could not.
 
 ## Read back the verdicts
 
@@ -238,6 +240,8 @@ Read the verdicts at the start of any later step that acts on the set, such as r
      --set-dir "{set_dir}" \
      --file "{scratch_dir}/verdict-rows.json"
    ```
+
+   Under a bound target, take the verdicts from the route that [Publish targets](#publish-targets) states, or else from the developer's statement in the session, and write them to `{scratch_dir}/verdict-rows.json` in the same shape, with `updatedAt` set to the current UTC time, then merge them with `record-verdicts` as above. Then render and republish the index per step 6, so that it shows them. When the developer has not stated any verdicts, skip this step.
 
    Under `local`, skip this step: The server has already written each verdict to the set's verdict file.
 

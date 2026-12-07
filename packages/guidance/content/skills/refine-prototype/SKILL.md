@@ -86,9 +86,9 @@ Propose a new number when a batch replaces the layout or the model to the point 
 Snapshot when the developer asks for one, in any words ("snapshot", "keep this", "version it"), and at the end of the session before stopping. A snapshot creates a version: Until then the working file is unregistered, and a session that stops without one loses the work since the last.
 
 1. Copy the working file and its band data to `{set_dir}/{slug}-v{n}.html` and `{set_dir}/{slug}-v{n}.band.json`.
-2. Under `claude-artifact`, publish it with the Artifact tool: to the slug's existing artifact URL when the manifest's latest entry for the slug has one, so that the index card's link stays current, or as a new artifact for a new slug. Under `local`, do not publish it.
+2. Under `claude-artifact`, publish it with the Artifact tool: to the slug's existing artifact URL when the manifest's latest entry for the slug has one, so that the index card's link stays current, or as a new artifact for a new slug. Under a bound target, publish it the same way, to the slug's existing URL or as a new page, as {skill:index-prototypes} "Publish targets" states. Under `local`, do not publish it.
 3. Capture its screenshots per {skill:index-prototypes} step 3, and register it per its step 4 with `--number {number}`, `--source`, the set's note labels (copied from the latest entry, with any change that the batches made to them), and, for a new slug, a `--description` that names the version from which it came.
-4. Update the set's summary per {skill:index-prototypes} step 5, naming the version in `changes`, then show the index per its step 6: Under `claude-artifact`, render and republish it; under `local`, the served index shows the new version on its next reload, once the server is running.
+4. Update the set's summary per {skill:index-prototypes} step 5, naming the version in `changes`, then show the index per its step 6: Under `claude-artifact` or a bound target, render and republish it; under `local`, the served index shows the new version on its next reload, once the server is running.
 5. The next batch opens the next version: Copy the snapshot and its band data to `{scratch_dir}/{slug}-v{n+1}.html` and `{scratch_dir}/{slug}-v{n+1}.band.json`, set the data's `id` and the `<title>`, and run `band`.
 
 ### 6. Close
@@ -98,7 +98,7 @@ When the developer says that the refinement is done:
 1. Snapshot whatever has changed since the last one.
 2. When the ticket or the design doc names a component library, dispatch one reader with {tool:Task} (`subagent_type: general-purpose`, model `sonnet`) to list every element of the final page that the library does not supply, each with the nearest thing that the library has. The decisions on those belong to the end vision, not to this skill.
 3. Save the log per [The refinement log](#the-refinement-log).
-4. Stop the reloading server, and give the developer the index link, the final id, and the log's path. Under `local`, the index link is the URL of the `serve` process, which stays running while the developer reviews the set.
+4. Stop the reloading server, and give the developer the index link, the final id, and the log's path. Under `claude-artifact` or a bound target, the index link is the manifest's `indexUrl`. Under `local`, it is the URL of the `serve` process, which stays running while the developer reviews the set.
 
 The end vision writes the design doc from the log and the `idea-decisions` artifact. This skill edits neither.
 
