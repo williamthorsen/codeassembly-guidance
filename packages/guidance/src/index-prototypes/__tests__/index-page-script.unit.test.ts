@@ -215,6 +215,7 @@ describe('index page script', () => {
       expect(page.order()).toEqual(['b', 'a', 'c']);
       expect(page.badges('b')).toEqual(['Winner']);
       expect(page.badges('c')).toEqual(['Rejected']);
+      expect(page.text('#summary')).toBe('3 prototypes · winner: 2.1 Prototype b · 0 ranked · 1 rejected');
       expect(page.controlsHidden()).toEqual([true, true, true]);
       expect(page.element('#shortcuts').hidden).toBe(true);
       expect(page.element('#rejected-toggle').hidden).toBe(false);

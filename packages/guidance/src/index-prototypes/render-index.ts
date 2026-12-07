@@ -212,8 +212,8 @@ img { max-width: 100%; }
 [hidden] { display: none !important; }
 .summary, .hint, .status { margin: 0; color: var(--text-muted); font-size: 13px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin: 12px 0 20px; }
-.toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
-.toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+.toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+.toggle input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
 kbd { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); background: var(--chip); border-radius: 4px; padding: 0 4px; }
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(480px, 100%), 1fr)); }
 .card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--control-border); border-radius: 10px; overflow: hidden; }

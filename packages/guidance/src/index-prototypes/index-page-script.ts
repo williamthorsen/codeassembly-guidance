@@ -34,7 +34,7 @@ export const INDEX_PAGE_SCRIPT = `(() => {
   const bySlug = new Map(cards.map((card) => [card.dataset.slug, card]));
   const rankLimit = cards.length;
   const queues = new Map();
-  const state = { store: null, writable: false, refused: false, verdicts: new Map() };
+  const state = { store: null, readOnly: false, writable: false, refused: false, verdicts: new Map() };
 
   function readVerdict(slug) {
     return state.verdicts.get(slug) || { rejected: false, rank: null, winner: false, updatedAt: '' };
@@ -141,7 +141,7 @@ export const INDEX_PAGE_SCRIPT = `(() => {
     }
 
     const parts = [cards.length + (cards.length === 1 ? ' prototype' : ' prototypes')];
-    if (state.store !== null) {
+    if (state.store !== null || state.readOnly) {
       const winnerCard = winner === null ? null : bySlug.get(winner);
       parts.push(winnerCard ? 'winner: ' + winnerCard.dataset.id + ' ' + winnerCard.dataset.title : 'no winner yet');
       parts.push(rankedCount + ' ranked', rejectedCount + ' rejected');
@@ -314,6 +314,7 @@ export const INDEX_PAGE_SCRIPT = `(() => {
     }
     // A static page leaves the store unset, so the render hides every verdict control.
     if (store === STATIC_STORE) {
+      state.readOnly = true;
       applyVerdicts(Object.entries(JSON.parse(document.getElementById('${VERDICTS_DATA_ID}').textContent)));
       rejectedToggle.hidden = false;
       setStatus('Verdicts are read-only on this page. Give them to the session that published it.');
