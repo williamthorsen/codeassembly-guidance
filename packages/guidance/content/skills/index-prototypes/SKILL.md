@@ -50,10 +50,21 @@ The set has one list of note labels: a few facts that differ from one prototype 
 
 A set has one target, which its first registration records and every later round keeps. Choose it before the set's first prototype is built, in this order:
 
-1. **`claude-artifact`**, when the Artifact tool is loaded: Each prototype and the index are published as artifacts, and the index page saves the verdicts through the `db` capability.
-2. **`local`** otherwise: Nothing is published. Each prototype is registered without a URL, and the helper's `serve` command shows the index on 127.0.0.1 and writes the verdicts that the page sends to the set's verdict file.
+1. **A bound target**, when a section after this list adds one: Each prototype and the index are published to the host that the section names, as it states. The index is the read-only page that `render` writes, and the developer's verdicts reach the set's verdict file through `record-verdicts`, per [Read back the verdicts](#read-back-the-verdicts).
+2. **`claude-artifact`**, when the Artifact tool is loaded: Each prototype and the index are published as artifacts, and the index page saves the verdicts through the `db` capability.
+3. **`local`** otherwise: Nothing is published. Each prototype is registered without a URL, and the helper's `serve` command shows the index on 127.0.0.1 and writes the verdicts that the page sends to the set's verdict file.
+
+A section that adds a bound target is a rulebook that a machine binds to the `prototype-publishing` guidance hook. It states:
+
+- **The target's name**: a slug that the session passes as `--target` on the set's first registration.
+- **Publishing**: how the session publishes a page to the host and obtains its http or https URL, and how it republishes a changed page to the same URL.
+- **Verdicts** (optional): how the developer's verdicts reach `record-verdicts`. Without this, the developer states them in the session.
+
+Under a bound target, the session publishes every page itself, including a builder's, which the builder leaves unpublished.
 
 A session that cannot reach the set's recorded target, such as a session without the Artifact tool on a `claude-artifact` set, reports that and stops. It never registers the set under another target, which would split the set's verdicts between two stores.
+
+<!-- guidance-hook: prototype-publishing -->
 
 ## The demo band
 
