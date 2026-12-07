@@ -1,6 +1,6 @@
 # Prototype index helper
 
-`src/index-prototypes/` contains the helper that the `index-prototypes` skill runs, bundled to `content/skills/index-prototypes/index-prototypes.mjs`. It keeps a prototype set's manifest, including the set's summary and each prototype's notes, stores the set's screenshots, and renders the set's index page. It does not publish anything: The skill publishes the page with the Artifact tool and reads its verdicts with ArtifactData.
+`src/index-prototypes/` contains the helper that the `index-prototypes` skill runs, bundled to `content/skills/index-prototypes/index-prototypes.mjs`. It keeps a prototype set's manifest, including the set's summary and each prototype's notes, stores the set's screenshots, and renders the set's index page. It does not publish anything: The skill publishes each page to the set's publish target, as the skill's "Publish targets" section states, and reads the verdicts back from that target.
 
 ## Commands
 
@@ -24,9 +24,9 @@ index-prototypes.mjs render --set-dir <dir> --out <file>
 - **`band-example`** returns `data`, a band data object that uses every field and that the schema accepts, and `hooks`, a skeleton of the page's `window.demoHooks` that states when the runtime calls each hook.
 - **`describe-set`** replaces the manifest's `summary` with the one in the JSON file at `--file`, and requires a manifest, which the first `register` creates. The file contains `shared`, a non-empty string; `changes`, a string or `null`, which may be omitted; and `try`, a list of non-empty strings, which may be empty. Every string is trimmed, and an omitted or blank `changes` is stored as `null`. The result contains `manifestPath` and the stored `summary`.
 - **`record-index`** stores the published index page's URL as the manifest's `indexUrl`, which later registrations keep. The result contains `manifestPath` and `indexUrl`.
-- **`render`** writes the index page to `--out`. The result contains `path`, `bytes`, `cards`, `title`, `indexUrl`, `missingShots` (slugs whose recorded screenshot is missing from disk), and a `warning` when the page exceeds 12,000,000 bytes. Above 16,000,000 bytes, the artifact page cap, `render` writes nothing and returns `page-too-large`.
+- **`render`** writes the index page to `--out`, in the form that the set's target selects, per [Index page](#index-page). For a static page, a verdict file that cannot be parsed is `invalid-verdicts`, and `render` writes nothing; a missing verdict file reads as no verdicts. The result contains `path`, `bytes`, `cards`, `title`, `indexUrl`, `missingShots` (slugs whose recorded screenshot is missing from disk), and a `warning` when the page exceeds 12,000,000 bytes. Above 16,000,000 bytes, the artifact page cap, `render` writes nothing and returns `page-too-large`.
 
-The error codes are `band-mismatch`, `band-missing`, `endpoint-unreachable`, `invalid-args`, `invalid-band-data`, `invalid-manifest`, `invalid-slug`, `invalid-summary`, `invalid-url`, `legacy-band`, `manifest-not-found`, `missing-body`, `missing-set-title`, `not-png`, `number-conflict`, `page-too-large`, `screenshot-not-found`, `source-not-found`, `summary-not-found`, and `title-mismatch`.
+The error codes are the members of `IndexPrototypesErrorCode` in `src/index-prototypes/types.ts`; the skill's "Helper results" table states what each one means.
 
 ## Slugs
 
@@ -74,9 +74,11 @@ A slug matches `[a-z0-9][a-z0-9-]{0,39}`, so that it serves as a file stem and a
 
 ## Index page
 
-The page is Artifact page content: `<title>` and `<style>` first, without a document wrapper. The `<title>` is `{set title} - Prototypes`, and the page's `<h1>` is the set title. Below the title, the summary renders as a definition list of "Shared", "Changed in this round", and "Try in each", the last as a numbered list; a part that is `null` or empty is left out. Each card renders its notes as a definition list, in the order stored. Its colours are the tokens in `tokens.ts`, declared for the light theme, the dark scheme, and an explicit `data-theme="dark"`; `tokens-contrast.unit.test.ts` checks every pairing in both themes.
+For a `claude-artifact` or `local` set, the page is Artifact page content: `<title>` and `<style>` first, without a document wrapper. For a set with any other target, it is a static page: a complete document that embeds the set's verdicts, described below. The `<title>` is `{set title} - Prototypes`, and the page's `<h1>` is the set title. Below the title, the summary renders as a definition list of "Shared", "Changed in this round", and "Try in each", the last as a numbered list; a part that is `null` or empty is left out. Each card renders its notes as a definition list, in the order stored. Its colours are the tokens in `tokens.ts`, declared for the light theme, the dark scheme, and an explicit `data-theme="dark"`; `tokens-contrast.unit.test.ts` checks every pairing in both themes.
 
 The page script reads and writes the `verdicts` collection through the `db` capability, and asks the `user` capability whether the viewer can write. The page is published with `capabilities: {db: {}, user: {}}`, under the default `db` rules.
+
+On a static page, `<main>` sets `data-verdict-store="static"`, and `render` embeds the set's verdict file as JSON in `<script type="application/json" id="index-verdicts">`, with every `<` written as `\u003c`. The page script shows those verdicts and the "Show rejected" toggle, hides the verdict controls and the shortcut hint, and states in the status line that the verdicts are read-only.
 
 ### Verdict documents
 

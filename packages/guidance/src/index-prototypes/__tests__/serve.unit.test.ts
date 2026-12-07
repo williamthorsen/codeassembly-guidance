@@ -6,10 +6,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runIndexPrototypes } from '../cli.ts';
-import { HTTP_VERDICT_STORE } from '../index-page-script.ts';
 import { MAX_BODY_BYTES, type RunningServer, startServer } from '../serve.ts';
 import { buildPng } from '../test-utils/build-png.ts';
 import { writePrototypeSource } from '../test-utils/write-prototype-source.ts';
+import { HTTP_VERDICT_STORE } from '../verdict-store-connectors.ts';
 import { reportVerdicts } from '../verdicts.ts';
 
 const NOW = new Date('2026-12-06T22:00:00.000Z');

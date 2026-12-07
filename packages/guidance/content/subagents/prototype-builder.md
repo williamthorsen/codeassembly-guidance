@@ -25,7 +25,7 @@ Your dispatch contains eight scalars:
 - **`id`**: The prototype's id, `{number}.{version}`.
 - **`set-title`**: The set's title, the product's name.
 - **`output`**: The path of the page that you write. Its directory is the prototype set.
-- **`target`**: The set's publish target, per {skill?:index-prototypes} "Publish targets": `claude-artifact` or `local`.
+- **`target`**: The set's publish target, per {skill?:index-prototypes} "Publish targets": `claude-artifact`, `local`, or the name of a bound target.
 
 Build the prototype for your lens. Write only the files that the brief's rules of engagement allow. Choose the prototype's short title before writing the page, and make the page's `<title>` `{set-title} - {id} {title}`, such as `Top Right - 1.1 Next item`. Write the page's demo band per {skill?:index-prototypes} "The demo band", with its helper at `{harness_home_dir}/skills/index-prototypes/index-prototypes.mjs`: Run `band-example`, write the band data beside `output` as `{slug}-v{version}.band.json` with `id` and the title as its `id` and `title`, write `window.demoHooks` in the page's script, and run `band`. Never edit the band block that `band` writes. Report the same title. Invoke the design skill that the brief names before writing markup.
 

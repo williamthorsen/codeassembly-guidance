@@ -1,11 +1,12 @@
 import { access } from 'node:fs/promises';
 import path from 'node:path';
 
-import { HTTP_VERDICT_STORE, INDEX_PAGE_SCRIPT } from './index-page-script.ts';
+import { INDEX_PAGE_SCRIPT } from './index-page-script.ts';
 import { formatId } from './manifest.ts';
 import { formatIndexTitle } from './page-title.ts';
 import { renderTokenDeclarations } from './tokens.ts';
-import type { ManifestEntry, Note, SetSummary } from './types.ts';
+import type { ManifestEntry, Note, SetSummary, Verdict } from './types.ts';
+import { HTTP_VERDICT_STORE, STATIC_VERDICT_STORE, VERDICTS_DATA_ID } from './verdict-store-connectors.ts';
 
 /** A page size above which `render` warns that the page is approaching the artifact cap. */
 export const PAGE_WARN_BYTES = 12_000_000;
@@ -34,21 +35,23 @@ export async function buildLocalCard(setDir: string, entry: ManifestEntry): Prom
 /**
  * Renders the index page. In `artifact` mode, the default, the page is Artifact page content: the `<title>` and
  * `<style>` first, without a document wrapper, which the Artifact tool adds at publish time. In `local` mode, it is a
- * complete document for `serve`, whose script saves verdicts through the HTTP verdict store.
+ * complete document for `serve`, whose script saves verdicts through the HTTP verdict store. In `static` mode, it is a
+ * complete document for any other host, which embeds `verdicts` and shows them read-only.
  */
 export function renderIndexPage(input: {
   title: string;
   summary: SetSummary | null;
   cards: readonly IndexCard[];
-  mode?: 'artifact' | 'local';
+  mode?: 'artifact' | 'local' | 'static';
+  verdicts?: ReadonlyMap<string, Verdict>;
 }): string {
-  const local = input.mode === 'local';
+  const mode = input.mode ?? 'artifact';
   const title = escapeHtml(input.title);
   const count = input.cards.length;
   const content = [
     `<title>${escapeHtml(formatIndexTitle(input.title))}</title>`,
     `<style>${renderStyles()}</style>`,
-    local ? `<main data-verdict-store="${HTTP_VERDICT_STORE}">` : '<main>',
+    renderMainOpenTag(mode),
     '<header>',
     `<h1>${title}</h1>`,
     ...(input.summary === null ? [] : [renderSummary(input.summary)]),
@@ -63,9 +66,10 @@ export function renderIndexPage(input: {
     ...input.cards.map((card) => renderCard(card, count)),
     '</div>',
     '</main>',
+    ...(mode === 'static' ? [renderVerdictsData(input.verdicts ?? new Map())] : []),
     `<script>${INDEX_PAGE_SCRIPT}</script>`,
   ];
-  if (!local) {
+  if (mode === 'artifact') {
     return [...content, ''].join('\n');
   }
   return [
@@ -179,6 +183,14 @@ async function isReadable(filePath: string): Promise<boolean> {
   }
 }
 
+/** Returns the `<main>` open tag, which selects the page script's verdict store for a mode other than `artifact`. */
+function renderMainOpenTag(mode: 'artifact' | 'local' | 'static'): string {
+  if (mode === 'artifact') {
+    return '<main>';
+  }
+  return `<main data-verdict-store="${mode === 'local' ? HTTP_VERDICT_STORE : STATIC_VERDICT_STORE}">`;
+}
+
 /** Renders a card's notes as a definition list in their stored order. */
 function renderNotes(notes: readonly Note[]): string {
   const pairs = notes.map((note) => `<dt>${escapeHtml(note.label)}</dt><dd>${escapeHtml(note.value)}</dd>`);
@@ -201,8 +213,8 @@ img { max-width: 100%; }
 [hidden] { display: none !important; }
 .summary, .hint, .status { margin: 0; color: var(--text-muted); font-size: 13px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin: 12px 0 20px; }
-.toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
-.toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+.toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+.toggle input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
 kbd { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); background: var(--chip); border-radius: 4px; padding: 0 4px; }
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(480px, 100%), 1fr)); }
 .card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--control-border); border-radius: 10px; overflow: hidden; }
@@ -252,6 +264,15 @@ function renderSummary(summary: SetSummary): string {
     ...(tryItems.length === 0 ? [] : [`<dt>Try in each</dt><dd><ol>${tryItems.join('')}</ol></dd>`]),
   ];
   return `<section class="set-summary" aria-label="Set summary"><dl>${pairs.join('')}</dl></section>`;
+}
+
+/**
+ * Renders the embedded verdicts as a JSON data element. Every `<` is written as its JSON escape, so the data cannot
+ * close the element.
+ */
+function renderVerdictsData(verdicts: ReadonlyMap<string, Verdict>): string {
+  const json = JSON.stringify(Object.fromEntries(verdicts)).replaceAll('<', '\\u003c');
+  return `<script type="application/json" id="${VERDICTS_DATA_ID}">${json}</script>`;
 }
 
 // endregion | Helpers

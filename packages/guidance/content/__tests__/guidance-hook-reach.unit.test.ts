@@ -126,6 +126,16 @@ const HOOK_GUARDS: ReadonlyArray<HookGuard> = [
     },
   },
   {
+    hook: 'prototype-publishing',
+    role: 'chooses where a prototype set is published',
+    declaringBodies: [{ label: 'index-prototypes', relativePath: 'skills/index-prototypes/SKILL.md' }],
+    boundRulebooks: [],
+    spliceProbe: {
+      body: { label: 'index-prototypes', relativePath: 'skills/index-prototypes/SKILL.md' },
+      coexisting: ['It never registers the set under another target'],
+    },
+  },
+  {
     hook: 'ticketing-preferences',
     role: 'decides on or creates tickets',
     declaringBodies: [

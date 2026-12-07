@@ -1,21 +1,14 @@
-/** The `db` collection that contains one verdict document per slug. */
-export const VERDICTS_COLLECTION = 'verdicts';
+import { VERDICT_STORE_CONNECTORS } from './verdict-store-connectors.ts';
 
 /** The keys that the page binds, as the shortcut hint lists them. */
 export const SHORTCUT_KEYS = ['←', '→', '↑', '↓', 'x', 'w', '1–9'] as const;
 
-/** The `data-verdict-store` value on `<main>` that selects the HTTP verdict store of a page that `serve` renders. */
-export const HTTP_VERDICT_STORE = 'http';
-
 /**
- * The index page's client script. It reads verdicts from the `verdicts` collection once the `db` capability resolves,
- * or from the serving helper's `verdicts` endpoint when `<main>` selects the HTTP store, renders them onto the
+ * The index page's client script. It reads verdicts from the store that `<main>` selects, renders them onto the
  * server-rendered cards, and writes a verdict only on a viewer's action.
  */
 export const INDEX_PAGE_SCRIPT = `(() => {
   'use strict';
-  const COLLECTION = '${VERDICTS_COLLECTION}';
-  const HTTP_STORE = '${HTTP_VERDICT_STORE}';
   const grid = document.getElementById('grid');
   const summary = document.getElementById('summary');
   const status = document.getElementById('status');
@@ -26,7 +19,7 @@ export const INDEX_PAGE_SCRIPT = `(() => {
   const bySlug = new Map(cards.map((card) => [card.dataset.slug, card]));
   const rankLimit = cards.length;
   const queues = new Map();
-  const state = { store: null, writable: false, refused: false, verdicts: new Map() };
+  const state = { store: null, readOnly: false, writable: false, refused: false, verdicts: new Map() };
 
   function readVerdict(slug) {
     return state.verdicts.get(slug) || { rejected: false, rank: null, winner: false, updatedAt: '' };
@@ -133,7 +126,7 @@ export const INDEX_PAGE_SCRIPT = `(() => {
     }
 
     const parts = [cards.length + (cards.length === 1 ? ' prototype' : ' prototypes')];
-    if (state.store !== null) {
+    if (state.store !== null || state.readOnly) {
       const winnerCard = winner === null ? null : bySlug.get(winner);
       parts.push(winnerCard ? 'winner: ' + winnerCard.dataset.id + ' ' + winnerCard.dataset.title : 'no winner yet');
       parts.push(rankedCount + ' ranked', rejectedCount + ' rejected');
@@ -264,67 +257,7 @@ export const INDEX_PAGE_SCRIPT = `(() => {
     render();
   }
 
-  async function readJson(response) {
-    if (response.status === 403) throw Object.assign(new Error('refused'), { code: 'not_granted' });
-    if (!response.ok) throw new Error('HTTP ' + response.status);
-    return response.json();
-  }
-
-  async function loadHttpVerdicts() {
-    const response = await fetch('verdicts', { headers: { Accept: 'application/json' } });
-    applyVerdicts(Object.entries(await readJson(response)));
-  }
-
-  async function postVerdict(slug, verdict) {
-    const response = await fetch('verdicts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ [slug]: verdict }),
-    });
-    applyVerdicts(Object.entries(await readJson(response)));
-  }
-
-  // The served page has one viewer at a time, so it re-reads on focus rather than polling.
-  async function connectHttp() {
-    await loadHttpVerdicts();
-    state.store = { write: postVerdict };
-    state.writable = true;
-    rejectedToggle.hidden = false;
-    shortcuts.hidden = false;
-    render();
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState !== 'visible') return;
-      loadHttpVerdicts().catch(() => setStatus('Verdicts could not be loaded.'));
-    });
-  }
-
-  async function connect() {
-    if (grid.closest('main').dataset.verdictStore === HTTP_STORE) {
-      await connectHttp();
-      return;
-    }
-    const claude = window.claude;
-    if (!claude || typeof claude.use !== 'function') {
-      setStatus('Verdicts are available only in the Claude viewer.');
-      return;
-    }
-    const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
-    if (!db) {
-      setStatus('Verdicts are not available in this view.');
-      return;
-    }
-    state.store = { write: (slug, verdict) => db.collection(COLLECTION).doc(slug).set(verdict) };
-    const canWrite = user ? await user.can('data.write') : null;
-    state.writable = canWrite !== false;
-    rejectedToggle.hidden = false;
-    shortcuts.hidden = !state.writable;
-    if (!state.writable) setStatus('You can see the verdicts but not change them.');
-    db.collection(COLLECTION).onSnapshot(
-      (snapshot) => applyVerdicts(snapshot.docs.map((doc) => [doc.id, doc.data()])),
-      () => setStatus('Verdicts stopped updating. Reload the page to see the latest.'),
-    );
-    render();
-  }
+${VERDICT_STORE_CONNECTORS}
 
   render();
   connect().catch(() => setStatus('Verdicts could not be loaded.'));
