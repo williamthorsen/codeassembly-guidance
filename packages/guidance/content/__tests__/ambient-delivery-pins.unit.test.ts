@@ -10,7 +10,10 @@ import { readFrontmatterList } from '../test-utils/read-frontmatter-list.ts';
 
 /** Every library rulebook allowed ambient delivery, with the reason that nearly every session needs its content. */
 const AMBIENT_PINS = new Map<string, string>([
-  ['command-output-conventions', 'Every session runs commands and reads their output, which stays in its context.'],
+  [
+    'command-output-conventions',
+    'Every session runs commands, waits on them, and reads their output, which stays in its context.',
+  ],
   [
     'generated-content-policy',
     'Any session may edit a deployed file, and the body is a short trigger that points to a reference.',
