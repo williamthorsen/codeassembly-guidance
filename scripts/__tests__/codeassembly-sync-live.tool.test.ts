@@ -33,7 +33,7 @@ describe('codeassembly-sync-live', () => {
   it('deploys with the CLI that CODEASSEMBLY_LIVE_DIR names in place of the sibling', () => {
     const overrideDir = createCliWorktree(path.join(fixture.baseDir, 'elsewhere', 'packages.live'));
 
-    const result = runSyncLive(fixture, [], { CODEASSEMBLY_LIVE_DIR: overrideDir });
+    const result = runSyncLive(fixture, { env: { CODEASSEMBLY_LIVE_DIR: overrideDir } });
 
     expect(result.status).toBe(0);
     expect(readDeployLog(fixture)).toStrictEqual(buildExpectedLog(fixture, overrideDir));
@@ -58,7 +58,7 @@ describe('codeassembly-sync-live', () => {
     const before = readHead(fixture.liveDir);
     const missingDir = path.join(fixture.baseDir, 'missing');
 
-    const result = runSyncLive(fixture, [], { CODEASSEMBLY_LIVE_DIR: missingDir });
+    const result = runSyncLive(fixture, { env: { CODEASSEMBLY_LIVE_DIR: missingDir } });
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`${missingDir} (from CODEASSEMBLY_LIVE_DIR)`);
@@ -70,7 +70,7 @@ describe('codeassembly-sync-live', () => {
     const target = commitAndPush(fixture, 'second');
     commitAndPush(fixture, 'third');
 
-    const result = runSyncLive(fixture, [target]);
+    const result = runSyncLive(fixture, { args: [target] });
 
     expect(result.status).toBe(0);
     expect(readHead(fixture.liveDir)).toBe(target);
@@ -87,7 +87,7 @@ describe('codeassembly-sync-live', () => {
   it('refuses an unknown ref with exit 2', () => {
     const before = readHead(fixture.liveDir);
 
-    const result = runSyncLive(fixture, ['no-such-ref']);
+    const result = runSyncLive(fixture, { args: ['no-such-ref'] });
 
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("unknown ref 'no-such-ref'");
@@ -124,7 +124,7 @@ describe('codeassembly-sync-live', () => {
   });
 
   it('names the deploy step that fails and stops', () => {
-    const result = runSyncLive(fixture, [], { STUB_PNPM_FAIL_ON: 'nmr' });
+    const result = runSyncLive(fixture, { env: { STUB_PNPM_FAIL_ON: 'nmr' } });
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("deploy step 'build guidance' failed");
@@ -169,7 +169,7 @@ describe('codeassembly-sync-live without a live worktree', () => {
     const target = pushFromOtherClone(fixture, 'second');
     pushFromOtherClone(fixture, 'third');
 
-    const result = runSyncLive(fixture, [target]);
+    const result = runSyncLive(fixture, { args: [target] });
 
     expect(result.status).toBe(0);
     expect(readHead(fixture.repoDir)).toBe(target);
@@ -225,7 +225,7 @@ describe('codeassembly-sync-live without a live worktree', () => {
   it('refuses an unknown ref with exit 2', () => {
     const before = readHead(fixture.repoDir);
 
-    const result = runSyncLive(fixture, ['no-such-ref']);
+    const result = runSyncLive(fixture, { args: ['no-such-ref'] });
 
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("unknown ref 'no-such-ref'");
@@ -234,7 +234,7 @@ describe('codeassembly-sync-live without a live worktree', () => {
   });
 
   it('names the deploy step that fails and stops', () => {
-    const result = runSyncLive(fixture, [], { STUB_PNPM_FAIL_ON: 'nmr' });
+    const result = runSyncLive(fixture, { env: { STUB_PNPM_FAIL_ON: 'nmr' } });
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("deploy step 'build guidance' failed");
@@ -397,7 +397,10 @@ function runGit(dir: string, args: string[]): void {
 }
 
 /** Runs the fixture's copy of the script from the base directory, with the stub pnpm first on `PATH`. */
-function runSyncLive(fixture: Fixture, args: string[] = [], env: Record<string, string> = {}) {
+function runSyncLive(
+  fixture: Fixture,
+  { args = [], env = {} }: { args?: string[]; env?: Record<string, string> } = {},
+) {
   // Keep the developer's own override from redirecting the fixture's CLI lookup.
   const { CODEASSEMBLY_LIVE_DIR: _ignored, ...inheritedEnv } = process.env;
   return spawnSync(path.join(fixture.repoDir, 'scripts', 'codeassembly-sync-live.sh'), args, {
