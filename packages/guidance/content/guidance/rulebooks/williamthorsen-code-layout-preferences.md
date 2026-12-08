@@ -1,8 +1,8 @@
 ---
 slug: williamthorsen-code-layout-preferences
-description: 'Where code lives and what it is called: source layout, test and helper placement, file naming, and declaration order. Consult before creating a file or directory, before placing a test, helper, or fixture, and before ordering declarations in a module.'
+description: 'Where code lives and what it is called: source layout, portable code, test and helper placement, file naming, and declaration order. Consult before creating a file or directory, before writing generic code that a package or another repository may already provide, before placing a test, helper, or fixture, and before ordering declarations in a module.'
 delivery: [hook, skill]
-version: '8'
+version: '9'
 ---
 
 # William Thorsen's code layout preferences
@@ -18,8 +18,23 @@ Never scaffold a flat `src/`; later readers would extend flatness as convention.
 Worked examples, not a closed set:
 
 - `clients/<library>/`: Code that talks to a third-party service or library or maps to its data shapes, one subdirectory per third party. Code that uses a client lives in a directory named for its domain, not under `clients/`.
-- `portable/`: Generic code, potentially extractable into a package of its own
+- `portable/`: Generic code, potentially extractable into a package of its own; see [Portable code](#portable-code)
 - Domain-grouped feature directories, such as `services/`, `pages/`, and `components/`, subdivided by feature as they grow
+
+## Portable code
+
+**Search first.** Before writing generic code, search the portable-code index with [`thor-repo portable search`](https://github.com/williamthorsen/workshop/blob/main/packages/repo-tools/README.md#usage). When a package matches, depend on the package. When a candidate matches, propose extracting it rather than writing a second copy.
+
+**Destination by runtime.** Extracted code goes to the repository that serves its runtime:
+
+- React and browser code: `williamthorsen/showroom`
+- Universal code: the `williamthorsen/toolbelt` package whose domain fits
+- Node code: `williamthorsen/toolbelt` for a library helper, and `williamthorsen/workshop` for a tool with a command of its own
+- React Native code: not extracted until a second repository needs it
+
+**The unit.** A unit of `portable/` is one of its top-level entries: a file, or a directory. Its main export has a doc description, because the search matches descriptions.
+
+**What a unit may contain.** A unit imports only packages and other units of the same `portable/`, never other code of its repository. It does not hold domain-specific content.
 
 ## Tests
 
