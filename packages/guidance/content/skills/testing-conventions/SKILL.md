@@ -46,9 +46,19 @@ A test's **tier** is what it starts or builds to observe a behavior. The cheapes
 - **Keep setup cost independent of the number of files.** Design expensive setup so that adding or splitting a test file does not add to it, for example by starting one engine for the suite rather than one per file.
 - **Fix the design, not the timeout.** When a hook, a test, or a tier needs a longer timeout, in the test or in config, treat that as a sign of bad design and make it do less work: smaller data and injected dependencies, as [Test data](#test-data) states, or setup shared across files. A raised timeout hides a cost that grows with each file and with CI load. Raise one only when none of these fixes applies, and state why in the plan or in the pull-request description's `## Notes for reviewers`, not in a test comment.
 
+## A test asserts what its subject owns
+
+A test of a composing component, such as an app root, a page, or a container, asserts what that component owns: the wiring between its children, its routing, and the state that it holds and passes down. It does not assert again a behavior that a child's own test covers. Each repeated assertion turns a change to the child into an edit in two places, slows the suite, and hides the component's own responsibility among the repeats.
+
+- **Test a child's behavior at the child.** When a child's behavior does not have a test, add one to the child's tests rather than reach the behavior through the parent. The change that adds it deletes the parent's repeat, as "Delete what is superseded" in [Where a test goes](#where-a-test-goes) states.
+- **Assert the layer under test.** A higher layer's test does not assert a lower layer's representation, such as the raw value that a storage module writes. It asserts what its own layer exposes.
+
+For example, the test of an app root that holds a list of requests asserts that the top bar's button opens the request dialog and that a sent request appears in the requests view. The dialog's suggestions, the request flow, and the stored format belong to the tests of the code that owns each of them.
+
 ## Test data
 
 - **Use the smallest data that proves the behavior.** A test renders or builds only the records that its assertion needs. Production data, such as a full catalog, appears only in a smoke test whose subject is that data.
+- **Drive input only as far as the assertion needs.** Paste or set a value rather than type it key by key, unless keystroke handling is the subject of the test. Each keystroke reruns the handlers that it triggers, so a long value typed key by key spends the test's time budget on work that the assertion does not need.
 - **Make data that a test cannot replace injectable.** When the code under test reads data or a dependency from a module-level singleton, fix the code: Take the value as a parameter, or read it from a context or provider whose default is the real value. Do not test against the real data, and do not mock this repository's module by its path, which keeps the singleton and ties the test to a file layout.
 
 ```tsx
