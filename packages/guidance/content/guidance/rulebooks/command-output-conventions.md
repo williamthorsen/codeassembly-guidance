@@ -1,8 +1,8 @@
 ---
 slug: command-output-conventions
-description: Which form of a command's output an agent reads, which is the structured form when the tool offers one, and what it prints from that output, which is the fact that the step needs, decided before the command runs.
+description: Which form of a command's output an agent reads, which is the structured form when the tool offers one, and what it prints from that output, which is the fact that the step needs, decided before the command runs, and how an agent bounds and checks its own wait on a long-running operation.
 delivery: ambient
-version: '2'
+version: '3'
 ---
 
 # Command output conventions
@@ -21,3 +21,13 @@ Output that a command prints into the conversation stays in the context window f
 - Filter, count, or diff inside the command, rather than printing everything and reading it.
 - When an evaluation repeats across iterations, such as scoring each reply against an answer key, write a small scorer once and print one line per case: the verdict, what is missing, and what is extra.
 - Open detail only for a failing case, and only the part that explains the failure.
+
+## Waiting on a long-running operation
+
+A background command, a browser-automation script, a build, or a dev server reports its end through a completion notification. An operation that stalls never sends one, so an agent that only waits for it keeps waiting until the developer checks in. The agent bounds every such wait itself.
+
+- Give every long-running command a deadline and a verdict: a timeout flag, or a watchdog that exits and names the last step that completed. A script that holds a connection open on purpose, such as one that keeps a shared browser running, exits explicitly after its last check.
+- Make progress visible while the command runs: Write its output straight to a file, never through `tail`, `head`, or another stage that prints only at exit. An empty file behind such a stage looks the same as a hang.
+- After starting background work, arrange a check of its own after a period matched to the expected duration, and never rely on the developer to check in. Use a monitor or a background until-loop whose condition covers success, failure, and absence of progress, or a scheduled wake-up where the harness offers one, such as Claude Code's `run_in_background`, `Monitor`, and `ScheduleWakeup`.
+- When a check finds no progress, stop the operation and find where it stalled, rather than wait longer.
+- Before rerunning a check against a dev server, confirm that the server serves the current code, such as from its rebuild log or a marker in its response: A file watcher can miss an edit, and the check then tests stale code.
