@@ -24,10 +24,10 @@ Output that a command prints into the conversation stays in the context window f
 
 ## Waiting on a long-running operation
 
-A background command, a browser-automation script, a build, or a dev server reports its end through a completion notification. An operation that stalls never sends one, so an agent that only waits for it keeps waiting until the developer checks in. The agent bounds every such wait itself.
+The harness reports the end of a background command, a browser-automation script, a build, or a dev server through a completion notification. An operation that stalls never ends, so the harness never sends one, and an agent that only waits for it keeps waiting until the developer checks in. The agent bounds every such wait itself.
 
 - Give every long-running command a deadline and a verdict: a timeout flag, or a watchdog that exits and names the last step that completed. A script that holds a connection open on purpose, such as one that keeps a shared browser running, exits explicitly after its last check.
 - Make progress visible while the command runs: Write its output straight to a file, never through `tail`, `head`, or another stage that prints only at exit. An empty file behind such a stage looks the same as a hang.
-- After starting background work, schedule a check on it after a period matched to the expected duration, rather than rely on the developer to check in. Use a monitor or a background until-loop whose condition covers success, failure, and absence of progress, or a scheduled wake-up where the harness offers one, such as Claude Code's `run_in_background`, `Monitor`, and `ScheduleWakeup`.
+- After starting background work, schedule a check on it after a period matched to the expected duration, rather than rely on the developer to check in. Use a monitor or a background until-loop whose condition covers success, failure, and absence of progress, or a scheduled wake-up when the harness offers one, such as Claude Code's `run_in_background`, `Monitor`, and `ScheduleWakeup`.
 - When a check finds no progress, stop the operation and find where it stalled, rather than wait longer.
 - Before rerunning a check against a dev server, confirm that the server serves the current code, such as from its rebuild log or a marker in its response: A file watcher can miss an edit, and the check then tests stale code.
