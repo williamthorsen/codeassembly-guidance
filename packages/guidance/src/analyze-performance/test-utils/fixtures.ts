@@ -3,6 +3,11 @@ import { readFileSync } from 'node:fs';
 
 const FIXTURES = new URL('../__tests__/fixtures/', import.meta.url);
 
+/** The lab values that a built report sets, with the runtime error that it reports, if any. */
+export interface ReportOptions extends ReportValues {
+  runtimeError?: { code: string };
+}
+
 /** The lab values that a built report sets, in milliseconds except CLS. */
 export interface ReportValues {
   cls?: number;
@@ -24,7 +29,7 @@ export function buildPsiResponse(report: unknown, { field }: { field: boolean })
 }
 
 /** Builds a Lighthouse 13 report from the fixture, setting the given lab values and an optional runtime error. */
-export function buildReport(values: ReportValues = {}, runtimeError?: { code: string }): Record<string, unknown> {
+export function buildReport({ runtimeError, ...values }: ReportOptions = {}): Record<string, unknown> {
   const report = readFixture('lighthouse-report.json');
   if (!isRecord(report) || !isRecord(report['audits'])) throw new Error('lighthouse-report.json lacks audits');
   const audits = report['audits'];

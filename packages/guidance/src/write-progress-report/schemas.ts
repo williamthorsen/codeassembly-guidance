@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Matches a `YYYY-MM-DD` string that names a real calendar date. */
-export const CalendarDateSchema = z.string().refine(isCalendarDate, { message: 'expected a YYYY-MM-DD calendar date' });
+export const CalendarDateSchema = z.string().refine(isCalendarDate, { error: 'expected a YYYY-MM-DD calendar date' });
 
 /** How a workstream stands against its plan. */
 export const HealthSchema = z.enum(['at-risk', 'off-track', 'on-track']);
@@ -31,7 +31,7 @@ export const ProgressItemSchema = z
     workstream: z.string().min(1).nullable(),
   })
   .refine((item) => !(item.closed && item.completed) || item.completedOn !== null, {
-    message: 'a completed item requires completedOn',
+    error: 'a completed item requires completedOn',
     path: ['completedOn'],
   });
 

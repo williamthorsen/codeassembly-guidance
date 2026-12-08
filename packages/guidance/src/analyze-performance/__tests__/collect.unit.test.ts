@@ -138,7 +138,7 @@ describe('collect', () => {
 
   it('records a Lighthouse runtime error as a failed run', async () => {
     const { dependencies } = buildFakeDependencies({
-      lighthouse: () => buildReport({}, { code: 'NO_FCP' }),
+      lighthouse: () => buildReport({ runtimeError: { code: 'NO_FCP' } }),
     });
 
     const [page] = (await collect(options(out, ['http://localhost/']), dependencies)).pages;

@@ -526,7 +526,7 @@ function partitionFences(content: string): Partition {
   let current: Array<FenceLine> | undefined;
 
   for (const [index, text] of content.split('\n').entries()) {
-    const fence = text.match(FENCE);
+    const fence = FENCE.exec(text);
     if (fence) {
       const delimiter = fence[1] ?? '';
       const info = (fence[2] ?? '').trim();
