@@ -88,6 +88,12 @@ Three defects against the placement rules in the `testing-conventions` skill are
 
 The same defects in tests that the change neither adds nor supersedes are Legacy.
 
+## Test scope
+
+A test that the change adds or modifies is a Warning when it asserts again a behavior that the tests of the code under it cover, or when it asserts a lower layer's representation, against the scope rule in the `testing-conventions` skill. The proposed change deletes the repeated assertions and keeps those of what the component owns; when a repeated behavior is not tested at its own level, the proposed change moves it there. The diff does not show the overlap: Read the tests of the children through which the test drives, and compare their assertions with its own. The same defect in tests that the change does not add or modify is Legacy.
+
+When asked whether such a test is worth keeping, name that rule and the assertions that the component owns, rather than propose a shorter journey through its children.
+
 ## Database tests and expensive setup
 
 Three defects against the database and setup rules in the `testing-conventions` skill are Warnings:
