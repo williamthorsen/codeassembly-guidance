@@ -9,7 +9,7 @@ user-invocable: true
 
 Decide where every `feedback`-type agent memory on this machine belongs, and move it there. A bundled helper does the mechanical work: It enumerates feedback memories across every memory store, and executes deletions with `MEMORY.md` reconciliation. You do the judgment work: Classify each memory, dedup capture candidates against the knowledge base, and compose each capture.
 
-A **memory store** is one project's memory directory under `~/.claude/projects/`. It is not a **KB store** (the `~/.agents/kb.yaml` registry entry that `capture-event` and the `kb-*` skills select with `--store`). This procedure uses both: The helper's `--memory-store` names the origin (step 1), and `capture-event`'s `--store` names the destination (step 5).
+A **memory store** is one project's memory directory under `~/.claude/projects/`. It is not a **KB store** (the entry of the `~/.agents/kb.yaml` registry, with `~/.agents/kb.local.yaml` merged over it, that `capture-event` and the `kb-*` skills select with `--store`). This procedure uses both: The helper's `--memory-store` names the origin (step 1), and `capture-event`'s `--store` names the destination (step 5).
 
 The three destinations:
 
@@ -105,7 +105,7 @@ On approval, run all captures first, then a single deletion pass:
    )
    ```
 
-   `--store @feedback` here names the **KB store** (the capture's destination, not the memory store from which it came). It resolves to the `feedback_kb` of `~/.agents/kb.yaml` independently of the working directory, so the capture writes the event to the same store wherever it runs. When the memory's `repoPath` is null (the memory-store slug does not resolve to a live repo on this machine), omit the `(cd "<repoPath>" && … )` wrapper and run the capture from the current directory as today; `capture-event` then stamps this run's `cwd`/`repo`, and the body's `Origin:` line still records the origin.
+   `--store @feedback` here names the **KB store** (the capture's destination, not the memory store from which it came). It resolves to the `feedback_kb` of `~/.agents/kb.yaml`, or of `~/.agents/kb.local.yaml` when that file sets one, independently of the working directory, so the capture writes the event to the same store wherever it runs. When the memory's `repoPath` is null (the memory-store slug does not resolve to a live repo on this machine), omit the `(cd "<repoPath>" && … )` wrapper and run the capture from the current directory as today; `capture-event` then stamps this run's `cwd`/`repo`, and the body's `Origin:` line still records the origin.
 
    Only when `capture-event` returns `ok: true`, add that memory's source `path` to the deletion batch: Because a capture migrates the memory out of its store, its source is removed once the event is recorded. When a capture fails, leave the source in place and report the failure; never delete a memory whose capture did not succeed.
 

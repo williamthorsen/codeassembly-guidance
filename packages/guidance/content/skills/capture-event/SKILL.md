@@ -67,7 +67,7 @@ Amend is a plain in-place edit and does not consult push state. To correct an ev
 ## Runtime dependencies
 
 - **`node` ≥ 24**: The bundled helper inherits the Node version floor of `@williamthorsen/kb`.
-- **A `kb.yaml` registry naming the store**: The helper resolves `--store` through `.agents/kb.yaml` in the project or `~/.agents/kb.yaml`. When the named store is not declared in either registry, every capture is refused rather than written somewhere else.
+- **A `kb.yaml` registry naming the store**: The helper resolves `--store` through the merged registry of `.agents/kb.yaml` in the project, `~/.agents/kb.yaml`, and `~/.agents/kb.local.yaml`, per the "Merge semantics" section of the `@williamthorsen/kb` README. When the merged registry does not declare the named store, every capture is refused rather than written somewhere else.
 
 ## Process
 
