@@ -15,6 +15,7 @@ const HOME_UNRESOLVABLE_DEFAULT = join(FIXTURES, 'home-unresolvable-default');
 const HOME_WITH_FEEDBACK = join(FIXTURES, 'home-with-feedback');
 const HOME_READONLY_FEEDBACK = join(FIXTURES, 'home-readonly-feedback');
 const HOME_UNRESOLVABLE_FEEDBACK = join(FIXTURES, 'home-unresolvable-feedback');
+const HOME_WITH_LOCAL_TIER = join(FIXTURES, 'home-with-local-tier');
 // A home directory without a `.agents/kb.yaml`, so the user-global registry is empty.
 const HOME_EMPTY = FIXTURES;
 
@@ -137,5 +138,29 @@ describe(resolveCaptureTarget, () => {
       registeredStores: [],
       registryError: expect.stringMatching(/default_kb "ghost" does not match any registered KB/),
     });
+  });
+
+  it('resolves an explicit --store that only the user-local kb.local.yaml registers', async () => {
+    const result = await resolveCaptureTarget({ explicitName: 'local-vault', home: HOME_WITH_LOCAL_TIER });
+
+    expect(result).toEqual({ ok: true, store: { name: 'local-vault', path: VAULT_A } });
+  });
+
+  it('returns not-registered for a store that kb.local.yaml drops', async () => {
+    const result = await resolveCaptureTarget({ explicitName: 'dropped-vault', home: HOME_WITH_LOCAL_TIER });
+
+    expect(result).toEqual({ ok: false, reason: 'not-registered', requestedName: 'dropped-vault' });
+  });
+
+  it('resolves @default to the user-local default_kb over the user-global one', async () => {
+    const result = await resolveCaptureTarget({ explicitName: '@default', home: HOME_WITH_LOCAL_TIER });
+
+    expect(result).toEqual({ ok: true, store: { name: 'local-vault', path: VAULT_A } });
+  });
+
+  it('resolves @feedback to the user-local feedback_kb over the user-global one', async () => {
+    const result = await resolveCaptureTarget({ explicitName: '@feedback', home: HOME_WITH_LOCAL_TIER });
+
+    expect(result).toEqual({ ok: true, store: { name: 'local-vault', path: VAULT_A } });
   });
 });

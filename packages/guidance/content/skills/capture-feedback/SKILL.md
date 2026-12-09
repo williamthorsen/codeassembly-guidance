@@ -24,7 +24,7 @@ Both are captured the same way; the difference is recorded in the tags.
 ## Runtime dependencies
 
 - **`node` ≥ 24**: The capture runs through `{skill:capture-event}`'s bundled helper, which inherits the Node version floor of `@williamthorsen/kb`.
-- **A `kb.yaml` registry declaring `feedback_kb`**: `--store @feedback` resolves through `~/.agents/kb.yaml`, and only when that registry sets `feedback_kb` to a registered, writable KB. If it does not, apply the immediate fix, then report that the record went uncaptured and that `feedback_kb` must be set in `~/.agents/kb.yaml`. Never retry against another store.
+- **A `kb.yaml` registry declaring `feedback_kb`**: `--store @feedback` resolves through `~/.agents/kb.yaml`, with `~/.agents/kb.local.yaml` merged over it, and only when the merged registry sets `feedback_kb` to a registered, writable KB. If it does not, apply the immediate fix, then report that the record went uncaptured and that `feedback_kb` must be set in `~/.agents/kb.yaml`, or in `~/.agents/kb.local.yaml` for this machine alone. Never retry against another store.
 
 ## Process
 
@@ -63,7 +63,7 @@ Invoke the `{skill:capture-event}` skill to append the record, composing its arg
 
 ### 4. Report
 
-State what was fixed (or that the feedback was behavioral-only) and the captured record's id and path. If `~/.agents/kb.yaml` does not configure `feedback_kb`, say so in place of the id and path, and name the key to set. If the record went uncaptured because `feedback_kb` is shared and the record failed the shared-store check, say so and name what in the record made it unfit.
+State what was fixed (or that the feedback was behavioral-only) and the captured record's id and path. If neither `~/.agents/kb.yaml` nor `~/.agents/kb.local.yaml` configures `feedback_kb`, say so in place of the id and path, and name the key to set. If the record went uncaptured because `feedback_kb` is shared and the record failed the shared-store check, say so and name what in the record made it unfit.
 
 If the user then says the record is inaccurate, correct it in place with `capture-event --amend <id>` rather than capturing a second record; amend rewrites the record in place. Capture a fresh record only when the correction is a genuinely distinct lesson.
 

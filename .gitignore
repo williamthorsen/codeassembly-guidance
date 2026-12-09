@@ -53,6 +53,8 @@ local/
 tmp/
 *.local
 *.local.*
+# Test fixtures that model a local-tier file are tracked.
+!**/__tests__/fixtures/**/*.local.*
 *.private.env.json
 *.tmp
 

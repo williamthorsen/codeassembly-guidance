@@ -1,0 +1,9 @@
+# User-global registry fixture whose roles and `dropped-vault` the sibling `kb.local.yaml` overrides.
+# Paths are relative to this file's directory (`home-with-local-tier/.agents/`).
+default_kb: global-vault
+feedback_kb: global-vault
+kbs:
+  dropped-vault:
+    path: ../../scoped-vault
+  global-vault:
+    path: ../../vault-b
