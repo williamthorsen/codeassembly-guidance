@@ -13,6 +13,7 @@ const MALFORMED_REGISTRY = join(FIXTURES, 'registry.malformed');
 const OPT_IN_REGISTRY = join(FIXTURES, 'opt-in-registry');
 const HOME_WITH_DEFAULT = join(FIXTURES, 'home-with-default');
 const VISIBILITY_REGISTRY = join(FIXTURES, 'visibility-registry');
+const HOME_WITH_LOCAL_TIER = join(FIXTURES, 'home-with-local-tier');
 // A home directory without a `.agents/kb.yaml`, so the user-global registry is empty.
 const HOME_EMPTY = FIXTURES;
 
@@ -152,5 +153,24 @@ describe(resolveScope, () => {
     const { registeredStores } = await resolveScope({ startDir: MALFORMED_REGISTRY, allKbs: false, home: HOME_EMPTY });
 
     expect(registeredStores).toEqual([]);
+  });
+
+  it('takes the registry default from the user-local kb.local.yaml over the user-global one', async () => {
+    const { kbs } = await resolveScope({ startDir: NOTES_VAULT, allKbs: false, home: HOME_WITH_LOCAL_TIER });
+
+    expect(kbs).toEqual([
+      { name: null, path: NOTES_VAULT, via: 'discovery' },
+      { name: 'local-vault', path: VAULT_A, via: 'registry-default' },
+    ]);
+  });
+
+  it('--all-kbs includes a KB that only kb.local.yaml registers and leaves out a KB that it drops', async () => {
+    const { kbs } = await resolveScope({ startDir: NOTES_VAULT, allKbs: true, home: HOME_WITH_LOCAL_TIER });
+
+    expect(kbs).toEqual([
+      { name: null, path: NOTES_VAULT, via: 'discovery' },
+      { name: 'global-vault', path: VAULT_B, via: 'registry-all' },
+      { name: 'local-vault', path: VAULT_A, via: 'registry-all' },
+    ]);
   });
 });

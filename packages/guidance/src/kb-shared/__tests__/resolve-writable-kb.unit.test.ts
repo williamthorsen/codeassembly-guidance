@@ -18,6 +18,7 @@ const HOME_READONLY_DEFAULT = join(FIXTURES, 'home-readonly-default');
 const HOME_READONLY_NAMED = join(FIXTURES, 'home-readonly-named');
 const HOME_SINGLE_DEFAULT = join(FIXTURES, 'home-single-default');
 const HOME_UNRESOLVABLE_DEFAULT = join(FIXTURES, 'home-unresolvable-default');
+const HOME_WITH_LOCAL_TIER = join(FIXTURES, 'home-with-local-tier');
 // A home directory without a `.agents/kb.yaml`, so the user-global registry is empty.
 const HOME_EMPTY = FIXTURES;
 
@@ -359,5 +360,23 @@ describe(discoverWritableKb, () => {
     expectTypeOf<Extract<DiscoverKbOutcome, { ok: false }>['reason']>().toEqualTypeOf<
       'missing-destination' | 'readonly-kb'
     >();
+  });
+
+  it('returns the explicit KB when --kb names a KB that only the user-local kb.local.yaml registers', async () => {
+    const result = await resolveWritableKb({ startDir: '/', explicitKb: 'local-vault', home: HOME_WITH_LOCAL_TIER });
+
+    expect(result).toEqual({ ok: true, kb: { name: 'local-vault', path: VAULT_A, source: 'explicit' } });
+  });
+
+  it('returns no-kb-resolvable when --kb names a KB that kb.local.yaml drops', async () => {
+    const result = await resolveWritableKb({ startDir: '/', explicitKb: 'dropped-vault', home: HOME_WITH_LOCAL_TIER });
+
+    expect(result).toEqual({ ok: false, reason: 'no-kb-resolvable', requestedKb: 'dropped-vault' });
+  });
+
+  it('resolves --kb @default to the user-local default_kb over the user-global one', async () => {
+    const result = await resolveWritableKb({ startDir: '/', explicitKb: '@default', home: HOME_WITH_LOCAL_TIER });
+
+    expect(result).toMatchObject({ ok: true, kb: { name: 'local-vault', path: VAULT_A } });
   });
 });

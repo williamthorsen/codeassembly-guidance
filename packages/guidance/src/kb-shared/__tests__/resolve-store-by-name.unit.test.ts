@@ -10,6 +10,7 @@ const VAULT_READONLY = join(FIXTURES, 'vault-readonly');
 const HOME_WITH_DEFAULT = join(FIXTURES, 'home-with-default');
 const HOME_READONLY_NAMED = join(FIXTURES, 'home-readonly-named');
 const HOME_UNRESOLVABLE_DEFAULT = join(FIXTURES, 'home-unresolvable-default');
+const HOME_WITH_LOCAL_TIER = join(FIXTURES, 'home-with-local-tier');
 
 describe(resolveStoreByName, () => {
   it('resolves a registered store by name', async () => {
@@ -52,5 +53,17 @@ describe(resolveStoreByName, () => {
     });
 
     expect(result).toEqual({ ok: false, reason: 'not-registered', requestedName: 'unregistered-name' });
+  });
+
+  it('resolves a store that only the user-local kb.local.yaml registers', async () => {
+    const result = await resolveStoreByName({ name: 'local-vault', home: HOME_WITH_LOCAL_TIER });
+
+    expect(result).toEqual({ ok: true, store: { name: 'local-vault', path: VAULT_A } });
+  });
+
+  it('fails with not-registered for a store that kb.local.yaml drops', async () => {
+    const result = await resolveStoreByName({ name: 'dropped-vault', home: HOME_WITH_LOCAL_TIER });
+
+    expect(result).toEqual({ ok: false, reason: 'not-registered', requestedName: 'dropped-vault' });
   });
 });

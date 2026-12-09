@@ -1,0 +1,7 @@
+# User-local registry fixture: drops a user-global KB, adds a KB of its own, and takes over both roles.
+default_kb: local-vault
+feedback_kb: local-vault
+drop: [dropped-vault]
+kbs:
+  local-vault:
+    path: ../../vault-a
