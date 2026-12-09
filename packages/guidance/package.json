@@ -54,7 +54,7 @@
     "@hyperjump/json-schema": "1.18.1",
     "@types/node": "catalog:",
     "@williamthorsen/change-grammar": "catalog:",
-    "@williamthorsen/kb": "0.14.0",
+    "@williamthorsen/kb": "0.15.0",
     "@williamthorsen/nmr": "catalog:",
     "@williamthorsen/toolbelt.errors": "catalog:",
     "@williamthorsen/toolbelt.terminal": "catalog:",
