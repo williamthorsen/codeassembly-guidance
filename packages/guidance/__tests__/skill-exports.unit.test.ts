@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url';
 // eslint-disable-next-line n/no-missing-import -- `?raw` is a Vite query, which the rule resolves as part of the subpath.
 import skillThroughVite from 'codeassembly-guidance/skills/convert-agent-prompt/SKILL.md?raw';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
+const AGENT_LOGIC_PACKAGE = 'codeassembly-agent-logic';
+const MANIFEST_PATH = fileURLToPath(new URL('../package.json', import.meta.url));
 const SKILL_PATH = fileURLToPath(new URL('../content/skills/convert-agent-prompt/SKILL.md', import.meta.url));
 const SUBPATH = 'codeassembly-guidance/skills/convert-agent-prompt/SKILL.md';
 
@@ -46,6 +49,18 @@ describe('convert-agent-prompt SKILL.md', () => {
   it('does not reference a deployed harness path', () => {
     expect(content.includes('~/.claude'), standaloneMessage).toBe(false);
   });
+
+  it(`runs the ${AGENT_LOGIC_PACKAGE} version that the package declares`, () => {
+    const declared = readDeclaredDevVersion(AGENT_LOGIC_PACKAGE);
+    const named = findPinnedVersions(content, AGENT_LOGIC_PACKAGE);
+    const message =
+      `Set every \`${AGENT_LOGIC_PACKAGE}@<version>\` in SKILL.md to ${declared}, the version that package.json ` +
+      "declares, and check the skill's procedure against that release's `rules` output and its `convert` and " +
+      '`check-coverage` help';
+
+    expect(named.length, message).toBeGreaterThan(0);
+    expect(named, message).toEqual(named.map(() => declared));
+  });
 });
 
 describe('standalone checks', () => {
@@ -60,6 +75,14 @@ describe('standalone checks', () => {
 
 // region | Helpers
 
+/** Returns the version of each `<packageName>@<version>` specifier in `text`. */
+function findPinnedVersions(text: string, packageName: string): ReadonlyArray<string> {
+  return text
+    .matchAll(new RegExp(String.raw`(?<![\w-])${packageName}@([^\s\x60]+)`, 'g'))
+    .map((match) => match[1] ?? '')
+    .toArray();
+}
+
 /** Returns the targets of the Markdown links that name neither a web URL nor an in-file anchor. */
 function findFileLinks(text: string): ReadonlyArray<string> {
   return text
@@ -72,6 +95,18 @@ function findFileLinks(text: string): ReadonlyArray<string> {
 /** Returns the lines that the deploy pipeline reads as include directives, per `content/_partials/README.md`. */
 function findIncludeDirectives(text: string): ReadonlyArray<string> {
   return text.split('\n').filter((line) => /^\s*<!--\s*include:/.test(line));
+}
+
+/** Returns the version at which the guidance package declares `packageName` as a dev dependency. */
+function readDeclaredDevVersion(packageName: string): string {
+  const manifest = z
+    .object({ devDependencies: z.record(z.string(), z.string()) })
+    .parse(JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')));
+  const version = manifest.devDependencies[packageName];
+  if (version === undefined) {
+    throw new Error(`package.json does not declare ${packageName} as a dev dependency`);
+  }
+  return version;
 }
 
 // endregion | Helpers

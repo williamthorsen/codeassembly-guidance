@@ -9,7 +9,7 @@ user-invocable: true
 
 Convert a prompt file into a prompt-logic file: an XState v5 machine config that contains the prompt's logic and nothing else. You write a draft that quotes the prompt; the `convert` command of the `codeassembly-agent-logic` package turns it into the config, deriving offsets and ids, and refuses to write a config that is not valid.
 
-Every command runs version 0.1.0 of the package through `pnpm dlx`, so that the extraction rules that you read match the procedure below.
+Every command runs the same version of the package through `pnpm dlx`, so that the extraction rules that you read match the procedure below.
 
 ## Arguments
 
@@ -29,7 +29,7 @@ Every command runs version 0.1.0 of the package through `pnpm dlx`, so that the 
 2. Print the extraction rules, and read them in full:
 
    ```shell
-   pnpm dlx codeassembly-agent-logic@0.1.0 rules
+   pnpm dlx codeassembly-agent-logic@0.23.0 rules
    ```
 
    Judge whether the prompt is out of scope by their condition, then write the draft that they describe, or the out-of-scope draft, to `$TMPDIR/<base>.draft.json`.
@@ -39,7 +39,7 @@ Every command runs version 0.1.0 of the package through `pnpm dlx`, so that the 
    - **Map check.** Run the coverage check:
 
      ```shell
-     pnpm dlx codeassembly-agent-logic@0.1.0 check-coverage {prompt file} {map file}
+     pnpm dlx codeassembly-agent-logic@0.23.0 check-coverage {prompt file} {map file}
      ```
 
      If it exits 1, it lists each block of the prompt that no entry quotes, as `line <N>: <opening words>`, and each entry whose quote does not occur exactly once. Map every instruction of each listed block, holding it in the draft as the Coverage bullet says, lengthen each listed quote until it occurs once, and run the check again. After the third run, go on to the next check, whatever the map check reports, and keep the `line` lines of its last run for the report. If it exits 2, handle it as step 7 states.
@@ -49,7 +49,7 @@ Every command runs version 0.1.0 of the package through `pnpm dlx`, so that the 
 4. Run the script:
 
    ```shell
-   pnpm dlx codeassembly-agent-logic@0.1.0 convert {prompt file} {draft file} {output file}
+   pnpm dlx codeassembly-agent-logic@0.23.0 convert {prompt file} {draft file} {output file}
    ```
 
    When a problems path is given, add `--problems-file {problems path}` before `{prompt file}`.
