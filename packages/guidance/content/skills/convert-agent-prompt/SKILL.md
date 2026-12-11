@@ -32,10 +32,10 @@ Every command runs the same version of the package through `pnpm dlx`, so that t
    pnpm dlx codeassembly-agent-logic@0.23.0 rules
    ```
 
-   Judge whether the prompt is out of scope by their condition, then write the draft that they describe, or the out-of-scope draft, to `$TMPDIR/<base>.draft.json`.
+   Judge whether the prompt is out of scope by their condition, then write the draft that they describe, or the out-of-scope draft, to `<base>.draft.json` in the output file's directory. Write every working file there rather than to a temporary directory: The commands run outside the sandbox, in which `$TMPDIR` names another directory.
 
 3. Unless the draft is out of scope, check it against the prompt before running the script, and correct it where the check fails:
-   - **Coverage.** Read the prompt again from the top, one paragraph or list item at a time, and write a coverage map to `$TMPDIR/<base>.coverage-map.json`: a JSON array with an entry `{ "quote": "...", "element": "..." }` for each instruction in it. The `quote` copies the instruction verbatim and occurs in the prompt exactly once. The `element` names the state, action, or transition that holds it, or is `ambient`, `unconverted`, or `none`. A list item or paragraph that states three instructions takes three entries. Include the instructions inside a dense step, each of which is an action of that step's state, and the rules of a section that states how to format output, such as an option format. Add each instruction whose entry names `none` to the draft where the rules' "What to extract", "Ambient instructions", and "Passages you cannot convert" place it, and name its element in the entry.
+   - **Coverage.** Read the prompt again from the top, one paragraph or list item at a time, and write a coverage map to `<base>.coverage-map.json` in the output file's directory: a JSON array with an entry `{ "quote": "...", "element": "..." }` for each instruction in it. The `quote` copies the instruction verbatim and occurs in the prompt exactly once. The `element` names the state, action, or transition that holds it, or is `ambient`, `unconverted`, or `none`. A list item or paragraph that states three instructions takes three entries. Include the instructions inside a dense step, each of which is an action of that step's state, and the rules of a section that states how to format output, such as an option format. Add each instruction whose entry names `none` to the draft where the rules' "What to extract", "Ambient instructions", and "Passages you cannot convert" place it, and name its element in the entry.
    - **Map check.** Run the coverage check:
 
      ```shell
@@ -55,6 +55,6 @@ Every command runs the same version of the package through `pnpm dlx`, so that t
    When a problems path is given, add `--problems-file {problems path}` before `{prompt file}`.
 
 5. If the script exits 1, it lists each problem by its path in the draft. Correct every listed entry in the draft and run it again. Repeat until it exits 0 or 3, for at most 5 runs. If the fifth run exits 1, stop, delete the draft file and the map file, and report the problems that it listed.
-6. If the script exits 3, it wrote no config. Do not run it again: Delete the draft file, then report that the prompt is out of scope, with the reason.
+6. If the script exits 3, it wrote no config. Do not run it again: Delete the draft file, and the map file if one exists, then report that the prompt is out of scope, with the reason.
 7. If either command exits 2, an argument or file is wrong, and it names the problem on stderr. Correct the argument or file and run the command again; if you cannot correct it, stop, delete the draft file and the map file, and report the message.
 8. If the script exits 0, delete the draft file and the map file, then report the output path, the number of ambient instructions, the number of findings of each kind, the passages listed under `meta.unconverted`, and the blocks that the map check still listed on its last run, as it printed them.
