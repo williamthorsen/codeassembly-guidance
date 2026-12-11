@@ -11,6 +11,8 @@ Convert a prompt file into a prompt-logic file: an XState v5 machine config that
 
 Every command runs the same version of the package through `pnpm dlx`, so that the extraction rules that you read match the procedure below.
 
+Run the conversion in a context that does not contain the results of testing the agent, such as a fresh session or a subagent. A converter that knows those results finds the defects that they name and stops there; the procedure's defect check is meant to find every defect from the prompt alone.
+
 ## Arguments
 
 - The prompt file (required).
