@@ -27,6 +27,7 @@ minimumReleaseAge: 1440 # 24h supply-chain soak (minutes)
 minimumReleaseAgeExclude:
   - '@williamthorsen/kb'
   - codeassembly
+  - codeassembly-agent-logic
 
 packages:
   - packages/*
