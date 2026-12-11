@@ -48,6 +48,15 @@ Run the conversion in a context that does not contain the results of testing the
 
    - **Inputs.** List each input that the prompt tells the agent to read, fetch, or receive, such as a page, a list, or a field of the request. For each one, find an element that uses what the input supplies: a later action, a guard, or an ambient rule. Record an `unused-input` finding, as the rules' "Findings" section states, for each input that no element uses.
    - **Inferred quotes.** Read the quote of each element that has `meta.inferred` on its own, and ask whether those words name the element, as the rules' "Quotes" section requires. Replace a quote that names a neighbouring step or the question that precedes the element.
+   - **Defects.** For each guard, each action that states a condition, and each rule that the prompt states, ask:
+     - Does it have a default or an else branch?
+     - Does it overlap another rule, without the prompt stating which one wins?
+     - Is it an override whose order relative to the rules the prompt does not state?
+     - Does it contain a term that can refer to two things, such as a status that could be either of two entities'?
+     - Does it depend on a date or time boundary, or on a conversion between time zones?
+     - Does it contain a range that spans a boundary, such as a period across a weekend?
+
+     Record each hit as a finding, placed as the rules' "Findings" section states. When the chart charts one reading on an inferred element, the hit is an `inferred-resolution` finding on that element. Otherwise, it is an `unhandled-case` finding on the state at which the case arises, whose reason names both readings when there are two.
 4. Run the script:
 
    ```shell
