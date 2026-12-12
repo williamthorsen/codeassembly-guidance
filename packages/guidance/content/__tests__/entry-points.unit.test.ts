@@ -127,10 +127,10 @@ describe('entry points', () => {
 
   it('opens the tickets that the library writes for an assessment or a triage batch with the directive line', async () => {
     const conventions = await readContentFile('skills/_data/spike-conventions.md');
-    expect(conventions).toContain("A batch's ticket opens its body with the line `Run \\`{skill}\\` on {unit}.`");
+    expect(conventions).toContain("A batch's ticket opens its body with the line ``Run `{skill}` on {unit}.``");
     const triage = await readContentFile('skills/triage-spike-findings/SKILL.md');
     expect(triage).toContain(
-      'whose body opens with the line `Run \\`triage-spike-findings\\` on batch {n} of {findings link}.`',
+      'whose body opens with the line ``Run `triage-spike-findings` on batch {n} of {findings link}.``',
     );
     expect(triage).not.toContain('`triage-spike-findings` as its next step');
   });
@@ -154,6 +154,7 @@ describe('entry points', () => {
     const content = await readContentFile(ENTRY_POINTS);
     const route = content.split('\n').find((line) => line.startsWith('10. **Prototype round.**'));
     expect(route).toContain('`idea-decisions`, `ideation`, or `refinement-log` artifact');
+    expect(content).toContain('\n    - A `refinement-log` artifact:');
     const conflict = content.split('\n').find((line) => line.startsWith('- **Conflicting evidence.**'));
     expect(conflict).toContain('`idea-decisions`, `ideation`, or `refinement-log` artifact');
   });

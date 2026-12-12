@@ -113,7 +113,7 @@ A batch is the set of items that one triage round inventories: the proposals, fi
 
 Each batch has a ticket of its own, which covers the assessment that produced the batch and the triage round that disposes of it, so the ticket's [closing post](#closing-post) follows the triage round. An assessment that spans more than one unit is an umbrella with one child per unit, each child covering that unit's assessment and triage round and blocked by the child before it, so that each round runs after the earlier rounds have posted their dispositions and can read them. A findings artifact that holds more than 10 items is triaged in several batches, each on its own ticket, as `triage-spike-findings` states.
 
-A batch's ticket opens its body with the line `Run \`{skill}\` on {unit}.`, naming the assessment skill and the unit that it assesses, so that `start-ticket` routes the ticket to that skill, per [entry points](entry-points.md).
+A batch's ticket opens its body with the line ``Run `{skill}` on {unit}.``, naming the assessment skill and the unit that it assesses, so that `start-ticket` routes the ticket to that skill, per [entry points](entry-points.md).
 
 ## Triage platforms
 
