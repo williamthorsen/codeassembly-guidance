@@ -219,6 +219,16 @@ Identify the client per {skill?:update-jira-ticket}, which ranks the three clien
 
 `url` is the URL returned by the client. If the client returns none, join `ticket_base_url` (step 1) to the key. If neither yields one, the work item still exists: Report it created by key without a URL, and skip the persist below.
 
+##### Record the repo
+
+Once a client has returned a key, whichever client created the work item, record the repository that the work item concerns, so that `thor-jira issue list` shows and filters it:
+
+```bash
+node {harness_home_dir}/scripts/manage-jira-ticket.mjs record-repo --key {ticket_id}
+```
+
+The helper names the repository after its `origin` remote, runs `thor-jira repo set` once, and prints JSON naming the repo that it recorded, the reason that it skipped the record (`skipped`), or the error from `thor-jira` (`error`, with a non-zero exit). Report the result in the completion output. Run it once and never again: Its result, a failure included, does not change the work item or stop the run. Skip it on the [no-remote fallback](#fallback-no-remote-platform) and whenever a key was not returned.
+
 #### Persist the branch association
 
 For a [target repository](#another-repository), skip this section and report the skip, e.g. `Ticket {target_repo}#{number} filed in another repository; skipped branch-manifest association.` The `ticket_id` comparison below would match a target issue whose number equals the branch's ticket ID.
@@ -391,6 +401,9 @@ Plan comment skipped: {reason}             <- only if a plan was saved but not a
 Relationships: {list}                      <- only if any were created
 Relationships skipped: {list with reasons} <- only if any were skipped
 Labels skipped: {labels}                   <- only when `--label` was given on the Jira path
+Repo recorded: {repo}                      <- Jira path, when `record-repo` recorded the repo
+Repo record skipped: {reason}              <- Jira path, when `record-repo` skipped the record
+Repo record failed: {error}                <- Jira path, when `thor-jira` failed
 Branch association skipped: {reason}       <- only when the step-6 guard skipped the persist
 Start in its worktree: {skill?:start-ticket} <- omitted for a ticket in another repository
 Target configuration missing: {files}      <- only when the target's default branch lacks a file in `missing`
