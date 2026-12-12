@@ -92,7 +92,7 @@ describe('entry points', () => {
 
   it('routes a ticket by the product-idea template to the prototype round, alongside the judged match', async () => {
     const content = await readContentFile(ENTRY_POINTS);
-    const route = content.split('\n').find((line) => line.startsWith('9. **Prototype round.**'));
+    const route = content.split('\n').find((line) => line.startsWith('10. **Prototype round.**'));
     expect(route).toMatch(
       /contains the `## Idea` section of the \[product-idea ticket template\]\(\S*product-idea-conventions\.md\)/,
     );
@@ -102,7 +102,7 @@ describe('entry points', () => {
 
   it('counts an `ideation` artifact as a prototype-round artifact', async () => {
     const content = await readContentFile(ENTRY_POINTS);
-    const route = content.split('\n').find((line) => line.startsWith('9. **Prototype round.**'));
+    const route = content.split('\n').find((line) => line.startsWith('10. **Prototype round.**'));
     expect(route).toContain('`idea-decisions`, `ideation`, or `refinement-log` artifact');
     const conflict = content.split('\n').find((line) => line.startsWith('- **Conflicting evidence.**'));
     expect(conflict).toContain('`idea-decisions`, `ideation`, or `refinement-log` artifact');
@@ -180,9 +180,7 @@ describe('entry points', () => {
   it('asks instead of invoking on conflicting evidence or an unclear judgment', async () => {
     const dataFile = await readContentFile(ENTRY_POINTS);
     expect(dataFile).toContain('## When to ask instead');
-    expect(dataFile).toContain(
-      '**Conflicting evidence.** The first match is route 8 (Spike) or route 9 (Prototype round)',
-    );
+    expect(dataFile).toContain('Or the first match is route 9 (Spike) or route 10 (Prototype round)');
     expect(dataFile).not.toContain('**A later plan.**');
     expect(dataFile).toContain('**An unclear judgment.**');
     expect(dataFile).toContain('A judgment that the reading settles is announced with its reason and invoked.');
