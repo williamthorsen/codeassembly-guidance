@@ -1,8 +1,8 @@
 /* eslint n/no-process-exit: off -- CLI entry point: The process must exit with the helper's resolved exit code, and `main` runs only behind the `isEntryPoint()` guard, never on import as a library. */
 /* eslint unicorn/no-process-exit: off -- same as above. */
 // CLI entry point for the manage-jira-ticket helper: resolves where a Jira work item goes, compares `acli`'s active site
-// with a ticket's site, converts a Markdown body to ADF, creates the work item through `acli` exactly once, and closes
-// a work item with an optional post.
+// with a ticket's site, converts a Markdown body to ADF, creates the work item through `acli` exactly once, records a
+// work item's repo in `thor-jira`'s ledger, and closes a work item with an optional post.
 
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -23,6 +23,8 @@ import { readSiteCheck, type SiteCheck } from './check-site.ts';
 import { closeWorkItem, readFirstLine } from './close-work-item.ts';
 import { convertMarkdownToAdf } from './convert-body.ts';
 import { type AcliResult, createWorkItem } from './create-work-item.ts';
+import { recordRepo } from './record-repo.ts';
+import { readOriginUrl, runThorJira } from './record-repo-effects.ts';
 import {
   readJiraPreferences,
   resolveChildIssueType,
@@ -38,7 +40,8 @@ const USAGE = `usage:
   manage-jira-ticket close --key <key> [--post <md>]
   manage-jira-ticket resolve-target --work-type <type> [--umbrella] [--parent-level <n>]
   manage-jira-ticket convert-body --body-file <md> --out <path>
-  manage-jira-ticket create --summary <text> --body-file <md> --work-type <type> [--parent <key>] [--umbrella]`;
+  manage-jira-ticket create --summary <text> --body-file <md> --work-type <type> [--parent <key>] [--umbrella]
+  manage-jira-ticket record-repo --key <key>`;
 
 /** Runs the subcommand named by `process.argv`, writing its JSON result to stdout and every diagnostic to stderr. */
 async function main(): Promise<void> {
@@ -56,6 +59,9 @@ async function main(): Promise<void> {
         break;
       case 'create':
         await runCreate(argv);
+        break;
+      case 'record-repo':
+        await runRecordRepo(argv);
         break;
       case 'resolve-target':
         await runResolveTarget(argv);
@@ -318,6 +324,23 @@ async function runCreate(argv: readonly string[]): Promise<void> {
     }
   } finally {
     await rm(scratchDir, { force: true, recursive: true });
+  }
+}
+
+/**
+ * Records the repo of the work item `--key` in `thor-jira`'s ledger, naming it after the project's `origin` remote.
+ * Exits non-zero, after printing the result, only when `thor-jira` ran and failed.
+ */
+async function runRecordRepo(argv: readonly string[]): Promise<void> {
+  const { values } = parseFlags(argv, [{ name: 'key', takesValue: true }], ['key']);
+  const remoteUrl = await readOriginUrl(resolveProjectRoot());
+  const outcome = await recordRepo({ key: values['key'] ?? '', remoteUrl }, runThorJira);
+  writeJson(outcome.result);
+  if ('error' in outcome.result) {
+    process.stderr.write(`manage-jira-ticket: thor-jira repo set failed: ${outcome.result.error}\n`);
+  }
+  if (!outcome.ok) {
+    process.exitCode = 1;
   }
 }
 
