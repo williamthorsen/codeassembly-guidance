@@ -22,6 +22,14 @@ const ROUTES: ReadonlyArray<{ readonly skill: string; readonly condition: string
   { skill: 'respond-to-review', condition: '`newestKind` is `review` and `findings` is above 0' },
   { skill: 'review-branch', condition: '`diff_base` is set, the commit count is above 0, and `hasReview` is false' },
   { skill: 'triage-spike-findings', condition: 'proposes work' },
+  {
+    skill: 'triage-spike-findings',
+    condition: 'assessment findings artifact has a finding, proposal, idea, or improvement',
+  },
+  {
+    skill: 'triage-spike-findings',
+    condition: 'A directive to `triage-spike-findings`, as a follow-up batch states it',
+  },
   { skill: 'triage-spike-findings', condition: '`triage/dispositions.json` without a `dispositions` artifact' },
 ];
 
@@ -83,6 +91,48 @@ describe('entry points', () => {
     const sentence =
       'The newest plan is a feature plan, one that contains `## Tasks`, whose filename prefix is greater than that of every artifact that this route names: ';
     expect(countOccurrences(content, sentence)).toBe(2);
+  });
+
+  it('routes an assessment ticket by its artifacts or by a directive to one skill of a closed set', async () => {
+    const content = await readContentFile(ENTRY_POINTS);
+    const route = content.split('\n').find((line) => line.startsWith('8. **Assessment.**'));
+    for (const kind of [
+      'code-health-brief',
+      'code-health-findings',
+      'performance-findings',
+      'usability-brief',
+      'usability-findings',
+    ]) {
+      expect(route).toContain(`\`${kind}\``);
+    }
+    for (const skill of ['analyze-performance', 'assess-code-health', 'assess-usability', 'triage-spike-findings']) {
+      expect(route).toMatch(new RegExp(String.raw`(?<![\w-])${skill}(?![\w-])`));
+    }
+    expect(route).toContain('The set is closed');
+    expect(content).toContain(
+      '   - Otherwise: the directed skill, or without a directive the skill that saved the brief',
+    );
+  });
+
+  it('reads the directive from the work and excludes the other ways in which a ticket names a skill', async () => {
+    const content = await readContentFile(ENTRY_POINTS);
+    const input = content.split('\n').find((line) => line.startsWith('- **The directive**'));
+    expect(input).toContain("judged by reading the ticket's title and the opening statement of its work");
+    expect(input).toContain(
+      'as the subject of the change, in its context, as a follow-up or next step, as a verification step in its acceptance criteria, or inside code or a quotation is not a directive',
+    );
+    expect(content).toContain('- **More than one skill, or one outside the set.**');
+    expect(content).toContain('- **Conflicting evidence.** The first match is route 8 (Assessment)');
+  });
+
+  it('opens the tickets that the library writes for an assessment or a triage batch with the directive line', async () => {
+    const conventions = await readContentFile('skills/_data/spike-conventions.md');
+    expect(conventions).toContain("A batch's ticket opens its body with the line `Run \\`{skill}\\` on {unit}.`");
+    const triage = await readContentFile('skills/triage-spike-findings/SKILL.md');
+    expect(triage).toContain(
+      'whose body opens with the line `Run \\`triage-spike-findings\\` on batch {n} of {findings link}.`',
+    );
+    expect(triage).not.toContain('`triage-spike-findings` as its next step');
   });
 
   it('passes the spike signal on to the feature routes', async () => {
