@@ -22,6 +22,14 @@ const ROUTES: ReadonlyArray<{ readonly skill: string; readonly condition: string
   { skill: 'respond-to-review', condition: '`newestKind` is `review` and `findings` is above 0' },
   { skill: 'review-branch', condition: '`diff_base` is set, the commit count is above 0, and `hasReview` is false' },
   { skill: 'triage-spike-findings', condition: 'proposes work' },
+  {
+    skill: 'triage-spike-findings',
+    condition: 'assessment findings artifact has a finding, proposal, idea, or improvement',
+  },
+  {
+    skill: 'triage-spike-findings',
+    condition: 'A directive to `triage-spike-findings`, as a follow-up batch states it',
+  },
   { skill: 'triage-spike-findings', condition: '`triage/dispositions.json` without a `dispositions` artifact' },
 ];
 
@@ -85,6 +93,48 @@ describe('entry points', () => {
     expect(countOccurrences(content, sentence)).toBe(2);
   });
 
+  it('routes an assessment ticket by its artifacts or by a directive to one skill of a closed set', async () => {
+    const content = await readContentFile(ENTRY_POINTS);
+    const route = content.split('\n').find((line) => line.startsWith('8. **Assessment.**'));
+    for (const kind of [
+      'code-health-brief',
+      'code-health-findings',
+      'performance-findings',
+      'usability-brief',
+      'usability-findings',
+    ]) {
+      expect(route).toContain(`\`${kind}\``);
+    }
+    for (const skill of ['analyze-performance', 'assess-code-health', 'assess-usability', 'triage-spike-findings']) {
+      expect(route).toMatch(new RegExp(String.raw`(?<![\w-])${skill}(?![\w-])`));
+    }
+    expect(route).toContain('The set is closed');
+    expect(content).toContain(
+      '   - Otherwise: the directed skill, or without a directive the skill that saved the brief',
+    );
+  });
+
+  it('reads the directive from the work and excludes the other ways in which a ticket names a skill', async () => {
+    const content = await readContentFile(ENTRY_POINTS);
+    const input = content.split('\n').find((line) => line.startsWith('- **The directive**'));
+    expect(input).toContain("judged by reading the ticket's title and the opening statement of its work");
+    expect(input).toContain(
+      'as the subject of the change, in its context, as a follow-up or next step, as a verification step in its acceptance criteria, or inside code or a quotation is not a directive',
+    );
+    expect(content).toContain('- **More than one skill, or one outside the set.**');
+    expect(content).toContain('- **Conflicting evidence.** The first match is route 8 (Assessment)');
+  });
+
+  it('opens the tickets that the library writes for an assessment or a triage batch with the directive line', async () => {
+    const conventions = await readContentFile('skills/_data/spike-conventions.md');
+    expect(conventions).toContain("A batch's ticket opens its body with the line ``Run `{skill}` on {unit}.``");
+    const triage = await readContentFile('skills/triage-spike-findings/SKILL.md');
+    expect(triage).toContain(
+      'whose body opens with the line ``Run `triage-spike-findings` on batch {n} of {findings link}.``',
+    );
+    expect(triage).not.toContain('`triage-spike-findings` as its next step');
+  });
+
   it('passes the spike signal on to the feature routes', async () => {
     const content = await readContentFile(ENTRY_POINTS);
     expect(content).toContain('with `as a spike` after the ticket ref');
@@ -92,7 +142,7 @@ describe('entry points', () => {
 
   it('routes a ticket by the product-idea template to the prototype round, alongside the judged match', async () => {
     const content = await readContentFile(ENTRY_POINTS);
-    const route = content.split('\n').find((line) => line.startsWith('9. **Prototype round.**'));
+    const route = content.split('\n').find((line) => line.startsWith('10. **Prototype round.**'));
     expect(route).toMatch(
       /contains the `## Idea` section of the \[product-idea ticket template\]\(\S*product-idea-conventions\.md\)/,
     );
@@ -102,8 +152,9 @@ describe('entry points', () => {
 
   it('counts an `ideation` artifact as a prototype-round artifact', async () => {
     const content = await readContentFile(ENTRY_POINTS);
-    const route = content.split('\n').find((line) => line.startsWith('9. **Prototype round.**'));
+    const route = content.split('\n').find((line) => line.startsWith('10. **Prototype round.**'));
     expect(route).toContain('`idea-decisions`, `ideation`, or `refinement-log` artifact');
+    expect(content).toContain('\n    - A `refinement-log` artifact:');
     const conflict = content.split('\n').find((line) => line.startsWith('- **Conflicting evidence.**'));
     expect(conflict).toContain('`idea-decisions`, `ideation`, or `refinement-log` artifact');
   });
@@ -180,9 +231,7 @@ describe('entry points', () => {
   it('asks instead of invoking on conflicting evidence or an unclear judgment', async () => {
     const dataFile = await readContentFile(ENTRY_POINTS);
     expect(dataFile).toContain('## When to ask instead');
-    expect(dataFile).toContain(
-      '**Conflicting evidence.** The first match is route 8 (Spike) or route 9 (Prototype round)',
-    );
+    expect(dataFile).toContain('Or the first match is route 9 (Spike) or route 10 (Prototype round)');
     expect(dataFile).not.toContain('**A later plan.**');
     expect(dataFile).toContain('**An unclear judgment.**');
     expect(dataFile).toContain('A judgment that the reading settles is announced with its reason and invoked.');
