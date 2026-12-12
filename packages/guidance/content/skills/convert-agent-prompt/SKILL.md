@@ -31,7 +31,7 @@ Run the conversion in a context that does not contain the results of testing the
 2. Print the extraction rules, and read them in full:
 
    ```shell
-   pnpm dlx codeassembly-agent-logic@0.23.0 rules
+   pnpm dlx codeassembly-agent-logic@0.24.0 rules
    ```
 
    Judge whether the prompt is out of scope by their condition, then write the draft that they describe, or the out-of-scope draft, to `<base>.draft.json` in the output file's directory. Write every working file there rather than to a temporary directory: The commands run outside the sandbox, in which `$TMPDIR` names another directory.
@@ -41,7 +41,7 @@ Run the conversion in a context that does not contain the results of testing the
    - **Map check.** Run the coverage check:
 
      ```shell
-     pnpm dlx codeassembly-agent-logic@0.23.0 check-coverage {prompt file} {map file}
+     pnpm dlx codeassembly-agent-logic@0.24.0 check-coverage {prompt file} {map file}
      ```
 
      If it exits 1, it lists each block of the prompt that no entry quotes, as `line <N>: <opening words>`, and each entry whose quote does not occur exactly once. Map every instruction of each listed block, holding it in the draft as the Coverage bullet says, lengthen each listed quote until it occurs once, and run the check again. After the third run, go on to the next check, whatever the map check reports, and keep the `line` lines of its last run for the report. If it exits 2, handle it as step 7 states.
@@ -60,7 +60,7 @@ Run the conversion in a context that does not contain the results of testing the
 4. Run the script:
 
    ```shell
-   pnpm dlx codeassembly-agent-logic@0.23.0 convert {prompt file} {draft file} {output file}
+   pnpm dlx codeassembly-agent-logic@0.24.0 convert {prompt file} {draft file} {output file}
    ```
 
    When a problems path is given, add `--problems-file {problems path}` before `{prompt file}`.
