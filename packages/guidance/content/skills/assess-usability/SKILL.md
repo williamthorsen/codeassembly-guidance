@@ -86,7 +86,7 @@ Merge the reports into one findings document:
 - **Use cases.** Each lens's use cases with their outcomes.
 - **Ideas.** Every lens's ideas, with duplicates merged and each one's source IDs kept. An idea never enters the ranked findings.
 - **Proposed groupings.** Findings that one change would fix, grouped, each group with a one-line title and its finding IDs. Do not search the tracker or file anything: `triage-spike-findings` checks each group against the open issues.
-- **Residual unknowns.** Every use case marked `not exercised`, every entry under a report's **Limits**, and every lens recorded as not reported.
+- **Residual unknowns.** Every use case marked `not exercised`, every entry under a report's **Limits**, every lens recorded as not reported, and the engine limit that the brief's **Settled** section states, when it states one.
 - **Method.** One paragraph: the lenses, the targets with their write rules, and the order of the runs.
 - **Lens reports.** Each report, appended unedited.
 
