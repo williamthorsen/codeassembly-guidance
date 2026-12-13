@@ -31,7 +31,7 @@ describe(recordRepo, () => {
   it('skips without calling thor-jira when the repo has no origin', async () => {
     const thorJira = fakeThorJira({ exitCode: 0, stderr: '', stdout: '' });
 
-    const outcome = await recordRepo({ key: 'ABC-12', remoteUrl: null }, thorJira.run);
+    const outcome = await recordRepo({ key: 'ABC-12', remoteUrl: undefined }, thorJira.run);
 
     expect(thorJira.calls).toEqual([]);
     expect(outcome).toEqual({ ok: true, result: { recorded: false, repo: null, skipped: 'no-origin' } });

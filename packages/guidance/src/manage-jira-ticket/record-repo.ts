@@ -14,7 +14,7 @@ export function deriveRepoName(url: string): string | undefined {
 
 /** Records the work item's repo in `thor-jira`'s ledger with one `repo set` call, skipping when it cannot run. */
 export async function recordRepo(request: RecordRepoRequest, runThorJira: RunThorJira): Promise<RecordRepoOutcome> {
-  const repo = request.remoteUrl === null ? undefined : deriveRepoName(request.remoteUrl);
+  const repo = request.remoteUrl === undefined ? undefined : deriveRepoName(request.remoteUrl);
   if (repo === undefined) {
     return { ok: true, result: { recorded: false, repo: null, skipped: 'no-origin' } };
   }
@@ -37,10 +37,10 @@ export interface RecordRepoOutcome {
   result: RecordRepoResult;
 }
 
-/** What a record run reads: the work item's key, and `origin`'s URL, which is null when the repo has no `origin`. */
+/** What a record run reads: the work item's key, and `origin`'s URL, undefined when the repo has no `origin`. */
 export interface RecordRepoRequest {
   key: string;
-  remoteUrl: string | null;
+  remoteUrl: string | undefined;
 }
 
 /** The result that a record run prints. `repo` is null only when the repo name could not be derived. */

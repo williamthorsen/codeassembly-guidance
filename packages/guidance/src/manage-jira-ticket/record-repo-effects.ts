@@ -7,12 +7,12 @@ import type { ThorJiraResult } from './record-repo.ts';
 
 const execFileAsync = promisify(execFile);
 
-/** Returns the URL of the `origin` remote of the repo at `projectRoot`, or null when git cannot supply one. */
-export async function readOriginUrl(projectRoot: string): Promise<string | null> {
+/** Returns the URL of the `origin` remote of the repo at `projectRoot`, or undefined when git cannot supply one. */
+export async function readOriginUrl(projectRoot: string): Promise<string | undefined> {
   try {
-    return (await realGit.findRemoteUrl(projectRoot, 'origin')) ?? null;
+    return await realGit.findRemoteUrl(projectRoot, 'origin');
   } catch {
-    return null;
+    return undefined;
   }
 }
 
