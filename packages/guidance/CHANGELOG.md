@@ -2,6 +2,44 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.14.0 — 2026-12-13
+
+### 🎉 Features
+
+- Adds a "Portable code" section to the `williamthorsen-code-layout-preferences` rulebook, which directs an agent to run `thor-repo portable search` before writing generic code, names the repository that receives extracted code for each runtime, and limits a unit of `portable/` to a top-level entry with a doc-described main export that imports only packages and sibling units. (#317)
+- Adds a section to the `command-output-conventions` rulebook that directs an agent to give each long-running command a deadline, write its output straight to a file, schedule its own check on background work, and stop a stalled operation rather than wait for a completion notification that the harness never sends. (#320)
+- Adds a section to the `testing-conventions` skill stating that a test of a composing component asserts the wiring, routing, and state that the component owns, and neither a behavior covered by a child's own tests nor a lower layer's representation, such as the raw value that a storage module writes. (#321)
+- Adds a test-data rule to `testing-conventions` that directs a test to paste or set a value rather than type it key by key, unless keystroke handling is the subject of the test, because each keystroke reruns its handlers and spends the test's time budget. (#321)
+- Adds a "Test scope" section to the `review-criteria` skill, which classifies an added or modified test that repeats its children's assertions as a Warning, directs the reviewer to read the children's tests to find the overlap, and directs a reviewer asked whether such a test is worth keeping to name the scope rule rather than propose a shorter journey through the children. (#321)
+- Makes the KB skills, such as `capture-event`, `capture-feedback`, and `kb-retrieve`, resolve stores through `~/.agents/kb.local.yaml` merged over `~/.agents/kb.yaml` by bundling `@williamthorsen/kb` 0.15.0 in place of 0.14.0, and names that file in the skills as a place to set `feedback_kb` for one machine. (#323)
+- Updates the `convert-agent-prompt` skill to run its `rules`, `check-coverage`, and `convert` commands with version 0.23.0 of `codeassembly-agent-logic` rather than 0.1.0. (#326)
+- Adds a defect check to the draft check of `convert-agent-prompt`, which asks six questions of each guard, each action that states a condition, and each rule, such as whether it lacks a default or overlaps another rule without a stated winner, and records each hit as an `inferred-resolution` or `unhandled-case` finding. (#330)
+- Extends the final report of `convert-agent-prompt` to list each `always` transition whose `meta.inferred` is true, and to state that the chart orders those steps although the prompt does not. (#330)
+- Adds an instruction to run `convert-agent-prompt` in a context that does not contain the results of testing the agent, such as a fresh session or a subagent, because a converter that knows those results finds the defects that they name and stops there. (#330)
+- Adds an Assessment route to the entry points of `start-ticket`, which sends a ticket to `analyze-performance`, `assess-code-health`, `assess-usability`, or `triage-spike-findings` when the ticket directory contains an assessment brief or findings artifact or the ticket body directs one of those skills, and which asks instead when the ticket directs more than one skill or a skill outside that set. (#331)
+- Makes each assessment batch ticket, and each follow-up triage ticket that `triage-spike-findings` creates, open its body with a directive line such as ``Run `{skill}` on {unit}.``, which `start-ticket` routes to the named skill. (#331)
+- Adds a check to `convert-agent-prompt` that moves the conditional actions of a state into a rule table (rules with an optional default and overrides) when the prompt orders them or states which of them apply, and runs `codeassembly-agent-logic` 0.24.0, the release that adds rule tables. (#333)
+- Extends the final report of `convert-agent-prompt` with the number of rule tables and the name of each state whose conditional actions can be true at once, because the chart does not show the precedence among them. (#333)
+- Adds a layout-and-typography lens to the `browser` brief that `assess-usability` writes, which checks alignment, spacing, and type hierarchy at 1440×900, 768×1024, and 390×844 and checks at 390×844 that the page and its table views stay fixed horizontally during a vertical swipe under touch emulation. (#334)
+- Adds a heading that does not differ visibly in size or weight from its text, and a page or table view that moves sideways during a vertical scroll, to the problems that the `usability-assessor` subagent looks for on each screen. (#334)
+- Adds the limit of Chromium emulation to the residual unknowns that the `assess-usability` findings document lists, for a request that reports a problem on a browser with another engine, such as Safari on an iPhone. (#334)
+- Adds a `record-repo` subcommand to `manage-jira-ticket.mjs`, which records a Jira work item's repo in `thor-jira`'s ledger under the name derived from the `origin` remote, and reports a skip when `thor-jira` is not installed or `origin` is absent. (#335)
+- Makes `create-ticket` record the repo of each new Jira work item through `record-repo`, so that `thor-jira issue list` shows and filters the item by repo, and report the recorded repo, the skip reason, or the `thor-jira` error without stopping the run. (#335)
+
+### 🐛 Bug fixes
+
+- Fixes the issue that the `pnpm dlx` commands of `convert-agent-prompt` could not find the draft and the coverage map under a sandbox, in which `$TMPDIR` names a different directory for those commands; the skill now writes both files to the output file's directory. (#330)
+
+### 🧪 Tests
+
+- Adds a test that fails when the `SKILL.md` of `convert-agent-prompt` names a `codeassembly-agent-logic` version other than the one that the guidance package declares as a dev dependency, which ties the skill's version to the dependency that the repository's upgrade tooling updates. (#326)
+
+### 📦 Dependencies
+
+- Upgrade lint packages (#316)
+
+  Upgrades the repository's lint packages, `@williamthorsen/eslint-config-typescript` to 23.2.0 and `@williamthorsen/strict-lint` to 16.1.0, and fixes the violations that the new rules report across the repository. The fixes include replacing zod's deprecated `message` refine parameter with `error` in the `write-progress-report` schemas, which also changes that helper's rebuilt bundle.
+
 ## 0.13.0 — 2026-12-07
 
 ### 🎉 Features
