@@ -4,27 +4,25 @@
 // with a ticket's site, converts a Markdown body to ADF, creates the work item through `acli` exactly once, records a
 // work item's repo in `thor-jira`'s ledger, and closes a work item with an optional post.
 
-import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
-import { promisify } from 'node:util';
 
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { readPreferences, readProjectPreferences } from '../derive-session-context/read-preferences.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { type FlagSpec, scanFlags, valueFlagMap } from '../lib/parse-flags.ts';
-import { isEnoent, isRecord } from '../lib/type-guards.ts';
+import { isEnoent } from '../lib/type-guards.ts';
 import { loadWorkTypes } from '../lib/work-types.ts';
 import { resolveProjectRoot } from '../shared/resolve-project-root.ts';
 import { readSiteCheck, type SiteCheck } from './check-site.ts';
 import { closeWorkItem, readFirstLine } from './close-work-item.ts';
 import { convertMarkdownToAdf } from './convert-body.ts';
-import { type AcliResult, createWorkItem } from './create-work-item.ts';
+import { createWorkItem } from './create-work-item.ts';
+import { readOriginUrl, runAcli, runThorJira } from './effects.ts';
 import { recordRepo } from './record-repo.ts';
-import { readOriginUrl, runThorJira } from './record-repo-effects.ts';
 import {
   readJiraPreferences,
   resolveChildIssueType,
@@ -32,8 +30,6 @@ import {
   resolveTarget,
   type Target,
 } from './resolve-target.ts';
-
-const execFileAsync = promisify(execFile);
 
 const USAGE = `usage:
   manage-jira-ticket check-site --target <url-or-host>
@@ -182,27 +178,6 @@ async function refuseOnSiteMismatch(baseUrl: string | undefined, action: string)
   });
   process.stderr.write(`manage-jira-ticket: ${warning}\n`);
   process.exit(1);
-}
-
-/** Runs `acli` without a shell and reports its exit code and output; throws when `acli` cannot be started. */
-async function runAcli(args: readonly string[]): Promise<AcliResult> {
-  try {
-    const { stderr, stdout } = await execFileAsync('acli', args, { maxBuffer: 16_777_216 });
-    return { exitCode: 0, stderr, stdout };
-  } catch (error) {
-    if (isEnoent(error)) {
-      throw new Error('acli is not installed or not on PATH', { cause: error });
-    }
-    if (
-      isRecord(error) &&
-      typeof error['code'] === 'number' &&
-      typeof error['stderr'] === 'string' &&
-      typeof error['stdout'] === 'string'
-    ) {
-      return { exitCode: error['code'], stderr: error['stderr'], stdout: error['stdout'] };
-    }
-    throw error;
-  }
 }
 
 /** Prints the site check for `--target`, exiting non-zero and naming the switch command unless the sites match. */
