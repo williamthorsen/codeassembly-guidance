@@ -110,6 +110,10 @@ One commit per logical change (a cohort is one logical change, and so is a major
 
 If a knowledge store is registered, invoke `{skill:capture-event}` for each ecosystem fact discovered the hard way (a retired endpoint, a shim that clears an unmet-peer false positive, a fork swap, a ceiling and its reason) so that the next upgrade recalls it instead of rediscovering it. Skip when a knowledge store is not configured.
 
+### 8. Present next steps
+
+Once the run has committed at least one change, close the turn with the menu in [next-steps options](#next-steps-options). A run that found nothing to upgrade ends with its report and without the menu.
+
 ## Resolving specifics
 
 Ecosystem facts go stale; these channels do not. When guidance in this skill disagrees with what a channel reports, trust the channel.
@@ -137,3 +141,45 @@ Ecosystem facts go stale; these channels do not. When guidance in this skill dis
 | Trust a cached green run                      | Force a clean run; confirm the gate exercised the new versions         |
 | Blanket-adopt or blanket-suppress new rules   | Decide adopt vs disable per rule against the project's philosophy      |
 | Assume generic script names (`pnpm build`)    | Read `package.json` for the project's actual script names              |
+
+## Next-steps options
+
+### Options
+
+| #   | Emoji | Option        | Description                                          |
+| --- | ----- | ------------- | ---------------------------------------------------- |
+| 1   | 🚢    | Create PR     | Open the PR straight from the upgrade commits        |
+| 2   | 🔍    | Review branch | Run a single end-of-work review pass over the branch |
+
+### Output format
+
+Present both options as a numbered list per [option format](#option-format). Each option has a strength marker (■■■/■■□/■□□/□□□); the recommendation rules below determine which option takes the strongest marker. Include the ticket source in the Review branch line when a ticket governs the run, and omit it otherwise. When step 4 scoped the work into more than one PR, the menu covers the commits on the current branch.
+
+Options that invoke a skill include context-clearing guidance:
+
+- **Create PR**: No "Clear context" prefix; the PR description is composed from the branch's commits and diff. `create-pr` requires the branch to be in sync with its remote and stops when it is not, so note on the option that it needs the branch pushed first.
+- **Review branch**: Prepend "Clear context, then..."; a reviewer that watched the upgrade inherits its blind spots.
+
+Example (rendered for a change that contains only version bumps):
+
+```
+Next steps:
+1. 🚢 ■■■ Create PR:
+   - Push the branch first, then {skill?:create-pr}
+   - ➕ the change contains only version bumps, and the forced clean run of the quality gate exercised every one
+2. 🔍 ■□□ Review branch:
+   - Clear context, then {skill?:review-branch} with ticket: {ticket_source}
+```
+
+### Recommendation rules
+
+Judge the commits that the run made, and select the first rule that matches.
+
+1. **Create PR**: The change contains only version bumps and the edits that they mechanically require, and step 6's forced clean run of the quality gate passed. Mechanical edits are manifest and lockfile changes, catalog entries, the update-tooling cap that mirrors a pin, and the output of an official codemod left unmodified. The `➕` line states that the gate exercised every changed version.
+2. **Review branch**: All other cases. Any hand edit to code or config that a major required, an adopt-or-disable decision on a new rule, a fork or successor swap with its remapping, and a peer-allowance entry each record a judgment that a reviewer can check. The `➕` line names those edits, such as "the ESLint major required changes to `eslint.config.ts` and disabled two new rules".
+
+#### Marker strengths
+
+The selected option takes ■■■ when its rule is met squarely (a pure version bump, or an adaptation of code), and ■■□ when the change sits near the line, such as a single peer-allowance entry. The other option takes ■□□.
+
+<!-- include: ../_partials/option-format.md / -->
