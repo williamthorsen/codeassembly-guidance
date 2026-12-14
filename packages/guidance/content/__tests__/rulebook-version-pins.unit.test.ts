@@ -36,7 +36,7 @@ interface RulePin {
 const PINS = new Map<string, RulebookPin>([
   [
     'accessibility-conventions',
-    { bodyHash: '6b014971094dde25b20e34b337dc7f3a1890f08727491989da89c0c5cc962474', version: '7' },
+    { bodyHash: '6a3b11e13bad5f7baf1f893d793faef964939e0a01075e1ca32c3af20959bffe', version: '8' },
   ],
   ['cli-conventions', { bodyHash: 'fb1eb559747e889a32c0a43f87daf589738783556bede340bed5af1bd3100c43', version: '7' }],
   [
@@ -78,7 +78,7 @@ const PINS = new Map<string, RulebookPin>([
   ['shell-conventions', { bodyHash: '59c0361c59977741a30b72f9d6b5203314cc939909d930a21e0da037f39da900', version: '6' }],
   [
     'ui-copy-conventions',
-    { bodyHash: 'fd0609e49dcd482d2dc67bff3fa4448988c75e3fd7cce4849292b3fbc45c6667', version: '5' },
+    { bodyHash: 'cc6dacc683e1c5cc440324cf383fad61c753adffd0a5f81c96bba6854f36158c', version: '6' },
   ],
   [
     'visual-design-conventions',
