@@ -48,12 +48,14 @@ A test's **tier** is what it starts or builds to observe a behavior. The cheapes
 
 ## A test asserts what its subject owns
 
-A test of a composing component, such as an app root, a page, or a container, asserts what that component owns: the wiring between its children, its routing, and the state that it holds and passes down. It does not assert again a behavior that a child's own test covers. Each repeated assertion turns a change to the child into an edit in two places, slows the suite, and hides the component's own responsibility among the repeats.
+A component's tests render that component, with the props that it takes and a stub for each service that it calls, wherever the component sits in the tree. A stub reaches the component as "Make data that a test cannot replace injectable" in [Test data](#test-data) states. A test reaches a component through an ancestor only to check the ancestor's own wiring.
 
-- **Test a child's behavior at the child.** When a child's behavior does not have a test, add one to the child's tests rather than reach the behavior through the parent. The change that adds it deletes the parent's repeat, as "Delete what is superseded" in [Where a test goes](#where-a-test-goes) states.
+A test of a composing component, such as an app root, a page, or a container, asserts what that component owns: the wiring between its children, its routing, and the state that it holds and passes down. It does not assert again a behavior that a child's own test covers. Each repeated assertion turns a change to the child into an edit in two places, slows the suite, and hides the component's own responsibility among the repeats. The change that adds a child's own test deletes the ancestor's repeat, as "Delete what is superseded" in [Where a test goes](#where-a-test-goes) states.
+
+- **A render helper that mounts the app root is for journeys.** Such a helper drives the app forward, such as by choosing an option, filling a form, and navigating, and it serves the tests of the root's own wiring. A test of a sheet, a form, or a row that a journey passes through renders that component instead. Every test written through the helper pays for the whole app's render and for each step before its assertion, and that cost grows with each feature that the app gains.
 - **Assert the layer under test.** A higher layer's test does not assert a lower layer's representation, such as the raw value that a storage module writes. It asserts what its own layer exposes.
 
-For example, the test of an app root that holds a list of requests asserts that the top bar's button opens the request dialog and that a sent request appears in the requests view. The dialog's suggestions, the request flow, and the stored format belong to the tests of the code that owns each of them.
+For example, the test of an app root that holds a list of requests asserts that the top bar's button opens the request dialog and that a sent request appears in the requests view. The dialog's own tests render the dialog and assert its suggestions; the request flow and the stored format belong to the tests of the code that owns each of them.
 
 ## Test data
 
