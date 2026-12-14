@@ -1,5 +1,70 @@
 [
   {
+    "version": "0.15.0",
+    "date": "2026-12-14",
+    "sections": [
+      {
+        "title": "🎉 Features",
+        "audience": "all",
+        "items": [
+          {
+            "description": "Adds a \"Device forms\" rule to `accessibility-conventions` that directs the agent to branch on the `pointer` and `hover` media features and on responsive breakpoints when the desktop and the touch form need different things, rather than degrade either form to suit the other. (#339)",
+            "hash": "a636d090d2ef245cd7ddda4be87b0e2c54904a4a",
+            "entry": 1
+          },
+          {
+            "description": "Adds a \"Device verbs\" rule to `ui-copy-conventions` that requires \"Click\" under `pointer: fine` and \"Tap\" under `pointer: coarse`, in place of a device-neutral verb chosen only to avoid the choice. (#339)",
+            "hash": "a636d090d2ef245cd7ddda4be87b0e2c54904a4a",
+            "entry": 2
+          },
+          {
+            "description": "Allows the explanation of an undoable action under the \"Consequence at the control\" rule of `accessibility-conventions` to be a tooltip on a device that hovers and a toggletip or a helper line on one that does not, while the explanation of an action that cannot be undone stays visible at rest on every device. (#339)",
+            "hash": "a636d090d2ef245cd7ddda4be87b0e2c54904a4a",
+            "entry": 3
+          },
+          {
+            "description": "Adds a closing next-steps menu to the `upgrade-dependencies` skill, which recommends `create-pr` for a change that contains only version bumps and their mechanical edits after a passing forced clean run of the quality gate, and `review-branch` for a change that contains a hand edit, a rule decision, or a package swap. (#345)",
+            "hash": "c9e33c337431082b9271e2c5319b8fcf03d09bd5",
+            "entry": 1
+          }
+        ]
+      },
+      {
+        "title": "🐛 Bug fixes",
+        "audience": "all",
+        "items": [
+          {
+            "description": "Fixes the issue that `refine-guidance` reported a failed push on every run under Claude Code, by pushing without `--set-upstream`, which wrote the tracking branch into `.git/config`, a file that Claude Code does not let the agent write. (#341)",
+            "hash": "69d0e05bdb401f93a849d47b8f180d5092bc62f5",
+            "entry": 1
+          }
+        ]
+      },
+      {
+        "title": "♻️ Refactoring",
+        "audience": "dev",
+        "items": [
+          {
+            "description": "Moves `runAcli` from the `manage-jira-ticket` CLI into `effects.ts`, formerly `record-repo-effects.ts`, where it shares one exec-result helper, `runCommand`, with `runThorJira`, and brings `cli.ts` under the `max-lines` lint limit. (#337)",
+            "hash": "9c8d8490bbb0bdb85d5f5f715f4258526d0db3df",
+            "entry": 1
+          }
+        ]
+      },
+      {
+        "title": "📦 Dependencies",
+        "audience": "dev",
+        "items": [
+          {
+            "description": "Upgrades `@williamthorsen/nmr` from 2.6.0 to 2.6.1 and `codeassembly-agent-logic` from 0.24.0 to 0.25.0, and updates the `convert-agent-prompt` skill's commands to run `codeassembly-agent-logic` 0.25.0. (#344)",
+            "hash": "bf2435145b767e95f2563876d44c13da6e9f7033",
+            "entry": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.14.0",
     "date": "2026-12-13",
     "sections": [

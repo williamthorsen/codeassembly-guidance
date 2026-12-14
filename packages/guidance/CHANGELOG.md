@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.15.0 — 2026-12-14
+
+### 🎉 Features
+
+- Adds a "Device forms" rule to `accessibility-conventions` that directs the agent to branch on the `pointer` and `hover` media features and on responsive breakpoints when the desktop and the touch form need different things, rather than degrade either form to suit the other. (#339)
+- Adds a "Device verbs" rule to `ui-copy-conventions` that requires "Click" under `pointer: fine` and "Tap" under `pointer: coarse`, in place of a device-neutral verb chosen only to avoid the choice. (#339)
+- Allows the explanation of an undoable action under the "Consequence at the control" rule of `accessibility-conventions` to be a tooltip on a device that hovers and a toggletip or a helper line on one that does not, while the explanation of an action that cannot be undone stays visible at rest on every device. (#339)
+- Adds a closing next-steps menu to the `upgrade-dependencies` skill, which recommends `create-pr` for a change that contains only version bumps and their mechanical edits after a passing forced clean run of the quality gate, and `review-branch` for a change that contains a hand edit, a rule decision, or a package swap. (#345)
+
+### 🐛 Bug fixes
+
+- Fixes the issue that `refine-guidance` reported a failed push on every run under Claude Code, by pushing without `--set-upstream`, which wrote the tracking branch into `.git/config`, a file that Claude Code does not let the agent write. (#341)
+
+### ♻️ Refactoring
+
+- Moves `runAcli` from the `manage-jira-ticket` CLI into `effects.ts`, formerly `record-repo-effects.ts`, where it shares one exec-result helper, `runCommand`, with `runThorJira`, and brings `cli.ts` under the `max-lines` lint limit. (#337)
+
+### 📦 Dependencies
+
+- Upgrades `@williamthorsen/nmr` from 2.6.0 to 2.6.1 and `codeassembly-agent-logic` from 0.24.0 to 0.25.0, and updates the `convert-agent-prompt` skill's commands to run `codeassembly-agent-logic` 0.25.0. (#344)
+
 ## 0.14.0 — 2026-12-13
 
 ### 🎉 Features
