@@ -82,7 +82,7 @@ Commit per {skill:create-commit}, passing the edited paths and the purpose `{mod
 
 ### 8. Open the pull request
 
-Push with `git push --set-upstream origin HEAD`, which the approval in step 5 covers: {skill:create-pr} does not push, and it stops when the branch is not up to date with its remote. On a failed push, report it and stop. Then open the pull request with {skill:create-pr}.
+Push with `git push origin HEAD`, which the approval in step 5 covers: {skill:create-pr} does not push, and it stops when the branch is not up to date with its remote. On a failed push, report it and stop. Then open the pull request with {skill:create-pr}.
 
 ### 9. Mark the events
 
