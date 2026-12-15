@@ -90,7 +90,7 @@ The guard keeps a failed read out of the merge. The redirect above truncates the
 
 Pass each PR label from step 2 as a separate `--pr-label` flag. Pass `--ticket-ref` only when `ticket_ref` from session context is non-null and `headRefName` is `branch_name`, since a PR merged from another branch's checkout belongs to another ticket; the helper uses that reference only when the PR title contains none. Pass this skill's `--scope`, `--type`, `--breaking`, and `--no-breaking` as `--override-scope`, `--override-type`, `--override-breaking`, and `--no-override-breaking`, omitting each one that was not given.
 
-If this step's first run exits non-zero, or the helper is not found, stop with its message. Do not compose a title or body without it. Step 8's re-read stops the same way, since the failure there does not come from any answer, and ends the reply with the [refusal summary](#11-report-the-outcome).
+If this step's first run exits non-zero, or the helper is not found, stop with its message. Do not compose a title or body without it. Step 8's re-read stops the same way, since the failure there does not come from any answer, and ends the reply with the [refusal summary](#12-report-the-outcome).
 
 A re-run driven by a decision or an answer at step 6's gate does not stop the skill, and neither does a refused `amend-entry`. Report the helper's message and return to the decision or the question that produced the value: The refusal is in the value, and the resolution already in hand is still good. A type spelled with `!` is that case, which step 6 maps rather than passes through.
 
@@ -240,6 +240,14 @@ Re-run step 3 after each amendment and each override, with every override added 
 
 When the gate asks because one of these failed, do not add a line saying which: The notice, the decision, the `!` in the title, or the merge state already appears in the report.
 
+When `effective_record.ticket_ref` is a Jira key, one that matches `^[A-Z][A-Z0-9_]+-[1-9][0-9]*$`, the merge also transitions that ticket at step 11. Read the status that the transition uses before rendering:
+
+```bash
+node {harness_home_dir}/scripts/manage-jira-ticket.mjs done-status
+```
+
+It prints `{"doneStatus": ...}`. When it fails, write `its done status` wherever `{doneStatus}` appears below; step 11 still runs the transition.
+
 Render the proposed merge to the user:
 
 ```
@@ -248,6 +256,7 @@ Proposed merge for PR #{pr_number}:
   Title:    ▶︎ {merge_title} ◀︎
   Strategy: {strategy}
   Delete:   {deletion_strategy}
+  Ticket:   transition {key} to {doneStatus}
 
   ▼ Body
   {published body}
@@ -257,6 +266,8 @@ Proposed merge for PR #{pr_number}:
 
 {confirmation}
 ```
+
+Render the `Ticket:` line only for a Jira key; for any other `ticket_ref`, and for a null one, omit it.
 
 `{published body}` is step 5's composed whole, the lede and its `change-record` block together. The triangle delimiters wrap the title and body, the parts that will actually be published, and a squash merge writes them to a protected default branch where they cannot be amended.
 
@@ -276,13 +287,13 @@ Render each notice there as one line. When a line says where a field came from, 
 
 A `pr-title-divergence` notice names values that the user can merge under instead, and the title is theirs to replace. If the user answers the gate with such values or a new title rather than a clear approval or decline, add them to the override set (a scope as `--override-scope`, `*` to merge without a scope, a type as `--override-type`, a marker as `--override-breaking` or `--no-override-breaking`, and a title as `--override-title`), re-run step 3, settle any new defect, and render this gate again.
 
-Render `{confirmation}` so that the ask itself names every destructive side effect that the approval authorizes. The permission auto-classifier grants only what the ask text names, so a branch deletion shown only in the `Delete:` line above is not authorized; the ask must name it too:
+Render `{confirmation}` so that the ask itself names every destructive side effect and every write to a ticket that the approval authorizes. The permission auto-classifier grants only what the ask text names, so a branch deletion shown only in the `Delete:` line above is not authorized; the ask must name it too. When the proposal contains the `Ticket:` line, append the transition to the line below as its last clause: `Merge PR #{pr_number} and transition {key} to {doneStatus}? 👍🏼👎🏼` for `none`, and `Merge PR #{pr_number}, delete the remote branch {headRefName}, and transition {key} to {doneStatus}? 👍🏼👎🏼` for `remote`, with `the local and remote branch` for `both`:
 
 - `none` → `Merge PR #{pr_number}? 👍🏼👎🏼`
 - `remote` → `Merge PR #{pr_number} and delete the remote branch {headRefName}? 👍🏼👎🏼`
 - `both` → `Merge PR #{pr_number} and delete the local and remote branch {headRefName}? 👍🏼👎🏼`
 
-When the run merges without asking, render the authorization line in place of the ask, naming the same side effects, and continue to step 7:
+When the run merges without asking, render the authorization line in place of the ask, naming the same side effects, and continue to step 7. The transition is not a reason to ask. When the proposal contains the `Ticket:` line, append the transition in the same way, such as `Merging PR #{pr_number}, deleting the remote branch {headRefName}, and transitioning {key} to {doneStatus} without confirmation, as merge.approval: auto authorizes.` for `remote`:
 
 - `none` → `Merging PR #{pr_number} without confirmation, as merge.approval: auto authorizes.`
 - `remote` → `Merging PR #{pr_number} and deleting the remote branch {headRefName} without confirmation, as merge.approval: auto authorizes.`
@@ -340,7 +351,7 @@ node {harness_home_dir}/scripts/describe-change.mjs check-merge-body \
 
 The helper refuses a body whose block is malformed, or whose entry count differs from `--entry-count`. A count of `0` requires the body not to contain a block. [`check-merge-body`](../_data/title-templates.md#check-merge-body) states the rules.
 
-If it exits non-zero, stop, and end the reply with the [refusal summary](#11-report-the-outcome), with its message as the reason. Nothing is merged.
+If it exits non-zero, stop, and end the reply with the [refusal summary](#12-report-the-outcome), with its message as the reason. Nothing is merged.
 
 ### 10. Call delegate
 
@@ -359,9 +370,25 @@ The orchestrator never passes a title that `defects` blocks, or a `prompt` senti
 
 If the delegate stopped or failed, stop: Its reply ends with its own summary. Otherwise continue.
 
-### 11. Report the outcome
+### 11. Transition the Jira ticket
 
-Report nothing beyond the delegate's completion report, and invoke nothing but step 12's offer to close the parent. The completion report ends with the delegate's outcome summary, a rule followed by a heading that states the outcome. Print the summary verbatim, as the last element of the reply, or directly above step 12's action-items block when the turn has an ask. Do not write any sentence of your own before it that restates the outcome: The heading states it, and the bottom of the reply is the part that the terminal shows first.
+This step runs only when step 10 continued, which it does only when the delegate reported a merge: A refusal, a failure, or a merge that the delegate could not confirm stops the run at step 10. Skip this step silently when `effective_record.ticket_ref` from the last run of step 3 is null or is not a Jira key, as step 6 tests it. Take the key from that field rather than from session context, for the reason that step 13 states. Otherwise run the transition without a post:
+
+```bash
+node {harness_home_dir}/scripts/manage-jira-ticket.mjs close --key {key}
+```
+
+It checks `acli`'s active site, reads the ticket's status, and transitions the ticket to the repository's `integrations.jira.done_status` only while the status category is not `done`. Read its JSON and compose one line for step 12:
+
+- **`transitioned` is `made`**: `Jira {key}: ✅ Transitioned to {doneStatus}`, with `{doneStatus}` as step 6 rendered it. The result reports the status before the transition, not the one after it.
+- **`transitioned` is `skipped`**: `Jira {key}: ⏩ Already {status.name}`.
+- **A non-zero exit**, including the refusal of a site mismatch, or an `acli` that is unavailable: Make the same status check and transition through the Jira client that {skill?:update-jira-ticket} names. When that also fails, or no client remains, the line is `Jira {key}: ❌ Not transitioned: {reason}`, with the helper's stderr or the client's error as the reason.
+
+Never retry the transition, and never run `acli jira auth switch`, because the active site is shared by every session on the machine. A failed transition does not stop the run: The merge has already happened, and step 12 reports both.
+
+### 12. Report the outcome
+
+Report nothing beyond the delegate's completion report and step 11's line, and invoke nothing but step 13's offer to close the parent. The completion report ends with the delegate's outcome summary, a rule followed by a heading that states the outcome. Print the summary verbatim, with step 11's line, when there is one, on the line directly below it; together they are the last element of the reply, or sit directly above step 13's action-items block when the turn has an ask. The summary's heading states the merge whatever step 11's line reports. Do not write any sentence of your own before it that restates the outcome: The heading states it, and the bottom of the reply is the part that the terminal shows first.
 
 Every stop after the merge is approved, at step 6's gate or by `merge_approval: auto`, ends the reply the same way. When the delegate did not produce the summary, because the run stopped at step 8 or step 9, end the reply with the refusal summary:
 
@@ -378,7 +405,7 @@ Reason: {reason}
 
 A decline at step 6's gate, or at the gate that step 8 re-renders, is the developer's own choice, and keeps the form that those steps state. The merge flow does not record a lede decision or offer to record one; a capture is the author's own request, made whenever they choose.
 
-### 12. Offer to close the parent
+### 13. Offer to close the parent
 
 A parent ticket stays open when its last child closes, so offer to close it when this merge closed that child. Skip this step silently when `scm` is not `"github"`, since the check reads GitHub's sub-issues, or when `effective_record.ticket_ref` from step 3 is null or is not a GitHub `#{N}` reference. Take the ticket from that field rather than from session context: It names the ticket that the merge commit closes, and session context names the current branch's ticket, which is another one when `--pr` merges another branch's PR. Otherwise read the merged ticket's parent:
 
