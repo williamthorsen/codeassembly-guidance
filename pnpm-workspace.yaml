@@ -5,7 +5,7 @@ allowBuilds:
 
 catalog:
   '@types/node': '24.19.5'
-  '@williamthorsen/change-grammar': '0.4.3'
+  '@williamthorsen/change-grammar': '0.5.0'
   '@williamthorsen/nmr': '2.6.1'
   '@williamthorsen/toolbelt.errors': '0.11.4'
   '@williamthorsen/toolbelt.terminal': '0.4.0'
@@ -22,10 +22,11 @@ catalog:
   yaml: '2.9.1'
   zod: '4.6.7'
 
+# Exclude first-party packages from the soak so that a freshly published version can be consumed
+# without waiting it out; `trustPolicy` below still refuses one whose provenance is downgraded.
 minimumReleaseAge: 1440 # 24h supply-chain soak (minutes)
-# Published by williamthorsen/codeassembly's CI and consumed here right after release.
 minimumReleaseAgeExclude:
-  - '@williamthorsen/kb'
+  - '@williamthorsen/*'
   - codeassembly
   - codeassembly-agent-logic
 

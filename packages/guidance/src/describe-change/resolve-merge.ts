@@ -2,9 +2,11 @@ import {
   applyOverrides,
   type ChangeRecord,
   compileTemplate,
+  namesToken,
   type Overrides,
   parse,
   type Taxonomy,
+  type TemplateNode,
 } from '@williamthorsen/change-grammar';
 
 import { type ChangeEntry, consolidateChangeEntries } from './change-entries.ts';
@@ -36,8 +38,9 @@ export function resolveMerge(input: MergeInput): ResolveMergeOutcome {
   const base = block === undefined ? chosen : applySourcedOverrides(chosen, block.overrides ?? {}, 'block_overrides');
   const { record: effective, sources } = applySourcedOverrides(base, input.overrides, 'flags');
 
-  const prTitle = readPullRequestTitle(input);
-  notices.push(...findPullRequestTitleNotices(prTitle, effective));
+  const prTitleReading = readPullRequestTitle(input);
+  notices.push(...findPullRequestTitleNotices(prTitleReading, effective));
+  const prTitle = prTitleReading?.record;
   const title = resolveTitle({ blockTitle: block?.title, overrides: input.overrides, pr: input.pr, prTitle });
   const ticketRef = resolveTicketRef({ prTitle, ticketRef: input.ticketRef });
 
@@ -257,17 +260,38 @@ function findDifferingFields(left: ChangeRecord, right: ChangeRecord): ComparedF
 
 /**
  * Reports a pull-request title that does not invert, or one whose typed prefix differs from the effective record on the
- * fields listed.
+ * fields listed. Only the fields that the prefix's template renders are compared, since a title rendered from it never
+ * contains the others.
  */
 function findPullRequestTitleNotices(
-  prTitle: PullRequestTitleRecord | undefined,
+  reading: PullRequestTitleReading | undefined,
   effective: ChangeRecord,
 ): MergeNotice[] {
-  if (prTitle === undefined) {
+  if (reading === undefined) {
     return [{ kind: 'pr-title-unparsed' }];
   }
-  const fields = prTitle.type === undefined ? [] : findDifferingFields(prTitle, effective);
+  const fields =
+    reading.record.type === undefined
+      ? []
+      : findDifferingFields(reading.record, effective).filter((field) => reading.renderedFields.includes(field));
   return fields.length === 0 ? [] : [{ kind: 'pr-title-divergence', fields }];
+}
+
+/**
+ * Lists the fields that a template can render. The breaking marker renders through `{breaking}`, or appended to the
+ * type when the template names `{type}` alone.
+ */
+function findRenderedFields(nodes: readonly TemplateNode[]): ComparedField[] {
+  const doesNameType = namesToken(nodes, 'type');
+  return COMPARED_FIELDS.filter((field) =>
+    field === 'breaking' ? doesNameType || namesToken(nodes, 'breaking') : namesToken(nodes, field),
+  );
+}
+
+/** The pull-request title's record, with the fields that the template which read its prefix can render. */
+interface PullRequestTitleReading {
+  record: PullRequestTitleRecord;
+  renderedFields: ComparedField[];
 }
 
 /** The record that the pull-request title contains, which always names a bare title. */
@@ -293,31 +317,35 @@ function readCommitsRecord(consolidatedRecord: ChangeRecord | undefined): Change
 
 /**
  * Reads the record that the pull-request title contains: the bare title and the ticket reference, inverted through
- * `pr.title_format`, and the scope, type, and marker of any prefix. Yields nothing when the title does not invert to a
- * bare title.
+ * `pr.title_format`, and the scope, type, and marker of any prefix, with the fields that the template which read the
+ * prefix can render. Yields nothing when the title does not invert to a bare title.
  */
-function readPullRequestTitle(input: MergeInput): PullRequestTitleRecord | undefined {
+function readPullRequestTitle(input: MergeInput): PullRequestTitleReading | undefined {
   if (input.templates.pr === '') {
     return undefined;
   }
-  const inverted = parse(compileTemplate(input.templates.pr), input.pr.title, input.taxonomy);
+  const prNodes = compileTemplate(input.templates.pr);
+  const inverted = parse(prNodes, input.pr.title, input.taxonomy);
   if (inverted?.title === undefined) {
     return undefined;
   }
   const withTicketRef = inverted.ticketRef === undefined ? {} : { ticketRef: inverted.ticketRef };
 
-  const titleBorne =
-    inverted.type === undefined && input.templates.commit !== ''
-      ? parse(compileTemplate(input.templates.commit), inverted.title, input.taxonomy)
-      : inverted;
+  const prefixNodes =
+    inverted.type === undefined && input.templates.commit !== '' ? compileTemplate(input.templates.commit) : prNodes;
+  const titleBorne = prefixNodes === prNodes ? inverted : parse(prefixNodes, inverted.title, input.taxonomy);
+  const renderedFields = findRenderedFields(prefixNodes);
   if (titleBorne?.type === undefined) {
-    return { ...withTicketRef, title: inverted.title };
+    return { record: { ...withTicketRef, title: inverted.title }, renderedFields };
   }
   return {
-    ...toComparedFields(titleBorne),
-    ...withTicketRef,
-    breaking: titleBorne.breaking === true,
-    title: titleBorne.title ?? inverted.title,
+    record: {
+      ...toComparedFields(titleBorne),
+      ...withTicketRef,
+      breaking: titleBorne.breaking === true,
+      title: titleBorne.title ?? inverted.title,
+    },
+    renderedFields,
   };
 }
 
