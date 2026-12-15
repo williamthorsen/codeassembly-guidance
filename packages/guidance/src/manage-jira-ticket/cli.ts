@@ -2,7 +2,8 @@
 /* eslint unicorn/no-process-exit: off -- same as above. */
 // CLI entry point for the manage-jira-ticket helper: resolves where a Jira work item goes, compares `acli`'s active site
 // with a ticket's site, converts a Markdown body to ADF, creates the work item through `acli` exactly once, records a
-// work item's repo in `thor-jira`'s ledger, and closes a work item with an optional post.
+// work item's repo in `thor-jira`'s ledger, closes a work item with an optional post, and prints the status to which a
+// close transitions a work item.
 
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -37,6 +38,7 @@ const USAGE = `usage:
   manage-jira-ticket resolve-target --work-type <type> [--umbrella] [--parent-level <n>]
   manage-jira-ticket convert-body --body-file <md> --out <path>
   manage-jira-ticket create --summary <text> --body-file <md> --work-type <type> [--parent <key>] [--umbrella]
+  manage-jira-ticket done-status
   manage-jira-ticket record-repo --key <key>`;
 
 /** Runs the subcommand named by `process.argv`, writing its JSON result to stdout and every diagnostic to stderr. */
@@ -55,6 +57,9 @@ async function main(): Promise<void> {
         break;
       case 'create':
         await runCreate(argv);
+        break;
+      case 'done-status':
+        await runDoneStatus(argv);
         break;
       case 'record-repo':
         await runRecordRepo(argv);
@@ -117,6 +122,11 @@ async function readBody(bodyFile: string): Promise<string> {
     }
   }
   throw new Error(`Body file missing or empty: ${bodyFile}`);
+}
+
+/** Resolves the status to which a close transitions a work item, from the repository's preferences alone. */
+async function readDoneStatus(projectRoot: string): Promise<string> {
+  return resolveDoneStatus(readJiraPreferences(await readProjectPreferences(projectRoot)));
 }
 
 /** Reads `--parent-level` as an integer, treating an absent value as no parent. Throws on any other value. */
@@ -214,7 +224,7 @@ async function runClose(argv: readonly string[]): Promise<void> {
   }
 
   const projectRoot = resolveProjectRoot();
-  const doneStatus = resolveDoneStatus(readJiraPreferences(await readProjectPreferences(projectRoot)));
+  const doneStatus = await readDoneStatus(projectRoot);
   await refuseOnSiteMismatch(await readTicketBaseUrl(projectRoot), 'Jira work item not closed');
 
   const scratchDir = await mkdtemp(path.join(tmpdir(), 'manage-jira-ticket-'));
@@ -300,6 +310,12 @@ async function runCreate(argv: readonly string[]): Promise<void> {
   } finally {
     await rm(scratchDir, { force: true, recursive: true });
   }
+}
+
+/** Prints the status to which a close transitions a work item, without any `acli` call. */
+async function runDoneStatus(argv: readonly string[]): Promise<void> {
+  parseFlags(argv, [], []);
+  writeJson({ doneStatus: await readDoneStatus(resolveProjectRoot()) });
 }
 
 /**
