@@ -5,8 +5,8 @@ import {
   namesToken,
   type Overrides,
   parse,
-  type TemplateNode,
   type Taxonomy,
+  type TemplateNode,
 } from '@williamthorsen/change-grammar';
 
 import { type ChangeEntry, consolidateChangeEntries } from './change-entries.ts';
