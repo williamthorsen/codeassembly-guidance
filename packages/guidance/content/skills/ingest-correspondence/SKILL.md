@@ -49,7 +49,9 @@ Take the connector's name from its mail service, in lowercase (`gmail`, `outlook
 
 ### 3. Find the messages to ingest
 
-For each supported feed, search with the feed's `query` exactly as configured, and page through every result. For each page, run `status --feed {name}` with one `--id` per message. Each message is:
+For each supported feed, search with the feed's `query` exactly as configured, and page through every result. A search that returns threads can list only some of each thread's messages, so read each thread's metadata to list all of them. Leave out a message that no correspondent wrote, such as a delivery-failure notice or another automated notification, judged from its sender without reading its body, and list it as skipped at the checkpoint.
+
+Run `status --feed {name}` with one `--id` per message, in batches of at most 50. Each message is:
 
 - `new`: Read it as plain text in the next step.
 - `uncited`: Its source record exists, but no assertion cites it. Derive from the record at the reported `path`, not from the mailbox.
@@ -57,14 +59,14 @@ For each supported feed, search with the feed's `query` exactly as configured, a
 
 ### 4. Read each new message
 
-Read each `new` message as plain text. Keep its body exactly as the connector returned it: Never summarize, trim, reflow, or repair it, and never retype it. Write it to a file with the Write tool, per [gh body file](../_data/ticket-source-resolution.md#gh-body-file), so that the shell does not alter it; the helper reads the file on stdin.
+Read each `new` message as plain text. Keep its body exactly as the connector returned it: Never summarize, trim, reflow, or repair it. Copy it from the connector's result into a file with the Write tool, never through the shell, which alters backticks, `$(…)`, and apostrophes; the helper reads the file on stdin. A source record is immutable once written, so a copying error cannot be corrected later: Read the file back and compare it with the connector's result before step 7.
 
 ### 5. Derive the assertions
 
-From each `new` or `uncited` message, derive one assertion per contract term, requirement, or instruction that it states. A message that does not state any yields none. For each assertion:
+From each `new` or `uncited` message, derive one assertion per contract term, requirement, or instruction that it states. A message that does not state any yields none, and step 7 records it with `--no-terms`. For each assertion:
 
-- **Quote**: Copy the words that state the term from the message's body. The helper matches them against the source record, ignoring only differences in whitespace and Unicode normalization.
-- **Statement**: Attribute the term to the correspondent and the message's date: "{sender} stated on {date} that …". State only what the quote supports.
+- **Quote**: Copy the words that state the term from the sender's own text, never from the quoted history of earlier messages that a reply contains: Those words belong to their own message's author. The helper matches the quote against the source record, ignoring only differences in whitespace and Unicode normalization, and ignores every line that begins with `>`. A client that does not mark quoted history that way leaves the distinction to you.
+- **Statement**: Attribute the term to the correspondent and the message's date: "{sender} stated on {YYYY-MM-DD} that …". State only what the quote supports, without context drawn from other messages of the thread.
 - **Title, Diátaxis label, tags, and folder**: Choose them as the `{skill:kb-add}` skill's placement rules state, with `reference` as the usual label.
 
 ### 6. Present the checkpoint
@@ -80,10 +82,10 @@ On confirmation, for each message, write its source record first, then its asser
 ```bash
 node {harness_home_dir}/skills/ingest-correspondence/ingest-correspondence.mjs write-source \
   --feed <name> --id <external-id> --date <UTC date> --author "<sender>" \
-  [--recipient "<address>"]... [--title "<subject>"] [--shared] < <body file>
+  [--recipient "<address>"]... [--title "<subject>"] [--no-terms] [--shared] < <body file>
 ```
 
-Pass each recipient with its own `--recipient`, and the date in UTC, as `YYYY-MM-DDTHH:MM:SSZ`. `status: "exists"` means that the record was already written, which leaves it as it was.
+Pass the sender and each recipient as `Display Name <address>` when the connector reports a display name, and as the bare address otherwise, with each recipient of To and Cc in its own `--recipient`. Pass the date in UTC, as `YYYY-MM-DDTHH:MM:SSZ`, and the subject unchanged. Pass `--no-terms` for a message that yields no assertion, so that a later run reports it `done` rather than deriving from it again. `status: "exists"` means that the record was already written, which leaves it as it was.
 
 ```bash
 cat <<'EOF' | node {harness_home_dir}/skills/ingest-correspondence/ingest-correspondence.mjs write-assertion \
@@ -95,7 +97,7 @@ EOF
 
 Act on a failure by its `error`:
 
-- `quote-not-found`: The quote does not occur in the source record. Copy it again from the record's document, and retry once; report the assertion unwritten if it still fails.
+- `quote-not-found`: The quote does not occur in the sender's own text of the source record. Copy it again from the record's document, outside its quoted history, and retry once; report the assertion unwritten if it still fails.
 - `source-not-found`: The source record was not written. Write it first.
 - `collision`: A note with that title already exists. Choose a title that distinguishes the term.
 - `shared-kb`: The KB is shared, and the call did not pass `--shared`. Pass it only when the developer confirmed the shared write at the checkpoint.

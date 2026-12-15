@@ -15,7 +15,7 @@ import { type ResolvedKb, resolveWritableKb } from '../kb-shared/resolve-writabl
 import { parseTagList } from '../kb-shared/tag-helpers.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { readAll } from '../lib/stream-helpers.ts';
-import { readIngestionStatus } from './ingestion-status.ts';
+import { NO_TERMS_FIELD, readIngestionStatus } from './ingestion-status.ts';
 import { type ParsedInvocation, parseInvocation, single } from './parse-invocation.ts';
 import { type Feed, isSupportedChannel, readFeeds } from './read-feeds.ts';
 import { writeAssertion } from './write-assertion.ts';
@@ -167,7 +167,7 @@ function invalidExternalId(feed: Feed, id: string): IngestFailure {
 /** Reports whether an identifier is namespaced by the feed's channel and a lowercase connector name. */
 function isExternalIdOf(feed: Feed, id: string): boolean {
   const prefix = `${feed.channel}:`;
-  return id.startsWith(prefix) && /^[a-z][\da-z-]*:.+$/u.test(id.slice(prefix.length));
+  return id.startsWith(prefix) && /^[a-z][\da-z-]*:\S+$/u.test(id.slice(prefix.length));
 }
 
 /** Loads a store's tag aliases, degrading a malformed file to an empty map with a warning on stderr. */
@@ -237,6 +237,7 @@ async function runWriteSource(input: {
         author: single(parsed, 'author'),
         recipients: parsed.values.get('recipient') ?? [],
         ...(title !== undefined && { title }),
+        ...(parsed.noTerms && { extra: { [NO_TERMS_FIELD]: true } }),
         document,
       },
     });

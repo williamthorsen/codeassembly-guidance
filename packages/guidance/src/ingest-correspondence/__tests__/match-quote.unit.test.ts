@@ -18,6 +18,13 @@ describe(matchQuote, () => {
     expect(matchQuote({ quote: 'invoice date!', document: DOCUMENT })).toBe(false);
   });
 
+  it('rejects a quote drawn from the quoted history of an earlier message', () => {
+    const reply =
+      'Yes, that is correct.\n\nOn Monday, Dev wrote:\n> The infra branch is the one to be reviewed (clause 3.1).\n';
+    expect(matchQuote({ quote: 'Yes, that is correct.', document: reply })).toBe(true);
+    expect(matchQuote({ quote: 'the one to be reviewed (clause 3.1)', document: reply })).toBe(false);
+  });
+
   it('rejects an empty or whitespace-only quote', () => {
     expect(matchQuote({ quote: ' \n ', document: DOCUMENT })).toBe(false);
   });

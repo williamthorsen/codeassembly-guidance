@@ -61,6 +61,14 @@ describe(runIngest, () => {
     });
   });
 
+  it('reports a message recorded with --no-terms as done, so that a rerun does not derive from it again', async () => {
+    const fixture = await makeFixture();
+    await expect(fixture.writeSource(DOCUMENT, ['--no-terms'])).resolves.toMatchObject({ ok: true, status: 'written' });
+    await expect(fixture.run(['status', '--feed', 'client', '--id', MESSAGE_ID])).resolves.toMatchObject({
+      statuses: [{ status: 'done' }],
+    });
+  });
+
   it('refuses an assertion whose quote does not occur in its source record', async () => {
     const fixture = await makeFixture();
     await fixture.writeSource(DOCUMENT);
@@ -93,12 +101,14 @@ describe(runIngest, () => {
     expect(findings.filter((finding) => finding.rule.startsWith('sources.'))).toEqual([]);
   });
 
-  it('refuses an external identifier that the feed channel does not namespace', async () => {
+  it('refuses an external identifier that the feed channel does not namespace, or that contains whitespace', async () => {
     const fixture = await makeFixture();
-    await expect(fixture.run(['status', '--feed', 'client', '--id', 'gmail:18c2a7f0'])).resolves.toMatchObject({
-      ok: false,
-      error: 'invalid-args',
-    });
+    for (const id of ['gmail:18c2a7f0', 'email:gmail:18c2a7f0 18c2a7f1']) {
+      await expect(fixture.run(['status', '--feed', 'client', '--id', id]), id).resolves.toMatchObject({
+        ok: false,
+        error: 'invalid-args',
+      });
+    }
   });
 
   it('refuses a write into a shared knowledge base without --shared', async () => {

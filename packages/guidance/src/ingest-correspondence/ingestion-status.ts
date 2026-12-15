@@ -7,9 +7,13 @@ import { findSource } from '@williamthorsen/kb/sources';
 
 import { isEnoent } from '../lib/type-guards.ts';
 
+/** The source-record field with which `write-source --no-terms` declares that a message states no terms. */
+export const NO_TERMS_FIELD = 'no-terms';
+
 /**
  * Where one message stands in a store: `new` when the store does not contain it, `uncited` when its source record
- * exists but no assertion cites it, and `done` when an assertion cites it.
+ * exists but no assertion cites it, and `done` when an assertion cites it or its record declares that it does not
+ * state any term.
  */
 export type MessageStatus =
   | { externalId: string; status: 'new' }
@@ -30,7 +34,7 @@ export async function readIngestionStatus(input: {
     }
     statuses.push({
       externalId,
-      status: citedLinks.has(found.link) ? 'done' : 'uncited',
+      status: citedLinks.has(found.link) || found.record.extra[NO_TERMS_FIELD] === true ? 'done' : 'uncited',
       path: found.path,
       link: found.link,
     });
