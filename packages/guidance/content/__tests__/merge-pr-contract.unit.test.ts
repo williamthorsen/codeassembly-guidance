@@ -74,7 +74,7 @@ describe('merge-pr contract', () => {
   it('invokes nothing after the merge but the offer to close the parent', async () => {
     const text = (await EXPANDED).toLowerCase();
 
-    expect(text).toContain("invoke nothing but step 12's offer to close the parent");
+    expect(text).toContain("invoke nothing but step 13's offer to close the parent");
     expect(text).not.toContain('ripple');
   });
 
@@ -82,7 +82,10 @@ describe('merge-pr contract', () => {
     const text = await EXPANDED;
 
     expect(text).toContain(
-      "Print the summary verbatim, as the last element of the reply, or directly above step 12's action-items block",
+      "Print the summary verbatim, with step 11's line, when there is one, on the line directly below it",
+    );
+    expect(text).toContain(
+      "together they are the last element of the reply, or sit directly above step 13's action-items block",
     );
     expect(text).toContain('Do not write any sentence of your own before it that restates the outcome');
   });
@@ -97,14 +100,49 @@ describe('merge-pr contract', () => {
 
   it('offers to close the parent after reporting the outcome and before the closing notes', async () => {
     const text = await EXPANDED;
-    const reportIndex = text.indexOf('### 11. Report the outcome');
-    const parentIndex = text.indexOf('### 12. Offer to close the parent');
+    const transitionIndex = text.indexOf('### 11. Transition the Jira ticket');
+    const reportIndex = text.indexOf('### 12. Report the outcome');
+    const parentIndex = text.indexOf('### 13. Offer to close the parent');
     const importantIndex = text.indexOf('## Important');
 
-    expect(reportIndex).toBeGreaterThan(-1);
+    expect(transitionIndex).toBeGreaterThan(-1);
+    expect(reportIndex).toBeGreaterThan(transitionIndex);
     expect(parentIndex).toBeGreaterThan(reportIndex);
     expect(importantIndex).toBeGreaterThan(parentIndex);
-    expect(text.slice(parentIndex, importantIndex)).not.toMatch(/^### 13\./m);
+    expect(text.slice(parentIndex, importantIndex)).not.toMatch(/^### 14\./m);
+  });
+
+  it('transitions a Jira ticket only after a reported merge, and leaves any other reference alone', async () => {
+    const text = await EXPANDED;
+
+    expect(text).toContain('This step runs only when step 10 continued');
+    expect(text).toContain('one that matches `^[A-Z][A-Z0-9_]+-[1-9][0-9]*$`');
+    expect(text).toContain(
+      'Skip this step silently when `effective_record.ticket_ref` from the last run of step 3 is null or is not a Jira key',
+    );
+    expect(text).toContain('/scripts/manage-jira-ticket.mjs close --key {key}\n```');
+    expect(text).toContain('Render the `Ticket:` line only for a Jira key');
+  });
+
+  it('names the transition in the proposal, the ask, and the authorization line', async () => {
+    const text = await EXPANDED;
+
+    expect(text).toContain('/scripts/manage-jira-ticket.mjs done-status');
+    expect(text).toContain('  Ticket:   transition {key} to {doneStatus}');
+    expect(text).toContain(
+      'Merge PR #{pr_number}, delete the remote branch {headRefName}, and transition {key} to {doneStatus}? 👍🏼👎🏼',
+    );
+    expect(text).toContain('and transitioning {key} to {doneStatus} without confirmation');
+    expect(text).toContain('The transition is not a reason to ask.');
+  });
+
+  it('reports a failed transition below the merge summary without stopping the run', async () => {
+    const text = await EXPANDED;
+
+    expect(text).toContain('`Jira {key}: ❌ Not transitioned: {reason}`');
+    expect(text).toContain('A failed transition does not stop the run');
+    expect(text).toContain("The summary's heading states the merge whatever step 11's line reports.");
+    expect(text).toContain('Never retry the transition');
   });
 
   it('reads the parent of the ticket that the merge commit closes rather than the session ticket', async () => {

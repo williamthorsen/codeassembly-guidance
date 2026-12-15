@@ -288,6 +288,23 @@ describe('manage-jira-ticket CLI', () => {
     expect(await readCalls()).toEqual([]);
   });
 
+  it('prints the configured done status without calling acli', async () => {
+    await writePreferences('integrations:\n  jira:\n    done_status: Closed\n');
+
+    const result = await runCli(['done-status']);
+
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ doneStatus: 'Closed' });
+    expect(await readCalls()).toEqual([]);
+  });
+
+  it('prints Done when the preferences do not set a done status', async () => {
+    const result = await runCli(['done-status']);
+
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ doneStatus: 'Done' });
+  });
+
   it('resolves the target from the project prefix', async () => {
     await writePreferences('project:\n  ticket_ref_prefix: XYZ-\n');
 
