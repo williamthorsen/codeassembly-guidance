@@ -55,6 +55,7 @@ Run `status --feed {name}` with one `--id` per message, in batches of at most 50
 
 - `new`: Read it as plain text in the next step.
 - `uncited`: Its source record exists, but no assertion cites it. Derive from the record at the reported `path`, not from the mailbox.
+- `partial`: Fewer assertions cite its source record than the record expects, because an earlier run stopped partway through the message. Derive from the record at the reported `path`, and leave out each term that an assertion listed in `citedBy` already states.
 - `done`: Skip it.
 
 ### 4. Read each new message
@@ -63,7 +64,7 @@ Read each `new` message as plain text. Keep its body exactly as the connector re
 
 ### 5. Derive the assertions
 
-From each `new` or `uncited` message, derive one assertion per contract term, requirement, or instruction that it states. A message that does not state any yields none, and step 7 records it with `--no-terms`. For each assertion:
+From each `new`, `uncited`, or `partial` message, derive one assertion per contract term, requirement, or instruction that it states. A message that does not state any yields none. For each assertion:
 
 - **Quote**: Copy the words that state the term from the sender's own text, never from the quoted history of earlier messages that a reply contains: Those words belong to their own message's author. The helper matches the quote against the source record, ignoring only differences in whitespace and Unicode normalization, and ignores every line that begins with `>`. A client that does not mark quoted history that way leaves the distinction to you.
 - **Statement**: Attribute the term to the correspondent and the message's date: "{sender} stated on {YYYY-MM-DD} that …". State only what the quote supports, without context drawn from other messages of the thread.
@@ -82,10 +83,10 @@ On confirmation, for each message, write its source record first, then its asser
 ```bash
 node {harness_home_dir}/skills/ingest-correspondence/ingest-correspondence.mjs write-source \
   --feed <name> --id <external-id> --date <UTC date> --author "<sender>" \
-  [--recipient "<address>"]... [--title "<subject>"] [--no-terms] [--shared] < <body file>
+  --assertions <count> [--recipient "<address>"]... [--title "<subject>"] [--shared] < <body file>
 ```
 
-Pass the sender and each recipient as `Display Name <address>` when the connector reports a display name, and as the bare address otherwise, with each recipient of To and Cc in its own `--recipient`. Pass the date in UTC, as `YYYY-MM-DDTHH:MM:SSZ`, and the subject unchanged. Pass `--no-terms` for a message that yields no assertion, so that a later run reports it `done` rather than deriving from it again. `status: "exists"` means that the record was already written, which leaves it as it was.
+Pass the sender and each recipient as `Display Name <address>` when the connector reports a display name, and as the bare address otherwise, with each recipient of To and Cc in its own `--recipient`. Pass the date in UTC, as `YYYY-MM-DDTHH:MM:SSZ`, and the subject unchanged. Pass `--assertions` with the number of assertions that step 5 derived from the message, `0` included: `status` reports the message `done` only once that many assertions cite its record, so that a later run finishes a batch that a run left partway and does not derive again from a message that yields none. `status: "exists"` means that the record was already written, which leaves it as it was.
 
 ```bash
 cat <<'EOF' | node {harness_home_dir}/skills/ingest-correspondence/ingest-correspondence.mjs write-assertion \
@@ -105,7 +106,7 @@ Act on a failure by its `error`:
 
 ### 8. Report
 
-Report, per feed, the source records written and those already present, the assertions written with their paths, each assertion left unwritten with its reason, and each feed skipped with its reason.
+Report, per feed, the source records written and those already present, the assertions written with their paths, each assertion left unwritten with its reason, which leaves its message `partial` for a later run, and each feed skipped with its reason.
 
 ## Runtime dependencies
 

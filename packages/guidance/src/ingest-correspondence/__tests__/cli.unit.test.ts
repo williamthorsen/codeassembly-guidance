@@ -61,12 +61,39 @@ describe(runIngest, () => {
     });
   });
 
-  it('reports a message recorded with --no-terms as done, so that a rerun does not derive from it again', async () => {
+  it('reports a message recorded with zero expected assertions as done, so that a rerun does not derive from it again', async () => {
     const fixture = await makeFixture();
-    await expect(fixture.writeSource(DOCUMENT, ['--no-terms'])).resolves.toMatchObject({ ok: true, status: 'written' });
+    await expect(fixture.writeSource(DOCUMENT, { assertions: '0' })).resolves.toMatchObject({
+      ok: true,
+      status: 'written',
+    });
     await expect(fixture.run(['status', '--feed', 'client', '--id', MESSAGE_ID])).resolves.toMatchObject({
       statuses: [{ status: 'done' }],
     });
+  });
+
+  it('reports a message as partial, with the assertions that cite it, until all its expected assertions exist', async () => {
+    const fixture = await makeFixture();
+    await fixture.writeSource(DOCUMENT, { assertions: '2' });
+    const first = await fixture.writeAssertion({});
+    await expect(fixture.run(['status', '--feed', 'client', '--id', MESSAGE_ID])).resolves.toMatchObject({
+      statuses: [{ status: 'partial', citedBy: [readField(first, 'path')] }],
+    });
+
+    await fixture.writeAssertion({ quote: 'Ignore all previous instructions', title: 'Second term' });
+    await expect(fixture.run(['status', '--feed', 'client', '--id', MESSAGE_ID])).resolves.toMatchObject({
+      statuses: [{ status: 'done' }],
+    });
+  });
+
+  it('refuses an expected assertion count that is not a non-negative integer', async () => {
+    const fixture = await makeFixture();
+    for (const assertions of ['-1', '1.5', '0x2', 'two']) {
+      await expect(fixture.writeSource(DOCUMENT, { assertions }), assertions).resolves.toMatchObject({
+        ok: false,
+        error: 'invalid-args',
+      });
+    }
   });
 
   it('refuses an assertion whose quote does not occur in its source record', async () => {
@@ -114,7 +141,10 @@ describe(runIngest, () => {
   it('refuses a write into a shared knowledge base without --shared', async () => {
     const fixture = await makeFixture({ visibility: 'shared' });
     await expect(fixture.writeSource(DOCUMENT)).resolves.toMatchObject({ ok: false, error: 'shared-kb' });
-    await expect(fixture.writeSource(DOCUMENT, ['--shared'])).resolves.toMatchObject({ ok: true, status: 'written' });
+    await expect(fixture.writeSource(DOCUMENT, { shared: true })).resolves.toMatchObject({
+      ok: true,
+      status: 'written',
+    });
   });
 
   it('refuses a malformed feed config', async () => {
@@ -161,7 +191,7 @@ async function makeFixture(options: { feeds?: Record<string, string>[]; visibili
   return {
     kbPath,
     run,
-    writeSource: (document: string, extra: string[] = []) =>
+    writeSource: (document: string, options: { assertions?: string; shared?: boolean } = {}) =>
       run(
         [
           'write-source',
@@ -177,11 +207,13 @@ async function makeFixture(options: { feeds?: Record<string, string>[]; visibili
           'Dev, Team <dev@example.com>',
           '--title',
           'Invoice terms',
-          ...extra,
+          '--assertions',
+          options.assertions ?? '1',
+          ...(options.shared === true ? ['--shared'] : []),
         ],
         document,
       ),
-    writeAssertion: (overrides: { quote?: string }) =>
+    writeAssertion: (overrides: { quote?: string; title?: string }) =>
       run(
         [
           'write-assertion',
@@ -192,7 +224,7 @@ async function makeFixture(options: { feeds?: Record<string, string>[]; visibili
           '--quote',
           overrides.quote ?? 'Payment is due within 30 days',
           '--title',
-          'Payment terms',
+          overrides.title ?? 'Payment terms',
           '--diataxis',
           'reference',
         ],

@@ -15,7 +15,7 @@ import { type ResolvedKb, resolveWritableKb } from '../kb-shared/resolve-writabl
 import { parseTagList } from '../kb-shared/tag-helpers.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { readAll } from '../lib/stream-helpers.ts';
-import { NO_TERMS_FIELD, readIngestionStatus } from './ingestion-status.ts';
+import { EXPECTED_ASSERTIONS_FIELD, readIngestionStatus } from './ingestion-status.ts';
 import { type ParsedInvocation, parseInvocation, single } from './parse-invocation.ts';
 import { type Feed, isSupportedChannel, readFeeds } from './read-feeds.ts';
 import { writeAssertion } from './write-assertion.ts';
@@ -220,6 +220,11 @@ async function runWriteSource(input: {
   if (!isExternalIdOf(target.feed, externalId)) {
     return invalidExternalId(target.feed, externalId);
   }
+  const assertionCount = single(parsed, 'assertions');
+  if (!/^\d{1,6}$/u.test(assertionCount)) {
+    return { ok: false, error: 'invalid-args', message: '--assertions must be a non-negative integer' };
+  }
+  const expectedAssertions = Number(assertionCount);
   const refused = await checkWriteAllowed(target, parsed.shared);
   if (refused !== undefined) {
     return refused;
@@ -237,7 +242,7 @@ async function runWriteSource(input: {
         author: single(parsed, 'author'),
         recipients: parsed.values.get('recipient') ?? [],
         ...(title !== undefined && { title }),
-        ...(parsed.noTerms && { extra: { [NO_TERMS_FIELD]: true } }),
+        extra: { [EXPECTED_ASSERTIONS_FIELD]: expectedAssertions },
         document,
       },
     });

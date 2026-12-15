@@ -4,8 +4,6 @@ import { type FlagSpec, type MatchedFlag, scanFlags } from '../lib/parse-flags.t
 export interface ParsedInvocation {
   subcommand: Subcommand;
   values: Map<string, string[]>;
-  /** Whether `--no-terms` declared that the message does not state any term, requirement, or instruction. */
-  noTerms: boolean;
   shared: boolean;
 }
 
@@ -13,13 +11,13 @@ const SUBCOMMANDS = ['feeds', 'status', 'write-source', 'write-assertion'] as co
 export type Subcommand = (typeof SUBCOMMANDS)[number];
 
 const FLAG_SPECS: readonly FlagSpec[] = [
+  { name: 'assertions', takesValue: true },
   { name: 'author', takesValue: true },
   { name: 'date', takesValue: true },
   { name: 'diataxis', takesValue: true },
   { name: 'feed', takesValue: true },
   { name: 'folder', takesValue: true },
   { name: 'id', takesValue: true },
-  { name: 'no-terms', takesValue: false },
   { name: 'quote', takesValue: true },
   { name: 'recipient', takesValue: true },
   { name: 'shared', takesValue: false },
@@ -36,8 +34,8 @@ const SUBCOMMAND_FLAGS: Record<Subcommand, { accepts: readonly string[]; require
   feeds: { accepts: [], requires: [] },
   status: { accepts: ['feed', 'id'], requires: ['feed', 'id'] },
   'write-source': {
-    accepts: ['feed', 'id', 'date', 'author', 'recipient', 'title', 'no-terms', 'shared'],
-    requires: ['feed', 'id', 'date', 'author'],
+    accepts: ['feed', 'id', 'date', 'author', 'recipient', 'title', 'assertions', 'shared'],
+    requires: ['feed', 'id', 'date', 'author', 'assertions'],
   },
   'write-assertion': {
     accepts: ['feed', 'source', 'quote', 'title', 'diataxis', 'folder', 'tags', 'shared'],
@@ -57,7 +55,6 @@ export function parseInvocation(argv: readonly string[]): ParsedInvocation {
   }
   const { accepts, requires } = SUBCOMMAND_FLAGS[first];
   const values = new Map<string, string[]>();
-  let noTerms = false;
   let shared = false;
   for (const flag of flags) {
     if (!accepts.includes(flag.name)) {
@@ -65,10 +62,6 @@ export function parseInvocation(argv: readonly string[]): ParsedInvocation {
     }
     if (flag.name === 'shared') {
       shared = true;
-      continue;
-    }
-    if (flag.name === 'no-terms') {
-      noTerms = true;
       continue;
     }
     collectValue(values, flag);
@@ -82,7 +75,7 @@ export function parseInvocation(argv: readonly string[]): ParsedInvocation {
   if (missing.length > 0) {
     throw new Error(`${first} requires ${missing.map((name) => `--${name}`).join(', ')}`);
   }
-  return { subcommand: first, values, noTerms, shared };
+  return { subcommand: first, values, shared };
 }
 
 /** Returns the single value of a required flag, which `parseInvocation` has already checked. */
