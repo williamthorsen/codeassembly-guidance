@@ -4,12 +4,12 @@ import { Readable } from 'node:stream';
 
 import { describe, expect, it } from 'vitest';
 
+import { makeKb } from '../../kb-shared/test-utils/make-kb.ts';
+import { writeRegistry } from '../../kb-shared/test-utils/write-registry.ts';
 import { makeBodyStream } from '../../test-utils/make-body-stream.ts';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runAdd } from '../cli.ts';
-import { makeKb } from '../test-utils/make-kb.ts';
 import { NOW } from '../test-utils/now.ts';
-import { writeRegistry } from '../test-utils/write-registry.ts';
 
 const NOTE =
   '---\ntitle: A\nrecordType: assertion\ncreated: 2026-05-01\nupdated: 2026-05-01\ntags: [x]\n---\n\nBody.\n';

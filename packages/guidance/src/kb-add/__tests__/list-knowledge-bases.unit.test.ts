@@ -3,9 +3,9 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { makeKb } from '../../kb-shared/test-utils/make-kb.ts';
+import { writeRegistry } from '../../kb-shared/test-utils/write-registry.ts';
 import { listKnowledgeBases, reportDeclaration } from '../list-knowledge-bases.ts';
-import { makeKb } from '../test-utils/make-kb.ts';
-import { writeRegistry } from '../test-utils/write-registry.ts';
 
 describe(listKnowledgeBases, () => {
   it("reports each registered KB's declaration and readonly flag, ordered by name", async () => {

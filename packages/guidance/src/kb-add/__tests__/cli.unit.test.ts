@@ -5,12 +5,12 @@ import { captureStdio } from '@williamthorsen/toolbelt.testing';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
+import { makeKb } from '../../kb-shared/test-utils/make-kb.ts';
+import { writeRegistry } from '../../kb-shared/test-utils/write-registry.ts';
 import { makeBodyStream } from '../../test-utils/make-body-stream.ts';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { parseArgs, runAdd } from '../cli.ts';
-import { makeKb } from '../test-utils/make-kb.ts';
 import { NOW } from '../test-utils/now.ts';
-import { writeRegistry } from '../test-utils/write-registry.ts';
 import type { WriteArgs } from '../types.ts';
 
 const FIXTURES = join(import.meta.dirname, 'fixtures');
