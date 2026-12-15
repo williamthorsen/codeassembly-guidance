@@ -222,6 +222,26 @@ Settings of the `triage-feedback` skill. See the [feedback triage helpers](triag
 
 The project and global values resolve per the [cascade](../README.md#preferences).
 
+### `correspondence`
+
+The feeds that the `ingest-correspondence` skill records in a knowledge base. Read from the repository's preferences alone, because a feed names one repository's correspondents. The skill's `SKILL.md` describes what it does with each feed.
+
+| Key                              | Type   | Default | Description                                                                         |
+| -------------------------------- | ------ | ------- | ----------------------------------------------------------------------------------- |
+| `correspondence.feeds[].name`    | string | none    | The feed's name, unique within `feeds`.                                             |
+| `correspondence.feeds[].channel` | string | none    | The channel from which the feed reads. `email` is the only supported channel.       |
+| `correspondence.feeds[].query`   | string | none    | The search that selects the feed's messages, in the channel connector's own syntax. |
+| `correspondence.feeds[].kb`      | string | none    | Name of the destination knowledge base in the `kb.yaml` registry.                   |
+
+```yaml
+correspondence:
+  feeds:
+    - name: client-email
+      channel: email
+      query: 'from:(@client.example) OR to:(@client.example)'
+      kb: client
+```
+
 ### `integrations`
 
 | Key                                     | Type    | Default                                                  | Description                                                                                                                                                                                                                                                             |

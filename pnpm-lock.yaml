@@ -321,8 +321,8 @@ importers:
         specifier: 'catalog:'
         version: 0.5.0
       '@williamthorsen/kb':
-        specifier: 0.15.0
-        version: 0.15.0
+        specifier: 0.16.0
+        version: 0.16.0
       '@williamthorsen/nmr':
         specifier: 'catalog:'
         version: 2.6.1(typescript@6.0.3)(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(vitest@5.1.2)
@@ -1184,8 +1184,8 @@ packages:
       readyup:
         optional: true
 
-  '@williamthorsen/kb@0.15.0':
-    resolution: {integrity: sha512-iG1x0L/sVhydnab5tetj8GvJbwgp5OqvY1Zq91cCTMN+HFSUibcggrC9p5rL0O58TOdYd2bRzWw9em0OvOD0sQ==}
+  '@williamthorsen/kb@0.16.0':
+    resolution: {integrity: sha512-7wNI4isA8EciEDVRN6jhS4mT1pIjwqd0lZL2ZYAbsmwt62PBEP80c+H/Oqe8w4BQexWPfNbUr49zTyfn/jPxtQ==}
     engines: {node: '>=24'}
     hasBin: true
 
@@ -3370,7 +3370,7 @@ snapshots:
       - supports-color
       - ts-declaration-location
 
-  '@williamthorsen/kb@0.15.0':
+  '@williamthorsen/kb@0.16.0':
     dependencies:
       '@williamthorsen/toolbelt.errors': 0.11.4
       '@williamthorsen/toolbelt.terminal': 0.4.0

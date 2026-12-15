@@ -5,7 +5,7 @@ import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 
 /** Writes a user-global `kb.yaml` registering each named KB in a fresh home directory, and returns that directory. */
 export async function writeRegistry(kbs: Record<string, { path: string; readonly?: boolean }>): Promise<string> {
-  const homeDir = makeScratchDir('kb-add-registry-');
+  const homeDir = makeScratchDir('kb-registry-');
   await mkdir(join(homeDir, '.agents'), { recursive: true });
   const entries = Object.entries(kbs).map(
     ([name, kb]) => `  ${name}:\n    path: ${kb.path}\n${kb.readonly === true ? '    readonly: true\n' : ''}`,

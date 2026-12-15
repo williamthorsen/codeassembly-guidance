@@ -36,6 +36,45 @@
       },
       "required": ["title_format"]
     },
+    "correspondence": {
+      "type": "object",
+      "description": "Correspondence that the `ingest-correspondence` skill records in a knowledge base. Read from the repository's preferences alone.",
+      "properties": {
+        "feeds": {
+          "type": "array",
+          "description": "The feeds to ingest, each one query against one channel, recorded in one knowledge base.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "channel": {
+                "type": "string",
+                "enum": ["email"],
+                "description": "The channel from which the feed reads. `email` is the only supported channel."
+              },
+              "kb": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Name of the destination knowledge base in the `kb.yaml` registry."
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The feed's name, unique within `feeds`."
+              },
+              "query": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The search that selects the feed's messages, in the channel connector's own syntax."
+              }
+            },
+            "required": ["name", "channel", "query", "kb"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["feeds"],
+      "additionalProperties": false
+    },
     "editors": {
       "type": "array",
       "description": "Optional list of editor configurations mapping file extensions to an editor command.",

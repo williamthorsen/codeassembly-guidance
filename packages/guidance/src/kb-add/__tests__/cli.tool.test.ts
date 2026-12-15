@@ -5,8 +5,8 @@ import process from 'node:process';
 
 import { describe, expect, it } from 'vitest';
 
+import { makeKb } from '../../kb-shared/test-utils/make-kb.ts';
 import { runAdd } from '../cli.ts';
-import { makeKb } from '../test-utils/make-kb.ts';
 
 describe(runAdd, () => {
   it('subprocess smoke: piping a body into the built bundle produces a written note and well-shaped JSON', async () => {

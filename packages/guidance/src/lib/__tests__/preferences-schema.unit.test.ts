@@ -21,6 +21,8 @@ const repoRoot = path.resolve(packageRoot, '../..');
 const schemaPath = path.join(packageRoot, 'src/schemas/preferences.v1.json');
 const livePreferencesPath = path.join(repoRoot, '.agents/preferences.yaml');
 
+const EMAIL_FEED = { name: 'a', channel: 'email', query: 'from:(@example.com)', kb: 'example' };
+
 const schemaId = buildSchemaUrl('preferences.v1.json', '0.0.0-test');
 const schema = { ...parseSchemaFile(schemaPath), $id: schemaId };
 
@@ -263,6 +265,28 @@ describe('preferences.v1.json schema', () => {
       { integrations: { jira: { enabled: true, issue_types: { default: 42 } } } },
       FLAG,
     );
+    expect(output).toMatchObject({ valid: false });
+  });
+
+  it('accepts a `correspondence.feeds` list of email feeds', async () => {
+    const output = await validate(
+      schemaId,
+      { correspondence: { feeds: [EMAIL_FEED, { ...EMAIL_FEED, name: 'b' }] } },
+      FLAG,
+    );
+    expect(output).toMatchObject({ valid: true });
+  });
+
+  it('rejects a `correspondence.feeds` entry missing a required field', async () => {
+    for (const field of ['name', 'channel', 'query', 'kb'] as const) {
+      const { [field]: _omitted, ...feed } = EMAIL_FEED;
+      const output = await validate(schemaId, { correspondence: { feeds: [feed] } }, FLAG);
+      expect(output, field).toMatchObject({ valid: false });
+    }
+  });
+
+  it('rejects a `correspondence.feeds` channel outside the allowed enum', async () => {
+    const output = await validate(schemaId, { correspondence: { feeds: [{ ...EMAIL_FEED, channel: 'slack' }] } }, FLAG);
     expect(output).toMatchObject({ valid: false });
   });
 });

@@ -3,10 +3,10 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { makeKb } from '../../kb-shared/test-utils/make-kb.ts';
 import { makeBodyStream } from '../../test-utils/make-body-stream.ts';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runAdd } from '../cli.ts';
-import { makeKb } from '../test-utils/make-kb.ts';
 import { NOW } from '../test-utils/now.ts';
 
 describe(runAdd, () => {

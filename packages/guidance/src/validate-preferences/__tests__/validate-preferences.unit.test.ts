@@ -22,6 +22,21 @@ describe(validatePreferences, () => {
     ).toEqual(['triage_feedback.defer_days']);
   });
 
+  it('accepts an email feed and reports a feed with an unsupported channel or a missing field', () => {
+    const feed = { name: 'client', channel: 'email', query: 'from:(@example.com)', kb: 'client' };
+    expect(validatePreferences({ correspondence: { feeds: [feed] } }, preferencesSchema)).toEqual([]);
+    const { kb: _omitted, ...feedWithoutKb } = feed;
+    expect(
+      validatePreferences(
+        { correspondence: { feeds: [{ ...feed, channel: 'slack' }, feedWithoutKb] } },
+        preferencesSchema,
+      ).map(formatFinding),
+    ).toEqual([
+      'error correspondence.feeds[0].channel: must be one of "email" (got "slack")',
+      "error correspondence.feeds[1]: missing required key 'kb'",
+    ]);
+  });
+
   it('reports a known key with an invalid value as an error', () => {
     expect(validatePreferences({ project: { maturity: 'prod' } }, preferencesSchema).map(formatFinding)).toEqual([
       'error project.maturity: must be one of "exploration", "hobby", "early", "production" (got "prod")',
