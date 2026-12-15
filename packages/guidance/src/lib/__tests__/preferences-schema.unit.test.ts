@@ -217,8 +217,8 @@ describe('preferences.v1.json schema', () => {
 
   it('rejects an `integrations.<key>` object missing the required `enabled` field', async () => {
     // Guards the `integrations.additionalProperties.required: ["enabled"]` sub-constraint, which applies to
-    // every integration except `jira`; the named property shadows `additionalProperties` for that key.
-    const output = await validate(schemaId, { integrations: { linear: {} } }, FLAG);
+    // every integration except `jira` and `linear`; a named property shadows `additionalProperties` for its key.
+    const output = await validate(schemaId, { integrations: { github: {} } }, FLAG);
     expect(output).toMatchObject({ valid: false });
   });
 
@@ -256,6 +256,25 @@ describe('preferences.v1.json schema', () => {
     // key, and declaring the two keys that the skill reads does not make its siblings errors.
     const output = await validate(schemaId, { integrations: { jira: { enabled: true, workspace: 'hello' } } }, FLAG);
     expect(output).toMatchObject({ valid: true });
+  });
+
+  it('accepts an `integrations.jira.done_status`', async () => {
+    const output = await validate(schemaId, { integrations: { jira: { enabled: true, done_status: 'Closed' } } }, FLAG);
+    expect(output).toMatchObject({ valid: true });
+  });
+
+  it('accepts an `integrations.linear` object that names its team, whether enabled or not', async () => {
+    for (const enabled of [true, false]) {
+      const output = await validate(schemaId, { integrations: { linear: { enabled, team: 'ABC' } } }, FLAG);
+      expect(output).toMatchObject({ valid: true });
+    }
+  });
+
+  it('rejects an `integrations.linear` object without a non-empty string `team`', async () => {
+    for (const linear of [{ enabled: true }, { enabled: true, team: '' }, { enabled: true, team: 7 }]) {
+      const output = await validate(schemaId, { integrations: { linear } }, FLAG);
+      expect(output).toMatchObject({ valid: false });
+    }
   });
 
   it('rejects a non-string `integrations.jira.issue_types` value', async () => {
