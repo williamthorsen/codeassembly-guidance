@@ -238,6 +238,62 @@ describe(resolveMerge, () => {
       });
     });
 
+    it('does not compare a scope that the pull-request template omits', () => {
+      const templates = { ...TEMPLATES, pr: '[{ticket_ref} ][{type}: ]{title}' };
+
+      const report = resolveMerge(
+        buildInput({
+          block: readBlock([entryOf({ scope: 'agents', type: 'feat' })]),
+          prTitle: '#466 feat: Describe the store',
+          templates,
+        }),
+      );
+
+      expect(report.notices).toStrictEqual([]);
+    });
+
+    it('still compares the type when the pull-request template omits the scope', () => {
+      const templates = { ...TEMPLATES, pr: '[{ticket_ref} ][{type}: ]{title}' };
+
+      const report = resolveMerge(
+        buildInput({
+          block: readBlock([entryOf({ scope: 'agents', type: 'feat' })]),
+          prTitle: '#466 docs: Describe the store',
+          templates,
+        }),
+      );
+
+      expect(report.notices).toStrictEqual([{ fields: ['type'], kind: 'pr-title-divergence' }]);
+    });
+
+    it('compares a prefix read through the commit template on the fields that the commit template names', () => {
+      const templates = { ...TEMPLATES, commit: '[{type}: ]{title}' };
+
+      const report = resolveMerge(
+        buildInput({
+          block: readBlock([entryOf({ scope: 'agents', type: 'feat' })]),
+          prTitle: '#466 feat: Describe the store',
+          templates,
+        }),
+      );
+
+      expect(report.notices).toStrictEqual([]);
+    });
+
+    it('compares the breaking marker that the commit template appends to its type', () => {
+      const templates = { ...TEMPLATES, commit: '[{type}: ]{title}' };
+
+      const report = resolveMerge(
+        buildInput({
+          block: readBlock([entryOf({ scope: 'agents', type: 'feat' })]),
+          prTitle: '#466 feat!: Describe the store',
+          templates,
+        }),
+      );
+
+      expect(report.notices).toStrictEqual([{ fields: ['breaking'], kind: 'pr-title-divergence' }]);
+    });
+
     it('compares the prefix with the record that the overrides produce', () => {
       const report = resolveMerge(
         buildInput({
