@@ -158,6 +158,6 @@ The block's overrides then apply to that record, as [The effective record](#the-
 
 **The merge's own overrides apply last** and outrank the block's, each on its own field, as [The effective record](#the-effective-record) states. Each field that they set is attributed to `flags`.
 
-**The pull-request title is read whether or not the merge overrides the title.** Its prefix is compared with the effective record, and a `pr-title-divergence` notice names the fields on which they differ. A title that does not invert through `pr.title_format` raises `pr-title-unparsed`.
+**The pull-request title is read whether or not the merge overrides the title.** Its prefix is compared with the effective record on the fields that its template renders, and a `pr-title-divergence` notice names the fields on which they differ; [`resolve-merge`](./title-templates.md#resolve-merge) states which fields are compared. A title that does not invert through `pr.title_format` raises `pr-title-unparsed`.
 
 **The effective record must name a declared type and satisfy that type's breaking policy.** Otherwise the merge is not offered for approval until the author overrides it; nothing is normalized.
