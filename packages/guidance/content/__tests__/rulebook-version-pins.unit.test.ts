@@ -57,7 +57,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'engagement-conduct',
-    { bodyHash: '533de8a4180560494dcae340909f499d681e121714bd5572c905e152bfbe6371', version: '1' },
+    { bodyHash: 'e54239321fd4d9951709c7f609ac11a0b4cd4bb66fd3a09a101a9bcf6e02b886', version: '1' },
   ],
   [
     'generated-content-policy',
