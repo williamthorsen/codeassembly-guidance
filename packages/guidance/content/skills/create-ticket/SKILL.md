@@ -98,6 +98,8 @@ Determine where to create the remote ticket:
 
 3. **Ask**: If platform cannot be determined
 
+When the platform resolves to Linear, by the single enabled integration or by the user's answer, stop and report that this skill cannot create a Linear issue. Do not fall back to another platform.
+
 ### 4. Decide relationships
 
 Three relationships are available, each stated from the new ticket's side:
