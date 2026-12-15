@@ -41,7 +41,7 @@ const PINS = new Map<string, RulebookPin>([
   ['cli-conventions', { bodyHash: 'fb1eb559747e889a32c0a43f87daf589738783556bede340bed5af1bd3100c43', version: '7' }],
   [
     'codeassembly-content-specification',
-    { bodyHash: '3fe193b63127779ef8ae5b44e1a6057007194bb73621583fc6bfe076a76dcbe2', version: '33' },
+    { bodyHash: 'e2faefc1182b39f9c313591b42692444da630031f1ccf4c98ba291218cbe5545', version: '34' },
   ],
   [
     'command-output-conventions',
@@ -54,6 +54,10 @@ const PINS = new Map<string, RulebookPin>([
   [
     'cross-repo-migration-conventions',
     { bodyHash: '9eab023c28413012d9e4269020752e25486c7bf087b957a913b34701b53681a3', version: '1' },
+  ],
+  [
+    'engagement-conduct',
+    { bodyHash: 'e54239321fd4d9951709c7f609ac11a0b4cd4bb66fd3a09a101a9bcf6e02b886', version: '1' },
   ],
   [
     'generated-content-policy',

@@ -2,7 +2,7 @@
 slug: codeassembly-repo-conventions
 description: Conventions for authoring content in the CodeAssembly guidance repository itself -- the library's own tests, collection dispositions, sweep doctrine, skill-local reinforcement, model declarations, and artifact naming.
 delivery: skill
-version: '3'
+version: '4'
 ---
 
 # CodeAssembly guidance repository conventions
@@ -43,11 +43,11 @@ Deciding a disposition takes two reading passes, and the second is the one that 
 - Its closure contains only personal and public members.
 - It is invoked often enough to justify a standing line in the skill index.
 
-**An opt-in collection** (`atlassian` here) claims fit to one vendor ecosystem rather than to one author or to everyone:
+**An opt-in collection** (`atlassian` and `client-engagement` here) claims fit to one context of use, such as a vendor ecosystem or a kind of engagement, rather than to one author or to everyone:
 
 - Nothing outside it reaches its members: The closure of every other collection that enumerates its own members excludes them, so a consumer that does not declare it never deploys one.
 - Its closure contains only opt-in and public members.
-- A consumer declares it only if that vendor's products are in use, since each member takes a line in the skill index of every session.
+- A consumer declares it only in that context, such as where the vendor's products are in use, since each member adds to the context of every session in which it is deployed.
 
 The first criterion is enforced rather than observed, because a single invocation token restored to its required form would undo it silently. _(Enforced by `codeassembly validate`.)_
 
