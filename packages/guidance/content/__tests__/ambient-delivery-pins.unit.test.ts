@@ -15,6 +15,10 @@ const AMBIENT_PINS = new Map<string, string>([
     'Every session runs commands, waits on them, and reads their output, which stays in its context.',
   ],
   [
+    'engagement-conduct',
+    'Every session in a repository that declares it acts under these rules from its first turn, before any cue to consult a skill.',
+  ],
+  [
     'generated-content-policy',
     'Any session may edit a deployed file, and the body is a short trigger that points to a reference.',
   ],
