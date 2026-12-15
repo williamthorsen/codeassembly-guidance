@@ -13,7 +13,7 @@ The reference for the keys of `.agents/preferences.yaml`. The [README](../README
 | `project.sensitivity`       | `low` \| `personal` \| `confidential`                  | none (undeclared)                            | The most sensitive data that the project handles. `low`: nothing that would harm anyone if published. `personal`: personal data about the owner or identifiable individuals. `confidential`: secrets, credentials, or data that a third party is obliged to protect.                                                                                                         |
 | `project.slug`              | string                                                 | Bare directory name of the working directory | Project identifier used for namespacing artifacts under `{base_dir}/projects/{slug}/`.                                                                                                                                                                                                                                                                                       |
 | `project.stages`            | list of `{ path, maturity?, sensitivity?, audience? }` | `[]`                                         | Stages that subdirectories declare. `path` is a directory relative to the repository root, and each entry declares at least one of the three stage keys, with the values that `project.maturity`, `project.sensitivity`, and `project.audience` allow. A key that an entry leaves undeclared is inherited from the project.                                                  |
-| `project.ticket_ref_prefix` | string                                                 | `''`                                         | Prefix that appears at the start of `ticket_ref`. Use `#` for GitHub issues (added at render time, omitted from file paths) or a Jira project key like `MAC-` (part of the canonical ticket ID, included in file paths and templates).                                                                                                                                       |
+| `project.ticket_ref_prefix` | string                                                 | `''`                                         | Prefix that appears at the start of `ticket_ref`. Use `#` for GitHub issues (added at render time, omitted from file paths) or a Jira project key or Linear team key like `MAC-` (part of the canonical ticket ID, included in file paths and templates).                                                                                                                    |
 
 `project.maturity`, `project.sensitivity`, and `project.audience` declare the project's stage, and `project.stages` declares the stage of a subdirectory, such as one experiment in a repository of experiments. The design skills treat the stage that governs the work's paths as the premise of every security, availability, infrastructure, and verification decision; `content/skills/_data/project-stage.md` states what each value implies and how the governing stage is chosen. They are read from the project file only, never from `~/.agents/preferences.yaml`, and `derive-session-context` reports each as `project_maturity`, `project_sensitivity`, or `project_audience`, `null` when undeclared, and the entries of `project.stages` as `project_stages`, with inherited values filled in.
 
@@ -252,6 +252,8 @@ correspondence:
 | `integrations.jira.project_key`         | string  | `project.ticket_ref_prefix` minus its trailing separator | Key of the Jira project to create work items in. Set it when the derivation is wrong or when `ticket_ref_prefix` is absent.                                                                                                                                             |
 | `integrations.jira.subtask_issue_type`  | string  | `Subtask`                                                | Issue type of a work item that `create-ticket` creates under a level-0 parent, such as a `Task`, in place of the work type's issue type, because Jira accepts only a subtask there. Older sites name the type `Sub-task`. Read from the repository's preferences alone. |
 | `integrations.jira.umbrella_issue_type` | string  | `Epic`                                                   | Issue type of an umbrella that `create-ticket --umbrella` creates, in place of the work type's issue type, so that Jira accepts it as its children's parent. Read from the repository's preferences alone.                                                              |
+| `integrations.linear.enabled`           | boolean | `false`                                                  | Resolve and read the project's tickets as Linear issues. Creating or updating a Linear issue is not supported.                                                                                                                                                          |
+| `integrations.linear.team`              | string  | none; required                                           | Key of the Linear team that owns the project's issues, the prefix of their identifiers (`ABC` for `ABC-123`). Several repositories may name the same team. When `project.ticket_ref_prefix` is unset, a bare-number branch resolves to `{team}-{number}`.               |
 
 ### `editors`
 
@@ -326,6 +328,9 @@ integrations:
     project_key: MAC
     subtask_issue_type: Subtask
     umbrella_issue_type: Epic
+  linear:
+    enabled: false
+    team: ABC
 
 editors:
   - name: WebStorm
