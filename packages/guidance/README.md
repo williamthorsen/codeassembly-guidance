@@ -21,6 +21,18 @@ collections:
 
 Then run `codeassembly install` and `codeassembly sync --global`. A project declares the same in its own `.agents/codeassembly.yaml` and runs `codeassembly sync`. [Project declaration](https://github.com/williamthorsen/codeassembly/blob/main/packages/agents/docs/project-declaration.md) documents the declaration format.
 
+### Working in a client's repository
+
+The `client-engagement` collection is opt-in: It deploys the `engagement-conduct` rulebook, which states how an agent conducts itself in a repository that belongs to a client, and nothing else declares it. Declare it in the clone's machine-local `.agents/codeassembly.local.yaml`, which inherits the sources of `~/.agents/codeassembly.yaml`, so that the client's tracked files stay unchanged:
+
+```yaml
+collections:
+  use:
+    - client-engagement
+```
+
+Add to the clone's `.git/info/exclude` each path that the client's `.gitignore` does not already cover: `.agents/codeassembly.local.yaml`, the local guidance file into which `sync` writes the rulebook (`CLAUDE.local.md` for Claude Code, `AGENTS.local.md` for Rovo Dev), and the support files that `sync` deploys under the harness directory (`.claude/skills/_sources/` for Claude Code). Then run `codeassembly sync`, and confirm that `git status` does not list any of them. The rulebook states conduct, and the harness loads it beside the client's own guidance without ranking the two. Enforcement is the harness's deny rules and read-only credentials.
+
 ### Developer profile
 
 The shared agent instructions ("Facts about the developer") direct an agent to treat a `developer-profile` rulebook as the premises of its evaluations. The library does not ship one: Each user writes their own at `guidance/rulebooks/developer-profile.md` in a private content source that their `~/.agents/codeassembly.yaml` declares, and selects it under `rulebooks.use`. [Ambient delivery](content/guidance/README.md#ambient-delivery-harness-regions) describes how `sync --global` delivers such a source's rulebooks.
@@ -44,14 +56,14 @@ Give the profile only facts about who the developer is that change an evaluation
 
 `content/` is a content root, laid out as the `codeassembly` tool expects:
 
-| Directory      | Contains                                                                                                    |
-| -------------- | ----------------------------------------------------------------------------------------------------------- |
-| `collections/` | Named sets of artifacts: `recommended` is vetted and generally applicable, and `triage` is not yet examined |
-| `guidance/`    | Rulebooks, and the harness guidance templates that `install` deploys                                        |
-| `skills/`      | Skills, and the support files under `skills/_data/` that they read at runtime                               |
-| `subagents/`   | Subagent definitions                                                                                        |
-| `scripts/`     | Shell scripts and helper bundles that `install` deploys into each harness's `scripts/` directory            |
-| `_partials/`   | Text that the expander inlines into several artifacts at deploy time                                        |
+| Directory      | Contains                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------ |
+| `collections/` | Named sets of artifacts, each of which states in its body what its membership claims             |
+| `guidance/`    | Rulebooks, and the harness guidance templates that `install` deploys                             |
+| `skills/`      | Skills, and the support files under `skills/_data/` that they read at runtime                    |
+| `subagents/`   | Subagent definitions                                                                             |
+| `scripts/`     | Shell scripts and helper bundles that `install` deploys into each harness's `scripts/` directory |
+| `_partials/`   | Text that the expander inlines into several artifacts at deploy time                             |
 
 ## Adding or changing content
 
