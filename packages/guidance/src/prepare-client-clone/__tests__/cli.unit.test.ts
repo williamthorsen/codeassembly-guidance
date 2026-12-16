@@ -4,7 +4,9 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
-import { LOCAL_FILES, runPrepare, type SyncRun } from '../cli.ts';
+import { runPrepare } from '../cli.ts';
+import { LOCAL_FILES } from '../clone-context.ts';
+import type { SyncRun } from '../run-sync.ts';
 import { type FakeCloneGitAnswers, makeFakeCloneGit } from '../test-utils/make-fake-clone-git.ts';
 
 describe(runPrepare, () => {

@@ -5,7 +5,8 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
-import { runPrepare, type SyncRun } from '../cli.ts';
+import { runPrepare } from '../cli.ts';
+import type { SyncRun } from '../run-sync.ts';
 
 describe('prepare-client-clone against a real repository', () => {
   let root: string;

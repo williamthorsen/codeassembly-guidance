@@ -1,4 +1,6 @@
-/** Claude Code deny rules for a client's clone: a fixed baseline, plus one rule per invocation of a risky entry point. */
+/**
+ * Claude Code deny rules for a client's clone: a fixed baseline, plus one rule per invocation of a risky entry point.
+ */
 import { isRecord } from '../lib/type-guards.ts';
 import type { EntryPoint } from './inventory.ts';
 import { PRODUCTION_CLIS } from './production-clis.ts';
@@ -65,10 +67,10 @@ export function parseClassification(value: unknown, entryPoints: readonly EntryP
   const classes = new Map<string, EntryPointClass>();
   for (const entry of entries) {
     const id = isRecord(entry) ? entry['id'] : undefined;
-    const entryClass = isRecord(entry) ? entry['class'] : undefined;
     if (typeof id !== 'string' || !known.has(id)) {
       return invalid('an entry names an id that the inventory does not contain', { id });
     }
+    const entryClass = isRecord(entry) ? entry['class'] : undefined;
     if (!isEntryPointClass(entryClass)) {
       return invalid(`entry "${id}" has a class outside ${ENTRY_POINT_CLASSES.join(', ')}`, { id, class: entryClass });
     }

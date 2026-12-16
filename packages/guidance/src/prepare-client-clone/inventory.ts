@@ -95,16 +95,20 @@ export const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([
 export function buildInventory(input: InventoryInput): Inventory {
   const files = input.files.filter((file) => !isSkipped(file));
   const unreadable: string[] = [];
-  const readJson = (file: string): Record<string, unknown> | undefined => {
+  function readJson(file: string): Record<string, unknown> | undefined {
     const value = parseJsonFile(path.join(input.cloneDir, file));
     if (value === undefined) unreadable.push(file);
     return value;
-  };
+  }
 
   return {
     guidance: files.filter((file) => isGuidanceFile(file)),
     agentSettings: files.filter((file) => isAgentSettingsFile(file)),
-    hooks: listHooks(input, files, readJson),
+    hooks: [
+      ...(files.includes('.claude/settings.json') ? listClaudeHooks(readJson('.claude/settings.json')) : []),
+      ...files.filter((file) => isHookManagerFile(file)).map((file) => ({ source: file })),
+      ...listGitHooks(input.gitHooksDir),
+    ],
     mcpServers: files.filter((file) => isMcpConfig(file)).flatMap((file) => listMcpServers(file, readJson(file))),
     entryPoints: [
       ...files
@@ -151,8 +155,15 @@ function describeExecutable(file: string): EntryPoint {
   };
 }
 
+function describeServerCommand(server: Record<string, unknown>): string | undefined {
+  if (typeof server['url'] === 'string') return server['url'];
+  if (typeof server['command'] !== 'string') return;
+  const args = Array.isArray(server['args']) ? server['args'].filter((arg) => typeof arg === 'string') : [];
+  return [server['command'], ...args].join(' ');
+}
+
 function isAgentSettingsFile(file: string): boolean {
-  const [first] = file.split('/');
+  const [first] = file.split('/', 1);
   return (
     ['.claude', '.codex', '.gemini', '.rovodev'].includes(first ?? '') ||
     (first === '.cursor' && !file.startsWith('.cursor/rules/') && file !== '.cursor/mcp.json')
@@ -181,7 +192,7 @@ function isExecutableFile(file: string): boolean {
 /** Matches a file under a `bin`, `scripts`, or `tools` directory that has a script extension or the executable bit. */
 function isExecutableScript(cloneDir: string, file: string): boolean {
   const segments = file.split('/').slice(0, -1);
-  if (!segments.some((segment) => EXECUTABLE_DIRECTORIES.has(segment))) return false;
+  if (segments.every((segment) => !EXECUTABLE_DIRECTORIES.has(segment))) return false;
   return SCRIPT_EXTENSIONS.has(path.posix.extname(file)) || isExecutableFile(path.join(cloneDir, file));
 }
 
@@ -195,6 +206,11 @@ function isGuidanceFile(file: string): boolean {
   );
 }
 
+function isHookManagerFile(file: string): boolean {
+  const isHuskyHook = file.startsWith('.husky/') && !file.startsWith('.husky/_/');
+  return isHuskyHook || ['.pre-commit-config.yaml', 'lefthook.yaml', 'lefthook.yml'].includes(file);
+}
+
 function isMcpConfig(file: string): boolean {
   return ['.cursor/mcp.json', '.mcp.json', '.vscode/mcp.json'].includes(file);
 }
@@ -206,42 +222,31 @@ function isSkipped(file: string): boolean {
     .some((segment) => SKIPPED_DIRECTORIES.has(segment));
 }
 
-/** Lists the hooks of Claude Code's project settings, of git hook managers, and of the clone's git hooks directory. */
-function listHooks(
-  input: InventoryInput,
-  files: readonly string[],
-  readJson: (file: string) => Record<string, unknown> | undefined,
-): Hook[] {
-  const hooks: Hook[] = [];
-  if (files.includes('.claude/settings.json')) {
-    const settings = readJson('.claude/settings.json');
-    const events = settings?.['hooks'];
-    if (isRecord(events)) {
-      for (const [event, matchers] of Object.entries(events)) {
-        for (const matcher of Array.isArray(matchers) ? matchers : []) {
-          const entries: unknown = isRecord(matcher) ? matcher['hooks'] : undefined;
-          for (const entry of Array.isArray(entries) ? entries : []) {
-            const command = isRecord(entry) && typeof entry['command'] === 'string' ? entry['command'] : undefined;
-            hooks.push({ source: '.claude/settings.json', event, ...(command !== undefined && { command }) });
-          }
-        }
-      }
-    }
-  }
-  for (const file of files) {
-    const isHuskyHook = file.startsWith('.husky/') && !file.startsWith('.husky/_/');
-    if (isHuskyHook || ['.pre-commit-config.yaml', 'lefthook.yaml', 'lefthook.yml'].includes(file)) {
-      hooks.push({ source: file });
-    }
-  }
-  if (existsSync(input.gitHooksDir)) {
-    for (const name of readdirSync(input.gitHooksDir).toSorted()) {
-      if (!name.endsWith('.sample') && isExecutableFile(path.join(input.gitHooksDir, name))) {
-        hooks.push({ source: `.git/hooks/${name}`, event: name });
-      }
-    }
-  }
-  return hooks;
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
+/** Lists the command hooks that Claude Code's project settings declare, by event. */
+function listClaudeHooks(settings: Record<string, unknown> | undefined): Hook[] {
+  const events = settings?.['hooks'];
+  if (!isRecord(events)) return [];
+  return Object.entries(events).flatMap(([event, matchers]) =>
+    readArray(matchers).flatMap((matcher) =>
+      readArray(isRecord(matcher) ? matcher['hooks'] : undefined).map((entry) => {
+        const command = isRecord(entry) && typeof entry['command'] === 'string' ? entry['command'] : undefined;
+        return { source: '.claude/settings.json', event, ...(command !== undefined && { command }) };
+      }),
+    ),
+  );
+}
+
+/** Lists the executable hooks of the clone's git hooks directory, leaving out the samples. */
+function listGitHooks(gitHooksDir: string): Hook[] {
+  if (!existsSync(gitHooksDir)) return [];
+  return readdirSync(gitHooksDir)
+    .toSorted()
+    .filter((name) => !name.endsWith('.sample') && isExecutableFile(path.join(gitHooksDir, name)))
+    .map((name) => ({ source: `.git/hooks/${name}`, event: name }));
 }
 
 /** Lists a Makefile's explicit targets, each with its recipe. Pattern rules and special targets are skipped. */
@@ -252,12 +257,9 @@ function listMakeTargets(file: string, text: string): EntryPoint[] {
   for (const [index, line] of lines.entries()) {
     const match = /^([^\s#:=.][^:#=]*?)\s*:(?![:=])/u.exec(line);
     if (match?.[1] === undefined) continue;
-    const recipe: string[] = [];
-    for (const next of lines.slice(index + 1)) {
-      if (!next.startsWith('\t')) break;
-      recipe.push(next.slice(1));
-    }
-    for (const name of match[1].split(/\s+/u).filter((target) => !/[$%]/u.test(target))) {
+    const recipe = readRecipe(lines, index + 1);
+    const names = match[1].split(/\s+/u).filter((target) => !/[$%]/u.test(target));
+    for (const name of names) {
       targets.push({
         id: `make:${dir}:${name}`,
         kind: 'make-target',
@@ -304,13 +306,6 @@ function listPackageScripts(file: string, manifest: Record<string, unknown>): En
     }));
 }
 
-function describeServerCommand(server: Record<string, unknown>): string | undefined {
-  if (typeof server['url'] === 'string') return server['url'];
-  if (typeof server['command'] !== 'string') return;
-  const args = Array.isArray(server['args']) ? server['args'].filter((arg) => typeof arg === 'string') : [];
-  return [server['command'], ...args].join(' ');
-}
-
 function parseJsonFile(file: string): Record<string, unknown> | undefined {
   try {
     const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
@@ -318,6 +313,20 @@ function parseJsonFile(file: string): Record<string, unknown> | undefined {
   } catch {
     return undefined;
   }
+}
+
+function readArray(value: unknown): unknown[] {
+  return isUnknownArray(value) ? value : [];
+}
+
+/** Returns the tab-indented recipe lines that start at `start`, without their tab. */
+function readRecipe(lines: readonly string[], start: number): string[] {
+  const recipe: string[] = [];
+  for (const line of lines.slice(start)) {
+    if (!line.startsWith('\t')) break;
+    recipe.push(line.slice(1));
+  }
+  return recipe;
 }
 
 // endregion | Helpers

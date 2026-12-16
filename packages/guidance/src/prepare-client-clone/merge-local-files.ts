@@ -41,7 +41,7 @@ export interface OwnedListMerge {
 export const EMPTY_STATE: OwnedState = { version: 1, denyRules: [], allowWrite: [], excludes: [], syncExcludes: [] };
 
 /** Adds the conduct collection to `collections.use` of `.agents/codeassembly.local.yaml`, keeping everything else. */
-export function mergeCodeassemblyLocal(text: string | undefined): { ok: true; text: string } | MergeFailure {
+export function mergeCodeassemblyLocal(text: string | undefined): MergeFailure | { ok: true; text: string } {
   const document = parseDocument(text ?? '');
   if (document.errors.length > 0) {
     return { ok: false, error: 'invalid-yaml', message: `codeassembly.local.yaml: ${String(document.errors[0])}` };
@@ -50,7 +50,7 @@ export function mergeCodeassemblyLocal(text: string | undefined): { ok: true; te
   if (use === undefined) {
     document.setIn(['collections', 'use'], [CONDUCT_COLLECTION]);
   } else if (isSeq(use)) {
-    if (!use.items.some((item) => String(isScalar(item) ? item.value : item) === CONDUCT_COLLECTION)) {
+    if (use.items.every((item) => String(isScalar(item) ? item.value : item) !== CONDUCT_COLLECTION)) {
       use.add(CONDUCT_COLLECTION);
     }
   } else {
@@ -78,7 +78,7 @@ export function mergeKbBinding(input: {
   text: string | undefined;
   owned: OwnedState['kb'];
   kb: { name: string; path: string };
-}): { ok: true; text: string } | MergeFailure {
+}): MergeFailure | { ok: true; text: string } {
   const document = parseDocument(input.text ?? '');
   if (document.errors.length > 0) {
     return { ok: false, error: 'invalid-yaml', message: `kb.yaml: ${String(document.errors[0])}` };
@@ -88,7 +88,7 @@ export function mergeKbBinding(input: {
     return {
       ok: false,
       error: 'kb-binding-conflict',
-      message: `kb.yaml already sets default_kb to "${String(current)}", which this skill did not write`,
+      message: `kb.yaml already sets default_kb to ${JSON.stringify(current)}, which this skill did not write`,
     };
   }
   if (input.owned !== undefined && input.owned.name !== input.kb.name) {
@@ -117,10 +117,9 @@ export function mergeOwnedList(
   const list = existing.filter((entry) => !removed.includes(entry));
   const added: string[] = [];
   for (const entry of desired) {
-    if (!list.includes(entry)) {
-      list.push(entry);
-      added.push(entry);
-    }
+    if (list.includes(entry)) continue;
+    list.push(entry);
+    added.push(entry);
   }
   const nowOwned = desired.filter((entry) => owned.includes(entry) || added.includes(entry));
   return { list, owned: nowOwned, added, removed };
@@ -132,7 +131,7 @@ export function mergeSettings(input: {
   owned: Pick<OwnedState, 'allowWrite' | 'denyRules'>;
   denyRules: readonly string[];
   allowWrite: readonly string[];
-}): { ok: true; text: string; deny: OwnedListMerge; allowWrite: OwnedListMerge } | MergeFailure {
+}): MergeFailure | { ok: true; text: string; deny: OwnedListMerge; allowWrite: OwnedListMerge } {
   let settings: unknown = {};
   if (input.text !== undefined) {
     try {
@@ -167,7 +166,7 @@ export function mergeSettings(input: {
 }
 
 /** Reads the state file, treating a missing file as a first run and refusing one that it cannot read. */
-export function parseState(text: string | undefined): { ok: true; state: OwnedState } | MergeFailure {
+export function parseState(text: string | undefined): MergeFailure | { ok: true; state: OwnedState } {
   if (text === undefined) {
     return { ok: true, state: EMPTY_STATE };
   }
@@ -224,8 +223,9 @@ function readObject(parent: Record<string, unknown>, key: string): Record<string
 function readStrings(parent: Record<string, unknown>, key: string): string[] | undefined {
   const value = parent[key];
   if (value === undefined) return [];
-  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) return undefined;
-  return [...value];
+  if (!Array.isArray(value)) return undefined;
+  const strings = value.filter((item): item is string => typeof item === 'string');
+  return strings.length === value.length ? strings : undefined;
 }
 
 // endregion | Helpers
