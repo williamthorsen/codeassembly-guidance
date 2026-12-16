@@ -212,7 +212,17 @@ The clock is a dependency that the test controls. Behavior is time-driven when i
 - **Fake the clock.** A test of time-driven behavior runs on fake timers and advances time explicitly, by the amount that the behavior names. It never sleeps on real time: A real sleep passes on an idle machine and fails under load, when the scheduler delays the timer past the sleep.
 - **Show that nothing more happens by advancing.** To assert that the code stops, such as a poller after it is cancelled, advance past the next tick that would have been due and assert that the count did not change. Never wait a real interval and assert silence.
 - **Wait on a condition across a process boundary.** When the timer runs in another process, such as an entry point that the test spawns, the test cannot fake that clock. Wait for the condition that the behavior produces, with a deadline, never for a fixed delay.
-- **Run a changed test under load before committing it.** Before committing a new or changed test of time-driven behavior, run it repeatedly while the machine is under CPU load. An idle run does not expose a race.
+- **Run a changed test under load before committing it**, as [Running under load](#running-under-load) states. An idle run does not expose a race.
+
+The `typescript-testing-conventions` skill names the TypeScript techniques.
+
+## Running under load
+
+A test that passes on an idle machine can fail on a CI host that shares its CPU with other jobs. A run under load exposes the failure before CI does.
+
+- **Run a changed test under load before committing it.** Before committing a new or changed test, run it repeatedly while the machine is under CPU load when the test covers time-driven behavior, as [Time-driven behavior](#time-driven-behavior) defines it, or when its cost scales with CPU, such as a component test that drives several screens or sheets or renders a full data set. A test of the second kind does not need a timer to fail: It takes longer under load and passes its timeout. Its signal is its duration on an idle machine: Run it under load when that duration exceeds one tenth of the timeout that the project's test config sets for the test's tier. The factor of ten is the slowdown observed on a CI host shared with other jobs; a project that measures another slowdown uses its own factor.
+- **Treat a test that nears its timeout under load as a design defect.** Do not raise the timeout. Make the test do less work, as [Fix the design, not the timeout](#where-a-test-goes) states: Render the component that the test is about rather than drive the app to it, as [A test asserts what its subject owns](#a-test-asserts-what-its-subject-owns) states, and build only the records that the assertion needs, as [Test data](#test-data) states.
+- **Diagnose a failing file from its first failure.** A test runner can fail a test at its timeout without stopping the test's code, which then keeps running during the tests that follow it. A failure after a timeout in the same file may be that cascade rather than a defect of its own. Start from the first failure in the file, and fix the test that timed out before investigating the failures after it.
 
 The `typescript-testing-conventions` skill names the TypeScript techniques.
 
