@@ -33,7 +33,7 @@
     "@vitest/eslint-plugin": "1.6.28",
     "@williamthorsen/eslint-config-typescript": "23.2.1",
     "@williamthorsen/nmr": "catalog:",
-    "@williamthorsen/release-kit": "18.7.4",
+    "@williamthorsen/release-kit": "18.7.5",
     "@williamthorsen/strict-lint": "16.1.0",
     "@williamthorsen/toolbelt.errors": "catalog:",
     "@williamthorsen/toolbelt.testing": "catalog:",
