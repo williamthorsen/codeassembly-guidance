@@ -28,13 +28,13 @@ A run records the version of this brief that it followed, from the frontmatter a
 
 - **Engagement constraints**: the limits that the engagement's terms set on the review, from the agreement or from the notes that cite it: scope exclusions, category limits, data-egress rules (what may leave the machine, and to where), and the definition of the protected data (whose data, and which classes of it). A run without an engagement records that it has none.
 
-When two inputs conflict, the engagement constraints win over the run request, and the run request wins over this brief's defaults.
-
 The library provides three lenses:
 
 - [OWASP Top 10](lenses/owasp-top-10.md)
 - [OWASP Top 10 for LLM Applications](lenses/owasp-llm-top-10.md)
 - [Supplementary checks](lenses/supplementary.md), drawn from the OWASP ASVS and the CWE Top 25
+
+When two inputs conflict, the engagement constraints win over the run request, and the run request wins over this brief's defaults.
 
 ## Stages
 
