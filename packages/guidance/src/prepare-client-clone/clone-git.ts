@@ -68,6 +68,7 @@ function readGit(dir: string, args: readonly string[]): string {
   return result.stdout;
 }
 
+/** Runs git in a directory, throwing only when git could not be started. */
 function runGit(dir: string, args: readonly string[]): { status: number | null; stdout: string; stderr: string } {
   const result = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
   if (result.error !== undefined) {
@@ -76,6 +77,7 @@ function runGit(dir: string, args: readonly string[]): { status: number | null; 
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
+/** Splits NUL-separated git output into its entries. */
 function splitNul(text: string): string[] {
   return text.split('\0').filter(Boolean);
 }

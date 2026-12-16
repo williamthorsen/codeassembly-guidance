@@ -36,6 +36,7 @@ export function findConductSource(home: string): ContentSource | undefined {
 
 // region | Helpers
 
+/** Returns whether a `sources` entry has a string `name` and `path`. */
 function isDeclaredSource(value: unknown): value is ContentSource {
   return isRecord(value) && typeof value['name'] === 'string' && typeof value['path'] === 'string';
 }
@@ -56,6 +57,7 @@ function readSources(home: string, file: string): ContentSource[] {
     .map((source) => ({ name: source.name, path: resolveSourcePath(home, path.dirname(file), source.path) }));
 }
 
+/** Resolves a source path, expanding `~` against `home` and a relative path against `dir`. */
 function resolveSourcePath(home: string, dir: string, sourcePath: string): string {
   if (sourcePath === '~' || sourcePath.startsWith('~/')) {
     return path.join(home, sourcePath.slice(1));

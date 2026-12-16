@@ -129,10 +129,12 @@ function checkClone(git: CloneGit, cloneDir: string, requireClean: boolean): Pre
   return;
 }
 
+/** Returns whether a positional names one of the helper's subcommands. */
 function isSubcommand(value: string | undefined): value is Subcommand {
   return SUBCOMMANDS.some((name) => name === value);
 }
 
+/** Parses the subcommand and its flags, throwing on a missing `--clone` or an unknown subcommand. */
 function parseArgs(argv: readonly string[]): ParsedArgs {
   const { positionals, flags } = scanFlags(argv, [
     { name: 'classification', takesValue: true },
@@ -163,6 +165,7 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
   };
 }
 
+/** Resolves symlinks in a directory path, or returns it unchanged when it does not exist. */
 function realpath(dir: string): string {
   try {
     return realpathSync(dir);

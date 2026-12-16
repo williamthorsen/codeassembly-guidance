@@ -155,6 +155,7 @@ function describeExecutable(file: string): EntryPoint {
   };
 }
 
+/** Returns an MCP server's URL, or its command line, or undefined when it declares neither. */
 function describeServerCommand(server: Record<string, unknown>): string | undefined {
   if (typeof server['url'] === 'string') return server['url'];
   if (typeof server['command'] !== 'string') return;
@@ -162,6 +163,7 @@ function describeServerCommand(server: Record<string, unknown>): string | undefi
   return [server['command'], ...args].join(' ');
 }
 
+/** Returns whether a file is another agent harness's project settings. */
 function isAgentSettingsFile(file: string): boolean {
   const [first] = file.split('/', 1);
   return (
@@ -170,15 +172,18 @@ function isAgentSettingsFile(file: string): boolean {
   );
 }
 
+/** Returns whether a file's name marks it as holding credentials, leaving out env templates. */
 function isCredentialsFile(file: string): boolean {
   const name = path.posix.basename(file);
   return CREDENTIALS_PATTERN.test(name) && !isEnvTemplate(name);
 }
 
+/** Returns whether a file name marks an env template, which holds placeholders. */
 function isEnvTemplate(name: string): boolean {
   return name.endsWith('.example') || ['.env.sample', '.env.template'].includes(name);
 }
 
+/** Returns whether a path is a regular file with its executable bit set. */
 function isExecutableFile(file: string): boolean {
   try {
     if (!statSync(file).isFile()) return false;
@@ -196,6 +201,7 @@ function isExecutableScript(cloneDir: string, file: string): boolean {
   return SCRIPT_EXTENSIONS.has(path.posix.extname(file)) || isExecutableFile(path.join(cloneDir, file));
 }
 
+/** Returns whether a file is agent guidance that a harness loads. */
 function isGuidanceFile(file: string): boolean {
   const name = path.posix.basename(file);
   return (
@@ -206,15 +212,18 @@ function isGuidanceFile(file: string): boolean {
   );
 }
 
+/** Returns whether a file declares git hooks through a hook manager. */
 function isHookManagerFile(file: string): boolean {
   const isHuskyHook = file.startsWith('.husky/') && !file.startsWith('.husky/_/');
   return isHuskyHook || ['.pre-commit-config.yaml', 'lefthook.yaml', 'lefthook.yml'].includes(file);
 }
 
+/** Returns whether a file is a project MCP server configuration. */
 function isMcpConfig(file: string): boolean {
   return ['.cursor/mcp.json', '.mcp.json', '.vscode/mcp.json'].includes(file);
 }
 
+/** Returns whether a file is inside a dependency, build, or VCS directory. */
 function isSkipped(file: string): boolean {
   return file
     .split('/')
@@ -222,6 +231,7 @@ function isSkipped(file: string): boolean {
     .some((segment) => SKIPPED_DIRECTORIES.has(segment));
 }
 
+/** Narrows a value to an array of unknown elements. */
 function isUnknownArray(value: unknown): value is unknown[] {
   return Array.isArray(value);
 }
@@ -273,6 +283,7 @@ function listMakeTargets(file: string, text: string): EntryPoint[] {
   return targets;
 }
 
+/** Lists the servers that an MCP configuration declares under `mcpServers` or `servers`. */
 function listMcpServers(file: string, config: Record<string, unknown> | undefined): McpServer[] {
   const servers = config?.['mcpServers'] ?? config?.['servers'];
   if (!isRecord(servers)) return [];
@@ -306,6 +317,7 @@ function listPackageScripts(file: string, manifest: Record<string, unknown>): En
     }));
 }
 
+/** Reads a JSON object from a file, or undefined when the file is unreadable or not an object. */
 function parseJsonFile(file: string): Record<string, unknown> | undefined {
   try {
     const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
@@ -315,6 +327,7 @@ function parseJsonFile(file: string): Record<string, unknown> | undefined {
   }
 }
 
+/** Returns a value when it is an array, and an empty array otherwise. */
 function readArray(value: unknown): unknown[] {
   return isUnknownArray(value) ? value : [];
 }
