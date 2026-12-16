@@ -11,8 +11,8 @@ A run records the version of this brief that it followed, from the frontmatter a
 ## Inputs
 
 - **Scope**: the paths that the review covers, relative to the repository root, and the paths that it excludes, such as generated code, vendored code, and fixtures.
-- **Commit**: the commit that the review reads. The run reads the tree at that commit and records its SHA in every finding.
-- **Lenses**: a list of lens files, each named by its path relative to this brief. An entry may carry a `categories:` list of entry IDs that limits the pass to those entries; without one, the pass covers every entry of the lens.
+- **Commit**: the commit that the review reads. The run reads the tree at that commit and records its SHA in the run record and in every finding.
+- **Lenses**: a list of lens files, each named by its path relative to this brief. An entry may contain a `categories:` list of entry IDs that limits the pass to those entries; without one, the pass covers every entry of the lens.
 
   ```yaml
   lenses:

@@ -10,7 +10,7 @@ prefix: S
 
 # Supplementary lens
 
-These checks cover what neither Top 10 lens covers. Each one is drawn from a weakness of the CWE Top 25 2025 that is absent from every Top 10 category's list of mapped CWEs, or from a chapter of the OWASP ASVS 5.0.0 that does not have a Top 10 counterpart. A finding that also maps to a Top 10 entry takes that entry's label.
+These checks cover what neither Top 10 lens covers. Each one is drawn from a weakness of the CWE Top 25 2025 that is absent from every Top 10 category's list of mapped CWEs, or from a chapter of the OWASP ASVS 5.0.0 that does not have a Top 10 counterpart. S03 is the exception: It covers CWE-770 outside a model call, and LLM06 covers it within one. A finding that also maps to a Top 10 entry takes that entry's label.
 
 ## S01: Out-of-bounds memory access
 
