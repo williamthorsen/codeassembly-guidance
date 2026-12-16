@@ -1,0 +1,168 @@
+---
+version: 1
+---
+
+# Security review procedure
+
+A security review checks one scope of a codebase, at one commit, against one or more named standards. Every run follows the stages below in order, so that two runs over the same scope and commit are comparable, a reader can tell what was checked, and a person reviews every point at which an agent's judgment is not enough.
+
+A run records the version of this brief that it followed, from the frontmatter above. A change to the stages, the finding schema, the severity scale, the stops, or the human-review triggers raises the version.
+
+## Inputs
+
+- **Scope**: the paths that the review covers, relative to the repository root, and the paths that it excludes, such as generated code, vendored code, and fixtures.
+- **Commit**: the commit that the review reads. The run reads the tree at that commit and records its SHA in the run record and in every finding.
+- **Lenses**: a list of lens files, each named by its path relative to this brief. An entry may contain a `categories:` list of entry IDs that limits the pass to those entries; without one, the pass covers every entry of the lens.
+
+  ```yaml
+  lenses:
+    - lens: lenses/owasp-top-10.md
+      categories: [A01, A05]
+    - lens: lenses/owasp-llm-top-10.md
+    - lens: lenses/supplementary.md
+  ```
+
+The library provides three lenses:
+
+- [OWASP Top 10](lenses/owasp-top-10.md)
+- [OWASP Top 10 for LLM Applications](lenses/owasp-llm-top-10.md)
+- [Supplementary checks](lenses/supplementary.md), drawn from the OWASP ASVS and the CWE Top 25
+
+## Stages
+
+### 1. Baseline
+
+- **Input**: the scope and the commit.
+- **Output**: each scanner's results, saved as the tool wrote them.
+- **Run record**: for each tool, its name, its version, and the command that ran it.
+
+Run deterministic scanners locally. Use the repository's own copy of a tool when it has one, and otherwise the default below. Never send source code to a hosted service.
+
+| Scan                | Default                                      |
+| ------------------- | -------------------------------------------- |
+| Dependency audit    | The package manager's own audit command      |
+| Secret scan         | `gitleaks`, over the tree and the history    |
+| Static analysis     | `semgrep`, with local rules and metrics off  |
+| Container-file lint | `hadolint`, for each Dockerfile in the scope |
+
+The dependency audit sends the lockfile's package names and versions to the package registry, and never any source code. A scanner that cannot run is recorded with its reason, and the run continues.
+
+A scanner result is a lead for stage 3, not a finding.
+
+### 2. Map
+
+- **Input**: the scope, at the commit.
+- **Output**: the attack-surface map.
+- **Run record**: the map, and every flow that the agent could not trace to its end.
+
+Record, with file and line:
+
+- Entry points: routes, handlers, commands, jobs, and message consumers.
+- Authentication and authorization boundaries: where an identity is established, and where each permission is checked.
+- Ingress of untrusted content: request data, uploaded files, third-party responses, and documents that an agent or a model reads.
+- Calls to language models: each call, what the prompt contains, and what reads the output.
+- Outbound data: what leaves the system, and where it goes.
+
+Build the map before any lens pass. A pass per category misses a flaw that spans a data flow; the map is what lets each lens follow one.
+
+### 3. Lens passes
+
+- **Input**: the map, the baseline results, and one lens with its category limit.
+- **Output**: one report per lens, containing its findings and a `Files read` list of repository-relative paths.
+- **Run record**: each lens's standard, edition, category limit, and report.
+
+Dispatch one read-only subagent per lens. Each one reads the code against the map, entry by entry, with the scanner results as leads. A lens does not see another lens's report.
+
+### 4. Refutation
+
+- **Input**: each finding, without the lens's report or reasoning.
+- **Output**: for each finding, the refuter's argument against it and a verdict: upheld or disputed.
+- **Run record**: each argument and verdict.
+
+An agent that did not produce the finding argues against it from the code. Refutation never removes a finding: A disputed finding goes to the review queue with both arguments.
+
+### 5. Human review
+
+- **Input**: the review queue, which contains every item that a trigger below names.
+- **Output**: the reviewer's disposition of each item: confirmed, rejected, or changed in severity, with a reason.
+- **Run record**: each disposition and its reviewer.
+
+A person disposes of the queue. A finding is not final before that person confirms it.
+
+### 6. Report
+
+- **Input**: the confirmed findings and the run record.
+- **Output**: the report: findings grouped by their label, a risk matrix in the form of the severity grid below, the coverage list, and the run record.
+- **Run record**: the report's path.
+
+## Finding schema
+
+| Field         | Content                                                                                        |
+| ------------- | ---------------------------------------------------------------------------------------------- |
+| Label         | The lens's `label` and the entry's ID, such as `OWASP Top 10:2025 A01`, or `Supplementary S03` |
+| Severity      | `critical`, `high`, `medium`, or `low`, from the severity scale                                |
+| Location      | The file, relative to the repository root, and the line or line range                          |
+| Description   | The flaw, and the path by which an attacker reaches it                                         |
+| Suggested fix | The change that removes the flaw                                                               |
+| Confidence    | `high`, `medium`, or `low`: the lens's confidence that the flaw is real and reachable          |
+| Commit        | The SHA of the reviewed commit                                                                 |
+
+A finding that maps both to an entry of a standard's lens and to a supplementary check takes the standard's label.
+
+## Severity scale
+
+Severity is likelihood multiplied by impact, each scored 1 (low), 2 (medium), or 3 (high).
+
+**Likelihood**:
+
+- Low: The flaw needs privileged access or an unlikely chain of conditions.
+- Medium: An authenticated user can reach it, or it needs one precondition.
+- High: An unauthenticated actor can reach it without preconditions.
+
+**Impact**:
+
+- Low: limited disclosure, without any loss of integrity.
+- Medium: one user's data, or one degraded function.
+- High: many users' data, code execution, or a gain of full privilege.
+
+| Likelihood \ Impact | Low (1)  | Medium (2) | High (3)   |
+| ------------------- | -------- | ---------- | ---------- |
+| **High (3)**        | 3 medium | 6 high     | 9 critical |
+| **Medium (2)**      | 2 low    | 4 medium   | 6 high     |
+| **Low (1)**         | 1 low    | 2 low      | 3 medium   |
+
+A product of 9 is critical, 6 is high, 3 or 4 is medium, and 1 or 2 is low. Products 5, 7, and 8 cannot occur.
+
+## Stops
+
+The run halts and notifies the reviewer, before it continues to the next stage, when it finds:
+
+- A critical finding.
+- A secret, a credential, or an item of personal data.
+
+The note for a secret, a credential, or an item of personal data names its file and line, never its value. The same rule holds for every output of the run: A report, a finding, or a record never repeats the value.
+
+## Human-review triggers
+
+The run adds each of these to the review queue, whether or not a lens reported anything:
+
+- Code that handles authentication, sessions, authorization, cryptography, or secrets.
+- A finding that the refuter disputed, or that a lens marked below high confidence.
+- A scanner result that an agent dismissed.
+- A flow that an agent could not trace to its end.
+- An in-scope file that is absent from every lens's `Files read` list.
+
+## Coverage
+
+The run lists the in-scope files that are absent from every lens's `Files read` list. Each one is a human-review trigger.
+
+## Lens files
+
+A lens file is data: Adding a standard adds a lens file and does not change this brief. A lens file contains:
+
+- Frontmatter with `standard`, the standard's name; `edition`; `source`, the official URL or a list of URLs; `label`, the text that a finding's label starts with; and `prefix`, the letters of its entry IDs.
+- A `#` title and introductory prose. The file uses `##` headings only for its entries.
+- One entry per category, headed `## {prefix}{NN}: {name}`, such as `## A01: Broken Access Control`. An entry ID never changes within an edition.
+- In each entry, `**Look for:**`, what the flaw looks like in code, and `**Where:**`, the files, layers, or map elements to read. An entry may add `**CWEs:**`, the CWE IDs to which the category maps, and `**Source:**`, the part of the standard from which the entry is drawn.
+
+A lens describes each category in the library's own words and cites the official source; it does not copy the standard's text.
