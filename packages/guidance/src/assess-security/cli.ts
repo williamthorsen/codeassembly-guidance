@@ -13,34 +13,45 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { type FlagSpec, scanFlags } from '../lib/parse-flags.ts';
 import { CommandError } from './command-error.ts';
+import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
 import { stampStage, updateRunRecord } from './run-record.ts';
 import { STAGE_NUMBERS, type StageNumber } from './schemas.ts';
 
 /** Everything a command reads from its environment, injected so that tests can supply fixtures. */
 export interface CommandContext {
   root: string;
+  tree: ExportDependencies;
   now(): Date;
 }
 
 /** A command's result: a success payload, or a structured failure that the helper reports at exit 1. */
 export type CommandResult = { ok: false; error: string; message: string } | ({ ok: true } & Record<string, unknown>);
 
-const COMMANDS = ['clock'] as const;
+const COMMANDS = ['clock', 'export'] as const;
 
-type FlagName = 'event' | 'run-dir' | 'stage';
+type FlagName = 'commit' | 'event' | 'exclude' | 'out' | 'root' | 'run-dir' | 'scope' | 'stage';
 
-const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set();
+const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['exclude', 'scope']);
 
 const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
+  { name: 'commit', takesValue: true },
   { name: 'event', takesValue: true },
+  { name: 'exclude', takesValue: true },
+  { name: 'out', takesValue: true },
+  { name: 'root', takesValue: true },
   { name: 'run-dir', takesValue: true },
+  { name: 'scope', takesValue: true },
   { name: 'stage', takesValue: true },
 ];
 
 /** Executes the helper from `process.argv`, writing the JSON result to stdout and exiting non-zero on a failure. */
 function main(): void {
   try {
-    const result = runCli(process.argv.slice(2), { root: process.cwd(), now: () => new Date() });
+    const result = runCli(process.argv.slice(2), {
+      root: process.cwd(),
+      tree: realExportDependencies,
+      now: () => new Date(),
+    });
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     if (!result.ok) process.exitCode = 1;
   } catch (error) {
@@ -61,6 +72,8 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
     switch (command) {
       case 'clock':
         return runClock(flags, context);
+      case 'export':
+        return runExport(flags, context);
       default:
         throw new CommandError('invalid-args', `expected a command (${COMMANDS.join(', ')}), got "${command ?? ''}"`);
     }
@@ -80,6 +93,21 @@ function runClock(flags: ParsedFlags, context: CommandContext): CommandResult {
   }
   const record = updateRunRecord(runDir, (current) => stampStage(current, stage, event, context.now()));
   return { ok: true, stage, event, time: record.stages[stage]?.[event] };
+}
+
+/** Exports the scoped tree at `--commit` into `--out` and records it in the run record. */
+function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const runDir = resolveRunDir(flags, context);
+  const root = path.resolve(context.root, readSingle(flags, 'root') ?? '.');
+  const out = path.resolve(context.root, readRequired(flags, 'out'));
+  const scope = flags.get('scope') ?? [];
+  if (scope.length === 0 || scope.includes('')) throw new CommandError('invalid-args', '--scope is required');
+  const exported = exportTree(
+    { root, commit: readRequired(flags, 'commit'), scope, exclude: flags.get('exclude') ?? [], out },
+    context.tree,
+  );
+  updateRunRecord(runDir, (record) => ({ ...record, export: exported }));
+  return { ok: true, commit: exported.commit, out, files: exported.files.length };
 }
 
 // region | Helpers
