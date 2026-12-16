@@ -69,6 +69,14 @@ describe('entry points', () => {
       'A ticket that names another repository only as context, a source, or a blocker does not match.',
     );
     expect(content).toContain('whether the ticket is ready in route 12c');
+    expect(content).toContain('Once the artifact exists, report it, with the step that the ticket states for after it');
+  });
+
+  it('does not read a skill that a session in another repository runs as a directive', async () => {
+    const content = await readContentFile(ENTRY_POINTS);
+    expect(content).toContain(
+      'neither is a skill that the ticket directs a session in another repository to run, per the work',
+    );
   });
 
   it('stops on an open pull request, reporting what remains', async () => {
