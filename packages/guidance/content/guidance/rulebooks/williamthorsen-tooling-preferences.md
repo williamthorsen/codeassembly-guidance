@@ -2,7 +2,7 @@
 slug: williamthorsen-tooling-preferences
 description: William Thorsen's preferences for which command-line tool an agent reaches for, how it invokes it, and how it obtains a tool or resource that is missing.
 delivery: ambient
-version: '4'
+version: '5'
 ---
 
 # William Thorsen's tooling preferences
@@ -24,6 +24,7 @@ Before reporting a tool, dependency, or service as missing, exhaust the routes t
 - Redirect a cache or temporary path out of a denied location.
 - Call the service's API when the CLI is only a wrapper over it.
 - Start a stopped service that the project defines, through its compose stack or its start script.
+- Reach a running peer session, such as one in another clone, through the harness's cross-session messaging (on Claude Code, `ListAgents`, then `SendMessage`), rather than ask the developer to paste a prompt into it or relay a lesson to it. The route delivers what the developer wants the peer to receive; it does not license starting work that the developer has not asked for.
 
 Never hand over a command that the sandbox refuses. When the resource that it accesses is within what the task was given, retry the command through the permission gate, which approves or refuses the retry. When the resource is not within the task, or when the retry is refused, ask once for the grant that clears it, propose the durable grant that removes the block for later sessions, with its tradeoff in one line (the grant widens what every later sandboxed command may reach), and run the command once the grant is in place.
 
