@@ -48,22 +48,31 @@ Collect the engagement constraints, then compare each one with the run request: 
 
 ### 1. Baseline
 
-- **Input**: the scope and the commit.
-- **Output**: each scanner's results, saved as the tool wrote them.
-- **Run record**: for each tool, its name, its version, and the command that ran it.
+- **Input**: the tree, and the repository's history for the history scan.
+- **Output**: each scanner's results, saved redacted, each result beside its disposition.
+- **Run record**: for each tool, its name, its version, the command that ran it, and its result; each tool that did not run, with its reason.
 
-Run deterministic scanners locally. Use the repository's own copy of a tool when it has one, and otherwise the default below. Never send source code to a hosted service.
+Run deterministic scanners locally, over the tree. Use the repository's own copy of a tool when it has one, and otherwise the default below. Never send source code to a hosted service.
 
-| Scan                | Default                                      |
-| ------------------- | -------------------------------------------- |
-| Dependency audit    | The package manager's own audit command      |
-| Secret scan         | `gitleaks`, over the tree and the history    |
-| Static analysis     | `semgrep`, with local rules and metrics off  |
-| Container-file lint | `hadolint`, for each Dockerfile in the scope |
+| Scan                | Default                                                                       |
+| ------------------- | ----------------------------------------------------------------------------- |
+| Dependency audit    | `osv-scanner` against its offline database, for every lockfile in the scope   |
+| Secret scan         | `gitleaks --redact`, over the tree and the history                            |
+| Static analysis     | `semgrep`, with a local ruleset and metrics off                               |
+| Container-file lint | `hadolint`, for each Dockerfile in the scope                                  |
+| Personal data       | A pattern pass for the classes of the protected data, reporting file and line |
 
-The dependency audit sends the lockfile's package names and versions to the package registry, and never any source code. A scanner that cannot run is recorded with its reason, and the run continues.
+**Redaction.** Saved output never contains a matched secret, credential, or item of personal data. A tool that can print a matched value runs with its redaction option, such as gitleaks's `--redact`; for a tool that has none, such as semgrep with its matched lines, the run removes the matched text before saving the output. The personal-data pass records file, line, and class, and never the match.
 
-A scanner result is a lead for stage 3, not a finding.
+**Dependency audit.** The default audit runs offline in two steps: Fetch osv-scanner's offline database, then scan the lockfiles with networking off, so that the scan does not send any package name off the machine. The package manager's own audit, which sends the lockfile's package names and versions to the registry, is an option only where the engagement allows that egress.
+
+**Static analysis.** semgrep runs only on a ruleset stored locally. Without one, the run records static analysis as not run.
+
+**Missing tools.** A scanner that is not installed is fetched only when the engagement allows it, and only as a container image pinned by digest or through an ephemeral runner at a pinned version. Otherwise the run records it as not run, with its reason, and continues.
+
+**Reach beyond the scope.** A scanner whose reach exceeds the scope, such as the history scan, which covers every path and every commit, records each hit outside the scope as out of scope, with its path and its commit, and the hit does not become a lead.
+
+A scanner result is a lead for stage 3, not a finding. Each saved result sits beside its disposition (a lead, out of scope, or dismissed with its reason), so that a later reader of the output, such as another agent, does not raise a dismissed result again.
 
 ### 2. Map
 
