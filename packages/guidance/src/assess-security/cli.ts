@@ -18,6 +18,7 @@ import { runBaseline, saveResults } from './baseline.ts';
 import { CommandError } from './command-error.ts';
 import { disposeLead } from './dispose.ts';
 import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
+import { showMasked } from './masked-view.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
 import { readRunRecord, stampStage, updateRunRecord } from './run-record.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
@@ -41,7 +42,7 @@ const PERSONAL_DATA_TOOL = 'personal-data';
 /** The directory that holds osv-scanner's offline databases when `--cache-dir` is not given. */
 export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'assess-security', 'osv-db');
 
-const COMMANDS = ['baseline', 'clock', 'dispose-lead', 'export', 'pii-scan'] as const;
+const COMMANDS = ['baseline', 'clock', 'dispose-lead', 'export', 'pii-scan', 'show'] as const;
 
 type FlagName =
   | 'allow-fetch'
@@ -50,6 +51,8 @@ type FlagName =
   | 'commit'
   | 'event'
   | 'exclude'
+  | 'file'
+  | 'from'
   | 'id'
   | 'out'
   | 'reason'
@@ -58,6 +61,7 @@ type FlagName =
   | 'scope'
   | 'semgrep-config'
   | 'stage'
+  | 'to'
   | 'tool';
 
 const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['class', 'exclude', 'scope', 'tool']);
@@ -69,6 +73,8 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'commit', takesValue: true },
   { name: 'event', takesValue: true },
   { name: 'exclude', takesValue: true },
+  { name: 'file', takesValue: true },
+  { name: 'from', takesValue: true },
   { name: 'id', takesValue: true },
   { name: 'out', takesValue: true },
   { name: 'reason', takesValue: true },
@@ -77,6 +83,7 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'scope', takesValue: true },
   { name: 'semgrep-config', takesValue: true },
   { name: 'stage', takesValue: true },
+  { name: 'to', takesValue: true },
   { name: 'tool', takesValue: true },
 ];
 
@@ -117,6 +124,8 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
         return runExport(flags, context);
       case 'pii-scan':
         return runPiiScan(flags, context);
+      case 'show':
+        return runShow(flags, context);
       default:
         throw new CommandError('invalid-args', `expected a command (${COMMANDS.join(', ')}), got "${command ?? ''}"`);
     }
@@ -235,7 +244,28 @@ function runPiiScan(flags: ParsedFlags, context: CommandContext): CommandResult 
   return { ok: true, results: scan.findings.length, counts, output };
 }
 
+/** Prints a range of lines of an exported file with its literals and personal data masked. */
+function runShow(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const runDir = resolveRunDir(flags, context);
+  const record = readRunRecord(runDir);
+  if (record.export === undefined) {
+    throw new CommandError('missing-export', 'the run record has no export; run `export` first');
+  }
+  const from = parseLineNumber(flags, 'from') ?? 1;
+  const to = parseLineNumber(flags, 'to');
+  return { ok: true, ...showMasked(record.export, readRequired(flags, 'file'), from, to) };
+}
+
 // region | Helpers
+
+/** Parses a line-number flag as a positive integer, if it is given. */
+function parseLineNumber(flags: ParsedFlags, name: 'from' | 'to'): number | undefined {
+  const value = readSingle(flags, name);
+  if (value === undefined) return undefined;
+  if (!/^[1-9]\d*$/.test(value))
+    throw new CommandError('invalid-args', `--${name} expects a line number, got "${value}"`);
+  return Number(value);
+}
 
 /** Parsed flags: every value of each flag in the order given. */
 type ParsedFlags = ReadonlyMap<FlagName, readonly string[]>;

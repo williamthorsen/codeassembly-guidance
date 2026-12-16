@@ -6,6 +6,12 @@ import { CommandError } from './command-error.ts';
 import { buildFinding, type ScanFinding } from './scanners/scanner.ts';
 import type { ExportRecord } from './schemas.ts';
 
+/** A maximal run of digits and parenthesized digit groups joined by at most one separator each. */
+export const DIGIT_RUN = /(?<![\w+])\+?(?:\(\d+\)|\d)(?:[\s.-]?(?:\(\d+\)|\d))*(?!\w)/g;
+
+/** An email address, whose first group is the domain. */
+export const EMAIL = /[\w.%+-]+@([a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,})/gi;
+
 export const PERSONAL_DATA_CLASSES = ['email', 'ip-address', 'payment-card', 'phone'] as const;
 
 export type PersonalDataClass = (typeof PERSONAL_DATA_CLASSES)[number];
@@ -80,14 +86,11 @@ export function findClasses(line: string, classes: readonly PersonalDataClass[])
 
 // region | Helpers
 
-/** A maximal run of digits and parenthesized digit groups joined by at most one separator each. */
-const DIGIT_RUN = /(?<![\w+])\+?(?:\(\d+\)|\d)(?:[\s.-]?(?:\(\d+\)|\d))*(?!\w)/g;
-
 /** The grouping of a phone number, checked against a whole digit run so that a part of a longer run never matches. */
 const PHONE_SHAPE = /^(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\d{2,4}[\s.-])\d{3,4}[\s.-]?\d{3,4}$/;
 
 const DETECTORS: Readonly<Record<PersonalDataClass, (line: string) => boolean>> = {
-  email: (line) => /[\w.%+-]+@[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,}/i.test(line),
+  email: (line) => new RegExp(EMAIL.source, 'i').test(line),
   'ip-address': (line) => [...findIpv4(line), ...findIpv6(line)].some((address) => !isReservedAddress(address)),
   'payment-card': (line) =>
     line.matchAll(/(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g).some((match) => {
