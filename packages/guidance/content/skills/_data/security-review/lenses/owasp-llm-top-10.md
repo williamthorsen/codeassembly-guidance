@@ -20,9 +20,9 @@ The OWASP Top 10 for LLM Applications ranks the risks of applications that call 
 
 ## LLM02: Sensitive Information Disclosure
 
-**Look for:** Sensitive data that can reach the model or leave through its output: secrets or personal data in prompts, in fine-tuning data, or in retrieval indexes; output returned to a user who may not see the data that it draws on; and prompts and completions written to logs or sent to a third-party service without redaction.
+**Look for:** Sensitive data that can reach the model or leave through its output: secrets or personal data in prompts, in fine-tuning data, or in retrieval indexes; output returned to a user who may not see the data that it draws on; and prompts and completions written to logs or sent to a third-party service without redaction. The pass also records where each model provider processes and stores prompt data: the region, the retention period, and whether the provider may use the data for training.
 
-**Where:** Prompt assembly, retrieval queries and their access filters, logging of model traffic, and the configuration of each model provider.
+**Where:** Prompt assembly, retrieval queries and their access filters, logging of model traffic, and the configuration of each model provider, including the region, endpoint, and data-retention settings that decide where prompt data is processed and how long it is kept.
 
 **CWEs:** CWE-200, CWE-359, CWE-532
 
