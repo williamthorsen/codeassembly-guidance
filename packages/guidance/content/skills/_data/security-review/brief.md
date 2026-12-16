@@ -10,17 +10,25 @@ A run records the version of this brief that it followed, from the frontmatter a
 
 ## Inputs
 
+- **Purpose**: `review`, a review whose findings are delivered, or `rehearsal`, a run that gathers data about the procedure and does not deliver its findings. The purpose decides whether coverage is a gate (stage 3) and how the queue disposes of unread files (stage 5).
 - **Scope**: the paths that the review covers, relative to the repository root, and the paths that it excludes, such as generated code, vendored code, and fixtures.
-- **Commit**: the commit that the review reads. The run reads the tree at that commit and records its SHA in the run record and in every finding.
-- **Lenses**: a list of lens files, each named by its path relative to this brief. An entry may contain a `categories:` list of entry IDs that limits the pass to those entries; without one, the pass covers every entry of the lens.
+- **Commit**: the commit that the review reads. The run records its SHA in the run record and in every finding.
+- **Tree**: the commit's tree, limited to the scope and exported with `git archive <sha> -- <scope paths>` into a directory of the run's own. Every stage reads this tree, never the working directory, which can contain uncommitted changes and ignored files such as env files.
+- **Lenses**: a list of lens files, each named by its path relative to this brief. An entry may contain a `categories:` list of entry IDs that limits the pass to those entries; without one, the pass covers every entry of the lens. An entry that has a limit may add a `passing:` list of entry IDs that the lens records only when it sees a flaw of that entry while it reads for the limited ones, without searching for it.
 
   ```yaml
   lenses:
     - lens: lenses/owasp-top-10.md
       categories: [A01, A05]
     - lens: lenses/owasp-llm-top-10.md
+      categories: [LLM01, LLM02]
+      passing: [LLM03, LLM05]
     - lens: lenses/supplementary.md
   ```
+
+- **Engagement constraints**: the limits that the engagement's terms set on the review, from the agreement or from the notes that cite it: scope exclusions, category limits, data-egress rules (what may leave the machine, and to where), and the definition of the protected data (whose data, and which classes of it). A run without an engagement records that it has none.
+
+When two inputs conflict, the engagement constraints win over the run request, and the run request wins over this brief's defaults.
 
 The library provides three lenses:
 
@@ -29,6 +37,14 @@ The library provides three lenses:
 - [Supplementary checks](lenses/supplementary.md), drawn from the OWASP ASVS and the CWE Top 25
 
 ## Stages
+
+### 0. Reconcile the inputs
+
+- **Input**: the run request and the engagement's terms.
+- **Output**: the inputs that the run uses, each with its source: the engagement, the run request, or this brief.
+- **Run record**: the inputs, and each conflict with the side that won.
+
+Collect the engagement constraints, then compare each one with the run request: its scope, its lenses and their limits, its tools, and anything that it sends off the machine. Report each conflict to the reviewer, settle it by the precedence under Inputs, and record the outcome. A later request that changes an input, such as a decision relayed by another session, goes through the same comparison.
 
 ### 1. Baseline
 
