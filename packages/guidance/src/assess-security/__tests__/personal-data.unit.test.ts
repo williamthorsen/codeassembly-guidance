@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -9,6 +9,7 @@ import { findClasses, MAX_FILE_BYTES, PERSONAL_DATA_CLASSES } from '../personal-
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { ResultsFileSchema } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
+import { readAllFiles } from '../test-utils/read-all-files.ts';
 
 const PLANTED = {
   email: 'jane.doe@example.org',
@@ -161,13 +162,6 @@ function prepareTree(): { runDir: string; tree: string } {
     },
   }));
   return { runDir, tree };
-}
-
-/** Lists the text of every file under `directory`. */
-function readAllFiles(directory: string): string[] {
-  return readdirSync(directory, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => readFileSync(path.join(entry.parentPath, entry.name), 'utf8'));
 }
 
 /** Parses a JSON file. */

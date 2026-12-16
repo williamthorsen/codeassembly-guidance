@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -9,14 +9,10 @@ import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import type { ScanDependencies } from '../scanners/scanner.ts';
 import { ResultsFileSchema } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
-import {
-  FIXTURE_ROOT,
-  FIXTURE_TREE,
-  PLANTED_VALUES,
-  readFixture,
-  readSemgrepWithLines,
-} from '../test-utils/scanner-fixtures.ts';
-import type { Invocation, ToolOutcome } from '../tools.ts';
+import { buildFixtureTools } from '../test-utils/fixture-tools.ts';
+import { readAllFiles } from '../test-utils/read-all-files.ts';
+import { FIXTURE_ROOT, FIXTURE_TREE, PLANTED_VALUES } from '../test-utils/scanner-fixtures.ts';
+import type { Invocation } from '../tools.ts';
 
 describe('baseline', () => {
   it('runs each installed scanner and saves projected results beside the run record', () => {
@@ -154,61 +150,12 @@ describe('baseline', () => {
 
 // region | Helpers
 
-/**
- * Builds tool dependencies whose `PATH` contains `commands`, under `/bin`, and that answer each scanner invocation from
- * the captured fixtures, writing gitleaks reports where the invocation asks. Every invocation is pushed to `calls`.
- */
-function buildFixtureTools(commands: readonly string[], calls: Invocation[]): ScanDependencies {
-  return {
-    git: () => {
-      throw new Error('git must not run');
-    },
-    which: (command) => (commands.includes(command) ? `/bin/${command}` : undefined),
-    runTool(invocation): ToolOutcome {
-      calls.push(invocation);
-      return answerInvocation(invocation);
-    },
-  };
-}
-
-/** Answers one invocation with the fixture output of the scanner that it names. */
-function answerInvocation(invocation: Invocation): ToolOutcome {
-  const words = [invocation.command, ...invocation.args].join(' ');
-  const success = (stdout: string): ToolOutcome => ({ exitCode: 0, stdout, stderr: '' });
-  if (words.includes('curl')) return success('');
-  if (words.includes('--version') || /\bversion$/.test(words)) {
-    if (words.includes('osv')) return success('osv-scanner version: 2.7.1\nosv-scalibr version: 0.5.3\n');
-    if (words.includes('hadolint')) return success('Haskell Dockerfile Linter 2.16.1\n');
-    if (words.includes('semgrep')) return success('1.189.0\n');
-    return success('v8.30.1\n');
-  }
-  if (words.includes('gitleaks') || invocation.args.includes('--redact')) {
-    const reportPath = invocation.args[invocation.args.indexOf('--report-path') + 1] ?? '';
-    const isTree = invocation.args.includes('dir');
-    writeFileSync(reportPath, JSON.stringify(readFixture(`gitleaks-8.30.1-${isTree ? 'dir' : 'git'}.json`)));
-    return success('');
-  }
-  if (words.includes('osv') || invocation.args.includes('--offline')) {
-    return { exitCode: 1, stdout: JSON.stringify(readFixture('osv-scanner-2.7.1.json')), stderr: '' };
-  }
-  if (invocation.args.includes('--no-fail')) return success(JSON.stringify(readFixture('hadolint-2.16.1.json')));
-  if (invocation.args.includes('--metrics')) return success(JSON.stringify(readSemgrepWithLines()));
-  return { spawnError: `unexpected invocation: ${words}` };
-}
-
 /** Builds a run directory whose record holds an export of the fixture tree, and a semgrep config file. */
 function prepareRun(): { runDir: string; cacheDir: string; config: string } {
   const scratch = makeScratchDir('security-baseline-');
   const config = path.join(scratch, 'rules.yml');
   writeFileSync(config, 'rules: []\n');
   return { runDir: withExport(path.join(scratch, 'run')), cacheDir: path.join(scratch, 'cache'), config };
-}
-
-/** Lists the text of every file under `directory`. */
-function readAllFiles(directory: string): string[] {
-  return readdirSync(directory, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => readFileSync(path.join(entry.parentPath, entry.name), 'utf8'));
 }
 
 /** Parses a JSON file. */
