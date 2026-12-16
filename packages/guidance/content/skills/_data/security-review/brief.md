@@ -1,5 +1,5 @@
 ---
-version: 1
+version: 2
 ---
 
 # Security review procedure
@@ -10,15 +10,20 @@ A run records the version of this brief that it followed, from the frontmatter a
 
 ## Inputs
 
+- **Purpose**: `review`, a review whose findings are delivered, or `rehearsal`, a run that gathers data about the procedure and does not deliver its findings. The purpose decides whether coverage is a gate (stage 3) and how the queue disposes of unread files (stage 5).
 - **Scope**: the paths that the review covers, relative to the repository root, and the paths that it excludes, such as generated code, vendored code, and fixtures.
-- **Commit**: the commit that the review reads. The run reads the tree at that commit and records its SHA in the run record and in every finding.
-- **Lenses**: a list of lens files, each named by its path relative to this brief. An entry may contain a `categories:` list of entry IDs that limits the pass to those entries; without one, the pass covers every entry of the lens.
+- **Commit**: the commit that the review reads. The run records its SHA in the run record and in every finding.
+- **Tree**: the commit's tree, limited to the scope and exported with `git archive <sha> -- <scope paths>` into a directory of the run's own. Every stage reads this tree, never the working directory, which can contain uncommitted changes and ignored files such as env files.
+- **Engagement constraints**: the limits that the engagement's terms set on the review, from the agreement or from the notes that cite it: scope exclusions, category limits, data-egress rules (what may leave the machine, and to where), and the definition of the protected data (whose data, and which classes of it). A run without an engagement records that it has none, and its protected data is every item of personal data in the scope.
+- **Lenses**: a list of lens files, each named by its path relative to this brief. An entry may contain a `categories:` list of entry IDs that limits the pass to those entries; without one, the pass covers every entry of the lens. An entry that has a limit may add a `passing:` list of entry IDs that the lens records only when it sees a flaw of that entry while it reads for the limited ones, without searching for it.
 
   ```yaml
   lenses:
     - lens: lenses/owasp-top-10.md
       categories: [A01, A05]
     - lens: lenses/owasp-llm-top-10.md
+      categories: [LLM01, LLM02]
+      passing: [LLM03, LLM05]
     - lens: lenses/supplementary.md
   ```
 
@@ -28,72 +33,134 @@ The library provides three lenses:
 - [OWASP Top 10 for LLM Applications](lenses/owasp-llm-top-10.md)
 - [Supplementary checks](lenses/supplementary.md), drawn from the OWASP ASVS and the CWE Top 25
 
+When two inputs conflict, the engagement constraints win over the run request, and the run request wins over this brief's defaults.
+
 ## Stages
+
+### 0. Reconcile the inputs
+
+- **Input**: the run request and the engagement's terms.
+- **Output**: the inputs that the run uses, each with its source: the engagement, the run request, or this brief.
+- **Run record**: the inputs, and each conflict with the side that won.
+
+Collect the engagement constraints, then compare each one with the run request: its scope, its lenses and their limits, its tools, and anything that it sends off the machine. Report each conflict to the reviewer, settle it by the precedence under Inputs, and record the outcome. A later request that changes an input, such as a decision relayed by another session, goes through the same comparison.
 
 ### 1. Baseline
 
-- **Input**: the scope and the commit.
-- **Output**: each scanner's results, saved as the tool wrote them.
-- **Run record**: for each tool, its name, its version, and the command that ran it.
+- **Input**: the tree, and the repository's history for the history scan.
+- **Output**: each scanner's results, saved redacted, each result beside its disposition.
+- **Run record**: for each tool, its name, its version, the command that ran it, and its result; each tool that did not run, with its reason.
 
-Run deterministic scanners locally. Use the repository's own copy of a tool when it has one, and otherwise the default below. Never send source code to a hosted service.
+Run deterministic scanners locally, over the tree. Use the repository's own copy of a tool when it has one, and otherwise the default below. Never send source code to a hosted service.
 
-| Scan                | Default                                      |
-| ------------------- | -------------------------------------------- |
-| Dependency audit    | The package manager's own audit command      |
-| Secret scan         | `gitleaks`, over the tree and the history    |
-| Static analysis     | `semgrep`, with local rules and metrics off  |
-| Container-file lint | `hadolint`, for each Dockerfile in the scope |
+| Scan                | Default                                                                       |
+| ------------------- | ----------------------------------------------------------------------------- |
+| Dependency audit    | `osv-scanner` against its offline database, for every lockfile in the scope   |
+| Secret scan         | `gitleaks --redact`, over the tree and the history                            |
+| Static analysis     | `semgrep`, with a local ruleset and metrics off                               |
+| Container-file lint | `hadolint`, for each Dockerfile in the scope                                  |
+| Personal data       | A pattern pass for the classes of the protected data, reporting file and line |
 
-The dependency audit sends the lockfile's package names and versions to the package registry, and never any source code. A scanner that cannot run is recorded with its reason, and the run continues.
+**Redaction.** Saved output never contains a matched secret, credential, or item of personal data. A tool that can print a matched value runs with its redaction option, such as gitleaks's `--redact`; for a tool that has none, such as semgrep with its matched lines, the run removes the matched text before saving the output. The personal-data pass records file, line, and class, and never the match.
 
-A scanner result is a lead for stage 3, not a finding.
+**Dependency audit.** The default audit runs offline in two steps: Fetch osv-scanner's offline database, then scan the lockfiles with networking off, so that the scan does not send any package name off the machine. The package manager's own audit, which sends the lockfile's package names and versions to the registry, is an option only where the engagement allows that egress.
+
+**Static analysis.** semgrep runs only on a ruleset stored locally. Without one, the run records static analysis as not run.
+
+**Missing tools.** A scanner that is not installed is fetched only when the engagement allows it, and only as a container image pinned by digest or through an ephemeral runner at a pinned version. Otherwise the run records it as not run, with its reason, and continues.
+
+**Reach beyond the scope.** A scanner whose reach exceeds the scope, such as the history scan, which covers every path and every commit, records each hit outside the scope as out of scope, with its path and its commit, and the hit does not become a lead.
+
+A scanner result is a lead for stage 3, not a finding. Each saved result sits beside its disposition (a lead, out of scope, or dismissed with its reason), so that a later reader of the output, such as another agent, does not raise a dismissed result again.
 
 ### 2. Map
 
-- **Input**: the scope, at the commit.
+- **Input**: the tree.
 - **Output**: the attack-surface map.
 - **Run record**: the map, and every flow that the agent could not trace to its end.
 
-Record, with file and line:
+The map has these headings, in this order. Each item is one line with its file and line.
 
-- Entry points: routes, handlers, commands, jobs, and message consumers.
-- Authentication and authorization boundaries: where an identity is established, and where each permission is checked.
-- Ingress of untrusted content: request data, uploaded files, third-party responses, and documents that an agent or a model reads.
-- Calls to language models: each call, what the prompt contains, and what reads the output.
-- Outbound data: what leaves the system, and where it goes.
+- **Entry points**: routes, handlers, commands, jobs, and message consumers.
+- **Authentication**: where an identity is established, and how a session carries it.
+- **Authorization**: where each permission is checked, and what it guards.
+- **Ingress**: untrusted content entering the system: request data, uploaded files, third-party responses, and documents that an agent or a model reads.
+- **Model calls**: a table with the columns `Call | Prompt contains | Output to`, one row per call to a language model.
+- **Outbound**: what leaves the system, and where it goes.
+- **Data stores and SQL**: each store, and each site that builds a query from input.
+- **Shell**: each site that runs a process or a shell command.
+- **Not traced**: each flow that the agent could not follow to its end, and where it stopped.
+
+The run may delegate the map to several agents, and by default splits it by layer, such as the client, the server, and a batch or pipeline layer. A merge then joins the agents' reports under the headings above, and joins both halves of each boundary that crosses layers, such as a control that the client hides and the server check that enforces it, so that neither half is left as the other agent's part.
 
 Build the map before any lens pass. A pass per category misses a flaw that spans a data flow; the map is what lets each lens follow one.
 
 ### 3. Lens passes
 
 - **Input**: the map, the baseline results, and one lens with its category limit.
-- **Output**: one report per lens, containing its findings and a `Files read` list of repository-relative paths.
-- **Run record**: each lens's standard, edition, category limit, and report.
+- **Output**: one report per lens and batch, then the merged findings.
+- **Run record**: each lens's standard, edition, category limit, batches, and reports; the coverage result; and the merge.
 
-Dispatch one read-only subagent per lens. Each one reads the code against the map, entry by entry, with the scanner results as leads. A lens does not see another lens's report.
+**Batches.** Split each lens's pass into batches of files, by directory, each small enough for one agent to read every file in it. Dispatch one read-only subagent per batch. Each one gets the map and the scanner leads, reads its batch against the lens, entry by entry, and may follow a flow into files outside its batch, so that the split does not hide a flaw that spans batches. A lens does not see another lens's reports.
+
+**Reading.** A file counts as read when the agent opened it and read it through. A search hit, or a read of a few lines around one, does not count. A lens may set priorities, such as the map's points to close first; they decide the order and the depth of reading, never whether a file is read. The agent records a flaw of an entry in the lens's `passing:` list only when it meets one while reading, and marks the finding as seen in passing.
+
+**Report.** Each report has these headings, in this order:
+
+- **Findings**: a table with the columns `ID | Label | Severity (L×I) | Location | Confidence`, then a detail block per finding with the flaw, the attack path, and the fix.
+- **Entries without findings**: each entry of the limit that the agent checked and found clean.
+- **Scanner leads dismissed**: each lead, and the reason that it does not apply.
+- **Not traced**: each flow that the agent could not follow to its end.
+- **Files read**: the repository-relative path of each file that the agent read, as defined above.
+- **Search hits only**: each file that the agent saw only through a search hit.
+
+**Coverage gate.** When the purpose is `review`, the stage ends only once every file that [Coverage](#coverage) counts appears in some report's `Files read` list; the run dispatches further batches for the files that remain. When the purpose is `rehearsal`, the remaining files go to the queue, per [Coverage](#coverage).
+
+**Merge.** Before stage 4, the run joins the findings that report one flaw at one location, from any lenses or batches, into one item. The item takes the standard's label, per the [finding schema](#finding-schema), lists the findings that it merges, and keeps each severity when they differ. Stage 4 and the queue take the merged items.
 
 ### 4. Refutation
 
-- **Input**: each finding, without the lens's report or reasoning.
-- **Output**: for each finding, the refuter's argument against it and a verdict: upheld or disputed.
-- **Run record**: each argument and verdict.
+- **Input**: for each merged item, its label, its severity (each severity, when the merged findings differ), its location, and the flaw in one sentence. The refuter does not see the lenses' confidence, reasoning, or reports.
+- **Output**: for each item, the refuter's argument against it, a verdict (upheld or disputed), and the severity that the refuter would assign.
+- **Run record**: each argument, verdict, and severity.
 
-An agent that did not produce the finding argues against it from the code. Refutation never removes a finding: A disputed finding goes to the review queue with both arguments.
+An agent that did not produce the finding argues against it from the code. Refutation never removes a finding: A disputed finding goes to the review queue with both arguments. An argument that rests on a library's behaviour that the refuter recalls rather than reads in the code is marked as from memory, so that the reviewer can weigh it.
 
 ### 5. Human review
 
 - **Input**: the review queue, which contains every item that a trigger below names.
 - **Output**: the reviewer's disposition of each item: confirmed, rejected, or changed in severity, with a reason.
-- **Run record**: each disposition and its reviewer.
+- **Run record**: each disposition and its reviewer, and whether the reviewer accepted the run's recommendation.
 
-A person disposes of the queue. A finding is not final before that person confirms it.
+A person disposes of the queue. A finding is not final before that person confirms it. The run may recommend a disposition for each item, so that the reviewer can accept a batch as recommended.
+
+The queue has one row type per trigger, each with the fields that the reviewer needs to dispose of it:
+
+| Row                  | Fields                                                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Finding              | The flaw in one line, the lens's and the refuter's severities side by side, the refuter's argument in one clause, and the recommendation |
+| Dismissed lead       | The tool, the rule or advisory, and the reason that it does not apply                                                                    |
+| Untraced flow        | Where the trace stopped, the findings that depend on it, and whether a targeted read would close it                                      |
+| Sensitive code       | The files that handle authentication, sessions, authorization, cryptography, or secrets, and the findings and agents that read them      |
+| Coverage (rehearsal) | The unread files grouped by directory, the count in each group, and the reason that they went unread                                     |
+
+A severity that depends on a condition states the condition in words, such as which victim makes the impact high, rather than as a bare product.
 
 ### 6. Report
 
-- **Input**: the confirmed findings and the run record.
-- **Output**: the report: findings grouped by their label, a risk matrix in the form of the severity grid below, the coverage list, and the run record.
+- **Input**: the disposed queue and the run record.
+- **Output**: the report.
 - **Run record**: the report's path.
+
+The report has these headings, in this order:
+
+- A header paragraph that names the commit, the brief's version, and the run's purpose, and marks a rehearsal's report as not deliverable.
+- **Findings, by label**: one table per label, with the columns `Item | Entry | Severity | Location`, the OWASP labels first, then the supplementary label.
+- **Risk matrix**: the severity grid below, with item IDs in its cells.
+- **Coverage**: the coverage result, and in a rehearsal its disposition.
+- **Other queue items, as disposed**: each item that is not a finding, with its disposition.
+
+When the engagement defines its own deliverable format, that format overrides these headings and this order.
 
 ## Finding schema
 
@@ -137,8 +204,9 @@ A product of 9 is critical, 6 is high, 3 or 4 is medium, and 1 or 2 is low. Prod
 
 The run halts and notifies the reviewer, before it continues to the next stage, when it finds:
 
-- A critical finding.
-- A secret, a credential, or an item of personal data.
+- A critical finding that stage 3 shows to be reachable. A finding that rests on a dependency advisory alone, however high its score, does not stop the run until a lens shows the vulnerable code reachable.
+- A secret or a credential.
+- An item of the protected data, as the engagement constraints define it. Personal data outside that definition, such as data of people whom the engagement does not protect, is recorded as a lead rather than a stop.
 
 The note for a secret, a credential, or an item of personal data names its file and line, never its value. The same rule holds for every output of the run: A report, a finding, or a record never repeats the value.
 
@@ -150,11 +218,14 @@ The run adds each of these to the review queue, whether or not a lens reported a
 - A finding that the refuter disputed, or that a lens marked below high confidence.
 - A scanner result that an agent dismissed.
 - A flow that an agent could not trace to its end.
-- An in-scope file that is absent from every lens's `Files read` list.
+- In a rehearsal, the unread files that [Coverage](#coverage) lists, as one grouped item.
 
 ## Coverage
 
-The run lists the in-scope files that are absent from every lens's `Files read` list. Each one is a human-review trigger.
+The run computes coverage at the end of stage 3, over the in-scope files that a lens can read as text: Those absent from every report's `Files read` list are unread. Lockfiles, which the stage 1 audit covers, and binary files, such as images and fonts, are outside coverage; the run record lists them, each with that reason. A file in a `Search hits only` list and in no `Files read` list is unread.
+
+- In a review, coverage is a gate: Stage 3 does not end while any file is unread.
+- In a rehearsal, the unread files go to the queue as one item, grouped by directory, with the count in each group and the reason that the files went unread: a property of the files, or a choice that the run made. The reviewer disposes of each group rather than each file.
 
 ## Lens files
 
