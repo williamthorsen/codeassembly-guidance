@@ -147,7 +147,7 @@ Name a blocker `#N` when its URL has the same `owner/repo` as the ticket's, and 
 
 **A file.** A ticket artifact copies a remote ticket, so a ticket that resolved from a file is checked against the remote ticket that its frontmatter `ticket_ref` names, resolved per [shorthand reference resolution](#shorthand-reference-resolution). A file without a `ticket_ref` is not checked. [Comments](#comments) reads the same remote ticket's comments.
 
-**Linear.** Request the issue with its relations (on `get_issue`, `includeRelations: true`). Each entry of `relations.blockedBy` names a blocker by its identifier (`id`) and `title`, without its status, so read each blocker's `statusType` with a second request. A blocker is open while its `statusType` is neither `completed` nor `canceled`. Name it by its identifier and title.
+**Linear.** Request the issue's `relations` field, in the same field selection as the fetch's fields when both come from one call: On `get_issue`, a nonempty `fields` selection overrides the include options, so `includeRelations: true` beside it returns no relations. Each entry of `relations.blockedBy` names a blocker by its identifier (`id`) and `title`, without its status, so request each blocker's `statusType` field with a second request. A blocker is open while its `statusType` is neither `completed` nor `canceled`. Name it by its identifier and title.
 
 **Other sources.** A ticket that resolved from plain text or from another platform is not checked, and the skill says nothing about blockers. Because a project hosted on Bitbucket keeps its tickets in Jira, its tickets are checked as Jira tickets.
 
