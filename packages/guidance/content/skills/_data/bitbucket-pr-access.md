@@ -1,15 +1,15 @@
 # Bitbucket pull-request access
 
-Single access path for every skill that touches a Bitbucket pull request, whether it reads, creates, comments on, or merges one: `review-bb-pr`, `create-bitbucket-pr`, `merge-pr`, `merge-bb-pr`, and the review skills that post findings. One named tool and one field vocabulary keep them from each restating an access cascade or re-deriving the repository's coordinates.
+Single access path for every skill that touches a Bitbucket pull request, whether it reads, creates, comments on, or merges one: `review-bb-pr`, `create-bitbucket-pr`, `merge-pr`, `merge-bb-pr`, and the review skills that post findings. Named tools and one field vocabulary keep them from each restating an access cascade or re-deriving the repository's coordinates.
 
-## The tool
+## The tools
 
-Every Bitbucket read and every Bitbucket write goes through the `bitbucketPullRequest` MCP tool, addressed by an `action` plus the coordinates below. A skill does not call a REST endpoint or a CLI, and it does not configure a credential: The tool manages its own connection, so a skill never reads an environment variable, a keychain entry, or a token file.
+Every read and every write of a pull request goes through the `bitbucketPullRequest` MCP tool, and every read of a pipeline goes through the `bitbucketPipeline` MCP tool. Each is addressed by an `action` plus the coordinates below. A skill does not call a REST endpoint or a CLI, and it does not configure a credential: The tools manage their own connection, so a skill never reads an environment variable, a keychain entry, or a token file.
 
-When the tool is not connected, stop with a stated reason naming it and the manual step that the caller can take instead. Do not fall back to another client; none is supported.
+When a tool that the step needs is not connected, stop with a stated reason naming it and the manual step that the caller can take instead. Do not fall back to another client; none is supported.
 
 ```
-The `bitbucketPullRequest` MCP tool is not connected, and it is the only Bitbucket access path. Connect the Bitbucket MCP server and re-run, or {manual step} in the Bitbucket UI.
+The `{tool}` MCP tool is not connected, and it is the only access path for this Bitbucket step. Connect the Bitbucket MCP server and re-run, or {manual step} in the Bitbucket UI.
 ```
 
 ## Coordinates
@@ -63,6 +63,14 @@ q: 'source.branch.name = "{branch}"'
 Take the single result's `id` and `links.html.href`. [PR source resolution](pr-source-resolution.md#stored-pr-url) persists the URL, so a discovery that yielded only the id would leave the caller to construct it. More than one open pull request from one source branch is possible; when the list returns several, ask which one rather than picking the first. An empty list means that the branch does not have an open pull request.
 
 This is the Bitbucket counterpart of `gh pr view` without an argument, which [PR source resolution](pr-source-resolution.md#runtime-resolution-path-add-change-record-review-pr-merge-pr) uses when neither an explicit argument nor a stored URL supplied the pull request.
+
+## A pull request's pipelines
+
+A draft pull request triggers the repository's pull-request pipelines, as a ready one does, unless the pipeline definition opts out.
+
+To find a pull request's builds, call `bitbucketPipeline` with `action: "list"` and keep each build whose `target.pullrequest.id` equals the pull request's `id`. Wait for those builds, and never start a run by hand to stand in for them: The tool does not have an action that stops a run, so a manual run of the same pull-request selector duplicates the pull request's builds and runs to its end.
+
+A listing taken right after the pull request is created can predate its builds. An empty result is a reason to list again, not evidence that no build will run.
 
 ## Merging a pull request
 

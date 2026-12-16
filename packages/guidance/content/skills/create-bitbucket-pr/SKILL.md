@@ -25,13 +25,13 @@ This skill receives the following inputs from the orchestrator:
 
 ### 1. Create the pull request
 
-Call `action: "create"` on the tool named in [Bitbucket pull-request access](../_data/bitbucket-pr-access.md). The pull-request URL does not exist yet, so the coordinates come from that document's second source, the git remote.
+Call `action: "create"` on the pull-request tool named in [Bitbucket pull-request access](../_data/bitbucket-pr-access.md). The pull-request URL does not exist yet, so the coordinates come from that document's second source, the git remote.
 
 - **Title**: Use `title` as provided.
 - **Description**: Use `body` as provided.
 - **Source branch**: Use the current branch, `git rev-parse --abbrev-ref HEAD`. The action requires it, and the delegate interface does not have a head-branch input.
 - **Destination branch**: Use `base_branch`.
-- **Draft/WIP**: When `initial_state` is `draft`, create as draft if the platform supports it. When it is `ready`, create an open pull request.
+- **Draft/WIP**: When `initial_state` is `draft`, create as draft if the platform supports it. When it is `ready`, create an open pull request. A draft runs the repository's pull-request pipelines too: Find and wait for its builds per [A pull request's pipelines](../_data/bitbucket-pr-access.md#a-pull-requests-pipelines), and never start a run by hand.
 
 ### 2. Report every label as skipped
 

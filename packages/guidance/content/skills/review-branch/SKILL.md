@@ -477,11 +477,11 @@ The option set depends on whether the review covers a pull request. Select the v
 
 #### Options: PR variant (review-pr)
 
-| #   | Emoji | Option                        | Description                                                                                                                                                                                                             |
-| --- | ----- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | 📋    | Post findings on the PR       | Post the findings as comments anchored to file and line. On Bitbucket, use the tool named in [Bitbucket pull-request access](../_data/bitbucket-pr-access.md); GitHub does not have a posting mechanism yet (see #1018) |
-| 2   | 🚀    | Implement directly and commit | Fix the findings in this session and commit the fix                                                                                                                                                                     |
-| 3   | 🎫    | Create a follow-up ticket     | Spin the separable findings into their own ticket, per `scope-and-deferral.md`; the next matching rule decides the rest                                                                                                 |
+| #   | Emoji | Option                        | Description                                                                                                                                                                                                                          |
+| --- | ----- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | 📋    | Post findings on the PR       | Post the findings as comments anchored to file and line. On Bitbucket, use the pull-request tool named in [Bitbucket pull-request access](../_data/bitbucket-pr-access.md); GitHub does not have a posting mechanism yet (see #1018) |
+| 2   | 🚀    | Implement directly and commit | Fix the findings in this session and commit the fix                                                                                                                                                                                  |
+| 3   | 🎫    | Create a follow-up ticket     | Spin the separable findings into their own ticket, per `scope-and-deferral.md`; the next matching rule decides the rest                                                                                                              |
 
 #### Output format
 
