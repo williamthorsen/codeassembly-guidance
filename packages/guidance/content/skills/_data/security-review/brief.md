@@ -76,17 +76,23 @@ A scanner result is a lead for stage 3, not a finding. Each saved result sits be
 
 ### 2. Map
 
-- **Input**: the scope, at the commit.
+- **Input**: the tree.
 - **Output**: the attack-surface map.
 - **Run record**: the map, and every flow that the agent could not trace to its end.
 
-Record, with file and line:
+The map has these headings, in this order. Each item is one line with its file and line.
 
-- Entry points: routes, handlers, commands, jobs, and message consumers.
-- Authentication and authorization boundaries: where an identity is established, and where each permission is checked.
-- Ingress of untrusted content: request data, uploaded files, third-party responses, and documents that an agent or a model reads.
-- Calls to language models: each call, what the prompt contains, and what reads the output.
-- Outbound data: what leaves the system, and where it goes.
+- **Entry points**: routes, handlers, commands, jobs, and message consumers.
+- **Authentication**: where an identity is established, and how a session carries it.
+- **Authorization**: where each permission is checked, and what it guards.
+- **Ingress**: untrusted content entering the system: request data, uploaded files, third-party responses, and documents that an agent or a model reads.
+- **Model calls**: a table with the columns `Call | Prompt contains | Output to`, one row per call to a language model.
+- **Outbound**: what leaves the system, and where it goes.
+- **Data stores and SQL**: each store, and each site that builds a query from input.
+- **Shell**: each site that runs a process or a shell command.
+- **Not traced**: each flow that the agent could not follow to its end, and where it stopped.
+
+The run may delegate the map to several agents, and by default splits it by layer, such as the client, the server, and a batch or pipeline layer. A merge then joins the agents' reports under the headings above, and joins both halves of each boundary that crosses layers, such as a control that the client hides and the server check that enforces it, so that neither half is left as the other agent's part.
 
 Build the map before any lens pass. A pass per category misses a flaw that spans a data flow; the map is what lets each lens follow one.
 
