@@ -14,9 +14,11 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { type FlagSpec, scanFlags } from '../lib/parse-flags.ts';
-import { runBaseline } from './baseline.ts';
+import { runBaseline, saveResults } from './baseline.ts';
 import { CommandError } from './command-error.ts';
+import { disposeLead } from './dispose.ts';
 import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
+import { parseClasses, scanPersonalData } from './personal-data.ts';
 import { readRunRecord, stampStage, updateRunRecord } from './run-record.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
 import { STAGE_NUMBERS, type StageNumber } from './schemas.ts';
@@ -33,18 +35,24 @@ export interface CommandContext {
 /** A command's result: a success payload, or a structured failure that the helper reports at exit 1. */
 export type CommandResult = { ok: false; error: string; message: string } | ({ ok: true } & Record<string, unknown>);
 
+/** The name under which the personal-data pass is recorded among the baseline's tools. */
+const PERSONAL_DATA_TOOL = 'personal-data';
+
 /** The directory that holds osv-scanner's offline databases when `--cache-dir` is not given. */
 export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'assess-security', 'osv-db');
 
-const COMMANDS = ['baseline', 'clock', 'export'] as const;
+const COMMANDS = ['baseline', 'clock', 'dispose-lead', 'export', 'pii-scan'] as const;
 
 type FlagName =
   | 'allow-fetch'
   | 'cache-dir'
+  | 'class'
   | 'commit'
   | 'event'
   | 'exclude'
+  | 'id'
   | 'out'
+  | 'reason'
   | 'root'
   | 'run-dir'
   | 'scope'
@@ -52,15 +60,18 @@ type FlagName =
   | 'stage'
   | 'tool';
 
-const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['exclude', 'scope', 'tool']);
+const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['class', 'exclude', 'scope', 'tool']);
 
 const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'allow-fetch', takesValue: false },
   { name: 'cache-dir', takesValue: true },
+  { name: 'class', takesValue: true },
   { name: 'commit', takesValue: true },
   { name: 'event', takesValue: true },
   { name: 'exclude', takesValue: true },
+  { name: 'id', takesValue: true },
   { name: 'out', takesValue: true },
+  { name: 'reason', takesValue: true },
   { name: 'root', takesValue: true },
   { name: 'run-dir', takesValue: true },
   { name: 'scope', takesValue: true },
@@ -100,8 +111,12 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
         return runBaselineCommand(flags, context);
       case 'clock':
         return runClock(flags, context);
+      case 'dispose-lead':
+        return runDisposeLead(flags, context);
       case 'export':
         return runExport(flags, context);
+      case 'pii-scan':
+        return runPiiScan(flags, context);
       default:
         throw new CommandError('invalid-args', `expected a command (${COMMANDS.join(', ')}), got "${command ?? ''}"`);
     }
@@ -159,6 +174,13 @@ function runClock(flags: ParsedFlags, context: CommandContext): CommandResult {
   return { ok: true, stage, event, time: record.stages[stage]?.[event] };
 }
 
+/** Marks the saved result `--id` as dismissed with `--reason`. */
+function runDisposeLead(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const runDir = resolveRunDir(flags, context);
+  const result = disposeLead(runDir, readRunRecord(runDir), readRequired(flags, 'id'), readRequired(flags, 'reason'));
+  return { ok: true, id: result.id, tool: result.tool, disposition: result.disposition };
+}
+
 /** Exports the scoped tree at `--commit` into `--out` and records it in the run record. */
 function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = resolveRunDir(flags, context);
@@ -172,6 +194,45 @@ function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
   );
   updateRunRecord(runDir, (record) => ({ ...record, export: exported }));
   return { ok: true, commit: exported.commit, out, files: exported.files.length };
+}
+
+/** Scans the exported tree for the `--class` classes of personal data and records the tool in the run record. */
+function runPiiScan(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const runDir = resolveRunDir(flags, context);
+  const classes = parseClasses(flags.get('class') ?? []);
+  const record = readRunRecord(runDir);
+  if (record.export === undefined) {
+    throw new CommandError('missing-export', 'the run record has no export; run `export` first');
+  }
+  if (record.baseline?.tools.some((tool) => tool.name === PERSONAL_DATA_TOOL) === true) {
+    throw new CommandError('invalid-args', 'the run record already has a personal-data scan; use a new run directory');
+  }
+  const scan = scanPersonalData(record.export, classes);
+  const output = saveResults(runDir, PERSONAL_DATA_TOOL, scan.findings);
+  const skipped = `skipped ${scan.skippedBinary} binary, ${scan.skippedLarge} large, and ${scan.skippedLinks} linked files`;
+  updateRunRecord(runDir, (current) => ({
+    ...current,
+    baseline: {
+      tools: [
+        ...(current.baseline?.tools ?? []),
+        {
+          name: PERSONAL_DATA_TOOL,
+          version: null,
+          route: 'assess-security pii-scan',
+          commands: [],
+          status: 'ran',
+          reason: null,
+          detail: `classes: ${classes.join(', ')}; ${skipped}`,
+          results: scan.findings.length,
+          output,
+        },
+      ],
+    },
+  }));
+  const counts = Object.fromEntries(
+    classes.map((dataClass) => [dataClass, scan.findings.filter((finding) => finding.rule === dataClass).length]),
+  );
+  return { ok: true, results: scan.findings.length, counts, output };
 }
 
 // region | Helpers
