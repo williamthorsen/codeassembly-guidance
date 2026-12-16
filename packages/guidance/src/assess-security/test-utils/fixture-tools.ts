@@ -6,7 +6,8 @@ import { readFixture, readSemgrepWithLines } from './scanner-fixtures.ts';
 
 /**
  * Builds tool dependencies whose `PATH` contains `commands`, under `/bin`, and that answer each scanner invocation from
- * the captured fixtures, writing gitleaks reports where the invocation asks. Every invocation is pushed to `calls`.
+ * the captured fixtures, writing gitleaks reports and downloaded databases where the invocation asks. Every
+ * invocation is pushed to `calls`.
  */
 export function buildFixtureTools(commands: readonly string[], calls: Invocation[]): ScanDependencies {
   return {
@@ -26,7 +27,10 @@ export function buildFixtureTools(commands: readonly string[], calls: Invocation
 /** Answers one invocation with the fixture output of the scanner that it names. */
 function answerInvocation(invocation: Invocation): ToolOutcome {
   const words = [invocation.command, ...invocation.args].join(' ');
-  if (words.includes('curl')) return buildSuccess('');
+  if (words.includes('curl')) {
+    writeFileSync(invocation.args[invocation.args.indexOf('--output') + 1] ?? '', '');
+    return buildSuccess('');
+  }
   if (words.includes('--version') || /\bversion$/.test(words)) {
     if (words.includes('osv')) return buildSuccess('osv-scanner version: 2.7.1\nosv-scalibr version: 0.5.3\n');
     if (words.includes('hadolint')) return buildSuccess('Haskell Dockerfile Linter 2.16.1\n');

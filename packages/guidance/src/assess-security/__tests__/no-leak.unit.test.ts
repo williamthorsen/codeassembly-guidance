@@ -13,6 +13,7 @@ import { readAllFiles } from '../test-utils/read-all-files.ts';
 import { FIXTURE_ROOT, PLANTED_VALUES } from '../test-utils/scanner-fixtures.ts';
 
 const PLANTED_PERSONAL_DATA = ['jane.doe@example.org', '+1 (604) 555-0147', '4111 1111 1111 1111', '81.2.69.160'];
+const PLANTED_PASSWORD = 'hunter2-plain-yaml';
 
 describe('every command', () => {
   it('prints and saves none of the planted secrets, personal data, or author details', () => {
@@ -34,6 +35,8 @@ describe('every command', () => {
       run('dispose-lead', '--id', 'personal-data-01', '--reason', 'a test fixture'),
       run('show', '--file', 'app/config.js'),
       run('show', '--file', 'app/contacts.txt'),
+      run('show', '--file', 'app/.env.example'),
+      run('show', '--file', 'app/settings.yml'),
       run('clock', '--stage', '1', '--event', 'end'),
     ];
 
@@ -48,7 +51,9 @@ describe('every command', () => {
       'phone',
     ]);
     const written = [...outputs.map((output) => JSON.stringify(output)), ...readAllFiles(runDir)].join('\n');
-    for (const value of [...PLANTED_VALUES, ...PLANTED_PERSONAL_DATA]) expect(written).not.toContain(value);
+    for (const value of [...PLANTED_VALUES, ...PLANTED_PERSONAL_DATA, PLANTED_PASSWORD]) {
+      expect(written).not.toContain(value);
+    }
   });
 });
 
@@ -64,19 +69,29 @@ function recordExport(runDir: string, tree: string): void {
       scope: ['app'],
       exclude: [],
       out: tree,
-      files: ['app/Dockerfile', 'app/config.js', 'app/contacts.txt', 'app/package-lock.json', 'app/run.js'],
+      files: [
+        'app/.env.example',
+        'app/Dockerfile',
+        'app/config.js',
+        'app/contacts.txt',
+        'app/package-lock.json',
+        'app/run.js',
+        'app/settings.yml',
+      ],
     },
   }));
 }
 
-/** Writes an exported tree that contains a planted secret and one item of each class of personal data. */
+/** Writes an exported tree that contains planted secrets, quoted and unquoted, and each class of personal data. */
 function writeTree(tree: string): string {
   mkdirSync(path.join(tree, 'app'), { recursive: true });
+  writeFileSync(path.join(tree, 'app', '.env.example'), `AWS_SECRET_ACCESS_KEY=${PLANTED_VALUES[4] ?? ''}\n`);
   writeFileSync(path.join(tree, 'app', 'Dockerfile'), 'FROM node:latest\n');
   writeFileSync(path.join(tree, 'app', 'config.js'), `const api_key = "${PLANTED_VALUES[3] ?? ''}";\n`);
   writeFileSync(path.join(tree, 'app', 'contacts.txt'), `${PLANTED_PERSONAL_DATA.join('\n')}\n`);
   writeFileSync(path.join(tree, 'app', 'package-lock.json'), '{}\n');
   writeFileSync(path.join(tree, 'app', 'run.js'), 'eval(input);\n');
+  writeFileSync(path.join(tree, 'app', 'settings.yml'), `database:\n  password: ${PLANTED_PASSWORD}\n`);
   return tree;
 }
 

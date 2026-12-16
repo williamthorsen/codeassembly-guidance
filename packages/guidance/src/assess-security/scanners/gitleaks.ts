@@ -87,6 +87,24 @@ export function projectGitleaks(report: unknown, scan: 'history' | 'tree', conte
 
 // region | Helpers
 
+/**
+ * Returns the paths that git needs to read the repository's history: the root, and the common git directory when it
+ * lies outside the root, as it does for a linked worktree or a submodule.
+ */
+function findGitPaths(context: ScanContext): string[] {
+  try {
+    const common = context.dependencies
+      .git(['rev-parse', '--path-format=absolute', '--git-common-dir'], context.root)
+      .trim();
+    if (common === '') return [context.root];
+    const relative = path.relative(context.root, common);
+    const isInside = !relative.startsWith('..') && !path.isAbsolute(relative);
+    return isInside ? [context.root] : [context.root, common];
+  } catch {
+    return [context.root];
+  }
+}
+
 /** Returns the oldest commit that `git log -L` lists for the hit's lines, or null with the reason that it failed. */
 function findIntroducingCommit(
   hit: z.infer<typeof GitleaksFindingSchema>,
@@ -136,7 +154,7 @@ function runScan(
       '--log-level',
       'error',
     ],
-    { mounts: buildMounts(context, [target]) },
+    { mounts: buildMounts(context, scan === 'history' && route.kind === 'image' ? findGitPaths(context) : [target]) },
   );
   const { outcome } = runInvocation(invocation, context, commands);
   if (!('exitCode' in outcome) || outcome.exitCode !== 0) return { failure: describeOutcome(outcome) };

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { z } from 'zod';
@@ -151,7 +151,7 @@ function ecosystemOf(file: string): string {
 
 /**
  * Downloads each ecosystem's offline database into the cache, keeping one that is already there, and returns a note
- * per ecosystem.
+ * per ecosystem. A download is renamed into place only once curl succeeds, so an interrupted one is not reused.
  */
 function fetchDatabases(
   ecosystems: readonly string[],
@@ -168,6 +168,7 @@ function fetchDatabases(
     const curl = context.dependencies.which('curl');
     if (curl === undefined) return { failure: 'curl is not available to download the offline database' };
     mkdirSync(path.dirname(file), { recursive: true });
+    const partial = `${file}.partial`;
     const { outcome } = runInvocation(
       {
         command: curl,
@@ -177,7 +178,7 @@ function fetchDatabases(
           '--show-error',
           '--location',
           '--output',
-          file,
+          partial,
           `${DATABASE_BASE_URL}/${ecosystem}/all.zip`,
         ],
         env: {},
@@ -186,8 +187,10 @@ function fetchDatabases(
       commands,
     );
     if (!('exitCode' in outcome) || outcome.exitCode !== 0) {
+      rmSync(partial, { force: true });
       return { failure: `downloading the ${ecosystem} database ${describeOutcome(outcome)}` };
     }
+    renameSync(partial, file);
     notes.push(`${ecosystem} downloaded`);
   }
   return { notes };

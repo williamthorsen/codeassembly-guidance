@@ -190,13 +190,20 @@ function runDisposeLead(flags: ParsedFlags, context: CommandContext): CommandRes
   return { ok: true, id: result.id, tool: result.tool, disposition: result.disposition };
 }
 
-/** Exports the scoped tree at `--commit` into `--out` and records it in the run record. */
+/** Exports the scoped tree at `--commit` into `--out`, outside the run directory, and records it in the run record. */
 function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = resolveRunDir(flags, context);
   const root = path.resolve(context.root, readSingle(flags, 'root') ?? '.');
   const out = path.resolve(context.root, readRequired(flags, 'out'));
+  const fromRunDir = path.relative(runDir, out);
+  if (!fromRunDir.startsWith('..') && !path.isAbsolute(fromRunDir)) {
+    throw new CommandError('invalid-args', '--out may not be the run directory or inside it');
+  }
   const scope = flags.get('scope') ?? [];
   if (scope.length === 0 || scope.includes('')) throw new CommandError('invalid-args', '--scope is required');
+  if (readRunRecord(runDir).export !== undefined) {
+    throw new CommandError('invalid-args', 'the run record already has an export; use a new run directory');
+  }
   const exported = exportTree(
     { root, commit: readRequired(flags, 'commit'), scope, exclude: flags.get('exclude') ?? [], out },
     context.tree,

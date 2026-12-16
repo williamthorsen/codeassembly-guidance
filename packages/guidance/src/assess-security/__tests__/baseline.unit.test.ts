@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -68,6 +68,35 @@ describe('baseline', () => {
     expect(scan?.env).toEqual({ OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: cacheDir });
   });
 
+  it('keeps an interrupted database download out of the cache, and downloads again on the next run', () => {
+    const { runDir, cacheDir } = prepareRun();
+    const fixtureTools = buildFixtureTools(['curl', 'osv-scanner'], []);
+    const interrupted: ScanDependencies = {
+      ...fixtureTools,
+      runTool(invocation, scratch) {
+        if (invocation.command !== '/bin/curl') return fixtureTools.runTool(invocation, scratch);
+        writeFileSync(invocation.args[invocation.args.indexOf('--output') + 1] ?? '', 'partial');
+        return { exitCode: 18, stdout: '', stderr: '' };
+      },
+    };
+
+    runCli(['baseline', '--run-dir', runDir, '--cache-dir', cacheDir], buildContext('/nowhere', { scan: interrupted }));
+    const retried = prepareRun().runDir;
+    runCli(
+      ['baseline', '--run-dir', retried, '--cache-dir', cacheDir],
+      buildContext('/nowhere', { scan: buildFixtureTools(['curl', 'osv-scanner'], []) }),
+    );
+
+    expect(readRunRecord(runDir).baseline?.tools.find((tool) => tool.name === 'osv-scanner')).toMatchObject({
+      status: 'failed',
+      reason: 'downloading the npm database exited with code 18',
+    });
+    expect(readdirSync(path.join(cacheDir, 'osv-scalibr', 'npm'))).toEqual(['all.zip']);
+    expect(readRunRecord(retried).baseline?.tools.find((tool) => tool.name === 'osv-scanner')?.detail).toBe(
+      'offline databases: npm downloaded',
+    );
+  });
+
   it('runs a fetched scanner image without a network', () => {
     const { runDir, cacheDir } = prepareRun();
     const calls: Invocation[] = [];
@@ -80,6 +109,24 @@ describe('baseline', () => {
     const containerRuns = calls.filter((call) => call.command === 'docker');
     expect(containerRuns.length).toBeGreaterThan(0);
     for (const call of containerRuns) expect(call.args.slice(0, 4)).toEqual(['run', '--rm', '--network', 'none']);
+  });
+
+  it.each([
+    ['outside the root, as for a linked worktree', '/repos/main/.git', true],
+    ['inside the root', `${FIXTURE_ROOT}/.git`, false],
+  ])('mounts the common git directory for the history scan in an image when it is %s', (_label, common, mounted) => {
+    const { runDir, cacheDir } = prepareRun();
+    const calls: Invocation[] = [];
+    const tools: ScanDependencies = { ...buildFixtureTools(['docker'], calls), git: () => `${common}\n` };
+
+    runCli(
+      ['baseline', '--run-dir', runDir, '--cache-dir', cacheDir, '--allow-fetch'],
+      buildContext('/nowhere', { scan: tools }),
+    );
+
+    const history = calls.find((call) => call.args.includes('git') && call.args.includes('--redact'));
+    expect(history?.args.includes(`${common}:${common}:ro`)).toBe(mounted);
+    expect(history?.args).toContain(`${FIXTURE_ROOT}:${FIXTURE_ROOT}:ro`);
   });
 
   it('records each missing scanner as not run, with its reason, and fetches nothing', () => {

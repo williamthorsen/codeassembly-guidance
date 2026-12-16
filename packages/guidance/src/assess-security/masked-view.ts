@@ -14,7 +14,7 @@ export interface MaskedLine {
   text: string;
 }
 
-/** A range of lines of an exported file, with every literal, email, and long digit run masked. */
+/** A range of lines of an exported file, masked by `maskSource`. */
 export interface MaskedView {
   file: string;
   totalLines: number;
@@ -48,10 +48,12 @@ export function showMasked(exported: ExportRecord, file: string, from: number, t
 }
 
 /**
- * Masks a source text line by line. Each string literal's content becomes `«str:{length}»`, each email outside a
- * literal `«email@{domain}»`, and each run of seven or more digits `«digits:{count}»`. A literal opened by a
- * backtick or a triple quote continues onto later lines; a literal opened by a single or double quote ends at its
- * line's end, so an apostrophe in prose masks the rest of its line only.
+ * Masks a source text line by line. Each string literal's content becomes `«str:{length}»`. Outside a literal, the
+ * unquoted value assigned to a key whose name suggests a secret becomes `«value:{length}»`, a URL's credentials
+ * `«userinfo»`, each token that looks generated `«token:{length}»`, each email `«email@{domain}»`, and each run
+ * of seven or more digits `«digits:{count}»`. A literal opened by a backtick or a triple quote continues onto later
+ * lines; a literal opened by a single or double quote ends at its line's end, so an apostrophe in prose masks the
+ * rest of its line only.
  */
 export function maskSource(content: string): string[] {
   const lines = content.split('\n');
@@ -68,6 +70,19 @@ export function maskSource(content: string): string[] {
 
 const MULTI_LINE_DELIMITERS = new Set(['"""', "'''", '`']);
 
+/**
+ * An assignment, by `=` or `:`, to a key whose name suggests a secret, with an unquoted value. It covers `.env`, YAML,
+ * INI, and shell files, which keep such values unquoted.
+ */
+const SECRET_ASSIGNMENT =
+  /([\w.-]*(?:pass(?:word|wd)?|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential|auth)[\w.-]*\s*(?:=|:)(?![=:])\s*)(\S.*)/i;
+
+/** A run of the characters from which generated keys and tokens are drawn, base64 padding included. */
+const TOKEN_CANDIDATE = /[\w+/-]{20,}={0,2}/g;
+
+/** The credentials of a URL, between `://` and `@`. */
+const URL_USERINFO = /\b([a-z][a-z\d+.-]*:\/\/)[^\s/@«»]+@/gi;
+
 /** Returns the index of the delimiter that closes a literal, skipping escaped characters, or -1. */
 function findClose(line: string, start: number, delimiter: string): number {
   for (let index = start; index < line.length; index += 1) {
@@ -78,6 +93,12 @@ function findClose(line: string, start: number, delimiter: string): number {
     }
   }
   return -1;
+}
+
+/** Reports whether a run of token characters looks generated: mixed case with digits, or long hexadecimal. */
+function isGenerated(candidate: string): boolean {
+  const hasMixedCase = /[a-z]/.test(candidate) && /[A-Z]/.test(candidate);
+  return (hasMixedCase && /\d/.test(candidate)) || /^[\da-f]{32,}$/i.test(candidate);
 }
 
 /** Masks one line, given the delimiter of a literal left open by the previous line, and returns the one it leaves. */
@@ -117,9 +138,12 @@ function maskLiteral(length: number): string {
   return length === 0 ? '' : `«str:${length}»`;
 }
 
-/** Masks each email and each long digit run in text outside a literal. */
+/** Masks the secret-like values, emails, and long digit runs in text outside a literal. */
 function maskPlain(text: string): string {
   return text
+    .replace(SECRET_ASSIGNMENT, (_match, key: string, value: string) => `${key}«value:${value.length}»`)
+    .replaceAll(URL_USERINFO, (_match, scheme: string) => `${scheme}«userinfo»@`)
+    .replaceAll(TOKEN_CANDIDATE, (candidate) => (isGenerated(candidate) ? `«token:${candidate.length}»` : candidate))
     .replaceAll(EMAIL, (_match, domain: string) => `«email@${domain}»`)
     .replaceAll(DIGIT_RUN, (run) => {
       const digits = run.replaceAll(/\D/g, '').length;

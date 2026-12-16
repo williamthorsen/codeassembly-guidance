@@ -21,8 +21,26 @@ describe('maskSource', () => {
     ['a phone number in a comment', '# call 604-555-0147', '# call «digits:10»'],
     ['a short number', 'retry(3, 250);', 'retry(3, 250);'],
     ['an apostrophe in prose, to the end of its line', "// don't log 4111111111111111", "// don'«str:22»"],
+    ['an unquoted value of a secret-named key', `AWS_SECRET_ACCESS_KEY=${SECRET}`, 'AWS_SECRET_ACCESS_KEY=«value:30»'],
+    ['an unquoted YAML password', 'password: hunter2-plain-yaml', 'password: «value:18»'],
+    ['an exported token', `export GITHUB_TOKEN=${SECRET}`, 'export GITHUB_TOKEN=«value:30»'],
+    ['a generated token outside an assignment', `  ${SECRET}==`, '  «token:32»'],
+    ['a long hexadecimal token', `sum ${'0f'.repeat(20)}`, 'sum «token:40»'],
+    [
+      'the credentials of a URL',
+      'DATABASE_URL=postgres://admin:hunter2@db.internal/app',
+      'DATABASE_URL=postgres://«userinfo»@db.internal/app',
+    ],
   ])('masks %s', (_label, line, expected) => {
     expect(maskSource(line)).toEqual([expected]);
+  });
+
+  it.each([
+    ['a comparison with a secret-named variable', 'if (token === undefined) return;'],
+    ['a long identifier without digits', 'const context = buildScanContextFromOptions(options);'],
+    ['a lowercase path with digits', '// see packages/guidance/src/v2/assess-security-scanners'],
+  ])('leaves %s readable', (_label, line) => {
+    expect(maskSource(line)).toEqual([line]);
   });
 
   it('masks a template literal across lines, and only within it', () => {
