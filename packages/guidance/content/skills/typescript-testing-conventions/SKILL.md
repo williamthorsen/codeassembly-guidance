@@ -216,4 +216,10 @@ it('when stopped, does not poll again', async () => {
 });
 ```
 
+## Running under load
+
+To read a test's duration on an idle machine, run its file with `vitest run <file> --reporter=verbose`, which prints every test's duration. The default reporter prints a duration only for a test slower than `slowTestThreshold`.
+
 To run a changed test under load, start several copies of `vitest run <file> --repeats <n>` at once, so that they compete for the CPU. Run Vitest directly: A wrapper that runs one heavy command at a time on the machine, such as nmr's machine lock, makes the copies wait for each other, and the machine never comes under load. A project whose tests run against a repo-root config passes the same `--config` that its test script passes.
+
+Vitest fails a test at its timeout but does not stop the test's body: The body keeps running and can act on the next test's render or state, which is the cascade that `testing-conventions` describes. Vitest aborts the `signal` of the test's context at the timeout, so a body that passes that signal to the work that it awaits stops with the test.
