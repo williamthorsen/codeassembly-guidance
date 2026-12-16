@@ -99,10 +99,25 @@ Build the map before any lens pass. A pass per category misses a flaw that spans
 ### 3. Lens passes
 
 - **Input**: the map, the baseline results, and one lens with its category limit.
-- **Output**: one report per lens, containing its findings and a `Files read` list of repository-relative paths.
-- **Run record**: each lens's standard, edition, category limit, and report.
+- **Output**: one report per lens and batch, then the merged findings.
+- **Run record**: each lens's standard, edition, category limit, batches, and reports; the coverage result; and the merge.
 
-Dispatch one read-only subagent per lens. Each one reads the code against the map, entry by entry, with the scanner results as leads. A lens does not see another lens's report.
+**Batches.** Split each lens's pass into batches of files, by directory, each small enough for one agent to read every file in it. Dispatch one read-only subagent per batch. Each one gets the map and the scanner leads, reads its batch against the lens, entry by entry, and may follow a flow into files outside its batch, so that the split does not hide a flaw that spans batches. A lens does not see another lens's reports.
+
+**Reading.** A file counts as read when the agent opened it and read it through. A search hit, or a read of a few lines around one, does not count. A lens may set priorities, such as the map's points to close first; they decide the order and the depth of reading, never whether a file is read. The agent records a flaw of an entry in the lens's `passing:` list only when it meets one while reading, and marks the finding as seen in passing.
+
+**Report.** Each report has these headings, in this order:
+
+- **Findings**: a table with the columns `ID | Label | Severity (L×I) | Location | Confidence`, then a detail block per finding with the flaw, the attack path, and the fix.
+- **Entries without findings**: each entry of the limit that the agent checked and found clean.
+- **Scanner leads dismissed**: each lead, and the reason that it does not apply.
+- **Not traced**: each flow that the agent could not follow to its end.
+- **Files read**: the repository-relative path of each file that the agent read, as defined above.
+- **Search hits only**: each file that the agent saw only through a search hit.
+
+**Coverage gate.** When the purpose is `review`, the stage ends only once every in-scope file appears in some report's `Files read` list; the run dispatches further batches for the files that remain. When the purpose is `rehearsal`, the remaining files go to the queue, per [Coverage](#coverage).
+
+**Merge.** Before stage 4, the run joins the findings that report one flaw at one location, from any lenses or batches, into one item. The item takes the standard's label, per the [finding schema](#finding-schema), lists the findings that it merges, and keeps each severity when they differ. Stage 4 and the queue take the merged items.
 
 ### 4. Refutation
 
@@ -185,7 +200,10 @@ The run adds each of these to the review queue, whether or not a lens reported a
 
 ## Coverage
 
-The run lists the in-scope files that are absent from every lens's `Files read` list. Each one is a human-review trigger.
+The run computes coverage at the end of stage 3: the in-scope files that are absent from every report's `Files read` list. A file in a `Search hits only` list and in no `Files read` list is unread.
+
+- In a review, coverage is a gate: Stage 3 does not end while any in-scope file is unread.
+- In a rehearsal, the unread files go to the queue as one item, grouped by directory, with the count in each group and the reason that the files went unread: a property of the files, or a choice that the run made. The reviewer disposes of each group rather than each file.
 
 ## Lens files
 
