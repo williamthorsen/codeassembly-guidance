@@ -34,7 +34,7 @@ assess-security.mjs show --run-dir <dir> --file <path> [--from <line>] [--to <li
 | `osv-scanner` | the export contains a lockfile             | a download of each ecosystem's database into `--cache-dir`, then a scan in offline mode                   |
 | `semgrep`     | `--semgrep-config` names a local rule file | one scan with metrics and version checks off, and its configuration directory under the scratch directory |
 
-Each scanner runs from `--tool`, then from `PATH`, then, with `--allow-fetch`, from the pinned image or release that `PINNED_SOURCES` in `src/assess-security/tools.ts` names: a container image run by digest with networking off and only the tree, the repository, and the scratch directory mounted, or `uvx` for semgrep. The tool record in `run.json` contains the version that ran, the route, and each command line. A scanner's stderr is never kept, because a tool may quote the scanned code in it, and its raw report stays in a scratch directory that the command deletes.
+Each scanner runs from `--tool`, then from `PATH`, then, with `--allow-fetch`, from the pinned image or release that `PINNED_SOURCES` in `src/assess-security/tools.ts` names: a container image run by digest with networking off and only the paths that the scan reads, read-only, and the scratch directory mounted, or `uvx` for semgrep. The tool record in `run.json` contains the version that ran, the route, and each command line. A scanner's stderr is never kept, because a tool may quote the scanned code in it, and its raw report stays in a scratch directory that the command deletes.
 
 ## Saved files
 

@@ -49,9 +49,9 @@ export function showMasked(exported: ExportRecord, file: string, from: number, t
 
 /**
  * Masks a source text line by line. Each string literal's content becomes `«str:{length}»`, each email outside a
- * literal `«email@{domain}»`, and each run of seven or more digits `«digits:{count}»`. A literal opened by a backtick
- * or a triple quote continues onto later lines; a literal opened by a single or double quote ends at its line's end,
- * so an apostrophe in prose masks the rest of its line only.
+ * literal `«email@{domain}»`, and each run of seven or more digits `«digits:{count}»`. A literal opened by a
+ * backtick or a triple quote continues onto later lines; a literal opened by a single or double quote ends at its
+ * line's end, so an apostrophe in prose masks the rest of its line only.
  */
 export function maskSource(content: string): string[] {
   const lines = content.split('\n');
