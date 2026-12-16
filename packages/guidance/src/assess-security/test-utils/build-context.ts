@@ -1,10 +1,18 @@
 import type { CommandContext } from '../cli.ts';
 import { realExportDependencies } from '../export-tree.ts';
 
-/** Builds a command context that runs real git and reads a fixed clock, unless the test replaces either. */
+/**
+ * Builds a command context that runs real git, finds no other tool, and reads a fixed clock, unless the test replaces
+ * them.
+ */
 export function buildContext(root: string, overrides: Partial<Omit<CommandContext, 'root'>> = {}): CommandContext {
   return {
     root,
+    scan: {
+      git: (args, root) => realExportDependencies.git(args, root),
+      which: () => {},
+      runTool: (invocation) => ({ spawnError: `${invocation.command} must not run` }),
+    },
     tree: realExportDependencies,
     now: () => new Date('2026-01-01T00:00:00.000Z'),
     ...overrides,

@@ -5,6 +5,8 @@
  * Each command serves one mechanical step of the security-review brief and keeps the run record, `run.json`, in the
  * run directory. Every command prints one JSON result.
  */
+import { existsSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 
@@ -12,14 +14,18 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { type FlagSpec, scanFlags } from '../lib/parse-flags.ts';
+import { runBaseline } from './baseline.ts';
 import { CommandError } from './command-error.ts';
 import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
-import { stampStage, updateRunRecord } from './run-record.ts';
+import { readRunRecord, stampStage, updateRunRecord } from './run-record.ts';
+import type { ScanDependencies } from './scanners/scanner.ts';
 import { STAGE_NUMBERS, type StageNumber } from './schemas.ts';
+import { realToolDependencies, SCANNER_NAMES } from './tools.ts';
 
 /** Everything a command reads from its environment, injected so that tests can supply fixtures. */
 export interface CommandContext {
   root: string;
+  scan: ScanDependencies;
   tree: ExportDependencies;
   now(): Date;
 }
@@ -27,13 +33,30 @@ export interface CommandContext {
 /** A command's result: a success payload, or a structured failure that the helper reports at exit 1. */
 export type CommandResult = { ok: false; error: string; message: string } | ({ ok: true } & Record<string, unknown>);
 
-const COMMANDS = ['clock', 'export'] as const;
+/** The directory that holds osv-scanner's offline databases when `--cache-dir` is not given. */
+export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'assess-security', 'osv-db');
 
-type FlagName = 'commit' | 'event' | 'exclude' | 'out' | 'root' | 'run-dir' | 'scope' | 'stage';
+const COMMANDS = ['baseline', 'clock', 'export'] as const;
 
-const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['exclude', 'scope']);
+type FlagName =
+  | 'allow-fetch'
+  | 'cache-dir'
+  | 'commit'
+  | 'event'
+  | 'exclude'
+  | 'out'
+  | 'root'
+  | 'run-dir'
+  | 'scope'
+  | 'semgrep-config'
+  | 'stage'
+  | 'tool';
+
+const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['exclude', 'scope', 'tool']);
 
 const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
+  { name: 'allow-fetch', takesValue: false },
+  { name: 'cache-dir', takesValue: true },
   { name: 'commit', takesValue: true },
   { name: 'event', takesValue: true },
   { name: 'exclude', takesValue: true },
@@ -41,7 +64,9 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'root', takesValue: true },
   { name: 'run-dir', takesValue: true },
   { name: 'scope', takesValue: true },
+  { name: 'semgrep-config', takesValue: true },
   { name: 'stage', takesValue: true },
+  { name: 'tool', takesValue: true },
 ];
 
 /** Executes the helper from `process.argv`, writing the JSON result to stdout and exiting non-zero on a failure. */
@@ -49,6 +74,7 @@ function main(): void {
   try {
     const result = runCli(process.argv.slice(2), {
       root: process.cwd(),
+      scan: { ...realToolDependencies, git: (args, root) => realExportDependencies.git(args, root) },
       tree: realExportDependencies,
       now: () => new Date(),
     });
@@ -70,6 +96,8 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
   try {
     const flags = parseFlags(rest);
     switch (command) {
+      case 'baseline':
+        return runBaselineCommand(flags, context);
       case 'clock':
         return runClock(flags, context);
       case 'export':
@@ -81,6 +109,42 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
     if (error instanceof CommandError) return { ok: false, error: error.code, message: error.message };
     return { ok: false, error: 'command-failed', message: describeError(error) };
   }
+}
+
+/** Runs the stage 1 scanners over the exported tree and records each one in the run record. */
+function runBaselineCommand(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const runDir = resolveRunDir(flags, context);
+  const record = readRunRecord(runDir);
+  if (record.export === undefined) {
+    throw new CommandError('missing-export', 'the run record has no export; run `export` first');
+  }
+  if (record.baseline?.tools.some((tool) => SCANNER_NAMES.some((name) => name === tool.name)) === true) {
+    throw new CommandError('invalid-args', 'the run record already has a baseline; use a new run directory');
+  }
+  const semgrepConfig = readSingle(flags, 'semgrep-config');
+  const semgrepPath = semgrepConfig === undefined ? undefined : path.resolve(context.root, semgrepConfig);
+  if (semgrepPath !== undefined && !existsSync(semgrepPath)) {
+    throw new CommandError('invalid-args', `--semgrep-config does not exist: ${semgrepPath}`);
+  }
+  const tools = runBaseline(
+    {
+      runDir,
+      exported: record.export,
+      cacheDir: path.resolve(context.root, readSingle(flags, 'cache-dir') ?? DEFAULT_CACHE_DIR),
+      semgrepConfig: semgrepPath,
+      allowFetch: flags.has('allow-fetch'),
+      toolPaths: parseToolPaths(flags.get('tool') ?? [], context),
+    },
+    context.scan,
+  );
+  updateRunRecord(runDir, (current) => ({
+    ...current,
+    baseline: { tools: [...(current.baseline?.tools ?? []), ...tools] },
+  }));
+  return {
+    ok: true,
+    tools: tools.map(({ name, status, reason, results }) => ({ name, status, reason, results })),
+  };
 }
 
 /** Stamps the start or end of `--stage` into the run record. */
@@ -136,6 +200,21 @@ function parseFlags(argv: readonly string[]): ParsedFlags {
     flags.set(flag.name, values);
   }
   return flags;
+}
+
+/** Parses each `--tool name=path`, resolving the path against the context's root. */
+function parseToolPaths(values: readonly string[], context: CommandContext): Map<string, string> {
+  const paths = new Map<string, string>();
+  for (const value of values) {
+    const separator = value.indexOf('=');
+    const name = separator === -1 ? '' : value.slice(0, separator);
+    const toolPath = separator === -1 ? '' : value.slice(separator + 1);
+    if (name === '' || toolPath === '' || paths.has(name)) {
+      throw new CommandError('invalid-args', `--tool expects name=path, once per scanner, got "${value}"`);
+    }
+    paths.set(name, path.resolve(context.root, toolPath));
+  }
+  return paths;
 }
 
 /** Parses `--stage` as one of the brief's stage numbers. */
