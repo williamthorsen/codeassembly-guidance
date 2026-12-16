@@ -25,6 +25,8 @@ helpers:
     out: skills/kb-update-events/kb-update-events.mjs
   - entry: ../src/ingest-correspondence/cli.ts
     out: skills/ingest-correspondence/ingest-correspondence.mjs
+  - entry: ../src/prepare-client-clone/cli.ts
+    out: skills/prepare-client-clone/prepare-client-clone.mjs
   - entry: ../src/feedback-memories/cli.ts
     out: skills/migrate-feedback-memories/feedback-memories.mjs
   - entry: ../src/groom-backlog/cli.ts

@@ -23,15 +23,9 @@ Then run `codeassembly install` and `codeassembly sync --global`. A project decl
 
 ### Working in a client's repository
 
-The `client-engagement` collection is opt-in: It deploys the `engagement-conduct` rulebook, which states how an agent conducts itself in a repository that belongs to a client, and nothing else declares it. Declare it in the clone's machine-local `.agents/codeassembly.local.yaml`, which inherits the sources of `~/.agents/codeassembly.yaml`, so that the client's tracked files stay unchanged:
+The `client-engagement` collection is opt-in: It deploys the `engagement-conduct` rulebook, which states how an agent conducts itself in a repository that belongs to a client, and nothing else declares it. The clone declares it in its machine-local `.agents/codeassembly.local.yaml`, so that the client's tracked files stay unchanged. A project declaration does not inherit the sources of the user's declarations, so the clone's file also declares the source that provides the collection.
 
-```yaml
-collections:
-  use:
-    - client-engagement
-```
-
-Add to the clone's `.git/info/exclude` each path that the client's `.gitignore` does not already cover: `.agents/codeassembly.local.yaml`, the local guidance file into which `sync` writes the rulebook (`CLAUDE.local.md` for Claude Code, `AGENTS.local.md` for Rovo Dev), and the support files that `sync` deploys under the harness directory (`.claude/skills/_sources/` for Claude Code). Then run `codeassembly sync`, and confirm that `git status` does not list any of them. The rulebook states conduct, and the harness loads it beside the client's own guidance without ranking the two. Enforcement is the harness's deny rules and read-only credentials.
+The standalone `prepare-client-clone` skill writes that declaration, copying the source from the user's own declarations, along with Claude Code deny rules, a sandbox grant, and a binding to the engagement's knowledge base, and excludes each file through `.git/info/exclude`. Run it from outside the clone, before the first session in it, and again when the clone's scripts change; [its `SKILL.md`](content/skills/prepare-client-clone/SKILL.md) states the steps. The rulebook states conduct, and the harness loads it beside the client's own guidance without ranking the two. Enforcement is the harness's deny rules and read-only credentials.
 
 ### Developer profile
 
