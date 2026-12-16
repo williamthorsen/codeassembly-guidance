@@ -67,21 +67,32 @@ describe(mergeSettings, () => {
 });
 
 describe(mergeCodeassemblyLocal, () => {
-  it('creates the declaration in a missing file', () => {
-    expect(mergeCodeassemblyLocal(undefined)).toStrictEqual({
+  const source = { name: 'guidance', path: '/content' };
+
+  it('creates the declaration, with the source that provides the collection, in a missing file', () => {
+    expect(mergeCodeassemblyLocal(undefined, source)).toStrictEqual({
       ok: true,
-      text: 'collections:\n  use:\n    - client-engagement\n',
+      text: 'sources:\n  - name: guidance\n    path: /content\ncollections:\n  use:\n    - client-engagement\n',
     });
   });
 
-  it('adds the collection beside the existing ones, once', () => {
-    const first = mergeCodeassemblyLocal('# local\ncollections:\n  use:\n    - triage\n');
-    const second = first.ok ? mergeCodeassemblyLocal(first.text) : first;
+  it('adds the source and the collection beside the existing ones, once', () => {
+    const text = '# local\nsources:\n  - name: other\n    path: /other\ncollections:\n  use:\n    - triage\n';
+    const first = mergeCodeassemblyLocal(text, source);
+    const second = first.ok ? mergeCodeassemblyLocal(first.text, source) : first;
 
     expect(second).toStrictEqual({
       ok: true,
-      text: '# local\ncollections:\n  use:\n    - triage\n    - client-engagement\n',
+      text:
+        '# local\nsources:\n  - name: other\n    path: /other\n  - name: guidance\n    path: /content\n' +
+        'collections:\n  use:\n    - triage\n    - client-engagement\n',
     });
+  });
+
+  it('keeps a source of the same name that the developer declared', () => {
+    const text = 'sources:\n  - name: guidance\n    path: /mine\n';
+
+    expect(mergeCodeassemblyLocal(text, source)).toMatchObject({ ok: true, text: expect.stringContaining('/mine') });
   });
 });
 

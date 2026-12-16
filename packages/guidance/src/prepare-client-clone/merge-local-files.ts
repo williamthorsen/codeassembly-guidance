@@ -40,11 +40,26 @@ export interface OwnedListMerge {
 /** The state of a clone that the skill has not prepared yet. */
 export const EMPTY_STATE: OwnedState = { version: 1, denyRules: [], allowWrite: [], excludes: [], syncExcludes: [] };
 
-/** Adds the conduct collection to `collections.use` of `.agents/codeassembly.local.yaml`, keeping everything else. */
-export function mergeCodeassemblyLocal(text: string | undefined): MergeFailure | { ok: true; text: string } {
+/**
+ * Declares the conduct collection under `collections.use` of `.agents/codeassembly.local.yaml`, and the source that
+ * provides it under `sources` unless a source of that name is already declared, keeping everything else.
+ */
+export function mergeCodeassemblyLocal(
+  text: string | undefined,
+  source: { name: string; path: string },
+): MergeFailure | { ok: true; text: string } {
   const document = parseDocument(text ?? '');
   if (document.errors.length > 0) {
     return { ok: false, error: 'invalid-yaml', message: `codeassembly.local.yaml: ${String(document.errors[0])}` };
+  }
+  const sources = document.get('sources');
+  if (sources === undefined) {
+    document.set('sources', [source]);
+  } else if (isSeq(sources)) {
+    const names = sources.items.map((item) => (isMap(item) ? item.get('name') : undefined));
+    if (!names.includes(source.name)) sources.add(document.createNode(source));
+  } else {
+    return { ok: false, error: 'invalid-yaml', message: 'codeassembly.local.yaml: sources is not a list' };
   }
   const use = document.getIn(['collections', 'use']);
   if (use === undefined) {

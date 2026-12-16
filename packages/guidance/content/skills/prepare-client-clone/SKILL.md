@@ -63,7 +63,7 @@ Present, in one turn:
 - **Presence**: each file in `credentialsFiles`, and each production CLI that is on `PATH` or has a config directory, by path only. Never open a credentials file.
 - **Rules**: that the deny rules cover a baseline of pushes, pull-request and tracker writes, and deploy CLIs, plus every invocation of each risky entry point. State their limit: A rule matches a command's text, so an entry reached through an alias, a `--filter` or `-C` flag, an absolute path, or a wrapper script escapes it. Read-only credentials are what enforces the conduct.
 - **Harnesses**: that only Claude Code's local settings receive deny rules.
-- **Files**: the local files that `apply` writes, and the KB that the binding names.
+- **Files**: the local files that `apply` writes, the KB that the binding names, and the content source that the clone's declaration names for the conduct collection, copied from the developer's own declarations.
 - `unreadable`: each config file that did not parse, whose hooks or servers the audit cannot list.
 
 Write nothing before the developer confirms. When the developer changes a class, rewrite the classification file.
@@ -78,6 +78,7 @@ On confirmation, run `apply --kb <name> --classification <file>`. Act on a failu
 - `invalid-classification`: The file omits an entry point, names one that the inventory does not contain, or gives a class outside the list. Correct it and retry.
 - `tracked-target`: The client tracks a file that this skill writes. Report the file, and stop: The binding or the rules cannot be written without changing the client's history.
 - `kb-binding-conflict`: The clone's `.agents/kb.yaml` names another default. Report it and stop.
+- `conduct-source-missing`: None of the sources that the developer's `~/.agents/codeassembly.local.yaml` or `~/.agents/codeassembly.yaml` declares provides the `client-engagement` collection, such as when the deployed copy of the library predates it. Report it and stop.
 - `invalid-settings`, `invalid-yaml`, or `invalid-state`: A local file does not parse. Report it and stop, so that the developer can repair the file rather than lose it.
 
 ### 5. Deploy the conduct rulebook

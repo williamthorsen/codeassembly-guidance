@@ -23,6 +23,8 @@ describe(runPrepare, () => {
     kbPath = path.join(root, 'vaults', 'engagement');
     write(clone, 'package.json', JSON.stringify({ scripts: { deploy: 'vercel --prod', test: 'vitest' } }));
     write(home, '.agents/kb.yaml', `kbs:\n  engagement:\n    path: ${kbPath}\n`);
+    write(home, '.agents/codeassembly.yaml', 'sources:\n  - name: guidance\n    path: ~/content\n');
+    write(home, 'content/collections/client-engagement.md', '');
     answers = { files: ['package.json'] };
     classify({ 'package:.:deploy': 'deploy', 'package:.:test': 'none' });
   });
@@ -52,6 +54,7 @@ describe(runPrepare, () => {
     expect(read(LOCAL_FILES.settings)).toContain('Bash(npm run deploy *)');
     expect(read(LOCAL_FILES.settings)).not.toContain('Bash(npm run test *)');
     expect(read(LOCAL_FILES.codeassemblyLocal)).toContain('- client-engagement');
+    expect(read(LOCAL_FILES.codeassemblyLocal)).toContain(`path: ${path.join(home, 'content')}`);
     expect(read(LOCAL_FILES.kbBinding)).toBe(`kbs:\n  engagement:\n    path: ${kbPath}\ndefault_kb: engagement\n`);
     expect(read('.git/info/exclude').split('\n').filter(Boolean)).toStrictEqual(
       Object.values(LOCAL_FILES).map((file) => `/${file}`),
@@ -88,6 +91,13 @@ describe(runPrepare, () => {
     });
     expect(read(LOCAL_FILES.settings)).toContain('Bash(mine *)');
     expect(read(LOCAL_FILES.settings)).not.toContain('npm run deploy');
+  });
+
+  it('refuses when no source of the developer provides the conduct collection, before any write', async () => {
+    write(home, '.agents/codeassembly.yaml', 'sources: []\n');
+
+    expect(await apply()).toMatchObject({ ok: false, error: 'conduct-source-missing' });
+    expect(existsSync(path.join(clone, '.agents'))).toBe(false);
   });
 
   it('refuses a KB that the registry does not name, before any write', async () => {

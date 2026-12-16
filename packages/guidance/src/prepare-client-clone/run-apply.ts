@@ -17,7 +17,9 @@ import {
   writeLocal,
 } from './clone-context.ts';
 import { deriveDenyRules, parseClassification } from './deny-rules.ts';
+import { findConductSource, USER_DECLARATIONS } from './find-conduct-source.ts';
 import {
+  CONDUCT_COLLECTION,
   mergeCodeassemblyLocal,
   mergeExcludes,
   mergeKbBinding,
@@ -78,7 +80,15 @@ export async function runApply(
     allowWrite: [kb.path],
   });
   if (!settings.ok) return settings;
-  const codeassemblyLocal = mergeCodeassemblyLocal(readLocal(context, LOCAL_FILES.codeassemblyLocal));
+  const conductSource = findConductSource(context.home);
+  if (conductSource === undefined) {
+    return {
+      ok: false,
+      error: 'conduct-source-missing',
+      message: `none of the sources that ~/${USER_DECLARATIONS.join(' or ~/')} declares provides the ${CONDUCT_COLLECTION} collection`,
+    };
+  }
+  const codeassemblyLocal = mergeCodeassemblyLocal(readLocal(context, LOCAL_FILES.codeassemblyLocal), conductSource);
   if (!codeassemblyLocal.ok) return codeassemblyLocal;
   const kbBinding = mergeKbBinding({ text: readLocal(context, LOCAL_FILES.kbBinding), owned: state.kb, kb });
   if (!kbBinding.ok) return kbBinding;

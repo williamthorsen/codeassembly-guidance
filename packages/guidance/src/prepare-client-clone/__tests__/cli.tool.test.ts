@@ -23,6 +23,8 @@ describe('prepare-client-clone against a real repository', () => {
     git('add', '--all');
     git('commit', '--quiet', '--message', 'client');
     write(home, '.agents/kb.yaml', `kbs:\n  engagement:\n    path: ${path.join(root, 'kb')}\n`);
+    write(home, '.agents/codeassembly.yaml', 'sources:\n  - name: guidance\n    path: ~/content\n');
+    write(home, 'content/collections/client-engagement.md', '');
     write(root, 'classification.json', JSON.stringify({ entryPoints: [{ id: 'package:.:deploy', class: 'deploy' }] }));
   });
 
