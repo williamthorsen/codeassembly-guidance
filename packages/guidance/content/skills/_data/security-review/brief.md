@@ -121,25 +121,47 @@ Build the map before any lens pass. A pass per category misses a flaw that spans
 
 ### 4. Refutation
 
-- **Input**: each finding, without the lens's report or reasoning.
-- **Output**: for each finding, the refuter's argument against it and a verdict: upheld or disputed.
-- **Run record**: each argument and verdict.
+- **Input**: for each merged item, its label, its severity (each severity, when the merged findings differ), its location, and the flaw in one sentence. The refuter does not see the lenses' confidence, reasoning, or reports.
+- **Output**: for each item, the refuter's argument against it, a verdict (upheld or disputed), and the severity that the refuter would assign.
+- **Run record**: each argument, verdict, and severity.
 
-An agent that did not produce the finding argues against it from the code. Refutation never removes a finding: A disputed finding goes to the review queue with both arguments.
+An agent that did not produce the finding argues against it from the code. Refutation never removes a finding: A disputed finding goes to the review queue with both arguments. An argument that rests on a library's behaviour that the refuter recalls rather than reads in the code is marked as from memory, so that the reviewer can weigh it.
 
 ### 5. Human review
 
 - **Input**: the review queue, which contains every item that a trigger below names.
 - **Output**: the reviewer's disposition of each item: confirmed, rejected, or changed in severity, with a reason.
-- **Run record**: each disposition and its reviewer.
+- **Run record**: each disposition and its reviewer, and whether the reviewer accepted the run's recommendation.
 
-A person disposes of the queue. A finding is not final before that person confirms it.
+A person disposes of the queue. A finding is not final before that person confirms it. The run may recommend a disposition for each item, so that the reviewer can accept a batch as recommended.
+
+The queue has one row type per trigger, each with the fields that the reviewer needs to dispose of it:
+
+| Row                  | Fields                                                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Finding              | The flaw in one line, the lens's and the refuter's severities side by side, the refuter's argument in one clause, and the recommendation |
+| Dismissed lead       | The tool, the rule or advisory, and the reason that it does not apply                                                                    |
+| Untraced flow        | Where the trace stopped, the findings that depend on it, and whether a targeted read would close it                                      |
+| Sensitive code       | The files that handle authentication, sessions, authorization, cryptography, or secrets, and the findings and agents that read them      |
+| Coverage (rehearsal) | The unread files grouped by directory, the count in each group, and the reason that they went unread                                     |
+
+A severity that depends on a condition states the condition in words, such as which victim makes the impact high, rather than as a bare product.
 
 ### 6. Report
 
-- **Input**: the confirmed findings and the run record.
-- **Output**: the report: findings grouped by their label, a risk matrix in the form of the severity grid below, the coverage list, and the run record.
+- **Input**: the disposed queue and the run record.
+- **Output**: the report.
 - **Run record**: the report's path.
+
+The report has these headings, in this order:
+
+- A header paragraph that names the commit, the brief's version, and the run's purpose, and marks a rehearsal's report as not deliverable.
+- **Findings, by label**: one table per label, with the columns `Item | Entry | Severity | Location`, the OWASP labels first, then the supplementary label.
+- **Risk matrix**: the severity grid below, with item IDs in its cells.
+- **Coverage**: the coverage result, and in a rehearsal its disposition.
+- **Other queue items, as disposed**: each item that is not a finding, with its disposition.
+
+When the engagement defines its own deliverable format, that format overrides these headings and this order.
 
 ## Finding schema
 
@@ -183,8 +205,9 @@ A product of 9 is critical, 6 is high, 3 or 4 is medium, and 1 or 2 is low. Prod
 
 The run halts and notifies the reviewer, before it continues to the next stage, when it finds:
 
-- A critical finding.
-- A secret, a credential, or an item of personal data.
+- A critical finding that stage 3 shows to be reachable. A finding that rests on a dependency advisory alone, however high its score, does not stop the run until a lens shows the vulnerable code reachable.
+- A secret or a credential.
+- An item of the protected data, as the engagement constraints define it. Personal data outside that definition, such as data of people whom the engagement does not protect, is recorded as a lead rather than a stop.
 
 The note for a secret, a credential, or an item of personal data names its file and line, never its value. The same rule holds for every output of the run: A report, a finding, or a record never repeats the value.
 
@@ -196,7 +219,7 @@ The run adds each of these to the review queue, whether or not a lens reported a
 - A finding that the refuter disputed, or that a lens marked below high confidence.
 - A scanner result that an agent dismissed.
 - A flow that an agent could not trace to its end.
-- An in-scope file that is absent from every lens's `Files read` list.
+- In a rehearsal, the in-scope files that are absent from every report's `Files read` list, as one grouped item.
 
 ## Coverage
 
