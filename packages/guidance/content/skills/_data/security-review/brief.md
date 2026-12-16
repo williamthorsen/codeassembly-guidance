@@ -14,6 +14,7 @@ A run records the version of this brief that it followed, from the frontmatter a
 - **Scope**: the paths that the review covers, relative to the repository root, and the paths that it excludes, such as generated code, vendored code, and fixtures.
 - **Commit**: the commit that the review reads. The run records its SHA in the run record and in every finding.
 - **Tree**: the commit's tree, limited to the scope and exported with `git archive <sha> -- <scope paths>` into a directory of the run's own. Every stage reads this tree, never the working directory, which can contain uncommitted changes and ignored files such as env files.
+- **Engagement constraints**: the limits that the engagement's terms set on the review, from the agreement or from the notes that cite it: scope exclusions, category limits, data-egress rules (what may leave the machine, and to where), and the definition of the protected data (whose data, and which classes of it). A run without an engagement records that it has none, and its protected data is every item of personal data in the scope.
 - **Lenses**: a list of lens files, each named by its path relative to this brief. An entry may contain a `categories:` list of entry IDs that limits the pass to those entries; without one, the pass covers every entry of the lens. An entry that has a limit may add a `passing:` list of entry IDs that the lens records only when it sees a flaw of that entry while it reads for the limited ones, without searching for it.
 
   ```yaml
@@ -25,8 +26,6 @@ A run records the version of this brief that it followed, from the frontmatter a
       passing: [LLM03, LLM05]
     - lens: lenses/supplementary.md
   ```
-
-- **Engagement constraints**: the limits that the engagement's terms set on the review, from the agreement or from the notes that cite it: scope exclusions, category limits, data-egress rules (what may leave the machine, and to where), and the definition of the protected data (whose data, and which classes of it). A run without an engagement records that it has none.
 
 The library provides three lenses:
 
@@ -115,7 +114,7 @@ Build the map before any lens pass. A pass per category misses a flaw that spans
 - **Files read**: the repository-relative path of each file that the agent read, as defined above.
 - **Search hits only**: each file that the agent saw only through a search hit.
 
-**Coverage gate.** When the purpose is `review`, the stage ends only once every in-scope file appears in some report's `Files read` list; the run dispatches further batches for the files that remain. When the purpose is `rehearsal`, the remaining files go to the queue, per [Coverage](#coverage).
+**Coverage gate.** When the purpose is `review`, the stage ends only once every file that [Coverage](#coverage) counts appears in some report's `Files read` list; the run dispatches further batches for the files that remain. When the purpose is `rehearsal`, the remaining files go to the queue, per [Coverage](#coverage).
 
 **Merge.** Before stage 4, the run joins the findings that report one flaw at one location, from any lenses or batches, into one item. The item takes the standard's label, per the [finding schema](#finding-schema), lists the findings that it merges, and keeps each severity when they differ. Stage 4 and the queue take the merged items.
 
@@ -219,13 +218,13 @@ The run adds each of these to the review queue, whether or not a lens reported a
 - A finding that the refuter disputed, or that a lens marked below high confidence.
 - A scanner result that an agent dismissed.
 - A flow that an agent could not trace to its end.
-- In a rehearsal, the in-scope files that are absent from every report's `Files read` list, as one grouped item.
+- In a rehearsal, the unread files that [Coverage](#coverage) lists, as one grouped item.
 
 ## Coverage
 
-The run computes coverage at the end of stage 3: the in-scope files that are absent from every report's `Files read` list. A file in a `Search hits only` list and in no `Files read` list is unread.
+The run computes coverage at the end of stage 3, over the in-scope files that a lens can read as text: Those absent from every report's `Files read` list are unread. Lockfiles, which the stage 1 audit covers, and binary files, such as images and fonts, are outside coverage; the run record lists them, each with that reason. A file in a `Search hits only` list and in no `Files read` list is unread.
 
-- In a review, coverage is a gate: Stage 3 does not end while any in-scope file is unread.
+- In a review, coverage is a gate: Stage 3 does not end while any file is unread.
 - In a rehearsal, the unread files go to the queue as one item, grouped by directory, with the count in each group and the reason that the files went unread: a property of the files, or a choice that the run made. The reviewer disposes of each group rather than each file.
 
 ## Lens files
