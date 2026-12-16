@@ -36,9 +36,15 @@ export const BASELINE_DENY_PREFIXES: readonly string[] = [
   'gh repo',
   'gh secret',
   'gh variable',
+  'bun publish',
+  'docker push',
   'gh workflow run',
   'git * push',
   'git push',
+  'npm publish',
+  'pnpm publish',
+  'yarn npm publish',
+  'yarn publish',
   ...PRODUCTION_CLIS.flatMap((cli) => cli.denyPrefixes),
 ];
 
@@ -51,7 +57,7 @@ export function deriveDenyRules(
     ...BASELINE_DENY_PREFIXES,
     ...entryPoints.filter((entry) => classes.get(entry.id) !== 'none').flatMap((entry) => entry.invocations),
   ];
-  return [...new Set(prefixes.map((prefix) => `Bash(${prefix} *)`))].toSorted();
+  return [...new Set(prefixes.flatMap((prefix) => listRules(prefix)))].toSorted();
 }
 
 /**
@@ -88,12 +94,22 @@ export function parseClassification(value: unknown, entryPoints: readonly EntryP
 
 // region | Helpers
 
+/** Builds an `invalid-classification` failure. */
 function invalid(message: string, details: Record<string, unknown>): ClassificationOutcome {
   return { ok: false, error: 'invalid-classification', message, details };
 }
 
+/** Returns whether a value is one of the entry-point classes. */
 function isEntryPointClass(value: unknown): value is EntryPointClass {
   return ENTRY_POINT_CLASSES.some((entryClass) => entryClass === value);
+}
+
+/**
+ * Lists the rules that deny a command prefix with or without arguments. A trailing ` *` also matches the bare command
+ * only when it is the rule's sole wildcard, so a prefix that contains `*` takes a second rule without it.
+ */
+function listRules(prefix: string): string[] {
+  return prefix.includes('*') ? [`Bash(${prefix} *)`, `Bash(${prefix})`] : [`Bash(${prefix} *)`];
 }
 
 // endregion | Helpers

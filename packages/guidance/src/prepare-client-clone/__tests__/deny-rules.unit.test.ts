@@ -32,6 +32,24 @@ describe(deriveDenyRules, () => {
     expect(rules).not.toContain('Bash(npm run test *)');
   });
 
+  it('also denies the bare invocation of a prefix that contains a wildcard', () => {
+    const script: EntryPoint = { ...DEPLOY, id: 'file:scripts/deploy.sh', invocations: ['bash *scripts/deploy.sh'] };
+
+    const rules = deriveDenyRules([script], new Map([[script.id, 'deploy']]));
+
+    expect(rules).toContain('Bash(bash *scripts/deploy.sh *)');
+    expect(rules).toContain('Bash(bash *scripts/deploy.sh)');
+    expect(rules).toContain('Bash(git * push)');
+    expect(rules).not.toContain('Bash(git push)');
+  });
+
+  it('denies publishing a package or an image directly', () => {
+    const rules = deriveDenyRules([], new Map());
+
+    expect(rules).toContain('Bash(npm publish *)');
+    expect(rules).toContain('Bash(docker push *)');
+  });
+
   it('returns each rule once, sorted', () => {
     const rules = deriveDenyRules([DEPLOY, { ...DEPLOY, id: 'other' }], new Map([[DEPLOY.id, 'deploy']]));
 

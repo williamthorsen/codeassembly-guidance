@@ -61,7 +61,7 @@ Present, in one turn:
 - **MCP servers**: each server, with its command or URL.
 - **Entry points**: each one with its class and the reason, the risky ones first.
 - **Presence**: each file in `credentialsFiles`, and each production CLI that is on `PATH` or has a config directory, by path only. Never open a credentials file.
-- **Rules**: that the deny rules cover a baseline of pushes, pull-request and tracker writes, and deploy CLIs, plus every invocation of each risky entry point. State their limit: A rule matches a command's text, so an entry reached through an alias, a `--filter` or `-C` flag, an absolute path, or a wrapper script escapes it. Read-only credentials are what enforces the conduct.
+- **Rules**: that the deny rules cover a baseline of pushes, package and image publishing, pull-request and tracker writes, and deploy CLIs, plus every invocation of each risky entry point. State their limit: A rule matches a command's text, so an entry reached through an alias, a `--filter` or `-C` flag, an absolute path, or a wrapper script escapes it. Read-only credentials are what enforces the conduct.
 - **Harnesses**: that only Claude Code's local settings receive deny rules.
 - **Files**: the local files that `apply` writes, the KB that the binding names, and the content source that the clone's declaration names for the conduct collection, copied from the developer's own declarations.
 - `unreadable`: each config file that did not parse, whose hooks or servers the audit cannot list.
