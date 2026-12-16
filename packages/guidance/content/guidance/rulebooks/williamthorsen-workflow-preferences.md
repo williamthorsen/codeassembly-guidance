@@ -2,7 +2,7 @@
 slug: williamthorsen-workflow-preferences
 description: William Thorsen's personal preferences for how work moves -- scope, branches and worktrees, guidance capture, and the arc of product development.
 delivery: ambient
-version: '21'
+version: '22'
 ---
 
 # William Thorsen's workflow preferences
@@ -36,6 +36,10 @@ When the work would be better done upstream, in a package or repository on which
 Downstream first reads as faster because something is merged sooner, but it requires two downstream changes rather than one: the workaround, then its removal once the upstream change is merged. It also forces upstream to decide without the downstream requirement in hand, so upstream cannot weigh that requirement against its own constraints, and may settle on a shape that the consumer keeps working around.
 
 Let a condition displace the default: an upstream that is unowned, unresponsive, or on a release cadence that will not accommodate the work. When one applies, name it, recommend the order, build on the recommendation, and leave the veto to the developer.
+
+## Work for a client's engagement
+
+Before a session outside a client's clone prepares inputs for work in that clone, such as a prompt, a scope, the limits of a review, or the choice of a tool or a service, read the engagement's records of the agreement in its knowledge base, such as its task notes and the assertions recorded from its correspondence. Ask once which knowledge base that is when it has not been named. Take the agreement's terms from those records: The engagement-conduct rulebook states conduct, not the terms, so an input that rests on the rulebook alone can contradict what the client agreed to.
 
 ## Product development
 

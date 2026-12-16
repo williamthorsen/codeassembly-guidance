@@ -57,7 +57,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'engagement-conduct',
-    { bodyHash: 'e54239321fd4d9951709c7f609ac11a0b4cd4bb66fd3a09a101a9bcf6e02b886', version: '1' },
+    { bodyHash: '6fbd224b4e57e703505f07f2d8fc24f1bb5e60325634ed899b0593ea82a8658f', version: '2' },
   ],
   [
     'generated-content-policy',
@@ -110,7 +110,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'williamthorsen-tooling-preferences',
-    { bodyHash: 'c37a22e39ca01dce11f5d4ecfea9c46471cc0e912d6cd9d638f3c7f17d5b2fa3', version: '4' },
+    { bodyHash: 'a7c3f91f29e42c0e2226c3e8ab13c348a7fed41f81785902479d592655b1b2c9', version: '5' },
   ],
   [
     'williamthorsen-typescript-preferences',
@@ -122,7 +122,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'williamthorsen-workflow-preferences',
-    { bodyHash: '35e81e5e24722ccf2fb7189e0778653c18ecb912367ddb9e4ab1b4b8dc8950ba', version: '21' },
+    { bodyHash: 'efa8c32ac846384ea6d7ddcf570d0c793716b6ce94300e4bde143719f09a7e36', version: '22' },
   ],
   [
     'williamthorsen-writing-preferences',
