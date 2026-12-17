@@ -4,10 +4,10 @@ import { z } from 'zod';
 import { CONFIDENCES, QueueEntrySchema, RowIdSchema, ScoreSchema, SEVERITIES } from './input-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 4;
+export const BRIEF_VERSION = 5;
 
 /** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */
-const BriefVersionSchema = z.union([z.literal(2), z.literal(3), z.literal(BRIEF_VERSION)]);
+const BriefVersionSchema = z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(BRIEF_VERSION)]);
 
 export const STAGE_NUMBERS = ['0', '1', '2', '3', '4', '5', '6'] as const;
 
@@ -21,6 +21,9 @@ export const ExportRecordSchema = z.strictObject({
 });
 
 export const PURPOSES = ['review', 'rehearsal'] as const;
+
+/** The reading depths: `full` reads every counted file, and `risk-based` is the reviewer's decision to read fewer. */
+export const READING_DEPTHS = ['full', 'risk-based'] as const;
 
 export const COVERAGE_EXCLUSIONS = ['link', 'lockfile', 'binary'] as const;
 
@@ -61,6 +64,13 @@ export const ToolRecordSchema = z.strictObject({
   detail: z.string().min(1).nullable(),
   results: z.number().int().nonnegative(),
   output: z.string().min(1).nullable(),
+});
+
+/** The run record's reading-depth section: the reviewer's decision, with its reason. Absent means `full`. */
+export const ReadingDepthRecordSchema = z.strictObject({
+  depth: z.enum(READING_DEPTHS),
+  reason: z.string().min(1),
+  reviewer: z.string().min(1),
 });
 
 /** The run record's coverage section: the last coverage computed over the lens reports. */
@@ -194,6 +204,7 @@ export const QueueFileSchema = z.strictObject({
   commit: z.string().min(1),
   briefVersion: BriefVersionSchema,
   purpose: z.enum(PURPOSES),
+  readingDepth: ReadingDepthRecordSchema.omit({ reviewer: true }).optional(),
   rows: z.array(QueueRowSchema),
 });
 
@@ -239,6 +250,7 @@ export const RunRecordSchema = z.looseObject({
   export: ExportRecordSchema.optional(),
   purpose: z.enum(PURPOSES).optional(),
   baseline: z.strictObject({ tools: z.array(ToolRecordSchema) }).optional(),
+  readingDepth: ReadingDepthRecordSchema.optional(),
   coverage: CoverageRecordSchema.optional(),
   merge: MergeRecordSchema.optional(),
   refuterInput: z.strictObject({ output: z.string().min(1) }).optional(),
@@ -258,6 +270,8 @@ export type QueueFile = z.infer<typeof QueueFileSchema>;
 export type QueueRecord = z.infer<typeof QueueRecordSchema>;
 export type QueueRow = z.infer<typeof QueueRowSchema>;
 export type QueueRowType = (typeof QUEUE_ROW_TYPES)[number];
+export type ReadingDepth = (typeof READING_DEPTHS)[number];
+export type ReadingDepthRecord = z.infer<typeof ReadingDepthRecordSchema>;
 export type ReportRecord = z.infer<typeof ReportRecordSchema>;
 export type ResolvedDisposition = z.infer<typeof ResolvedDispositionSchema>;
 export type ResultsFile = z.infer<typeof ResultsFileSchema>;

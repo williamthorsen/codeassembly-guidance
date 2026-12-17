@@ -8,7 +8,7 @@ import { readResults } from './dispose.ts';
 import type { ParsedFlags } from './flags.ts';
 import { DispositionsSchema, RecommendationsSchema, RefutationSchema } from './input-schemas.ts';
 import { readLensReports } from './lens-reports.ts';
-import { buildQueue, isUnder, renderQueue } from './queue.ts';
+import { buildQueue, isUnder, queuesUnreadFiles, renderQueue } from './queue.ts';
 import { readInput } from './read-input.ts';
 import { buildReport, renderReport, resolveDispositions } from './report.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
@@ -39,14 +39,22 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
   }
   const { merge, coverage } = requireQueueInputs(record);
   const purpose = record.purpose ?? 'review';
-  if (purpose === 'review' && !coverage.complete) {
-    throw new CommandError('incomplete-coverage', 'a review needs complete coverage before its queue; see `coverage`');
+  const readingDepth =
+    record.readingDepth === undefined
+      ? undefined
+      : { depth: record.readingDepth.depth, reason: record.readingDepth.reason };
+  const queuesUnread = queuesUnreadFiles(purpose, readingDepth?.depth);
+  if (!queuesUnread && !coverage.complete) {
+    throw new CommandError(
+      'incomplete-coverage',
+      'a review at full reading depth needs complete coverage before its queue; see `coverage`',
+    );
   }
   const sensitive = parseSensitive(flags.get('sensitive') ?? [], exported.files);
   const unreadReasons = parseUnreadReasons(flags.get('unread-reason') ?? []);
   checkUnreadReasons(
     unreadReasons,
-    purpose,
+    queuesUnread,
     coverage.groups.map(({ directory }) => directory),
   );
 
@@ -66,6 +74,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     coverage,
     exported,
     purpose,
+    readingDepth,
     reports: readLensReports(runDir),
     sensitive,
     unreadReasons,
@@ -117,12 +126,16 @@ export function runReport(runDir: string, out: string | undefined): CommandSucce
 // region | Helpers
 
 /**
- * Refuses an unread reason in a review, a reason for a directory that is not an unread group, and, in a rehearsal, a
- * group without a reason.
+ * Refuses an unread reason in a run that does not queue unread files, a reason for a directory that is not an unread
+ * group, and, in a run that queues them, a group without a reason.
  */
-function checkUnreadReasons(reasons: ReadonlyMap<string, string>, purpose: string, groups: readonly string[]): void {
-  if (purpose === 'review' && reasons.size > 0) {
-    throw new CommandError('invalid-args', '--unread-reason applies to a rehearsal only');
+function checkUnreadReasons(
+  reasons: ReadonlyMap<string, string>,
+  queuesUnread: boolean,
+  groups: readonly string[],
+): void {
+  if (!queuesUnread && reasons.size > 0) {
+    throw new CommandError('invalid-args', '--unread-reason applies to a rehearsal or a risk-based review only');
   }
   const unknown = reasons
     .keys()
@@ -134,7 +147,7 @@ function checkUnreadReasons(reasons: ReadonlyMap<string, string>, purpose: strin
       `--unread-reason names directories without unread files: ${unknown.join(', ')}`,
     );
   }
-  const missing = purpose === 'rehearsal' ? groups.filter((directory) => !reasons.has(directory)) : [];
+  const missing = queuesUnread ? groups.filter((directory) => !reasons.has(directory)) : [];
   if (missing.length > 0) {
     throw new CommandError('missing-unread-reasons', 'each group of unread files needs an --unread-reason', {
       directories: missing,

@@ -40,6 +40,7 @@ describe('coverage', () => {
       read: 1,
       unread: 3,
       complete: false,
+      readingDepth: 'full',
       groups: [
         { directory: '.', count: 1 },
         { directory: 'app', count: 1 },

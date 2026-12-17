@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { runCli } from '../cli.ts';
 import { readResults } from '../dispose.ts';
 import { readRunRecord } from '../run-record.ts';
-import { MergedFileSchema, type ScanResult } from '../schemas.ts';
+import { MergedFileSchema, type Purpose, type ScanResult } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFinding, buildLensReport, SUPPLEMENTARY_LENS } from '../test-utils/build-lens-report.ts';
 import { buildRun } from '../test-utils/build-run.ts';
@@ -184,6 +184,49 @@ describe('merge', () => {
     });
   });
 
+  describe('coverage gate', () => {
+    it('refuses a review with unread files at full depth, lists the groups, and writes only the coverage', () => {
+      const runDir = buildUnreadRun('review');
+
+      expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
+        ok: false,
+        error: 'incomplete-coverage',
+        groups: [{ directory: 'lib', count: 1 }],
+      });
+      expect(existsSync(path.join(runDir, 'merged.json'))).toBe(false);
+      const record = readRunRecord(runDir);
+      expect(record.merge).toBeUndefined();
+      expect(record.coverage).toMatchObject({ complete: false, groups: [{ directory: 'lib', files: ['lib/b.ts'] }] });
+    });
+
+    it('merges the same review once a risk-based depth is recorded', () => {
+      const runDir = buildUnreadRun('review');
+      runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+      runCli(
+        [
+          'reading-depth',
+          '--run-dir',
+          runDir,
+          '--depth',
+          'risk-based',
+          '--reason',
+          'Out of time.',
+          '--reviewer',
+          'Ada',
+        ],
+        buildContext('/nowhere'),
+      );
+
+      expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({ ok: true });
+    });
+
+    it('merges a rehearsal with unread files at full depth', () => {
+      expect(runCli(['merge', '--run-dir', buildUnreadRun('rehearsal')], buildContext('/nowhere'))).toMatchObject({
+        ok: true,
+      });
+    });
+  });
+
   describe('dismissed leads', () => {
     it('marks each lead dismissed with every report reason, and skips one that already has a disposition', () => {
       const runDir = buildRun({
@@ -236,6 +279,15 @@ describe('merge', () => {
 });
 
 // region | Helpers
+
+/** Builds a run of the purpose in which `lib/b.ts`, one of two files, is unread. */
+function buildUnreadRun(purpose: Purpose): string {
+  return buildRun({
+    purpose,
+    files: { 'app/a.ts': 'export {};\n', 'lib/b.ts': 'export {};\n' },
+    reports: { top10: buildLensReport({ filesRead: ['app/a.ts'] }) },
+  });
+}
 
 /** Builds a saved semgrep result with a disposition. */
 function buildResult(id: string, disposition: ScanResult['disposition']): ScanResult {

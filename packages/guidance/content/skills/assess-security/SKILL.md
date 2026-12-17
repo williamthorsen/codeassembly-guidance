@@ -65,14 +65,16 @@ Write `inputs.md` in the run directory:
 - **Conflicts**: each conflict, with the side that won and its source.
 - **Notes read**: each note of either KB, by path.
 - **Preflight**: each scanner's status and route or reason, docker's state, the ruleset's path and commit, and each deletion path with its purpose.
+- **Reading depth**: each best-effort term or deadline that the terms or the request state, with its source, or none.
 
-Halt at a checkpoint: Show the reconciled inputs and the conflicts. When `allowFetch` is false, list each scanner that the preflight reports as `fetch-only`: Stage 1 records it as not run unless the reviewer installs it first. When the KB's `visibility` is `shared`, ask for the opt-in to write the run into it. A refusal of the opt-in stops the run. On approval, `clock` the end.
+Halt at a checkpoint: Show the reconciled inputs and the conflicts. When `allowFetch` is false, list each scanner that the preflight reports as `fetch-only`: Stage 1 records it as not run unless the reviewer installs it first. When the KB's `visibility` is `shared`, ask for the opt-in to write the run into it. A refusal of the opt-in stops the run. When **Reading depth** lists a term that asks for a risk-based read, ask whether to record a risk-based [reading depth](../_data/security-review/brief.md#inputs), and on a yes, add the decision and the reviewer's reason to **Reading depth**. Never record one without the reviewer's word. On approval, `clock` the end.
 
 ### Stage 1: Baseline
 
 `clock` the start. Create the scratch tree with `mktemp -d "${TMPDIR:-/tmp}/assess-security.XXXXXX"`, outside the run directory, the KB, and the artifact directory, and pass the path that it prints:
 
 1. `export --run-dir {run dir} --root {repository root} --commit {commit} --out {tree}/tree --purpose {purpose}`, with a `--scope` per scope path and an `--exclude` per glob.
+   When `inputs.md`'s **Reading depth** records the reviewer's choice of a risk-based depth, then run `reading-depth --run-dir {run dir} --depth risk-based --reason {reason} --reviewer {git config user.name}`.
 2. `baseline --run-dir {run dir}`, with `--allow-fetch` only when `allowFetch` is true and `--semgrep-config` when one is set.
 3. `pii-scan --run-dir {run dir}`, with a `--class` per protected class.
 4. Write `flagged.txt` in the run directory: the tree-relative path of every gitleaks result inside the tree and every personal-data result, one per line, without duplicates.
@@ -117,7 +119,14 @@ Never pass one lens's report, or anything learned from it, to another lens.
 
 **A reply that lacks its `Phase:` line is a subagent stopped by its turn limit.** Resume it once, asking only for its output; on Claude Code, send it a message with `SendMessage`, addressed by the agent ID that its dispatch returned. When it still does not return, dispatch its batch again once, and otherwise record the batch as not reported in `notifications.md`.
 
-After each wave, act on each entry under each reply's **Notifications**, then run `coverage --run-dir {run dir}`. In a review, dispatch further batches for the unread files until `complete` is true. In a rehearsal, the unread groups go to the queue.
+After each wave, act on each entry under each reply's **Notifications**, then run `coverage --run-dir {run dir}`. In a rehearsal, or when `coverage` reports `readingDepth: risk-based`, the unread groups go to the queue. Otherwise, once the planned waves are done and `complete` is false, dispatch one further round of batches for the unread groups and run `coverage` again.
+
+**Coverage checkpoint.** In a review whose `coverage` still reports `complete: false` and `readingDepth: full`, halt before `merge`, because `merge` runs once and refuses such a review with `incomplete-coverage`. Name each unread group with its count, and offer the choice:
+
+1. Read the unread groups: Dispatch another round of batches for them, run `coverage`, and return to this checkpoint while `complete` is false.
+2. Record a risk-based reading depth, with the reviewer's reason: Run `reading-depth --run-dir {run dir} --depth risk-based --reason {reason} --reviewer {git config user.name}`.
+
+Recommend from the terms in `inputs.md` and the unread groups. Never choose the second option without the reviewer's word.
 
 Then run `merge --run-dir {run dir}`. While it reports `undecided-overlaps`, decide each group: `--join` the findings that describe one flaw with one fix, and `--keep-apart` the rest, then run `merge` again. A merged item whose severity is critical is a notification trigger when one of its source findings gives an attack path from an entry point on the map with high confidence; a dependency advisory alone is not. `clock` the end.
 
@@ -139,7 +148,7 @@ output: {run dir}/refutation.json
 
 ### Stage 5: Human review
 
-`clock` the start, and run `queue --run-dir {run dir}` with a `--sensitive` for each file that the map's **Authentication** and **Authorization** headings name or that handles cryptography or secrets, and, in a rehearsal, an `--unread-reason {directory}={reason}` for each group that `coverage` reports. The reason states whether the files went unread for a property of the files or for a choice that the run made.
+`clock` the start, and run `queue --run-dir {run dir}` with a `--sensitive` for each file that the map's **Authentication** and **Authorization** headings name or that handles cryptography or secrets, and, in a rehearsal or a review at a risk-based depth, an `--unread-reason {directory}={reason}` for each group that `coverage` reports. The reason states whether the files went unread for a property of the files or for a choice that the run made.
 
 Write `recommendations.json` with a recommendation for each row of `queue.json`, each with its reason, and `validate --kind recommendations --file {run dir}/recommendations.json`. A recommendation that changes a severity states, in its `condition`, what the severity depends on in words, such as which victim makes the impact high. Run `queue` again with the same flags, show `queue.md` to the reviewer, and halt.
 
@@ -161,10 +170,10 @@ A notification trigger is each case that the brief's "Notification triggers" sec
 2. Notify the reviewer at once with `PushNotification`, naming the stage, the kind, and the location as the record states it; load the tool with ToolSearch when it is deferred. When the tool is not available, state the trigger in the chat.
 3. Continue the run without waiting for a reply.
 
-Never write the value, in `notifications.md`, the notice, the chat, or any other output. The run waits for the reviewer only where this skill names a checkpoint: the preflight, stage 0, and stage 5.
+Never write the value, in `notifications.md`, the notice, the chat, or any other output. The run waits for the reviewer only where this skill names a checkpoint: the preflight, stage 0, stage 3's coverage checkpoint, and stage 5.
 
 ## Resume
 
-Parse the YAML block of `inputs.md`, in which a `termsKb` that an older run did not record is null, and read `run.json`, `map.md`, and `notifications.md`, or `stops.md` in a run that began before notification triggers replaced stops. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint, and a stage 5 without one shows `queue.md` again and waits for the dispositions. When `run.json` names an export whose directory no longer exists, report that the run cannot resume and that a new run is needed.
+Parse the YAML block of `inputs.md`, in which a `termsKb` that an older run did not record is null, and read `run.json`, `map.md`, and `notifications.md`, or `stops.md` in a run that began before notification triggers replaced stops. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint; a stage 3 without one, in a review whose `run.json` has neither a `merge` nor a risk-based `readingDepth`, runs `coverage` and returns to the coverage checkpoint while `complete` is false; and a stage 5 without one shows `queue.md` again and waits for the dispositions. When `run.json` names an export whose directory no longer exists, report that the run cannot resume and that a new run is needed.
 
 <!-- include: ../_partials/action-items.md / -->

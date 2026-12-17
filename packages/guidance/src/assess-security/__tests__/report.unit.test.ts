@@ -45,11 +45,13 @@ describe('report', () => {
   });
 
   it('records each disposition with its reviewer, resolved severity, and whether it followed the recommendation', () => {
-    const runDir = queueRun([
-      { row: 'M02', disposition: 'rejected', reason: 'Parameterized.' },
-      { row: 'M03', disposition: 'changed', likelihood: 3, impact: 3, condition: null, reason: 'Any user.' },
-      { row: 'U01', disposition: 'rejected', reason: 'Trace it.' },
-    ]);
+    const runDir = queueRun({
+      recommendations: [
+        { row: 'M02', disposition: 'rejected', reason: 'Parameterized.' },
+        { row: 'M03', disposition: 'changed', likelihood: 3, impact: 3, condition: null, reason: 'Any user.' },
+        { row: 'U01', disposition: 'rejected', reason: 'Trace it.' },
+      ],
+    });
     writeDispositions(runDir, DISPOSITIONS);
 
     expect(runCli(['report', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true, output: 'report.md' });
@@ -80,6 +82,7 @@ describe('report', () => {
     expect(result).toMatchObject({
       purpose: 'rehearsal',
       deliverable: false,
+      readingDepth: { depth: 'full', reason: null },
       findings: [
         {
           label: 'OWASP Top 10:2025',
@@ -112,6 +115,22 @@ describe('report', () => {
     expect(markdown).toContain(
       '| M02 | finding | OWASP Top 10:2025 A05 at app/db.ts:3 | rejected | The refuter is right. | Ada |',
     );
+  });
+
+  it('keeps the report of a review at a risk-based depth deliverable, and states the depth and its reason', () => {
+    const runDir = queueRun({ run: { purpose: 'review', readingDepth: 'risk-based' } });
+    writeDispositions(runDir, DISPOSITIONS);
+
+    expect(runCli(['report', '--run-dir', runDir], CONTEXT)).toMatchObject({
+      ok: true,
+      purpose: 'review',
+      deliverable: true,
+      readingDepth: { depth: 'risk-based', reason: 'Out of time.' },
+      coverage: { complete: false, groups: [{ id: 'G01', directory: 'scripts', disposition: 'confirmed' }] },
+    });
+    const markdown = readFileSync(path.join(runDir, 'report.md'), 'utf8');
+    expect(markdown).toContain('for a review, at a risk-based reading depth: Out of time.\n');
+    expect(markdown).toContain('| G01 | scripts | 1 | confirmed | Build scripts do not ship. |');
   });
 
   it('writes the report to --out, and replaces it on a second run', () => {
@@ -150,9 +169,15 @@ describe('report', () => {
 
 // region | Helpers
 
-/** Builds a rehearsal run and its queue, with the recommendations when any are given. */
-function queueRun(recommendations: ReadonlyArray<Record<string, unknown>> = []): string {
-  const runDir = buildReviewedRun();
+/** Builds a run, a rehearsal unless the options say otherwise, and its queue, with any recommendations given. */
+function queueRun(
+  options: {
+    recommendations?: ReadonlyArray<Record<string, unknown>>;
+    run?: Parameters<typeof buildReviewedRun>[0];
+  } = {},
+): string {
+  const { recommendations = [], run = {} } = options;
+  const runDir = buildReviewedRun(run);
   if (recommendations.length > 0) {
     writeFileSync(path.join(runDir, 'recommendations.json'), JSON.stringify({ items: recommendations }));
   }

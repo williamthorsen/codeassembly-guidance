@@ -4,13 +4,21 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 import { type FlagSpec, scanFlags } from '../lib/parse-flags.ts';
 import { CommandError } from './command-error.ts';
 import { findInputKind, INPUT_KINDS, type InputKind } from './input-schemas.ts';
-import { type Purpose, PURPOSES, STAGE_NUMBERS, type StageNumber } from './schemas.ts';
+import {
+  type Purpose,
+  PURPOSES,
+  READING_DEPTHS,
+  type ReadingDepth,
+  STAGE_NUMBERS,
+  type StageNumber,
+} from './schemas.ts';
 
 export type FlagName =
   | 'allow-fetch'
   | 'cache-dir'
   | 'class'
   | 'commit'
+  | 'depth'
   | 'event'
   | 'exclude'
   | 'file'
@@ -23,6 +31,7 @@ export type FlagName =
   | 'purpose'
   | 'reason'
   | 'replace'
+  | 'reviewer'
   | 'root'
   | 'rules-dir'
   | 'run-dir'
@@ -50,6 +59,7 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'cache-dir', takesValue: true },
   { name: 'class', takesValue: true },
   { name: 'commit', takesValue: true },
+  { name: 'depth', takesValue: true },
   { name: 'event', takesValue: true },
   { name: 'exclude', takesValue: true },
   { name: 'file', takesValue: true },
@@ -62,6 +72,7 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'purpose', takesValue: true },
   { name: 'reason', takesValue: true },
   { name: 'replace', takesValue: false },
+  { name: 'reviewer', takesValue: true },
   { name: 'root', takesValue: true },
   { name: 'rules-dir', takesValue: true },
   { name: 'run-dir', takesValue: true },
@@ -126,6 +137,15 @@ export function parsePurpose(value: string): Purpose {
     throw new CommandError('invalid-args', `--purpose expects ${PURPOSES.join(' or ')}, got "${value}"`);
   }
   return purpose;
+}
+
+/** Parses `--depth` as one of the reading depths. */
+export function parseReadingDepth(value: string): ReadingDepth {
+  const depth = READING_DEPTHS.find((candidate) => candidate === value);
+  if (depth === undefined) {
+    throw new CommandError('invalid-args', `--depth expects ${READING_DEPTHS.join(' or ')}, got "${value}"`);
+  }
+  return depth;
 }
 
 /** Parses `--stage` as one of the brief's stage numbers. */

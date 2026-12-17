@@ -5,7 +5,7 @@ import path from 'node:path';
 import { CommandError } from './command-error.ts';
 import { computeCoverage } from './coverage.ts';
 import { disposeLead } from './dispose.ts';
-import type { ParsedFlags } from './flags.ts';
+import { type ParsedFlags, parseReadingDepth, readRequired } from './flags.ts';
 import { readLensReports } from './lens-reports.ts';
 import { mergeFindings, planDismissals } from './merge.ts';
 import { readInput } from './read-input.ts';
@@ -37,12 +37,17 @@ export function runCoverage(runDir: string): CommandSuccess {
     read: coverage.read,
     unread: coverage.readable - coverage.read,
     complete: coverage.complete,
+    readingDepth: record.readingDepth?.depth ?? 'full',
     groups: coverage.groups.map(({ directory, files }) => ({ directory, count: files.length })),
     excluded: counts,
   };
 }
 
-/** Merges the lens reports' findings into `merged.json`, and marks the leads that the reports dismiss. */
+/**
+ * Merges the lens reports' findings into `merged.json`, and marks the leads that the reports dismiss. It first
+ * replaces the run record's coverage section, and refuses with `incomplete-coverage` a review whose coverage is
+ * incomplete unless the record has a risk-based reading depth.
+ */
 export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
   const record = readRunRecord(runDir);
   if (record.merge !== undefined) {
@@ -50,6 +55,15 @@ export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
   }
   const decisions = { join: parseGroups(flags.get('join')), keepApart: parseGroups(flags.get('keep-apart')) };
   const reports = readLensReports(runDir);
+  const coverage = computeCoverage(requireExport(record), reports);
+  updateRunRecord(runDir, (current) => ({ ...current, coverage }));
+  if (!coverage.complete && (record.purpose ?? 'review') === 'review' && record.readingDepth?.depth !== 'risk-based') {
+    throw new CommandError(
+      'incomplete-coverage',
+      'a review at full reading depth needs complete coverage before its merge; see `coverage`',
+      { groups: coverage.groups.map(({ directory, files }) => ({ directory, count: files.length })) },
+    );
+  }
   const merged = mergeFindings(reports, decisions);
   const dismissals = planDismissals(runDir, record, reports);
   for (const { id, reason } of dismissals.dismiss) disposeLead(runDir, record, id, reason);
@@ -62,6 +76,32 @@ export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
     ...counts,
     joined: merged.items.filter((item) => item.sources.length > 1).map(({ id, sources }) => ({ id, sources })),
     leads: { dismissed: dismissals.dismiss.map(({ id }) => id), skipped: dismissals.skipped },
+  };
+}
+
+/**
+ * Records the reviewer's reading depth, with its reason, in the run record. It is refused once the run has merged,
+ * because a run whose merge depended on a risk-based depth cannot merge again at `full`.
+ */
+export function runReadingDepth(runDir: string, flags: ParsedFlags): CommandSuccess {
+  const depth = parseReadingDepth(readRequired(flags, 'depth'));
+  const reason = readRequired(flags, 'reason');
+  const reviewer = readRequired(flags, 'reviewer');
+  const record = readRunRecord(runDir);
+  requireExport(record);
+  if (record.merge !== undefined) {
+    throw new CommandError('invalid-args', 'the run record already has a merge, which used the recorded depth');
+  }
+  const updated = updateRunRecord(runDir, (current) => ({ ...current, readingDepth: { depth, reason, reviewer } }));
+  const { coverage } = updated;
+  return {
+    ok: true,
+    purpose: updated.purpose ?? null,
+    depth,
+    reason,
+    reviewer,
+    coverage:
+      coverage === undefined ? null : { complete: coverage.complete, unread: coverage.readable - coverage.read },
   };
 }
 
