@@ -33,7 +33,8 @@ export async function syncPinnedVersions(
   declared: ReadonlyMap<string, string>,
 ): Promise<PinnedFileResult[]> {
   const results: PinnedFileResult[] = [];
-  for (const filePath of await listMarkdownFiles(contentDir)) {
+  const filePaths = await listMarkdownFiles(contentDir);
+  for (const filePath of filePaths) {
     const original = await readFile(filePath, 'utf8');
     const { text, errors } = rewritePinnedVersions(original, declared);
     if (text !== original || errors.length > 0) {
@@ -68,13 +69,17 @@ export function rewritePinnedVersions(text: string, declared: ReadonlyMap<string
   if (declared.size === 0) {
     return { text, errors: [] };
   }
-  const names = [...declared.keys()].toSorted((a, b) => b.length - a.length).map(escapeRegExp);
+  const names = declared
+    .keys()
+    .toArray()
+    .toSorted((a, b) => b.length - a.length)
+    .map(escapeRegExp);
   const pattern = new RegExp(String.raw`(?<![\w/-])(${names.join('|')})@(${SEMVER_SOURCE})(?![0-9A-Za-z])`, 'g');
   const errors: PinError[] = [];
   const rewritten = text.replaceAll(pattern, (match, packageName: string) => {
     const spec = declared.get(packageName) ?? '';
     if (!EXACT_VERSION.test(spec)) {
-      if (!errors.some((error) => error.packageName === packageName)) {
+      if (errors.every((error) => error.packageName !== packageName)) {
         errors.push({ packageName, spec });
       }
       return match;
