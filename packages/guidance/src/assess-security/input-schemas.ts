@@ -111,11 +111,28 @@ export const QueueEntrySchema = z.strictObject({
   reason: z.string().trim().min(1),
 });
 
-/** The run's recommended disposition of each queue row, `recommendations.json` in the run directory. */
+/** The ID of a sensitive-code row, the only row type whose IDs start with `C`. */
+export const SENSITIVE_ROW_ID = /^C\d{2,}$/;
+
+/** The run's note on a sensitive-code row: what the lenses found in its files and which parts deserve a look. */
+export const ReadingNoteSchema = z.strictObject({
+  row: RowIdSchema.regex(SENSITIVE_ROW_ID, 'a reading note names a sensitive-code row'),
+  note: z.string().trim().min(1),
+});
+
+/**
+ * The run's recommended disposition of each queue row and its reading note on each sensitive-code row,
+ * `recommendations.json` in the run directory.
+ */
 export const RecommendationsSchema = z
-  .strictObject({ items: z.array(QueueEntrySchema) })
+  .strictObject({
+    items: z.array(QueueEntrySchema),
+    reading: z.array(ReadingNoteSchema).optional(),
+  })
   .superRefine((file, context) => {
     checkEntries(file.items, context);
+    checkSensitiveEntries(file.items, context);
+    checkReadingNotes(file.reading ?? [], context);
   });
 
 /** The reviewer's disposition of each queue row, `dispositions.json` in the run directory. */
@@ -147,6 +164,7 @@ export type LensFinding = z.infer<typeof FindingSchema>;
 export type LensReport = z.infer<typeof LensReportSchema>;
 export type QueueDisposition = (typeof QUEUE_DISPOSITIONS)[number];
 export type QueueEntry = z.infer<typeof QueueEntrySchema>;
+export type ReadingNote = z.infer<typeof ReadingNoteSchema>;
 export type Recommendations = z.infer<typeof RecommendationsSchema>;
 export type Refutation = z.infer<typeof RefutationSchema>;
 export type Score = z.infer<typeof ScoreSchema>;
@@ -184,6 +202,30 @@ function checkEntries(entries: readonly QueueEntry[], context: z.RefinementCtx):
     }
     if (entry.disposition !== 'changed' && hasAnySeverity) {
       context.addIssue({ code: 'custom', path: ['items', index], message: 'only `changed` takes a severity' });
+    }
+  }
+}
+
+/** Refuses a reading note for a row named twice. */
+function checkReadingNotes(notes: readonly ReadingNote[], context: z.RefinementCtx): void {
+  const rows = new Set<string>();
+  for (const [index, note] of notes.entries()) {
+    if (rows.has(note.row)) {
+      context.addIssue({ code: 'custom', path: ['reading', index, 'row'], message: `duplicate row ${note.row}` });
+    }
+    rows.add(note.row);
+  }
+}
+
+/** Refuses a recommended disposition of a sensitive-code row, which only the reviewer disposes of. */
+function checkSensitiveEntries(entries: readonly QueueEntry[], context: z.RefinementCtx): void {
+  for (const [index, entry] of entries.entries()) {
+    if (SENSITIVE_ROW_ID.test(entry.row)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['items', index, 'row'],
+        message: `${entry.row} is sensitive code, which only the reviewer disposes of; give it a reading note instead`,
+      });
     }
   }
 }

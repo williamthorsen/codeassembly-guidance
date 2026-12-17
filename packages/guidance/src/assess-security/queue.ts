@@ -1,20 +1,23 @@
-/** The stage 5 review queue: its rows, one type per human-review trigger, and their Markdown rendering. */
+/** The stage 5 review queue: its rows, one type per human-review trigger. */
 import { CommandError } from './command-error.ts';
-import { type QueueEntry, type Recommendations, type Refutation, severityOf } from './input-schemas.ts';
-import type { NamedLensReport } from './lens-reports.ts';
-import { formatEntry, formatLocation, formatSeverity, renderTable } from './markdown.ts';
 import {
-  type CoverageRecord,
-  type ExportRecord,
-  type MergedFile,
-  type Purpose,
-  QUEUE_ROW_TYPES,
-  type QueueFile,
-  type QueueRow,
-  type QueueRowType,
-  type ReadingDepth,
-  type RunRecord,
-  type ScanResult,
+  type QueueEntry,
+  type ReadingNote,
+  type Recommendations,
+  type Refutation,
+  severityOf,
+} from './input-schemas.ts';
+import type { NamedLensReport } from './lens-reports.ts';
+import type {
+  CoverageRecord,
+  ExportRecord,
+  MergedFile,
+  Purpose,
+  QueueFile,
+  QueueRow,
+  ReadingDepth,
+  RunRecord,
+  ScanResult,
 } from './schemas.ts';
 
 /** Everything from which `buildQueue` derives the rows. */
@@ -33,18 +36,10 @@ export interface QueueInputs {
   recommendations: Recommendations | undefined;
 }
 
-/** The heading of each row type's section of `queue.md`, in the queue's order. */
-const SECTION_TITLES: Readonly<Record<QueueRowType, string>> = {
-  finding: 'Findings',
-  'dismissed-lead': 'Dismissed leads',
-  'untraced-flow': 'Untraced flows',
-  'sensitive-code': 'Sensitive code',
-  coverage: 'Coverage',
-};
-
 /**
  * Builds the queue: every merged item, every dismissed scanner result, every untraced flow, each `--sensitive` path,
- * and, in a run that queues unread files, each group of them, with the run's recommendation for each row.
+ * and, in a run that queues unread files, each group of them, with the run's recommendation for each row, or its
+ * reading note for a sensitive-code row.
  */
 export function buildQueue(inputs: QueueInputs): QueueFile {
   const rows: QueueRow[] = [
@@ -75,13 +70,20 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
   ];
   const entries = inputs.recommendations?.items ?? [];
   checkEntries(entries, rows, 'recommendations.json');
+  const notes = inputs.recommendations?.reading ?? [];
+  checkReadingRows(notes, rows);
   const recommendationOf = new Map(entries.map(({ row, ...entry }) => [row, entry]));
+  const noteOf = new Map(notes.map(({ row, note }) => [row, note]));
   return {
     commit: inputs.exported.commit,
     briefVersion: inputs.briefVersion,
     purpose: inputs.purpose,
     ...(inputs.readingDepth !== undefined && { readingDepth: inputs.readingDepth }),
-    rows: rows.map((row) => ({ ...row, recommendation: recommendationOf.get(row.id) ?? null })),
+    rows: rows.map((row) =>
+      row.type === 'sensitive-code'
+        ? { ...row, reading: noteOf.get(row.id) ?? null }
+        : { ...row, recommendation: recommendationOf.get(row.id) ?? null },
+    ),
   };
 }
 
@@ -117,19 +119,6 @@ export function isUnder(file: string, sensitivePath: string): boolean {
  */
 export function queuesUnreadFiles(purpose: Purpose, depth: ReadingDepth | undefined): boolean {
   return purpose === 'rehearsal' || depth === 'risk-based';
-}
-
-/** Renders the queue as Markdown: a header, then one section per row type with the fields that the brief lists. */
-export function renderQueue(queue: QueueFile): string {
-  const queuesUnread = queuesUnreadFiles(queue.purpose, queue.readingDepth?.depth);
-  const types = QUEUE_ROW_TYPES.filter((type) => type !== 'coverage' || queuesUnread);
-  const sections = types.map((type) => {
-    const rows = queue.rows.filter((row) => row.type === type);
-    return `## ${SECTION_TITLES[type]}\n\n${renderSection(rows)}`;
-  });
-  const depth = queue.readingDepth === undefined ? '' : formatDepth(queue.readingDepth);
-  const header = `Commit \`${queue.commit}\`, brief version ${queue.briefVersion}, purpose: ${queue.purpose}${depth}. ${queue.rows.length} rows, each awaiting a person's disposition.`;
-  return `# Review queue\n\n${header}\n\n${sections.join('\n\n')}\n`;
 }
 
 // region | Helpers
@@ -194,121 +183,27 @@ function buildSensitiveRow(sensitivePath: string, index: number, inputs: QueueIn
     reports: inputs.reports
       .filter(({ report }) => report.filesRead.some((file) => fileSet.has(file)))
       .map(({ name }) => name),
+    byFile: files.map((file) => ({
+      file,
+      items: inputs.merged.items.filter((item) => item.file === file).map((item) => item.id),
+      reports: inputs.reports.filter(({ report }) => report.filesRead.includes(file)).map(({ name }) => name),
+    })),
+    reading: null,
     recommendation: null,
   };
 }
 
-/** Formats a recorded reading depth for the queue's header, as `, reading depth: {depth} ({reason})`. */
-function formatDepth({ depth, reason }: NonNullable<QueueFile['readingDepth']>): string {
-  return `, reading depth: ${depth} (${reason})`;
+/** Refuses a reading note for a row that the queue does not contain. */
+function checkReadingRows(notes: readonly ReadingNote[], rows: readonly QueueRow[]): void {
+  const ids = new Set(rows.map((row) => row.id));
+  for (const { row } of notes) {
+    if (!ids.has(row)) throw new CommandError('invalid-input', `recommendations.json: the queue has no row ${row}`);
+  }
 }
 
 /** Pads a row number to two digits. */
 function pad(value: number): string {
   return String(value).padStart(2, '0');
-}
-
-/** Renders the table of one section, whose rows all have one type. */
-function renderSection(rows: readonly QueueRow[]): string {
-  const [first] = rows;
-  switch (first?.type) {
-    case 'finding':
-      return renderTable(
-        [
-          'Row',
-          'Label',
-          'Location',
-          'Flaw',
-          'Lens severity',
-          'Confidence',
-          'Refuter',
-          "Refuter's argument",
-          'Recommendation',
-        ],
-        rows.flatMap((row) => {
-          if (row.type !== 'finding') return [];
-          const { item, refutation } = row;
-          return [
-            [
-              row.id,
-              item.label,
-              formatLocation(item.file, item.startLine, item.endLine),
-              item.flaw,
-              item.severities.map((severity) => formatSeverity(severity)).join('; '),
-              item.seenInPassing ? `${item.confidence}, seen in passing` : item.confidence,
-              `${refutation.verdict}: ${formatSeverity(refutation.severity)}`,
-              refutation.fromMemory ? `${refutation.argument} (from memory)` : refutation.argument,
-              formatEntry(row.recommendation),
-            ],
-          ];
-        }),
-      );
-    case 'dismissed-lead':
-      return renderTable(
-        ['Row', 'Tool', 'Rule or advisory', 'Location', 'Reason', 'Recommendation'],
-        rows.flatMap((row) =>
-          row.type === 'dismissed-lead'
-            ? [
-                [
-                  row.id,
-                  row.tool,
-                  row.reference === null ? row.rule : `${row.rule} (${row.reference})`,
-                  formatLocation(row.file, row.startLine),
-                  row.reason,
-                  formatEntry(row.recommendation),
-                ],
-              ]
-            : [],
-        ),
-      );
-    case 'untraced-flow':
-      return renderTable(
-        ['Row', 'Stopped at', 'Where the trace stopped', 'Findings', 'A targeted read closes it', 'Recommendation'],
-        rows.flatMap((row) =>
-          row.type === 'untraced-flow'
-            ? [
-                [
-                  row.id,
-                  formatLocation(row.flow.file, row.flow.line),
-                  row.flow.description,
-                  row.flow.items.join(', ') || '—',
-                  row.flow.closableByRead ? 'yes' : 'no',
-                  formatEntry(row.recommendation),
-                ],
-              ]
-            : [],
-        ),
-      );
-    case 'sensitive-code':
-      return renderTable(
-        ['Row', 'Code', 'Files', 'Findings', 'Read by', 'Recommendation'],
-        rows.flatMap((row) =>
-          row.type === 'sensitive-code'
-            ? [
-                [
-                  row.id,
-                  row.path,
-                  String(row.files.length),
-                  row.items.join(', ') || '—',
-                  row.reports.join(', ') || 'no lens report',
-                  formatEntry(row.recommendation),
-                ],
-              ]
-            : [],
-        ),
-      );
-    case 'coverage':
-      return renderTable(
-        ['Row', 'Directory', 'Unread files', 'Reason', 'Recommendation'],
-        rows.flatMap((row) =>
-          row.type === 'coverage'
-            ? [[row.id, row.directory, String(row.files.length), row.reason, formatEntry(row.recommendation)]]
-            : [],
-        ),
-      );
-    case undefined:
-      return 'None.';
-  }
 }
 
 // endregion | Helpers

@@ -91,9 +91,33 @@ describe('RecommendationsSchema and DispositionsSchema', () => {
     ];
 
     expect(DispositionsSchema.safeParse({ reviewer: 'A', items }).success).toBe(true);
-    expect(RecommendationsSchema.safeParse({ items: items.map(({ reviewer: _r, ...item }) => item) }).success).toBe(
-      true,
-    );
+    const recommended = items.filter(({ row }) => row !== 'C01').map(({ reviewer: _r, ...item }) => item);
+    expect(
+      RecommendationsSchema.safeParse({ items: recommended, reading: [{ row: 'C01', note: 'Read the login.' }] })
+        .success,
+    ).toBe(true);
+  });
+
+  it.each(['confirmed', 'rejected'])('refuse a recommended `%s` on a sensitive-code row', (disposition) => {
+    const parsed = RecommendationsSchema.safeParse({ items: [{ row: 'C01', disposition, reason: 'r' }] });
+
+    expect(parsed.error?.issues.map(({ message }) => message)).toEqual([
+      'C01 is sensitive code, which only the reviewer disposes of; give it a reading note instead',
+    ]);
+  });
+
+  it.each([
+    ['a row that is not sensitive code', [{ row: 'M01', note: 'n' }]],
+    [
+      'a row named twice',
+      [
+        { row: 'C01', note: 'n' },
+        { row: 'C01', note: 'n' },
+      ],
+    ],
+    ['an empty note', [{ row: 'C01', note: ' ' }]],
+  ])('refuse a reading note for %s', (_label, reading) => {
+    expect(RecommendationsSchema.safeParse({ items: [], reading }).success).toBe(false);
   });
 
   it.each([

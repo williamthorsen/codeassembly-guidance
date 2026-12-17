@@ -1,5 +1,5 @@
 ---
-version: 5
+version: 6
 ---
 
 # Security review procedure
@@ -135,15 +135,17 @@ An agent that did not produce the finding argues against it from the code. Refut
 
 A person disposes of the queue. A finding is not final before that person confirms it. The run may recommend a disposition for each item, so that the reviewer can accept a batch as recommended.
 
+A sensitive-code item is the exception: It is a reading task for the reviewer, queued so that a person reads the code on which an all-clear rests. The run does not recommend a disposition for it, and notes instead what the lenses found in its files and which parts deserve a look. Only the reviewer confirms it, which attests that the reviewer read its files, and accepting a batch as recommended does not dispose of it. The queue presents the sensitive code directly after the findings, the files without findings first, and states for each row type why its items are queued and what each disposition attests.
+
 The queue has one row type per trigger, each with the fields that the reviewer needs to dispose of it:
 
-| Row            | Fields                                                                                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Finding        | The flaw in one line, the lens's and the refuter's severities side by side, the refuter's argument in one clause, and the recommendation               |
-| Dismissed lead | The tool, the rule or advisory, and the reason that it does not apply                                                                                  |
-| Untraced flow  | Where the trace stopped, the findings that depend on it, and whether a targeted read would close it                                                    |
-| Sensitive code | The files that handle authentication, sessions, authorization, cryptography, or secrets, and the findings and agents that read them                    |
-| Coverage       | In a rehearsal or a review at a risk-based depth, the unread files grouped by directory, the count in each group, and the reason that they went unread |
+| Row            | Fields                                                                                                                                                                  |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Finding        | The flaw in one line, the lens's and the refuter's severities side by side, the refuter's argument in one clause, and the recommendation                                |
+| Dismissed lead | The tool, the rule or advisory, and the reason that it does not apply                                                                                                   |
+| Untraced flow  | Where the trace stopped, the findings that depend on it, and whether a targeted read would close it                                                                     |
+| Sensitive code | The files that handle authentication, sessions, authorization, cryptography, or secrets, each with its findings and the agents that read it, and the run's reading note |
+| Coverage       | In a rehearsal or a review at a risk-based depth, the unread files grouped by directory, the count in each group, and the reason that they went unread                  |
 
 A severity that depends on a condition states the condition in words, such as which victim makes the impact high, rather than as a bare product.
 
