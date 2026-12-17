@@ -16,7 +16,7 @@ import { z } from 'zod';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { listSecrets, runBaseline, saveResults } from './baseline.ts';
 import { CommandError } from './command-error.ts';
-import { runCoverage, runMerge, runRefuterInput } from './data-commands.ts';
+import { runCoverage, runMerge, runReadingDepth, runRefuterInput } from './data-commands.ts';
 import { disposeLead } from './dispose.ts';
 import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
 import {
@@ -73,6 +73,7 @@ const COMMANDS = [
   'pii-scan',
   'preflight',
   'queue',
+  'reading-depth',
   'refuter-input',
   'report',
   'schema',
@@ -128,6 +129,8 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
         return runPreflightCommand(flags, context);
       case 'queue':
         return runQueue(resolveRunDir(flags, context), flags);
+      case 'reading-depth':
+        return runReadingDepth(resolveRunDir(flags, context), flags);
       case 'refuter-input':
         return runRefuterInput(resolveRunDir(flags, context));
       case 'report':

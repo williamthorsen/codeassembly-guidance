@@ -5,7 +5,7 @@ import path from 'node:path';
 import { CommandError } from './command-error.ts';
 import { computeCoverage } from './coverage.ts';
 import { disposeLead } from './dispose.ts';
-import type { ParsedFlags } from './flags.ts';
+import { type ParsedFlags, parseReadingDepth, readRequired } from './flags.ts';
 import { readLensReports } from './lens-reports.ts';
 import { mergeFindings, planDismissals } from './merge.ts';
 import { readInput } from './read-input.ts';
@@ -37,6 +37,7 @@ export function runCoverage(runDir: string): CommandSuccess {
     read: coverage.read,
     unread: coverage.readable - coverage.read,
     complete: coverage.complete,
+    readingDepth: record.readingDepth?.depth ?? 'full',
     groups: coverage.groups.map(({ directory, files }) => ({ directory, count: files.length })),
     excluded: counts,
   };
@@ -62,6 +63,32 @@ export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
     ...counts,
     joined: merged.items.filter((item) => item.sources.length > 1).map(({ id, sources }) => ({ id, sources })),
     leads: { dismissed: dismissals.dismiss.map(({ id }) => id), skipped: dismissals.skipped },
+  };
+}
+
+/**
+ * Records the reviewer's reading depth, with its reason, in the run record. It is refused once the run has merged,
+ * because a run whose merge depended on a risk-based depth cannot merge again at `full`.
+ */
+export function runReadingDepth(runDir: string, flags: ParsedFlags): CommandSuccess {
+  const depth = parseReadingDepth(readRequired(flags, 'depth'));
+  const reason = readRequired(flags, 'reason');
+  const reviewer = readRequired(flags, 'reviewer');
+  const record = readRunRecord(runDir);
+  requireExport(record);
+  if (record.merge !== undefined) {
+    throw new CommandError('invalid-args', 'the run record already has a merge, which used the recorded depth');
+  }
+  const updated = updateRunRecord(runDir, (current) => ({ ...current, readingDepth: { depth, reason, reviewer } }));
+  const { coverage } = updated;
+  return {
+    ok: true,
+    purpose: updated.purpose ?? null,
+    depth,
+    reason,
+    reviewer,
+    coverage:
+      coverage === undefined ? null : { complete: coverage.complete, unread: coverage.readable - coverage.read },
   };
 }
 
