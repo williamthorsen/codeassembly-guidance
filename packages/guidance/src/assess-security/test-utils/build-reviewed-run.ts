@@ -42,12 +42,14 @@ export const REFUTATION: Refutation = {
 };
 
 /**
- * Writes a run directory that has run `coverage` and `merge`, with a refutation unless one is passed as null. It
- * merges to `M01` (`app/auth/session.ts`, supplementary only), `M02` (`app/db.ts`, one severity), and `M03`
- * (`app/server.ts`, joined, two severities), with one untraced flow `U01`, a dismissed lead `semgrep-01`, an
- * out-of-scope result `gitleaks-01`, and `scripts/build.ts` unread.
+ * Writes a run directory that has run `coverage` and `merge`, with a refutation unless one is passed as null, and
+ * records `readingDepth` before the merge when one is passed. It merges to `M01` (`app/auth/session.ts`, supplementary
+ * only), `M02` (`app/db.ts`, one severity), and `M03` (`app/server.ts`, joined, two severities), with one untraced
+ * flow `U01`, a dismissed lead `semgrep-01`, an out-of-scope result `gitleaks-01`, and `scripts/build.ts` unread.
  */
-export function buildReviewedRun(options: { purpose?: Purpose; refutation?: Refutation | null } = {}): string {
+export function buildReviewedRun(
+  options: { purpose?: Purpose; readingDepth?: 'risk-based'; refutation?: Refutation | null } = {},
+): string {
   const runDir = buildRun({
     purpose: options.purpose ?? 'rehearsal',
     files: {
@@ -90,6 +92,10 @@ export function buildReviewedRun(options: { purpose?: Purpose; refutation?: Refu
   });
   const context = buildContext('/nowhere');
   runCli(['coverage', '--run-dir', runDir], context);
+  if (options.readingDepth !== undefined) {
+    const depth = ['--depth', options.readingDepth, '--reason', 'Out of time.', '--reviewer', 'Ada'];
+    runCli(['reading-depth', '--run-dir', runDir, ...depth], context);
+  }
   runCli(['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01'], context);
   if (options.refutation !== null) {
     writeFileSync(path.join(runDir, 'refutation.json'), JSON.stringify(options.refutation ?? REFUTATION));

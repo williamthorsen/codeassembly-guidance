@@ -81,11 +81,9 @@ describe('queue', () => {
     expect(readRunRecord(runDir).queue?.recommendations).toBe('recommendations.json');
   });
 
-  it('leaves the coverage section out of a review, which needs complete coverage', () => {
-    const runDir = buildReviewedRun({ purpose: 'review' });
-    expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: false, error: 'incomplete-coverage' });
-
-    updateRunRecord(runDir, (record) =>
+  it('leaves the coverage section out of a review at full depth, whose coverage is complete', () => {
+    const runDir = buildReviewedRun({ purpose: 'review', readingDepth: 'risk-based' });
+    updateRunRecord(runDir, ({ readingDepth: _readingDepth, ...record }) =>
       record.coverage === undefined
         ? record
         : { ...record, coverage: { ...record.coverage, complete: true, groups: [] } },
@@ -97,6 +95,13 @@ describe('queue', () => {
     });
     expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true, counts: { coverage: 0 } });
     expect(readFileSync(path.join(runDir, 'queue.md'), 'utf8')).not.toContain('## Coverage');
+  });
+
+  it('refuses a review at full depth whose recorded coverage is incomplete', () => {
+    const runDir = buildReviewedRun({ purpose: 'review', readingDepth: 'risk-based' });
+    updateRunRecord(runDir, ({ readingDepth: _readingDepth, ...record }) => record);
+
+    expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: false, error: 'incomplete-coverage' });
   });
 
   it('replaces the queue on a second run, keeping the row IDs', () => {

@@ -43,7 +43,11 @@ export function runCoverage(runDir: string): CommandSuccess {
   };
 }
 
-/** Merges the lens reports' findings into `merged.json`, and marks the leads that the reports dismiss. */
+/**
+ * Merges the lens reports' findings into `merged.json`, and marks the leads that the reports dismiss. It first
+ * replaces the run record's coverage section, and refuses with `incomplete-coverage` a review whose coverage is
+ * incomplete unless the record has a risk-based reading depth.
+ */
 export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
   const record = readRunRecord(runDir);
   if (record.merge !== undefined) {
@@ -51,6 +55,15 @@ export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
   }
   const decisions = { join: parseGroups(flags.get('join')), keepApart: parseGroups(flags.get('keep-apart')) };
   const reports = readLensReports(runDir);
+  const coverage = computeCoverage(requireExport(record), reports);
+  updateRunRecord(runDir, (current) => ({ ...current, coverage }));
+  if (!coverage.complete && (record.purpose ?? 'review') === 'review' && record.readingDepth?.depth !== 'risk-based') {
+    throw new CommandError(
+      'incomplete-coverage',
+      'a review at full reading depth needs complete coverage before its merge; see `coverage`',
+      { groups: coverage.groups.map(({ directory, files }) => ({ directory, count: files.length })) },
+    );
+  }
   const merged = mergeFindings(reports, decisions);
   const dismissals = planDismissals(runDir, record, reports);
   for (const { id, reason } of dismissals.dismiss) disposeLead(runDir, record, id, reason);
