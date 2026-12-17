@@ -30,6 +30,21 @@ plan-reviser: {} # inherits _defaults
 prose-reviser:
   tools: [expand_code_chunks, expand_folder, find_and_replace_code, grep, open_files]
 
+# Rovo does not read a denylist, so the read-only grant is named here. The subagent is dispatched only by the
+# Claude-only `assess-security`, so it never runs under this grant.
+security-assessor:
+  tools: [bash, expand_code_chunks, expand_folder, grep, open_files]
+
+# Rovo does not read a denylist, so the read-only grant is named here. The subagent is dispatched only by the
+# Claude-only `assess-security`, so it never runs under this grant.
+security-mapper:
+  tools: [bash, expand_code_chunks, expand_folder, grep, open_files]
+
+# Rovo does not read a denylist, so the read-only grant is named here. The subagent is dispatched only by the
+# Claude-only `assess-security`, so it never runs under this grant.
+security-refuter:
+  tools: [bash, expand_code_chunks, expand_folder, grep, open_files]
+
 # Rovo does not read a denylist, so the read-only grant is named here.
 # `create_file` is dropped: The assessor returns text.
 ticket-assessor:
