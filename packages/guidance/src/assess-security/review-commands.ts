@@ -8,7 +8,8 @@ import { readResults } from './dispose.ts';
 import type { ParsedFlags } from './flags.ts';
 import { DispositionsSchema, RecommendationsSchema, RefutationSchema } from './input-schemas.ts';
 import { readLensReports } from './lens-reports.ts';
-import { buildQueue, isUnder, queuesUnreadFiles, renderQueue } from './queue.ts';
+import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
+import { listSensitiveFiles, renderQueue } from './queue-view.ts';
 import { readInput } from './read-input.ts';
 import { buildReport, renderReport, resolveDispositions } from './report.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
@@ -102,6 +103,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     counts,
     rows: queue.rows.map(({ id, type }) => ({ id, type })),
     recommended: queue.rows.filter((row) => row.recommendation !== null).length,
+    sensitiveFiles: listSensitiveFiles(queue.rows),
   };
 }
 

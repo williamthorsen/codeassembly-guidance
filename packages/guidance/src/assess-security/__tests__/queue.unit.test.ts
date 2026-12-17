@@ -33,6 +33,7 @@ describe('queue', () => {
         { id: 'G01', type: 'coverage' },
       ],
       recommended: 0,
+      sensitiveFiles: [{ file: 'app/auth/session.ts', rows: ['C01'], items: ['M01'] }],
     });
     const queue = readQueue(runDir);
     expect(queue.rows.find((row) => row.id === 'C01')).toMatchObject({
@@ -40,6 +41,8 @@ describe('queue', () => {
       files: ['app/auth/session.ts'],
       items: ['M01'],
       reports: ['supplementary'],
+      byFile: [{ file: 'app/auth/session.ts', items: ['M01'], reports: ['supplementary'] }],
+      reading: null,
     });
     expect(queue.rows.find((row) => row.id === 'G01')).toMatchObject({
       directory: 'scripts',
@@ -76,9 +79,54 @@ describe('queue', () => {
       '| semgrep-01 | semgrep | rule | app/server.ts:1 | top10: The input is a constant. | — |',
     );
     expect(markdown).toContain('| U01 | app/queue.ts:8 | The job leaves the process. | M03 | yes | — |');
-    expect(markdown).toContain('| C01 | app/auth | 1 | M01 | supplementary | — |');
+    expect(markdown).toContain(
+      '### C01: app/auth\n\nReading note: —\n\n| File | Findings | Read by |\n| --- | --- | --- |\n| app/auth/session.ts | M01 | supplementary |',
+    );
     expect(markdown).toContain('| G01 | scripts | 1 | Build scripts were out of time. | — |');
     expect(readRunRecord(runDir).queue?.recommendations).toBe('recommendations.json');
+  });
+
+  it('puts the sensitive code after the findings, and opens every section with why its rows are queued', () => {
+    const runDir = buildReviewedRun();
+
+    runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+
+    const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
+    const headings = markdown
+      .matchAll(/^## (.+)$/gm)
+      .map(([, heading]) => heading)
+      .toArray();
+    expect(headings).toEqual(['Findings', 'Sensitive code', 'Dismissed leads', 'Untraced flows', 'Coverage']);
+    for (const section of markdown.split(/^## /m).slice(1)) {
+      expect(section.split('\n\n', 2)[1]).toMatch(/^Each .+ is queued .+`confirmed` .+`rejected` /);
+    }
+    expect(markdown).toContain('accepting the queue as recommended does not dispose of it');
+    expect(markdown).toContain("`confirmed` attests that the reviewer read the row's files");
+  });
+
+  it('lists each sensitive file once, those without findings first, in queue.md and the result', () => {
+    const runDir = buildReviewedRun();
+    const flags = ['--sensitive', 'app/auth', '--sensitive', '.', '--unread-reason', 'scripts=Out of time.'];
+
+    const result = runCli(['queue', '--run-dir', runDir, ...flags], CONTEXT);
+
+    expect(result).toMatchObject({
+      ok: true,
+      sensitiveFiles: [
+        { file: 'scripts/build.ts', rows: ['C02'], items: [] },
+        { file: 'app/auth/session.ts', rows: ['C01', 'C02'], items: ['M01'] },
+        { file: 'app/db.ts', rows: ['C02'], items: ['M02'] },
+        { file: 'app/server.ts', rows: ['C02'], items: ['M03'] },
+      ],
+    });
+    const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
+    const c02 = markdown.slice(markdown.indexOf('### C02: .'));
+    const files = c02
+      .matchAll(/^\| ((?:app|scripts)\/\S+) \|/gm)
+      .map(([, file]) => file)
+      .toArray();
+    expect(files).toEqual(['scripts/build.ts', 'app/auth/session.ts', 'app/db.ts', 'app/server.ts']);
+    expect(c02).toContain('| scripts/build.ts | — | no lens report |');
   });
 
   it('leaves the coverage section out of a review at full depth, whose coverage is complete', () => {
