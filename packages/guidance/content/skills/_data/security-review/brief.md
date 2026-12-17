@@ -1,5 +1,5 @@
 ---
-version: 4
+version: 5
 ---
 
 # Security review procedure
@@ -10,7 +10,8 @@ A run records the version of this brief that it followed, from the frontmatter a
 
 ## Inputs
 
-- **Purpose**: `review`, a review whose findings are delivered, or `rehearsal`, a run that gathers data about the procedure and does not deliver its findings. The purpose decides whether coverage is a gate (stage 3) and how the queue disposes of unread files (stage 5).
+- **Purpose**: `review`, a review whose findings are delivered, or `rehearsal`, a run that gathers data about the procedure and does not deliver its findings. The purpose decides whether the report is deliverable (stage 6).
+- **Reading depth**: `full`, the default, at which a lens reads every file that [Coverage](#coverage) counts, or `risk-based`, at which some of those files are scanned and searched but not read by any lens. Only the reviewer chooses `risk-based`, such as when the engagement asks for a best-effort review or its deadline does not allow a full read, and the run records the choice with its reason and the reviewer's name. The purpose and the reading depth together decide whether coverage is a gate (stage 3) and how the queue disposes of unread files (stage 5).
 - **Scope**: the paths that the review covers, relative to the repository root, and the paths that it excludes, such as generated code, vendored code, and fixtures.
 - **Commit**: the commit that the review reads. The run records its SHA in the run record and in every finding.
 - **Tree**: the commit's tree, limited to the scope and exported with `git archive <sha> -- <scope paths>` into a directory of the run's own. Every stage reads this tree, never the working directory, which can contain uncommitted changes and ignored files such as env files.
@@ -103,7 +104,7 @@ Build the map before any lens pass. A pass per category misses a flaw that spans
 
 **Batches.** Split each lens's pass into batches of files, by directory, each small enough for one agent to read every file in it. Dispatch one read-only subagent per batch. Each one gets the map and the scanner leads, reads its batch against the lens, entry by entry, and may follow a flow into files outside its batch, so that the split does not hide a flaw that spans batches. A lens does not see another lens's reports.
 
-**Reading.** A file counts as read when the agent opened it and read it through. A search hit, or a read of a few lines around one, does not count. A lens may set priorities, such as the map's points to close first; they decide the order and the depth of reading, never whether a file is read. The agent records a flaw of an entry in the lens's `passing:` list only when it meets one while reading, and marks the finding as seen in passing.
+**Reading.** A file counts as read when the agent opened it and read it through. A search hit, or a read of a few lines around one, does not count. A lens may set priorities, such as the map's points to close first; they decide the order and the depth of reading, never whether a file is read. Only the reviewer's recorded reading depth leaves a counted file unread. The agent records a flaw of an entry in the lens's `passing:` list only when it meets one while reading, and marks the finding as seen in passing.
 
 **Report.** Each report has these headings, in this order:
 
@@ -114,7 +115,7 @@ Build the map before any lens pass. A pass per category misses a flaw that spans
 - **Files read**: the repository-relative path of each file that the agent read, as defined above.
 - **Search hits only**: each file that the agent saw only through a search hit.
 
-**Coverage gate.** When the purpose is `review`, the stage ends only once every file that [Coverage](#coverage) counts appears in some report's `Files read` list; the run dispatches further batches for the files that remain. When the purpose is `rehearsal`, the remaining files go to the queue, per [Coverage](#coverage).
+**Coverage gate.** In a review at full depth, the stage ends, and the merge runs, only once every file that [Coverage](#coverage) counts appears in some report's `Files read` list. The run dispatches further batches for the files that remain, and when files still remain unread, it stops for the reviewer's choice between reading them and recording a risk-based reading depth. In a rehearsal, and in a review at a risk-based depth, the remaining files go to the queue, per [Coverage](#coverage).
 
 **Merge.** Before stage 4, the run joins the findings that report one flaw at one location, from any lenses or batches, into one item. The item takes the standard's label, per the [finding schema](#finding-schema), lists the findings that it merges, and keeps each severity when they differ. Stage 4 and the queue take the merged items.
 
@@ -136,13 +137,13 @@ A person disposes of the queue. A finding is not final before that person confir
 
 The queue has one row type per trigger, each with the fields that the reviewer needs to dispose of it:
 
-| Row                  | Fields                                                                                                                                   |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Finding              | The flaw in one line, the lens's and the refuter's severities side by side, the refuter's argument in one clause, and the recommendation |
-| Dismissed lead       | The tool, the rule or advisory, and the reason that it does not apply                                                                    |
-| Untraced flow        | Where the trace stopped, the findings that depend on it, and whether a targeted read would close it                                      |
-| Sensitive code       | The files that handle authentication, sessions, authorization, cryptography, or secrets, and the findings and agents that read them      |
-| Coverage (rehearsal) | The unread files grouped by directory, the count in each group, and the reason that they went unread                                     |
+| Row            | Fields                                                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Finding        | The flaw in one line, the lens's and the refuter's severities side by side, the refuter's argument in one clause, and the recommendation               |
+| Dismissed lead | The tool, the rule or advisory, and the reason that it does not apply                                                                                  |
+| Untraced flow  | Where the trace stopped, the findings that depend on it, and whether a targeted read would close it                                                    |
+| Sensitive code | The files that handle authentication, sessions, authorization, cryptography, or secrets, and the findings and agents that read them                    |
+| Coverage       | In a rehearsal or a review at a risk-based depth, the unread files grouped by directory, the count in each group, and the reason that they went unread |
 
 A severity that depends on a condition states the condition in words, such as which victim makes the impact high, rather than as a bare product.
 
@@ -154,10 +155,10 @@ A severity that depends on a condition states the condition in words, such as wh
 
 The report has these headings, in this order:
 
-- A header paragraph that names the commit, the brief's version, and the run's purpose, and marks a rehearsal's report as not deliverable.
+- A header paragraph that names the commit, the brief's version, and the run's purpose, states a risk-based reading depth with its reason, and marks a rehearsal's report as not deliverable. The report of a review at a risk-based depth is deliverable.
 - **Findings, by label**: one table per label, with the columns `Item | Entry | Severity | Location`, the OWASP labels first, then the supplementary label.
 - **Risk matrix**: the severity grid below, with item IDs in its cells.
-- **Coverage**: the coverage result, and in a rehearsal its disposition.
+- **Coverage**: the coverage result, and in a rehearsal or a review at a risk-based depth the disposition of each group of unread files.
 - **Other queue items, as disposed**: each item that is not a finding, with its disposition.
 
 When the engagement defines its own deliverable format, that format overrides these headings and this order.
@@ -218,14 +219,14 @@ The run adds each of these to the review queue, whether or not a lens reported a
 - A finding that the refuter disputed, or that a lens marked below high confidence.
 - A scanner result that an agent dismissed.
 - A flow that an agent could not trace to its end.
-- In a rehearsal, the unread files that [Coverage](#coverage) lists, as one grouped item.
+- In a rehearsal or a review at a risk-based depth, the unread files that [Coverage](#coverage) lists, as one grouped item.
 
 ## Coverage
 
 The run computes coverage at the end of stage 3, over the in-scope files that a lens can read as text: Those absent from every report's `Files read` list are unread. Lockfiles, which the stage 1 audit covers, and binary files, such as images and fonts, are outside coverage; the run record lists them, each with that reason. A file in a `Search hits only` list and in no `Files read` list is unread.
 
-- In a review, coverage is a gate: Stage 3 does not end while any file is unread.
-- In a rehearsal, the unread files go to the queue as one item, grouped by directory, with the count in each group and the reason that the files went unread: a property of the files, or a choice that the run made. The reviewer disposes of each group rather than each file.
+- In a review at full depth, coverage is a gate: Stage 3 does not end, and the merge does not run, while any file is unread. When files remain unread, the run stops for the reviewer's choice between reading them and recording a risk-based depth.
+- In a rehearsal, and in a review at a risk-based depth, the unread files go to the queue as one item, grouped by directory, with the count in each group and the reason that the files went unread: a property of the files, or a choice that the run made. The reviewer disposes of each group rather than each file.
 
 ## Lens files
 
