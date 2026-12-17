@@ -25,6 +25,7 @@ describe('projectGitleaks', () => {
         commit: null,
         detail: 'tree',
         disposition: 'lead',
+        reference: 'app/config.js:generic-api-key:1',
       }),
     ]);
   });

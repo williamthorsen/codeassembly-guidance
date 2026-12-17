@@ -1,0 +1,147 @@
+---
+name: assess-security
+description: Run a security review of one scope of a codebase at one commit through every stage of the security-review brief -- reconcile the inputs, run local scanners, map the attack surface, read every file against the named lenses, refute the findings, put every item before a person, and render the report -- halting at each of the brief's stops. Use when asked for a security review, a security audit, or an OWASP review of code.
+user-invocable: true
+supported-harnesses: [claude]
+dependencies:
+  skills:
+    - kb-add
+---
+
+# Assess security
+
+Run the security-review procedure in [the brief](../_data/security-review/brief.md) from stage 0 to stage 6. The brief states what each stage produces, the stops, and the human-review triggers; this skill states how you carry each one out. A bundled helper does every mechanical step, and you do the judgment: the reconciliation of the inputs, the split of the work, the merge of the map, the decisions of the merge, the recommendations, and the reviewer's dispositions. The {subagent:security-mapper}, {subagent:security-assessor}, and {subagent:security-refuter} subagents read the code.
+
+The skill does not write anything remote: Never post a finding to a ticket, close a ticket, or send anything to a client. It does not commit either. A finding is not final before the reviewer disposes of it at stage 5.
+
+## Inputs
+
+- **Purpose**: `review` or `rehearsal`, as the brief defines them. Required.
+- **Scope**: the paths that the review covers, relative to the repository root, and the exclude globs. Required.
+- **Commit**: the commit to review, `HEAD` by default.
+- **Lenses**: in the brief's YAML shape, by default the three lenses that the brief lists, without limits.
+- **Engagement**: the name of the engagement's knowledge base in the `kb.yaml` registry. The engagement's terms are that KB's notes, and the run directory goes into it.
+- **Semgrep config**: the path of a local semgrep rule file, optional.
+- **Run directory**: an unfinished run to resume, optional.
+- **The ticket**, optional. Without one in session, {skill:save-artifact} resolves the ticket directory under the ticket ID that it generates.
+
+Every helper command prints one JSON result. When a result has `ok: false`, stop and report its `error` and `message`. Invoke the helper as:
+
+```bash
+node {harness_home_dir}/skills/assess-security/assess-security.mjs {command} {flags}
+```
+
+The helper's commands, flags, results, and file schemas are documented in the guidance package's `docs/assess-security-helper.md`. Every stage opens with `clock --stage {n} --event start` and closes with `clock --stage {n} --event end`.
+
+## Process
+
+### Resolve the run
+
+1. **Resume.** When the invocation names a run directory, or the output location below contains a run directory whose `run.json` has no `report` section, resume the newest such run by name, per [Resume](#resume).
+2. **Engagement.** When the invocation names a KB, run `node {harness_home_dir}/skills/kb-add/kb-add.mjs --survey --kb {name}`. Take `kb.path` and `visibility` from its top level, and `readonly` from the `knowledgeBases` entry whose `path` matches `kb.path`. Refuse a read-only KB, and stop. When the invocation does not name a KB and the session is in a client's repository, as the `engagement-conduct` rulebook's presence shows, ask once which KB, as that rulebook states, and do not start without one.
+3. **Output location.** With a KB, the run directory is `{kb.path}/content/security-reviews/{run id}/`. Without one, resolve the ticket directory per {skill:save-artifact}, and the run directory is `{ticket_dir}/security/{run id}/`. The run ID is `{timestamp}_{scope slug}`, with the timestamp from `date -u +%Y%m%d-%H%M%SZ` and the slug the kebab-cased last segment of the first scope path. Create the run directory with its `map/`, `lenses/`, and `batches/` subdirectories.
+
+### Stage 0: Reconcile the inputs
+
+`clock` the start, which creates `run.json`. Read the engagement's terms with {skill:kb-retrieve} and `--kb {name}`, querying scope, exclusions, category limits, data egress, and the protected data, and read each note that it ranks as relevant. Compare each term with the request, as the brief's stage 0 states. Include among the egress terms the agents' own reading of source code, which sends it to the model provider, and the fetching of a missing scanner. Without an engagement, the protected data is every item of personal data in the scope.
+
+Write `inputs.md` in the run directory:
+
+- A fenced `yaml` block with `purpose`, `scope`, `exclude`, `commit`, `lenses`, `kb` (or null), `allowFetch` (true only when the engagement allows fetching a scanner), `semgrepConfig` (or null), and `protectedClasses` (the `pii-scan` classes that the protected data covers). [Resume](#resume) parses this block.
+- **Conflicts**: each conflict, with the side that won and its source.
+- **Notes read**: each engagement note, by path.
+
+Halt at a checkpoint: Show the reconciled inputs and the conflicts, and, when the KB's `visibility` is `shared`, ask for the opt-in to write the run into it. A refusal of the opt-in stops the run. On approval, `clock` the end.
+
+### Stage 1: Baseline
+
+`clock` the start. Create the scratch tree with `mktemp -d "${TMPDIR:-/tmp}/assess-security.XXXXXX"`, outside the run directory, the KB, and the artifact directory, and pass the path that it prints:
+
+1. `export --run-dir {run dir} --root {repository root} --commit {commit} --out {tree}/tree --purpose {purpose}`, with a `--scope` per scope path and an `--exclude` per glob.
+2. `baseline --run-dir {run dir}`, with `--allow-fetch` only when `allowFetch` is true and `--semgrep-config` when one is set.
+3. `pii-scan --run-dir {run dir}`, with a `--class` per protected class.
+4. Write `flagged.txt` in the run directory: the tree-relative path of every gitleaks result inside the tree and every personal-data result, one per line, without duplicates.
+
+Read the saved results under `baseline/`. A gitleaks result in the tree is a [stop](#stops); a personal-data result in a protected class is a stop, and one outside the protected data stays a lead. Dismiss a lead only with `dispose-lead` and its reason. `clock` the end.
+
+### Stage 2: Map
+
+`clock` the start. Split the tree by runtime role, such as the client, the server, and a batch or pipeline layer; a scope with one role is one layer. Dispatch one {subagent:security-mapper} per layer, all in one message, with this block and nothing else composed into it:
+
+```dispatch
+brief: {absolute path of the brief}
+run-dir: {run dir}
+tree: {tree}/tree
+flagged: {run dir}/flagged.txt
+layer: {one line naming the layer and what it holds}
+output: {run dir}/map/{layer slug}.md
+```
+
+Merge the layer files into `map.md` under the brief's stage 2 headings, in order. Join each item marked `(crosses to …)` with its other half into one line that names both. A mapper's **Stops** entry is a stop. `clock` the end.
+
+### Stage 3: Lens passes
+
+`clock` the start. For each lens, list the exported files that [Coverage](../_data/security-review/brief.md#coverage) counts and split them into batches by directory, in path order, of at most 3,000 lines each; split a directory over the cap in path order. Write each batch's paths, one per line, to `batches/{lens slug}-{nn}.txt`, where `{lens slug}` is the lens file's basename without `.md` and `{nn}` counts from `01`. Dispatch the {subagent:security-assessor} subagents in waves of up to five, one per batch, with this block and nothing else composed into it:
+
+```dispatch
+brief: {absolute path of the brief}
+run-dir: {run dir}
+tree: {tree}/tree
+flagged: {run dir}/flagged.txt
+lens: {absolute path of the lens file}
+categories: {comma-separated IDs, or all}
+passing: {comma-separated IDs, or none}
+batch: {run dir}/batches/{lens slug}-{nn}.txt
+map: {run dir}/map.md
+leads: {run dir}/baseline/
+libraries: {the repository's installed-dependency directory, such as node_modules/, or none}
+output: {run dir}/lenses/{lens slug}-{nn}.json
+```
+
+Never pass one lens's report, or anything learned from it, to another lens.
+
+**A reply that lacks its `Phase:` line is a subagent stopped by its turn limit.** Resume it once, asking only for its output; on Claude Code, send it a message with `SendMessage`, addressed by the agent ID that its dispatch returned. When it still does not return, dispatch its batch again once, and otherwise record the batch as not reported in `stops.md`.
+
+After each wave, act on each reply's **Stops**, then run `coverage --run-dir {run dir}`. In a review, dispatch further batches for the unread files until `complete` is true. In a rehearsal, the unread groups go to the queue.
+
+Then run `merge --run-dir {run dir}`. While it reports `undecided-overlaps`, decide each group: `--join` the findings that describe one flaw with one fix, and `--keep-apart` the rest, then run `merge` again. A merged item whose severity is critical is a stop when one of its source findings gives an attack path from an entry point on the map with high confidence; a dependency advisory alone is not. `clock` the end.
+
+### Stage 4: Refutation
+
+`clock` the start. Run `refuter-input --run-dir {run dir}`, then dispatch one {subagent:security-refuter} with this block and nothing else composed into it:
+
+```dispatch
+brief: {absolute path of the brief}
+run-dir: {run dir}
+tree: {tree}/tree
+flagged: {run dir}/flagged.txt
+input: {run dir}/refuter-input.json
+libraries: {the installed-dependency directory, or none}
+output: {run dir}/refutation.json
+```
+
+`clock` the end.
+
+### Stage 5: Human review
+
+`clock` the start, and run `queue --run-dir {run dir}` with a `--sensitive` for each file that the map's **Authentication** and **Authorization** headings name or that handles cryptography or secrets, and, in a rehearsal, an `--unread-reason {directory}={reason}` for each group that `coverage` reports. The reason states whether the files went unread for a property of the files or for a choice that the run made.
+
+Write `recommendations.json` with a recommendation for each row of `queue.json`, each with its reason, and `validate --kind recommendations --file {run dir}/recommendations.json`. A recommendation that changes a severity states, in its `condition`, what the severity depends on in words, such as which victim makes the impact high. Run `queue` again with the same flags, show `queue.md` to the reviewer, and halt.
+
+Take the reviewer's dispositions from the reply: "as recommended" accepts every recommendation that the reply does not override. Write `dispositions.json` with `reviewer` from `git config user.name`, `validate --kind dispositions --file {run dir}/dispositions.json`, and `clock` the end.
+
+### Stage 6: Report
+
+`clock` the start, run `report --run-dir {run dir}`, and `clock` the end. When the engagement defines its own deliverable format, build that deliverable from the result's JSON into the run directory beside `report.md`. Then remove the scratch tree that stage 1 created, because the exported tree can contain the reviewed repository's secrets.
+
+Give the reviewer the run directory, the report's path, and one line of counts: findings confirmed or changed, findings rejected, and other rows. Do not offer a closing post or a ticket close.
+
+## Stops
+
+A stop is each case that the brief's "Stops" section names, found at any stage. Append it to `stops.md` in the run directory as `- stage {n}: {secret | credential | personal data | critical finding}, {file}:{line}, {class or item ID}`. Never write the value, in `stops.md`, the chat, or any other output. Finish the stage's helper steps and `clock` its end before halting: [Resume](#resume) restarts at the first stage without an end, and a rerun of stage 1 fails because `export`, `baseline`, and `pii-scan` each refuse a second run on the same run directory. End the turn with the stop in the action-items block, asking whether the run continues, and continue only on the reviewer's go-ahead.
+
+## Resume
+
+Parse the YAML block of `inputs.md`, and read `run.json`, `map.md`, and `stops.md`. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint, and a stage 5 without one shows `queue.md` again and waits for the dispositions. When `run.json` names an export whose directory no longer exists, report that the run cannot resume and that a new run is needed.
+
+<!-- include: ../_partials/action-items.md / -->

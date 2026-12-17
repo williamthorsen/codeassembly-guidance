@@ -27,5 +27,14 @@ prose-reviser:
 prototype-builder:
   model: inherit
 
+security-assessor:
+  model: inherit
+
+security-mapper:
+  model: sonnet
+
+security-refuter:
+  model: inherit
+
 usability-assessor:
   model: inherit
