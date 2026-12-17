@@ -11,18 +11,29 @@ import path from 'node:path';
 import process from 'node:process';
 
 import { describeError } from '@williamthorsen/toolbelt.errors';
+import { z } from 'zod';
 
 import { isEntryPoint } from '../lib/is-entry-point.ts';
-import { type FlagSpec, scanFlags } from '../lib/parse-flags.ts';
 import { runBaseline, saveResults } from './baseline.ts';
 import { CommandError } from './command-error.ts';
 import { disposeLead } from './dispose.ts';
 import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
+import {
+  type ParsedFlags,
+  parseFlags,
+  parseKind,
+  parseLineNumber,
+  parsePurpose,
+  parseStage,
+  readRequired,
+  readSingle,
+} from './flags.ts';
+import { INPUT_KINDS } from './input-schemas.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
+import { readInput } from './read-input.ts';
 import { readRunRecord, stampStage, updateRunRecord } from './run-record.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
-import { STAGE_NUMBERS, type StageNumber } from './schemas.ts';
 import { realToolDependencies, SCANNER_NAMES } from './tools.ts';
 
 /** Everything a command reads from its environment, injected so that tests can supply fixtures. */
@@ -42,50 +53,7 @@ const PERSONAL_DATA_TOOL = 'personal-data';
 /** The directory that holds osv-scanner's offline databases when `--cache-dir` is not given. */
 export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'assess-security', 'osv-db');
 
-const COMMANDS = ['baseline', 'clock', 'dispose-lead', 'export', 'pii-scan', 'show'] as const;
-
-type FlagName =
-  | 'allow-fetch'
-  | 'cache-dir'
-  | 'class'
-  | 'commit'
-  | 'event'
-  | 'exclude'
-  | 'file'
-  | 'from'
-  | 'id'
-  | 'out'
-  | 'reason'
-  | 'root'
-  | 'run-dir'
-  | 'scope'
-  | 'semgrep-config'
-  | 'stage'
-  | 'to'
-  | 'tool';
-
-const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['class', 'exclude', 'scope', 'tool']);
-
-const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
-  { name: 'allow-fetch', takesValue: false },
-  { name: 'cache-dir', takesValue: true },
-  { name: 'class', takesValue: true },
-  { name: 'commit', takesValue: true },
-  { name: 'event', takesValue: true },
-  { name: 'exclude', takesValue: true },
-  { name: 'file', takesValue: true },
-  { name: 'from', takesValue: true },
-  { name: 'id', takesValue: true },
-  { name: 'out', takesValue: true },
-  { name: 'reason', takesValue: true },
-  { name: 'root', takesValue: true },
-  { name: 'run-dir', takesValue: true },
-  { name: 'scope', takesValue: true },
-  { name: 'semgrep-config', takesValue: true },
-  { name: 'stage', takesValue: true },
-  { name: 'to', takesValue: true },
-  { name: 'tool', takesValue: true },
-];
+const COMMANDS = ['baseline', 'clock', 'dispose-lead', 'export', 'pii-scan', 'schema', 'show', 'validate'] as const;
 
 /** Executes the helper from `process.argv`, writing the JSON result to stdout and exiting non-zero on a failure. */
 function main(): void {
@@ -124,8 +92,12 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
         return runExport(flags, context);
       case 'pii-scan':
         return runPiiScan(flags, context);
+      case 'schema':
+        return runSchema(flags);
       case 'show':
         return runShow(flags, context);
+      case 'validate':
+        return runValidate(flags, context);
       default:
         throw new CommandError('invalid-args', `expected a command (${COMMANDS.join(', ')}), got "${command ?? ''}"`);
     }
@@ -193,6 +165,7 @@ function runDisposeLead(flags: ParsedFlags, context: CommandContext): CommandRes
 /** Exports the scoped tree at `--commit` into `--out`, outside the run directory, and records it in the run record. */
 function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = resolveRunDir(flags, context);
+  const purpose = parsePurpose(readRequired(flags, 'purpose'));
   const root = path.resolve(context.root, readSingle(flags, 'root') ?? '.');
   const out = path.resolve(context.root, readRequired(flags, 'out'));
   const fromRunDir = path.relative(runDir, out);
@@ -208,8 +181,8 @@ function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
     { root, commit: readRequired(flags, 'commit'), scope, exclude: flags.get('exclude') ?? [], out },
     context.tree,
   );
-  updateRunRecord(runDir, (record) => ({ ...record, export: exported }));
-  return { ok: true, commit: exported.commit, out, files: exported.files.length };
+  updateRunRecord(runDir, (record) => ({ ...record, purpose, export: exported }));
+  return { ok: true, commit: exported.commit, out, files: exported.files.length, purpose };
 }
 
 /** Scans the exported tree for the `--class` classes of personal data and records the tool in the run record. */
@@ -251,6 +224,12 @@ function runPiiScan(flags: ParsedFlags, context: CommandContext): CommandResult 
   return { ok: true, results: scan.findings.length, counts, output };
 }
 
+/** Prints the JSON Schema of the `--kind` file. */
+function runSchema(flags: ParsedFlags): CommandResult {
+  const kind = parseKind(readRequired(flags, 'kind'));
+  return { ok: true, kind, schema: z.toJSONSchema(INPUT_KINDS[kind]) };
+}
+
 /** Prints a range of lines of an exported file with its literals, secrets, and personal data masked. */
 function runShow(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = resolveRunDir(flags, context);
@@ -264,42 +243,15 @@ function runShow(flags: ParsedFlags, context: CommandContext): CommandResult {
   return { ok: true, ...showMasked(record.export, readRequired(flags, 'file'), from, to, flagged) };
 }
 
+/** Checks `--file` against the schema of the `--kind` file. */
+function runValidate(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const kind = parseKind(readRequired(flags, 'kind'));
+  const file = path.resolve(context.root, readRequired(flags, 'file'));
+  readInput(file, INPUT_KINDS[kind]);
+  return { ok: true, kind, file };
+}
+
 // region | Helpers
-
-/** Parses a line-number flag as a positive integer, if it is given. */
-function parseLineNumber(flags: ParsedFlags, name: 'from' | 'to'): number | undefined {
-  const value = readSingle(flags, name);
-  if (value === undefined) return undefined;
-  if (!/^[1-9]\d*$/.test(value))
-    throw new CommandError('invalid-args', `--${name} expects a line number, got "${value}"`);
-  return Number(value);
-}
-
-/** Parsed flags: every value of each flag in the order given. */
-type ParsedFlags = ReadonlyMap<FlagName, readonly string[]>;
-
-/** Scans the command's flags, refusing a positional argument and a repeated single-value flag. */
-function parseFlags(argv: readonly string[]): ParsedFlags {
-  let scanned;
-  try {
-    scanned = scanFlags(argv, FLAG_SPECS);
-  } catch (error) {
-    throw new CommandError('invalid-args', describeError(error));
-  }
-  if (scanned.positionals.length > 0) {
-    throw new CommandError('invalid-args', `unexpected argument "${scanned.positionals[0]}"`);
-  }
-  const flags = new Map<FlagName, string[]>();
-  for (const flag of scanned.flags) {
-    const values = flags.get(flag.name) ?? [];
-    if (values.length > 0 && !REPEATABLE_FLAGS.has(flag.name)) {
-      throw new CommandError('invalid-args', `--${flag.name} may be given once`);
-    }
-    values.push(flag.value ?? '');
-    flags.set(flag.name, values);
-  }
-  return flags;
-}
 
 /** Parses each `--tool name=path`, resolving the path against the context's root. */
 function parseToolPaths(values: readonly string[], context: CommandContext): Map<string, string> {
@@ -314,27 +266,6 @@ function parseToolPaths(values: readonly string[], context: CommandContext): Map
     paths.set(name, path.resolve(context.root, toolPath));
   }
   return paths;
-}
-
-/** Parses `--stage` as one of the brief's stage numbers. */
-function parseStage(value: string): StageNumber {
-  const stage = STAGE_NUMBERS.find((candidate) => candidate === value);
-  if (stage === undefined) {
-    throw new CommandError('invalid-args', `--stage expects a stage from 0 to 6, got "${value}"`);
-  }
-  return stage;
-}
-
-/** Returns the value of a required flag, throwing `invalid-args` when it is absent or empty. */
-function readRequired(flags: ParsedFlags, name: FlagName): string {
-  const value = readSingle(flags, name);
-  if (value === undefined || value === '') throw new CommandError('invalid-args', `--${name} is required`);
-  return value;
-}
-
-/** Returns the single value of a flag, or undefined when it is absent. */
-function readSingle(flags: ParsedFlags, name: FlagName): string | undefined {
-  return flags.get(name)?.[0];
 }
 
 /** Resolves the required `--run-dir` against the context's root. */

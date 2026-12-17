@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -6,6 +7,10 @@ import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
+import { buildLensReport } from '../test-utils/build-lens-report.ts';
+
+/** Every flag that `export` requires, except `--out`. */
+const EXPORT_FLAGS = ['--run-dir', 'r', '--commit', 'HEAD', '--scope', 'a', '--purpose', 'review'];
 
 describe('runCli', () => {
   it.each([
@@ -17,11 +22,13 @@ describe('runCli', () => {
     ['clock without --run-dir', ['clock', '--stage', '1', '--event', 'start']],
     ['clock with a stage outside 0 to 6', ['clock', '--run-dir', 'r', '--stage', '7', '--event', 'start']],
     ['clock with an unknown event', ['clock', '--run-dir', 'r', '--stage', '1', '--event', 'pause']],
-    ['export into the run directory', ['export', '--run-dir', 'r', '--commit', 'HEAD', '--out', 'r', '--scope', 'a']],
-    [
-      'export inside the run directory',
-      ['export', '--run-dir', 'r', '--commit', 'HEAD', '--out', 'r/t', '--scope', 'a'],
-    ],
+    ['export into the run directory', ['export', ...EXPORT_FLAGS, '--out', 'r']],
+    ['export inside the run directory', ['export', ...EXPORT_FLAGS, '--out', 'r/t']],
+    ['export without --purpose', ['export', '--run-dir', 'r', '--commit', 'HEAD', '--out', 'o', '--scope', 'a']],
+    ['export with an unknown purpose', ['export', ...EXPORT_FLAGS, '--out', 'o', '--purpose', 'audit']],
+    ['schema without --kind', ['schema']],
+    ['schema with an unknown kind', ['schema', '--kind', 'map']],
+    ['validate without --file', ['validate', '--kind', 'refutation']],
   ])('reports invalid-args for %s', (_label, argv) => {
     expect(runCli(argv, buildContext('/nowhere'))).toMatchObject({ ok: false, error: 'invalid-args' });
   });
@@ -34,11 +41,55 @@ describe('runCli', () => {
     }));
 
     const result = runCli(
-      ['export', '--run-dir', runDir, '--commit', 'HEAD', '--out', '/elsewhere', '--scope', 'app'],
+      [
+        'export',
+        '--run-dir',
+        runDir,
+        '--commit',
+        'HEAD',
+        '--out',
+        '/elsewhere',
+        '--scope',
+        'app',
+        '--purpose',
+        'review',
+      ],
       buildContext('/nowhere'),
     );
 
     expect(result).toMatchObject({ ok: false, error: 'invalid-args' });
     expect(readRunRecord(runDir).export?.out).toBe('/tree');
+  });
+});
+
+describe('schema', () => {
+  it.each(['lens-report', 'refutation'])('prints the JSON Schema of a %s', (kind) => {
+    const result = runCli(['schema', '--kind', kind], buildContext('/nowhere'));
+
+    expect(result).toMatchObject({ ok: true, kind, schema: { type: 'object', additionalProperties: false } });
+  });
+
+  it('lists every section of a lens report as required', () => {
+    const result = runCli(['schema', '--kind', 'lens-report'], buildContext('/nowhere'));
+
+    expect(result).toMatchObject({ schema: { required: Object.keys(buildLensReport()) } });
+  });
+});
+
+describe('validate', () => {
+  it('accepts a valid file and reports invalid-input for an invalid one', () => {
+    const scratch = makeScratchDir('security-validate-');
+    writeFileSync(path.join(scratch, 'good.json'), JSON.stringify(buildLensReport()));
+    writeFileSync(path.join(scratch, 'bad.json'), JSON.stringify({ ...buildLensReport(), batch: 1 }));
+
+    expect(runCli(['validate', '--kind', 'lens-report', '--file', 'good.json'], buildContext(scratch))).toEqual({
+      ok: true,
+      kind: 'lens-report',
+      file: path.join(scratch, 'good.json'),
+    });
+    expect(runCli(['validate', '--kind', 'lens-report', '--file', 'bad.json'], buildContext(scratch))).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+    });
   });
 });
