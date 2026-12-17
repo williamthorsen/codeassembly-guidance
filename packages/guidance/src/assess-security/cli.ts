@@ -5,7 +5,7 @@
  * Each command serves one mechanical step of the security-review brief and keeps the run record, `run.json`, in the
  * run directory. Every command prints one JSON result.
  */
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -16,7 +16,7 @@ import { z } from 'zod';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { runBaseline, saveResults } from './baseline.ts';
 import { CommandError } from './command-error.ts';
-import { computeCoverage } from './coverage.ts';
+import { runCoverage, runMerge, runRefuterInput } from './data-commands.ts';
 import { disposeLead } from './dispose.ts';
 import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
 import {
@@ -30,9 +30,7 @@ import {
   readSingle,
 } from './flags.ts';
 import { INPUT_KINDS } from './input-schemas.ts';
-import { readLensReports } from './lens-reports.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
-import { mergeFindings, planDismissals } from './merge.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
 import { readInput } from './read-input.ts';
 import { readRunRecord, requireExport, stampStage, updateRunRecord } from './run-record.ts';
@@ -54,9 +52,6 @@ export type CommandResult =
 /** The name under which the personal-data pass is recorded among the baseline's tools. */
 const PERSONAL_DATA_TOOL = 'personal-data';
 
-/** The file, inside the run directory, into which `merge` writes the merged findings. */
-export const MERGED_FILE = 'merged.json';
-
 /** The directory that holds osv-scanner's offline databases when `--cache-dir` is not given. */
 export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'assess-security', 'osv-db');
 
@@ -68,6 +63,7 @@ const COMMANDS = [
   'export',
   'merge',
   'pii-scan',
+  'refuter-input',
   'schema',
   'show',
   'validate',
@@ -105,15 +101,17 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
       case 'clock':
         return runClock(flags, context);
       case 'coverage':
-        return runCoverage(flags, context);
+        return runCoverage(resolveRunDir(flags, context));
       case 'dispose-lead':
         return runDisposeLead(flags, context);
       case 'export':
         return runExport(flags, context);
       case 'merge':
-        return runMerge(flags, context);
+        return runMerge(resolveRunDir(flags, context), flags);
       case 'pii-scan':
         return runPiiScan(flags, context);
+      case 'refuter-input':
+        return runRefuterInput(resolveRunDir(flags, context));
       case 'schema':
         return runSchema(flags);
       case 'show':
@@ -177,27 +175,6 @@ function runClock(flags: ParsedFlags, context: CommandContext): CommandResult {
   return { ok: true, stage, event, time: record.stages[stage]?.[event] };
 }
 
-/** Computes coverage over the lens reports and replaces the run record's coverage section. */
-function runCoverage(flags: ParsedFlags, context: CommandContext): CommandResult {
-  const runDir = resolveRunDir(flags, context);
-  const exported = requireExport(readRunRecord(runDir));
-  const coverage = computeCoverage(exported, readLensReports(runDir));
-  const record = updateRunRecord(runDir, (current) => ({ ...current, coverage }));
-  const counts = { link: 0, lockfile: 0, binary: 0 };
-  for (const { reason } of coverage.excluded) counts[reason] += 1;
-  return {
-    ok: true,
-    purpose: record.purpose ?? null,
-    reports: coverage.reports.length,
-    readable: coverage.readable,
-    read: coverage.read,
-    unread: coverage.readable - coverage.read,
-    complete: coverage.complete,
-    groups: coverage.groups.map(({ directory, files }) => ({ directory, count: files.length })),
-    excluded: counts,
-  };
-}
-
 /** Marks the saved result `--id` as dismissed with `--reason`. */
 function runDisposeLead(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = resolveRunDir(flags, context);
@@ -226,30 +203,6 @@ function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
   );
   updateRunRecord(runDir, (record) => ({ ...record, purpose, export: exported }));
   return { ok: true, commit: exported.commit, out, files: exported.files.length, purpose };
-}
-
-/** Merges the lens reports' findings into `merged.json`, and marks the leads that the reports dismiss. */
-function runMerge(flags: ParsedFlags, context: CommandContext): CommandResult {
-  const runDir = resolveRunDir(flags, context);
-  const record = readRunRecord(runDir);
-  if (record.merge !== undefined) {
-    throw new CommandError('invalid-args', 'the run record already has a merge; use a new run directory');
-  }
-  const decisions = { join: parseGroups(flags.get('join')), keepApart: parseGroups(flags.get('keep-apart')) };
-  const reports = readLensReports(runDir);
-  const merged = mergeFindings(reports, decisions);
-  const dismissals = planDismissals(runDir, record, reports);
-  for (const { id, reason } of dismissals.dismiss) disposeLead(runDir, record, id, reason);
-  writeFileSync(path.join(runDir, MERGED_FILE), `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
-  const counts = { items: merged.items.length, untraced: merged.untraced.length };
-  updateRunRecord(runDir, (current) => ({ ...current, merge: { output: MERGED_FILE, ...counts, decisions } }));
-  return {
-    ok: true,
-    output: MERGED_FILE,
-    ...counts,
-    joined: merged.items.filter((item) => item.sources.length > 1).map(({ id, sources }) => ({ id, sources })),
-    leads: { dismissed: dismissals.dismiss.map(({ id }) => id), skipped: dismissals.skipped },
-  };
 }
 
 /** Scans the exported tree for the `--class` classes of personal data and records the tool in the run record. */
@@ -329,16 +282,6 @@ function parseToolPaths(values: readonly string[], context: CommandContext): Map
     paths.set(name, path.resolve(context.root, toolPath));
   }
   return paths;
-}
-
-/** Parses each value of a group flag as comma-separated references. */
-function parseGroups(values: readonly string[] | undefined): string[][] {
-  return (values ?? []).map((value) =>
-    value
-      .split(',')
-      .map((reference) => reference.trim())
-      .filter((reference) => reference !== ''),
-  );
 }
 
 /** Resolves the required `--run-dir` against the context's root. */
