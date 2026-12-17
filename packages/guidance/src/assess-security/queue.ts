@@ -12,6 +12,7 @@ import {
   type QueueFile,
   type QueueRow,
   type QueueRowType,
+  type ReadingDepth,
   type RunRecord,
   type ScanResult,
 } from './schemas.ts';
@@ -25,6 +26,7 @@ export interface QueueInputs {
   coverage: CoverageRecord;
   exported: ExportRecord;
   purpose: Purpose;
+  readingDepth: QueueFile['readingDepth'];
   reports: readonly NamedLensReport[];
   sensitive: readonly string[];
   unreadReasons: ReadonlyMap<string, string>;
@@ -37,12 +39,12 @@ const SECTION_TITLES: Readonly<Record<QueueRowType, string>> = {
   'dismissed-lead': 'Dismissed leads',
   'untraced-flow': 'Untraced flows',
   'sensitive-code': 'Sensitive code',
-  coverage: 'Coverage (rehearsal)',
+  coverage: 'Coverage',
 };
 
 /**
  * Builds the queue: every merged item, every dismissed scanner result, every untraced flow, each `--sensitive` path,
- * and, in a rehearsal, each group of unread files, with the run's recommendation for each row.
+ * and, in a run that queues unread files, each group of them, with the run's recommendation for each row.
  */
 export function buildQueue(inputs: QueueInputs): QueueFile {
   const rows: QueueRow[] = [
@@ -67,7 +69,9 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
       recommendation: null,
     })),
     ...inputs.sensitive.map((sensitivePath, index) => buildSensitiveRow(sensitivePath, index, inputs)),
-    ...(inputs.purpose === 'rehearsal' ? buildCoverageRows(inputs.coverage, inputs.unreadReasons) : []),
+    ...(queuesUnreadFiles(inputs.purpose, inputs.readingDepth?.depth)
+      ? buildCoverageRows(inputs.coverage, inputs.unreadReasons)
+      : []),
   ];
   const entries = inputs.recommendations?.items ?? [];
   checkEntries(entries, rows, 'recommendations.json');
@@ -76,6 +80,7 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
     commit: inputs.exported.commit,
     briefVersion: inputs.briefVersion,
     purpose: inputs.purpose,
+    ...(inputs.readingDepth !== undefined && { readingDepth: inputs.readingDepth }),
     rows: rows.map((row) => ({ ...row, recommendation: recommendationOf.get(row.id) ?? null })),
   };
 }
@@ -106,14 +111,24 @@ export function isUnder(file: string, sensitivePath: string): boolean {
   return sensitivePath === '.' || file === sensitivePath || file.startsWith(`${sensitivePath}/`);
 }
 
+/**
+ * Returns whether a run sends its unread files to the queue as coverage rows: a rehearsal, and a review at a
+ * risk-based reading depth. A review at full depth needs complete coverage instead.
+ */
+export function queuesUnreadFiles(purpose: Purpose, depth: ReadingDepth | undefined): boolean {
+  return purpose === 'rehearsal' || depth === 'risk-based';
+}
+
 /** Renders the queue as Markdown: a header, then one section per row type with the fields that the brief lists. */
 export function renderQueue(queue: QueueFile): string {
-  const types = QUEUE_ROW_TYPES.filter((type) => type !== 'coverage' || queue.purpose === 'rehearsal');
+  const queuesUnread = queuesUnreadFiles(queue.purpose, queue.readingDepth?.depth);
+  const types = QUEUE_ROW_TYPES.filter((type) => type !== 'coverage' || queuesUnread);
   const sections = types.map((type) => {
     const rows = queue.rows.filter((row) => row.type === type);
     return `## ${SECTION_TITLES[type]}\n\n${renderSection(rows)}`;
   });
-  const header = `Commit \`${queue.commit}\`, brief version ${queue.briefVersion}, purpose: ${queue.purpose}. ${queue.rows.length} rows, each awaiting a person's disposition.`;
+  const depth = queue.readingDepth === undefined ? '' : formatDepth(queue.readingDepth);
+  const header = `Commit \`${queue.commit}\`, brief version ${queue.briefVersion}, purpose: ${queue.purpose}${depth}. ${queue.rows.length} rows, each awaiting a person's disposition.`;
   return `# Review queue\n\n${header}\n\n${sections.join('\n\n')}\n`;
 }
 
@@ -181,6 +196,11 @@ function buildSensitiveRow(sensitivePath: string, index: number, inputs: QueueIn
       .map(({ name }) => name),
     recommendation: null,
   };
+}
+
+/** Formats a recorded reading depth for the queue's header, as `, reading depth: {depth} ({reason})`. */
+function formatDepth({ depth, reason }: NonNullable<QueueFile['readingDepth']>): string {
+  return `, reading depth: ${depth} (${reason})`;
 }
 
 /** Pads a row number to two digits. */

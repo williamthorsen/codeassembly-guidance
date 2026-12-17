@@ -204,6 +204,7 @@ export const QueueFileSchema = z.strictObject({
   commit: z.string().min(1),
   briefVersion: BriefVersionSchema,
   purpose: z.enum(PURPOSES),
+  readingDepth: ReadingDepthRecordSchema.omit({ reviewer: true }).optional(),
   rows: z.array(QueueRowSchema),
 });
 

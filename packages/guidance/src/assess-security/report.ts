@@ -18,6 +18,7 @@ import type {
   QueueFile,
   QueueRow,
   QueueRowType,
+  ReadingDepth,
   ResolvedDisposition,
   ScoredSeverity,
 } from './schemas.ts';
@@ -28,6 +29,8 @@ export interface ReportResult {
   briefVersion: number;
   purpose: Purpose;
   deliverable: boolean;
+  /** The reading depth, with the reviewer's reason when the run recorded one. */
+  readingDepth: { depth: ReadingDepth; reason: string | null };
   findings: Array<{ label: string; items: ReportFinding[] }>;
   matrix: Record<MatrixCell, string[]>;
   coverage: {
@@ -114,6 +117,7 @@ export function buildReport(
     briefVersion: queue.briefVersion,
     purpose: queue.purpose,
     deliverable: queue.purpose === 'review',
+    readingDepth: queue.readingDepth ?? { depth: 'full', reason: null },
     findings,
     matrix: buildMatrix(findings.flatMap(({ items }) => items)),
     coverage: { readable: coverage.readable, read: coverage.read, complete: coverage.complete, groups: coverageGroups },
@@ -123,9 +127,12 @@ export function buildReport(
 
 /** Renders the report as Markdown, under the brief's stage 6 headings in the brief's order. */
 export function renderReport(report: ReportResult): string {
+  const { depth, reason } = report.readingDepth;
+  const atDepth =
+    depth === 'risk-based' ? `, at a risk-based reading depth: ${endSentence(reason ?? 'not recorded')}` : '.';
   const purpose = report.deliverable
-    ? 'for a review.'
-    : 'for a rehearsal. It records data about the procedure and is not deliverable.';
+    ? `for a review${atDepth}`
+    : `for a rehearsal${atDepth} It records data about the procedure and is not deliverable.`;
   const header = `This report covers commit \`${report.commit}\` under version ${report.briefVersion} of the security-review brief, ${purpose}`;
   const findings =
     report.findings.length === 0
@@ -276,6 +283,11 @@ function describeRow(row: QueueRow): string {
     case 'coverage':
       return row.directory;
   }
+}
+
+/** Ends a sentence with a period, unless it already ends with terminal punctuation. */
+function endSentence(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
 /** Finds the lens finding that a `{report}/{id}` reference names. */

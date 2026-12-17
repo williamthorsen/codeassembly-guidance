@@ -104,6 +104,43 @@ describe('queue', () => {
     expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: false, error: 'incomplete-coverage' });
   });
 
+  describe('a review at a risk-based depth', () => {
+    it('queues each group of unread files with its reason, and states the depth', () => {
+      const runDir = buildReviewedRun({ purpose: 'review', readingDepth: 'risk-based' });
+
+      expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({
+        ok: false,
+        error: 'missing-unread-reasons',
+        directories: ['scripts'],
+      });
+      expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+        ok: true,
+        counts: { coverage: 1 },
+      });
+      const queue = readQueue(runDir);
+      expect(queue.readingDepth).toEqual({ depth: 'risk-based', reason: 'Out of time.' });
+      expect(queue.rows.find((row) => row.id === 'G01')).toMatchObject({
+        directory: 'scripts',
+        reason: 'Build scripts were out of time.',
+      });
+      const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
+      expect(markdown).toContain('purpose: review, reading depth: risk-based (Out of time.).');
+      expect(markdown).toContain('## Coverage\n');
+    });
+
+    it('queues no coverage rows when coverage is complete, and still states the depth', () => {
+      const runDir = buildReviewedRun({ purpose: 'review', readingDepth: 'risk-based' });
+      updateRunRecord(runDir, (record) =>
+        record.coverage === undefined
+          ? record
+          : { ...record, coverage: { ...record.coverage, complete: true, groups: [] } },
+      );
+
+      expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true, counts: { coverage: 0 } });
+      expect(readFileSync(path.join(runDir, 'queue.md'), 'utf8')).toContain('reading depth: risk-based (Out of time.)');
+    });
+  });
+
   it('replaces the queue on a second run, keeping the row IDs', () => {
     const runDir = buildReviewedRun();
     runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
