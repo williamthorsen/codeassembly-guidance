@@ -132,13 +132,13 @@ Take the reviewer's dispositions from the reply: "as recommended" accepts every 
 
 ### Stage 6: Report
 
-`clock` the start, run `report --run-dir {run dir}`, and `clock` the end. When the engagement defines its own deliverable format, build that deliverable from the result's JSON into the run directory beside `report.md`.
+`clock` the start, run `report --run-dir {run dir}`, and `clock` the end. When the engagement defines its own deliverable format, build that deliverable from the result's JSON into the run directory beside `report.md`. Then remove the scratch tree that stage 1 created, because the exported tree can contain the reviewed repository's secrets.
 
 Give the reviewer the run directory, the report's path, and one line of counts: findings confirmed or changed, findings rejected, and other rows. Do not offer a closing post or a ticket close.
 
 ## Stops
 
-A stop is each case that the brief's "Stops" section names, found at any stage. Append it to `stops.md` in the run directory as `- stage {n}: {secret | credential | personal data | critical finding}, {file}:{line}, {class or item ID}`. Never write the value, in `stops.md`, the chat, or any other output. End the turn with the stop in the action-items block, asking whether the run continues, and continue only on the reviewer's go-ahead.
+A stop is each case that the brief's "Stops" section names, found at any stage. Append it to `stops.md` in the run directory as `- stage {n}: {secret | credential | personal data | critical finding}, {file}:{line}, {class or item ID}`. Never write the value, in `stops.md`, the chat, or any other output. Finish the stage's helper steps and `clock` its end before halting: [Resume](#resume) restarts at the first stage without an end, and a rerun of stage 1 fails because `export` refuses a non-empty `--out`. End the turn with the stop in the action-items block, asking whether the run continues, and continue only on the reviewer's go-ahead.
 
 ## Resume
 
