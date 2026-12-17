@@ -10,7 +10,7 @@ dependencies:
 
 # Assess security
 
-Run the security-review procedure in [the brief](../_data/security-review/brief.md) from stage 0 to stage 6. The brief states what each stage produces, the notification triggers, and the human-review triggers; this skill states how you carry each one out. A bundled helper does every mechanical step, and you do the judgment: the reconciliation of the inputs, the split of the work, the merge of the map, the decisions of the merge, the recommendations, and the reviewer's dispositions. The {subagent:security-mapper}, {subagent:security-assessor}, and {subagent:security-refuter} subagents read the code.
+Run the security-review procedure in [the brief](../_data/security-review/brief.md) from stage 0 to stage 6. The brief states what each stage produces, the notification triggers, and the human-review triggers; this skill states how you carry each one out. A bundled helper does every mechanical step, and you do the judgment: the reconciliation of the inputs, the split of the work, the merge of the map, the decisions of the merge, the recommendations, and the reviewer's dispositions. The {subagent:security-mapper}, {subagent:security-assessor}, {subagent:security-refuter}, and {subagent:security-challenger} subagents read the code.
 
 The skill does not write anything remote other than a ticket about this skill's own text, which the closing review files only on approval: Never post a finding to a ticket, close a ticket, or send anything to a client. It does not commit either. A finding is not final before the reviewer disposes of it at stage 5.
 
@@ -150,7 +150,21 @@ output: {run dir}/refutation.json
 
 `clock` the start, and run `queue --run-dir {run dir}` with a `--sensitive` for each file that the map's **Authentication** and **Authorization** headings name or that handles cryptography or secrets, and, in a rehearsal or a review at a risk-based depth, an `--unread-reason {directory}={reason}` for each group that `coverage` reports. The reason states whether the files went unread for a property of the files or for a choice that the run made.
 
-Write `recommendations.json` with a recommendation for each row of `queue.json` other than a sensitive-code row, each with its reason, and a reading note in its `reading` list for each sensitive-code row: what the lenses found in the row's files and which parts deserve a look. Never recommend a disposition for a sensitive-code row, because only the reviewer can attest that its files were read. `validate --kind recommendations --file {run dir}/recommendations.json`. A recommendation that changes a severity states, in its `condition`, what the severity depends on in words, such as which victim makes the impact high. Run `queue` again with the same flags, show `queue.md` to the reviewer, name the files of the result's `sensitiveFiles` in its order and ask the reviewer to read them, and halt.
+Write `recommendations.json` with a recommendation for each row of `queue.json` other than a sensitive-code row, each with its reason, and a reading note in its `reading` list for each sensitive-code row: what the lenses found in the row's files and which parts deserve a look. Never recommend a disposition for a sensitive-code row, because only the reviewer can attest that its files were read. `validate --kind recommendations --file {run dir}/recommendations.json`. A recommendation that changes a severity states, in its `condition`, what the severity depends on in words, such as which victim makes the impact high. Run `queue` again with the same flags, so that `queue.json` contains the recommendations, then run `challenge-input --run-dir {run dir}`. For each batch that its result lists, where `{nn}` is the batch's number, dispatch one {subagent:security-challenger}, in waves of up to five, with this block and nothing else composed into it:
+
+```dispatch
+brief: {absolute path of the brief}
+run-dir: {run dir}
+tree: {tree}/tree
+flagged: {run dir}/flagged.txt
+input: {run dir}/challenges/batch-{nn}.json
+libraries: {the installed-dependency directory, or none}
+output: {run dir}/challenges/challenge-{nn}.json
+```
+
+Treat a reply that lacks its `Phase:` line as at stage 3: Resume it once, and when it still does not return, dispatch its batch again once. `queue` refuses a batch whose challenge does not exist, so a batch that still does not report stops the run here: Report it to the reviewer, and halt.
+
+Then run `queue` again with the same flags, show `queue.md` to the reviewer, name the files of the result's `sensitiveFiles` in its order and ask the reviewer to read them, and halt.
 
 Take the reviewer's dispositions from the reply: "as recommended" accepts every recommendation that the reply does not override, and leaves each sensitive-code row undisposed until the reviewer disposes of it by its ID. Write `dispositions.json` with `reviewer` from `git config user.name`, `validate --kind dispositions --file {run dir}/dispositions.json`, and `clock` the end.
 
@@ -174,6 +188,6 @@ Never write the value, in `notifications.md`, the notice, the chat, or any other
 
 ## Resume
 
-Parse the YAML block of `inputs.md`, in which a `termsKb` that an older run did not record is null, and read `run.json`, `map.md`, and `notifications.md`, or `stops.md` in a run that began before notification triggers replaced stops. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint; a stage 3 without one, in a review whose `run.json` has neither a `merge` nor a risk-based `readingDepth`, runs `coverage` and returns to the coverage checkpoint while `complete` is false; and a stage 5 without one shows `queue.md` again and waits for the dispositions. When `run.json` names an export whose directory no longer exists, report that the run cannot resume and that a new run is needed.
+Parse the YAML block of `inputs.md`, in which a `termsKb` that an older run did not record is null, and read `run.json`, `map.md`, and `notifications.md`, or `stops.md` in a run that began before notification triggers replaced stops. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint; a stage 3 without one, in a review whose `run.json` has neither a `merge` nor a risk-based `readingDepth`, runs `coverage` and returns to the coverage checkpoint while `complete` is false; and a stage 5 without one resumes at its first step whose output does not exist, among `recommendations.json`, the `challengeInput` section of `run.json`, and each recorded batch's challenge, then runs `queue` again, shows `queue.md`, and waits for the dispositions. When `run.json` names an export whose directory no longer exists, report that the run cannot resume and that a new run is needed.
 
 <!-- include: ../_partials/action-items.md / -->
