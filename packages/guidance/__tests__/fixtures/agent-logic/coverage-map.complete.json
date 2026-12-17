@@ -1,0 +1,5 @@
+[
+  { "quote": "You reset passwords for employees.", "element": "ambient" },
+  { "quote": "Ask the employee for their work email.", "element": "ask_for_the_email" },
+  { "quote": "send a verification code to it", "element": "send_the_code" }
+]
