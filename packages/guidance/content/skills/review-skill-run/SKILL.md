@@ -22,7 +22,7 @@ Turn the problems of one skill run into lessons before the session ends. A corre
 
 ## The exclusion
 
-Keep the excluded content out of every diff, ticket body, feedback summary, and feedback body that this review writes or shows. State a lesson in terms of the skill's own steps and inputs, never in terms of what the run read: "Stage 1 does not say which lockfiles the audit covers", not the name of a lockfile in the reviewed repository. Check each draft against the exclusion before showing it. The exclusion is a description rather than a list of strings, so the check is a reading: When a draft cannot state its lesson without the excluded content, drop the draft and say in the report that one lesson was withheld.
+Keep the excluded content out of every diff, ticket title, ticket body, feedback summary, and feedback body that this review writes or shows. State a lesson in terms of the skill's own steps and inputs, never in terms of what the run read: "Stage 1 does not say which lockfiles the audit covers", not the name of a lockfile in the reviewed repository. Check each draft against the exclusion before showing it. The exclusion is a description rather than a list of strings, so the check is a reading: When a draft cannot state its lesson without the excluded content, drop the draft and say in the report that one lesson was withheld.
 
 ## Process
 
@@ -64,7 +64,7 @@ Show the problems, their classes, each diff, and the destination at one approval
 ### 4. Apply
 
 - **Approved diffs, working tree**: Write them. Do not commit; the current ticket's own commit takes them.
-- **Approved diffs, ticket**: File one ticket with {skill:create-ticket}, passing `--repo {owner}` when the owner is not the current repository. Its proposed solution contains the diffs, and its problem states what the run showed.
+- **Approved diffs, ticket**: File one ticket with {skill:create-ticket}, passing `--repo {OWNER/REPO}` of the repository that owns the source when that repository is not the current one. Its proposed solution contains the diffs, and its problem states what the run showed.
 - **Declined diffs**: Record each through {skill:capture-feedback} with `--skill {slug}`.
 - **General problems**: Record each through {skill:capture-feedback}.
 
