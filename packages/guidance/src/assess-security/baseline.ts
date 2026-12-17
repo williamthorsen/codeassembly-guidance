@@ -33,7 +33,7 @@ const SCANNERS: Readonly<Record<ScannerName, Scanner>> = {
 };
 
 /** One secret that the secret scan found, by location only. */
-export type SecretLocation = Pick<ScanResult, 'commit' | 'disposition' | 'file' | 'id' | 'startLine'>;
+export type SecretLocation = Pick<ScanResult, 'commit' | 'detail' | 'disposition' | 'file' | 'id' | 'startLine'>;
 
 /**
  * Lists every result of the secret scan, whatever its disposition, from the results file that its tool record names.
@@ -44,7 +44,14 @@ export function listSecrets(runDir: string, tools: readonly ToolRecord[]): Secre
     .flatMap((tool) =>
       tool.name !== 'gitleaks' || tool.output === null ? [] : readResults(path.join(runDir, tool.output)).results,
     )
-    .map(({ id, file, startLine, commit, disposition }) => ({ id, file, startLine, commit, disposition }));
+    .map(({ id, file, startLine, commit, detail, disposition }) => ({
+      id,
+      file,
+      startLine,
+      commit,
+      detail,
+      disposition,
+    }));
 }
 
 /**

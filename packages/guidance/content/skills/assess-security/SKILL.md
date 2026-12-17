@@ -157,7 +157,7 @@ Then run {skill:review-skill-run} with `--skill assess-security --exclude "the r
 
 A notification trigger is each case that the brief's "Notification triggers" section names, found at any stage. A trigger is a finding to report, never a reason to stop, pause, or end the review:
 
-1. Append it to `notifications.md` in the run directory as `- stage {n}: {secret | credential | personal data | critical finding}, {file}:{line}, {class or item ID}`. For an entry of `secrets`, the ID is its result ID; omit `:{line}` when `startLine` is null, and follow the location with ` at {commit}`. An entry whose commit is null is a tree hit, unless its result in `baseline/gitleaks.json` has a `detail` other than `tree`: That history hit takes ` at an unknown commit`.
+1. Append it to `notifications.md` in the run directory as `- stage {n}: {secret | credential | personal data | critical finding}, {file}:{line}, {class or item ID}`. For an entry of `secrets`, the ID is its result ID; omit `:{line}` when `startLine` is null. Follow the location of a history hit, one whose `detail` starts with `history`, with ` at {commit}`, or with ` at an unknown commit` when its `commit` is null; a tree hit, whose `detail` is `tree`, takes neither.
 2. Notify the reviewer at once with `PushNotification`, naming the stage, the kind, and the location as the record states it; load the tool with ToolSearch when it is deferred. When the tool is not available, state the trigger in the chat.
 3. Continue the run without waiting for a reply.
 

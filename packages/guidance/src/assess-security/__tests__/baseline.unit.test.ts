@@ -64,9 +64,16 @@ describe('baseline', () => {
     expect(result).toMatchObject({
       ok: true,
       secrets: [
-        { id: 'gitleaks-01', file: 'app/config.js', startLine: 1, commit: null, disposition: 'lead' },
-        { id: 'gitleaks-02', file: 'ops/old.conf', startLine: 1, commit: sha, disposition: 'out-of-scope' },
-        { id: 'gitleaks-03', file: 'app/config.js', startLine: 1, commit: sha, disposition: 'lead' },
+        { id: 'gitleaks-01', file: 'app/config.js', startLine: 1, commit: null, detail: 'tree', disposition: 'lead' },
+        {
+          id: 'gitleaks-02',
+          file: 'ops/old.conf',
+          startLine: 1,
+          commit: sha,
+          detail: 'history',
+          disposition: 'out-of-scope',
+        },
+        { id: 'gitleaks-03', file: 'app/config.js', startLine: 1, commit: sha, detail: 'history', disposition: 'lead' },
       ],
     });
     const printed = JSON.stringify(result);
