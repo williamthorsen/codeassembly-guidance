@@ -30,6 +30,9 @@ prototype-builder:
 security-assessor:
   model: inherit
 
+security-challenger:
+  model: inherit
+
 security-mapper:
   model: sonnet
 
