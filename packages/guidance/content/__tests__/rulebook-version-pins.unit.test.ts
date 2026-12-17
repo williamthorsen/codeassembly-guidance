@@ -40,7 +40,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'checkout-conventions',
-    { bodyHash: '40d1af95e7beae41e1f25b3125b7279027a1466d6422a89dd5d0f6ce5bc2a6cf', version: '1' },
+    { bodyHash: 'd05f1d696e2ec04b0485b9c4bca9588fb02e57277d374ac07dcf540a793c4b14', version: '1' },
   ],
   ['cli-conventions', { bodyHash: 'fb1eb559747e889a32c0a43f87daf589738783556bede340bed5af1bd3100c43', version: '7' }],
   [

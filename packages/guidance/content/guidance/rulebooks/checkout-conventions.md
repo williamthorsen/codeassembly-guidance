@@ -63,9 +63,11 @@ Render the pull-request title from the template that `pr.title_format` sets, wit
 
 <!-- include: ../../_partials/pr-body-sections.md / -->
 
+**The unwritten subject.** Every sentence of `## What` and every `## Details` bullet opens with a third-person verb, such as "Adds" or "Fixes", whose subject is the pull request and stays unwritten: "Adds the `--json` flag to `kb check`", never "This change adds the `--json` flag".
+
 **What.** Write the lede as prose, never as a list: Its first sentence states what the change does, and a second or third sentence is added only for what the reader still needs in order to answer "what is this change about?"
 
-**Details.** Group the outcomes under a `###` heading per work type, written as the type's emoji and label from the work-type list, such as `### 🎉 Features`, in the order of that list. Write one bullet per outcome rather than per edit, as one sentence that opens with a third-person verb, such as "Adds" or "Fixes", whose unwritten subject is the pull request, and that names in backticks the artifact that the reader uses. Prefix a breaking outcome with `🚨 **Breaking:**`, and nest under it a `Migration:` bullet that names in the imperative the edit that a consumer makes. Leave out how the change was produced, such as the branch's own steps, review mechanics, ticket numbers, and test runs.
+**Details.** Group the outcomes under a `###` heading per work type, written as the type's emoji and label from the work-type list, such as `### 🎉 Features`, in the order of that list. Write one bullet per outcome rather than per edit, as one sentence that names in backticks the artifact that the reader uses. Prefix a breaking outcome with `🚨 **Breaking:**`, and nest under it a `Migration:` bullet that names in the imperative the edit that a consumer makes. Leave out how the change was produced, such as the branch's own steps, review mechanics, ticket numbers, and test runs.
 
 ## Writing
 
