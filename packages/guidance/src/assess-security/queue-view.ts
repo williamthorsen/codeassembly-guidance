@@ -176,7 +176,7 @@ function renderSection(rows: readonly QueueRow[]): string {
   }
 }
 
-/** Renders one sensitive-code row: a heading, its reading note, and a table of its files, those without findings first. */
+/** Renders one sensitive-code row: a heading, its reading note, and its files, those without findings first. */
 function renderSensitiveRow(row: Extract<QueueRow, { type: 'sensitive-code' }>): string {
   const note = row.reading ?? '—';
   const table = renderTable(

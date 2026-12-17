@@ -38,7 +38,8 @@ export interface QueueInputs {
 
 /**
  * Builds the queue: every merged item, every dismissed scanner result, every untraced flow, each `--sensitive` path,
- * and, in a run that queues unread files, each group of them, with the run's recommendation for each row.
+ * and, in a run that queues unread files, each group of them, with the run's recommendation for each row, or its
+ * reading note for a sensitive-code row.
  */
 export function buildQueue(inputs: QueueInputs): QueueFile {
   const rows: QueueRow[] = [
