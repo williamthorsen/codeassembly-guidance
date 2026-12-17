@@ -33,7 +33,7 @@ import { INPUT_KINDS } from './input-schemas.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
 import { readInput } from './read-input.ts';
-import { runQueue } from './review-commands.ts';
+import { runQueue, runReport } from './review-commands.ts';
 import { readRunRecord, requireExport, stampStage, updateRunRecord } from './run-record.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
 import { realToolDependencies, SCANNER_NAMES } from './tools.ts';
@@ -117,6 +117,8 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
         return runQueue(resolveRunDir(flags, context), flags);
       case 'refuter-input':
         return runRefuterInput(resolveRunDir(flags, context));
+      case 'report':
+        return runReport(resolveRunDir(flags, context), resolveOut(flags, context));
       case 'schema':
         return runSchema(flags);
       case 'show':
@@ -287,6 +289,13 @@ function parseToolPaths(values: readonly string[], context: CommandContext): Map
     paths.set(name, path.resolve(context.root, toolPath));
   }
   return paths;
+}
+
+/** Resolves the optional `--out` against the context's root. */
+function resolveOut(flags: ParsedFlags, context: CommandContext): string | undefined {
+  const out = readSingle(flags, 'out');
+  if (out === '') throw new CommandError('invalid-args', '--out may not be empty');
+  return out === undefined ? undefined : path.resolve(context.root, out);
 }
 
 /** Resolves the required `--run-dir` against the context's root. */

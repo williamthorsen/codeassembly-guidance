@@ -5,12 +5,13 @@ import path from 'node:path';
 import { CommandError } from './command-error.ts';
 import { readResults } from './dispose.ts';
 import type { ParsedFlags } from './flags.ts';
-import { RecommendationsSchema, RefutationSchema } from './input-schemas.ts';
+import { DispositionsSchema, RecommendationsSchema, RefutationSchema } from './input-schemas.ts';
 import { readLensReports } from './lens-reports.ts';
 import { buildQueue, isUnder, renderQueue } from './queue.ts';
 import { readInput } from './read-input.ts';
+import { buildReport, renderReport, resolveDispositions } from './report.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
-import { MergedFileSchema, type QueueRowType, type RunRecord } from './schemas.ts';
+import { MergedFileSchema, QueueFileSchema, type QueueRowType, type RunRecord } from './schemas.ts';
 
 /** A command's success payload. */
 export type CommandSuccess = { ok: true } & Record<string, unknown>;
@@ -20,6 +21,12 @@ export const REFUTATION_FILE = 'refutation.json';
 
 /** The file, inside the run directory, in which the run writes its recommended dispositions. */
 export const RECOMMENDATIONS_FILE = 'recommendations.json';
+
+/** The file, inside the run directory, in which the reviewer writes the dispositions. */
+export const DISPOSITIONS_FILE = 'dispositions.json';
+
+/** The file, inside the run directory, into which `report` renders the report unless `--out` names another. */
+export const REPORT_FILE = 'report.md';
 
 /** The files, inside the run directory, into which `queue` writes the queue. */
 export const QUEUE_FILE = 'queue.json';
@@ -88,6 +95,24 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     rows: queue.rows.map(({ id, type }) => ({ id, type })),
     recommended: queue.rows.filter((row) => row.recommendation !== null).length,
   };
+}
+
+/**
+ * Records the reviewer's dispositions of the queue in the run record and renders the stage 6 report, refusing with
+ * `undisposed-items` while any row lacks a disposition. A second run replaces the dispositions and the report.
+ */
+export function runReport(runDir: string, out: string | undefined): CommandSuccess {
+  const record = readRunRecord(runDir);
+  if (record.queue === undefined)
+    throw new CommandError('missing-queue', 'the run record has no queue; run `queue` first');
+  const { coverage } = requireQueueInputs(record);
+  const queue = readInput(path.join(runDir, record.queue.output), QueueFileSchema);
+  const resolved = resolveDispositions(queue, readInput(path.join(runDir, DISPOSITIONS_FILE), DispositionsSchema));
+  const report = buildReport(queue, resolved, readLensReports(runDir), coverage);
+  const output = out ?? REPORT_FILE;
+  writeFileSync(path.resolve(runDir, output), renderReport(report), 'utf8');
+  updateRunRecord(runDir, (current) => ({ ...current, report: { output, dispositions: resolved } }));
+  return { ok: true, output, ...report };
 }
 
 // region | Helpers
