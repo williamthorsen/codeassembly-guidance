@@ -37,8 +37,8 @@ import { readInput } from './read-input.ts';
 import { runQueue, runReport } from './review-commands.ts';
 import { DEFAULT_RULES_DIR_SEGMENTS } from './rules-manifest.ts';
 import { readRunRecord, requireExport, stampStage, updateRunRecord } from './run-record.ts';
-import { stageSemgrepRules } from './stage-rules.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
+import { stageSemgrepRules } from './stage-rules.ts';
 import { realToolDependencies, SCANNER_NAMES } from './tools.ts';
 
 /** Everything a command reads from its environment, injected so that tests can supply fixtures. */

@@ -59,7 +59,7 @@ Each scanner runs from `--tool`, then from `PATH`, then, with `--allow-fetch`, f
 
 ## Standing ruleset
 
-A machine stages one semgrep ruleset for every review, at `~/.codeassembly/assess-security/semgrep-rules/` unless `--rules-dir` names another directory. `stage-semgrep-rules` fetches `semgrep-rules` at the commit that `SEMGREP_RULES_SOURCE` in `src/assess-security/tools.ts` pins, and writes each rule that has a `metadata.owasp` key into a file at the same relative path, which approximates the registry's OWASP Top 10 pack. It skips the `.github/`, `scripts/`, and `stats/` directories and the test fixtures, whose names contain `.test.` or `.fixed.`, and writes `manifest.json` last. Pass the directory to `baseline --semgrep-config`. Raising the pin and running `stage-semgrep-rules --replace` restages it.
+A machine stages one semgrep ruleset for every review, at `~/.codeassembly/assess-security/semgrep-rules/` unless `--rules-dir` names another directory. `stage-semgrep-rules` fetches `semgrep-rules` at the commit that `SEMGREP_RULES_SOURCE` in `src/assess-security/tools.ts` pins, and writes each rule that has a `metadata.owasp` key into a file at the same relative path, which approximates the registry's OWASP Top 10 pack. It skips the `.github/`, `scripts/`, and `stats/` directories, the `apex/` directory, whose rules need the Pro engine, and the test fixtures, whose names contain `.test.` or `.fixed.`, and writes `manifest.json` last. Pass the directory to `baseline --semgrep-config`, which removes the directory's dotted path from the rule IDs that semgrep reports. Raising the pin and running `stage-semgrep-rules --replace` restages it.
 
 ## Saved files
 

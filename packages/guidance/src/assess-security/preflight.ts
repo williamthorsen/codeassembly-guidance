@@ -1,8 +1,8 @@
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
-import type { ScanDependencies } from './scanners/scanner.ts';
 import { readRulesManifest } from './rules-manifest.ts';
+import type { ScanDependencies } from './scanners/scanner.ts';
 import { describeRoute, resolveTool, SCANNER_NAMES, type ScannerName } from './tools.ts';
 
 /** What `preflight` reads: the repository that the review covers, the user's home, and the standing ruleset. */

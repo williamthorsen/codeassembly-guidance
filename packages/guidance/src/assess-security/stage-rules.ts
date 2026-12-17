@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import path from 'node:path';
 
 import { parse, stringify } from 'yaml';
+
 import { isRecord } from '../lib/type-guards.ts';
 import { CommandError } from './command-error.ts';
 import { readRulesManifest, RULES_MANIFEST, type RulesManifest } from './rules-manifest.ts';
@@ -19,8 +20,11 @@ export interface StageRulesOptions {
 /** Runs `git -C root` with `args` and returns its stdout, throwing on a non-zero exit. */
 export type GitRunner = (args: readonly string[], root: string) => string;
 
-/** Top-level directories of semgrep-rules that do not hold rules. */
-const SKIPPED_DIRECTORIES = new Set(['.git', '.github', 'scripts', 'stats']);
+/**
+ * Top-level directories of semgrep-rules that the open-source engine cannot use: those without rules, and `apex`,
+ * whose rules need the Pro engine and fail to load.
+ */
+const SKIPPED_DIRECTORIES = new Set(['.git', '.github', 'apex', 'scripts', 'stats']);
 
 /**
  * Fetches semgrep-rules at the pinned commit and writes each rule that has `metadata.owasp` into `rulesDir`, keeping

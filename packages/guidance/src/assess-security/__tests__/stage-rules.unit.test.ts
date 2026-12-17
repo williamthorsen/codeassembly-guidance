@@ -22,6 +22,7 @@ const CHECKOUT: Readonly<Record<string, string>> = {
   'python/flask/tainted.test.yaml': buildRules([{ id: 'fixture', owasp: true }]),
   'python/flask/tainted.fixed.yaml': buildRules([{ id: 'fixed', owasp: true }]),
   'stats/owasp.yaml': buildRules([{ id: 'stats', owasp: true }]),
+  'apex/lang/security/sharing.yaml': buildRules([{ id: 'pro-only', owasp: true }]),
   'yaml/broken.yaml': 'rules: [unclosed',
   'template.yaml': 'name: not a rule file\n',
 };
@@ -160,8 +161,10 @@ function buildOptions(scratch: string, rulesDir: string) {
 function buildRules(rules: ReadonlyArray<{ id: string; owasp: boolean }>): string {
   const lines = ['rules:'];
   for (const rule of rules) {
-    lines.push(`  - id: ${rule.id}`);
-    lines.push(rule.owasp ? `    metadata:\n      owasp:\n        - 'A03:2021 - Injection'` : '    metadata: {}');
+    lines.push(
+      `  - id: ${rule.id}`,
+      rule.owasp ? `    metadata:\n      owasp:\n        - 'A03:2021 - Injection'` : '    metadata: {}',
+    );
   }
   return `${lines.join('\n')}\n`;
 }
