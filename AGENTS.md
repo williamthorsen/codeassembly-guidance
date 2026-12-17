@@ -18,6 +18,10 @@ When authoring a skill, subagent, rulebook, or collection, consult `packages/gui
 
 Content appearing identically in two or more skill or subagent files belongs in a partial. The expander inlines partials at install time to byte-identical output, so they are the correct DRY mechanism even when verbatim execution context is a requirement. See `packages/guidance/content/_partials/README.md`.
 
+## Commits and pull requests
+
+Write commits and pull requests per `docs/agents/checkout-conventions.md`. `codeassembly sync` renders it from the `checkout-conventions` rulebook, as `tracked-guidance` in `.agents/codeassembly.yaml` declares, and `nmr check:strict` fails when it is stale.
+
 ## Deployment
 
 A machine deploys guidance with `codeassembly-sync-live`: A developer machine from this repository's `live` worktree, a consumer machine from its main clone on `main`; see `docs/live-deployment.md`.

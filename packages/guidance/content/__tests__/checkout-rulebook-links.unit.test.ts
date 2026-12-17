@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 
+import { describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
+
+import { isRecord } from '../../src/lib/type-guards.ts';
 import { CONTENT_ROOT } from '../test-utils/content-root.ts';
 import { resolveEveryRulebook } from '../test-utils/resolve-every-rulebook.ts';
 
@@ -7,8 +11,8 @@ import { resolveEveryRulebook } from '../test-utils/resolve-every-rulebook.ts';
 // token, or a path into a harness directory names nothing. The body is read with its includes expanded, so a reference
 // added to an included partial fails here as well.
 
-/** The rulebooks that a repository may render into a tracked file. */
-const CHECKOUT_RULEBOOKS: ReadonlyArray<string> = ['checkout-conventions'];
+/** This repository's committed declaration, whose `tracked-guidance` names the rulebooks rendered into tracked files. */
+const DECLARATION_URL = new URL('../../../../.agents/codeassembly.yaml', import.meta.url);
 
 /** A reference that resolves only where CodeAssembly deploys content, paired with a pattern that matches it. */
 const UNSAFE_REFERENCES: ReadonlyArray<{ label: string; pattern: RegExp }> = [
@@ -19,11 +23,19 @@ const UNSAFE_REFERENCES: ReadonlyArray<{ label: string; pattern: RegExp }> = [
 ];
 
 const RESOLVED = resolveEveryRulebook(CONTENT_ROOT);
+const TRACKED_RULEBOOKS = readTrackedRulebooks();
 
-describe('checkout-safe rulebooks', () => {
-  it.each(CHECKOUT_RULEBOOKS)('%s does not contain a reference that only a deployment resolves', async (slug) => {
+describe('tracked-guidance rulebooks', () => {
+  it('include a library rulebook', async () => {
+    const resolved = await RESOLVED;
+
+    expect(TRACKED_RULEBOOKS.filter((slug) => resolved.has(slug))).not.toEqual([]);
+  });
+
+  it.each(TRACKED_RULEBOOKS)('%s does not contain a reference that only a deployment resolves', async (slug) => {
+    // A rulebook from the repository's own source is checked by `sync` alone.
     const rulebook = (await RESOLVED).get(slug);
-    if (rulebook === undefined) throw new Error(`The catalog does not contain the rulebook ${slug}`);
+    if (rulebook === undefined) return;
 
     const found = listUnsafeReferences(rulebook.body);
     const message =
@@ -61,6 +73,18 @@ function listUnsafeReferences(body: string): string[] {
     .flatMap((line) =>
       UNSAFE_REFERENCES.filter(({ pattern }) => pattern.test(line)).map(({ label }) => `${label}: ${line.trim()}`),
     );
+}
+
+/** Reads the slugs that the declaration's `tracked-guidance` entries name, in order and without duplicates. */
+function readTrackedRulebooks(): string[] {
+  const declaration: unknown = parseYaml(readFileSync(DECLARATION_URL, 'utf8'));
+  const entries = isRecord(declaration) ? declaration['tracked-guidance'] : undefined;
+  if (!Array.isArray(entries)) return [];
+  const slugs = entries.flatMap((entry: unknown) => {
+    const rulebooks = isRecord(entry) ? entry['rulebooks'] : undefined;
+    return Array.isArray(rulebooks) ? rulebooks.filter((slug: unknown) => typeof slug === 'string') : [];
+  });
+  return [...new Set(slugs)];
 }
 
 // endregion | Helpers

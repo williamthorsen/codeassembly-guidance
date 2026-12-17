@@ -18,3 +18,7 @@ sources:
     path: ../packages/guidance/content
   - name: codeassembly-repo
     path: content
+tracked-guidance:
+  - path: docs/agents/checkout-conventions.md
+    rulebooks:
+      - checkout-conventions
