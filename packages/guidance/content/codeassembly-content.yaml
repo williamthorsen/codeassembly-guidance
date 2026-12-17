@@ -57,6 +57,8 @@ helpers:
     out: skills/create-ticket/resolve-ticket-target.mjs
   - entry: ../src/assess-code-health/cli.ts
     out: skills/assess-code-health/assess-code-health.mjs
+  - entry: ../src/assess-security/cli.ts
+    out: skills/assess-security/assess-security.mjs
   - entry: ../src/analyze-performance/cli.ts
     out: skills/analyze-performance/analyze-performance.mjs
   - entry: ../src/curate-feedback/cli.ts

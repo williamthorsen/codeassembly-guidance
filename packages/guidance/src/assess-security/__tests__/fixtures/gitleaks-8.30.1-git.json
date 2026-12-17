@@ -1,0 +1,42 @@
+[
+  {
+    "RuleID": "generic-api-key",
+    "Description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+    "StartLine": 1,
+    "EndLine": 1,
+    "StartColumn": 1,
+    "EndColumn": 37,
+    "Match": "password = \"REDACTED\"",
+    "Secret": "REDACTED",
+    "File": "ops/old.conf",
+    "SymlinkFile": "",
+    "Commit": "d820cd5602a242707721826d4c998a131efc215a",
+    "Entropy": 4.5849624,
+    "Author": "Planted Author",
+    "Email": "planted.author@example.org",
+    "Date": "2026-12-16T12:05:33Z",
+    "Message": "add ops config",
+    "Tags": [],
+    "Fingerprint": "d820cd5602a242707721826d4c998a131efc215a:ops/old.conf:generic-api-key:1"
+  },
+  {
+    "RuleID": "generic-api-key",
+    "Description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+    "StartLine": 1,
+    "EndLine": 1,
+    "StartColumn": 7,
+    "EndColumn": 48,
+    "Match": "api_key = \"REDACTED\"",
+    "Secret": "REDACTED",
+    "File": "app/config.js",
+    "SymlinkFile": "",
+    "Commit": "af9b7e193633b0fb2a099adbee9008d83a73de11",
+    "Entropy": 4.840224,
+    "Author": "Planted Author",
+    "Email": "planted.author@example.org",
+    "Date": "2026-12-16T12:05:33Z",
+    "Message": "add app",
+    "Tags": [],
+    "Fingerprint": "af9b7e193633b0fb2a099adbee9008d83a73de11:app/config.js:generic-api-key:1"
+  }
+]

@@ -1,0 +1,22 @@
+[
+  {
+    "RuleID": "generic-api-key",
+    "Description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+    "StartLine": 1,
+    "EndLine": 1,
+    "StartColumn": 7,
+    "EndColumn": 48,
+    "Match": "api_key = \"REDACTED\"",
+    "Secret": "REDACTED",
+    "File": "/fixture/tree/app/config.js",
+    "SymlinkFile": "",
+    "Commit": "",
+    "Entropy": 4.840224,
+    "Author": "",
+    "Email": "",
+    "Date": "",
+    "Message": "",
+    "Tags": [],
+    "Fingerprint": "/fixture/tree/app/config.js:generic-api-key:1"
+  }
+]
