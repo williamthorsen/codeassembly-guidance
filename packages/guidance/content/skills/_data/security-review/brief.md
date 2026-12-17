@@ -1,5 +1,5 @@
 ---
-version: 3
+version: 4
 ---
 
 # Security review procedure
@@ -69,7 +69,7 @@ Run deterministic scanners locally, over the tree. Use the repository's own copy
 
 **Missing tools.** A scanner that is not installed is fetched only when the engagement allows it, and only as a container image pinned by digest or through an ephemeral runner at a pinned version. Otherwise the run records it as not run, with its reason, and continues.
 
-**Reach beyond the scope.** A scanner whose reach exceeds the scope, such as the history scan, which covers every path and every commit, records each hit outside the scope as out of scope, with its path and its commit, and the hit does not become a lead.
+**Reach beyond the scope.** A scanner whose reach exceeds the scope, such as the history scan, which covers every path and every commit, records each hit outside the scope as out of scope, with its path and its commit, and the hit does not become a lead. A secret among those hits is still a [notification trigger](#notification-triggers).
 
 A scanner result is a lead for stage 3, not a finding. Each saved result sits beside its disposition (a lead, out of scope, or dismissed with its reason), so that a later reader of the output, such as another agent, does not raise a dismissed result again.
 
@@ -205,7 +205,7 @@ A product of 9 is critical, 6 is high, 3 or 4 is medium, and 1 or 2 is low. Prod
 The run records each of these, notifies the reviewer at once, and continues without waiting for a reply. A trigger is a finding to report, never a reason to end the review.
 
 - A critical finding that stage 3 shows to be reachable. A finding that rests on a dependency advisory alone, however high its score, is not a trigger until a lens shows the vulnerable code reachable.
-- A secret or a credential.
+- A secret or a credential that any scanner finds, in the tree or in the history. Reporting it does not depend on the review's scope: A secret in a path outside the scope, or in an excluded path, is exposed wherever the repository is cloned.
 - An item of the protected data, as the engagement constraints define it. Personal data outside that definition, such as data of people whom the engagement does not protect, is recorded as a lead rather than a trigger.
 
 The record and the notice for a secret, a credential, or an item of personal data name its file and line, never its value. The same rule holds for every output of the run: A report, a finding, or a record never repeats the value.

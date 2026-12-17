@@ -21,7 +21,7 @@ describe('clock', () => {
     expect(started).toEqual({ ok: true, stage: '1', event: 'start', time: START.toISOString() });
     expect(ended).toMatchObject({ ok: true, time: END.toISOString() });
     expect(readRunRecord(runDir)).toEqual({
-      briefVersion: 3,
+      briefVersion: 4,
       stages: { 1: { start: START.toISOString(), end: END.toISOString() } },
     });
   });
@@ -54,14 +54,14 @@ describe('clock', () => {
     });
   });
 
-  it('resumes a run begun under brief version 2 and keeps its version', () => {
+  it.each([2, 3])('resumes a run begun under brief version %i and keeps its version', (briefVersion) => {
     const runDir = makeScratchDir('security-clock-');
-    writeFileSync(path.join(runDir, RUN_RECORD_FILE), JSON.stringify({ briefVersion: 2, stages: {} }));
+    writeFileSync(path.join(runDir, RUN_RECORD_FILE), JSON.stringify({ briefVersion, stages: {} }));
 
     const started = runCli(['clock', '--run-dir', runDir, '--stage', '1', '--event', 'start'], atTime(START));
 
     expect(started).toMatchObject({ ok: true });
-    expect(JSON.parse(readFileSync(path.join(runDir, RUN_RECORD_FILE), 'utf8'))).toMatchObject({ briefVersion: 2 });
+    expect(JSON.parse(readFileSync(path.join(runDir, RUN_RECORD_FILE), 'utf8'))).toMatchObject({ briefVersion });
   });
 
   it('reports invalid-run-record for a record that is not JSON or names another brief version', () => {

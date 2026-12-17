@@ -34,6 +34,7 @@ describe('baseline', () => {
         { name: 'osv-scanner', status: 'ran', reason: null, results: 4 },
         { name: 'semgrep', status: 'ran', reason: null, results: 2 },
       ],
+      secrets: expect.any(Array),
     });
     const gitleaks = ResultsFileSchema.parse(readJson(path.join(runDir, 'baseline', 'gitleaks.json')));
     expect(gitleaks.results.map(({ id, disposition }) => `${id}:${disposition}`)).toEqual([
@@ -49,6 +50,45 @@ describe('baseline', () => {
       { name: 'semgrep', version: '1.189.0', output: 'baseline/semgrep.json' },
     ]);
     expect(tools.find((tool) => tool.name === 'osv-scanner')?.detail).toBe('offline databases: npm downloaded');
+  });
+
+  it('reports every secret by location, including a history hit outside the scope', () => {
+    const { runDir, cacheDir } = prepareRun();
+
+    const result = runCli(
+      ['baseline', '--run-dir', runDir, '--cache-dir', cacheDir],
+      buildContext('/nowhere', { scan: buildFixtureTools(['gitleaks'], []) }),
+    );
+
+    const sha = expect.stringMatching(/^[0-9a-f]{40}$/);
+    expect(result).toMatchObject({
+      ok: true,
+      secrets: [
+        { id: 'gitleaks-01', file: 'app/config.js', startLine: 1, commit: null, detail: 'tree', disposition: 'lead' },
+        {
+          id: 'gitleaks-02',
+          file: 'ops/old.conf',
+          startLine: 1,
+          commit: sha,
+          detail: 'history',
+          disposition: 'out-of-scope',
+        },
+        { id: 'gitleaks-03', file: 'app/config.js', startLine: 1, commit: sha, detail: 'history', disposition: 'lead' },
+      ],
+    });
+    const printed = JSON.stringify(result);
+    for (const value of PLANTED_VALUES) expect(printed).not.toContain(value);
+  });
+
+  it('reports no secrets when the secret scan does not run', () => {
+    const { runDir, cacheDir } = prepareRun();
+
+    const result = runCli(
+      ['baseline', '--run-dir', runDir, '--cache-dir', cacheDir],
+      buildContext('/nowhere', { scan: buildFixtureTools([], []) }),
+    );
+
+    expect(result).toMatchObject({ ok: true, secrets: [] });
   });
 
   it('downloads the offline database apart from the scan, which runs in offline mode', () => {
