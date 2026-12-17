@@ -16,6 +16,8 @@ export type FlagName =
   | 'file'
   | 'from'
   | 'id'
+  | 'join'
+  | 'keep-apart'
   | 'kind'
   | 'out'
   | 'purpose'
@@ -28,7 +30,7 @@ export type FlagName =
   | 'to'
   | 'tool';
 
-const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['class', 'exclude', 'scope', 'tool']);
+const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['class', 'exclude', 'join', 'keep-apart', 'scope', 'tool']);
 
 const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'allow-fetch', takesValue: false },
@@ -40,6 +42,8 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'file', takesValue: true },
   { name: 'from', takesValue: true },
   { name: 'id', takesValue: true },
+  { name: 'join', takesValue: true },
+  { name: 'keep-apart', takesValue: true },
   { name: 'kind', takesValue: true },
   { name: 'out', takesValue: true },
   { name: 'purpose', takesValue: true },

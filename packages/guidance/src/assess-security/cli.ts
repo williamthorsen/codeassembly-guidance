@@ -5,7 +5,7 @@
  * Each command serves one mechanical step of the security-review brief and keeps the run record, `run.json`, in the
  * run directory. Every command prints one JSON result.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -32,6 +32,7 @@ import {
 import { INPUT_KINDS } from './input-schemas.ts';
 import { readLensReports } from './lens-reports.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
+import { mergeFindings, planDismissals } from './merge.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
 import { readInput } from './read-input.ts';
 import { readRunRecord, requireExport, stampStage, updateRunRecord } from './run-record.ts';
@@ -47,10 +48,14 @@ export interface CommandContext {
 }
 
 /** A command's result: a success payload, or a structured failure that the helper reports at exit 1. */
-export type CommandResult = { ok: false; error: string; message: string } | ({ ok: true } & Record<string, unknown>);
+export type CommandResult =
+  ({ ok: false; error: string; message: string } & Record<string, unknown>) | ({ ok: true } & Record<string, unknown>);
 
 /** The name under which the personal-data pass is recorded among the baseline's tools. */
 const PERSONAL_DATA_TOOL = 'personal-data';
+
+/** The file, inside the run directory, into which `merge` writes the merged findings. */
+export const MERGED_FILE = 'merged.json';
 
 /** The directory that holds osv-scanner's offline databases when `--cache-dir` is not given. */
 export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'assess-security', 'osv-db');
@@ -61,6 +66,7 @@ const COMMANDS = [
   'coverage',
   'dispose-lead',
   'export',
+  'merge',
   'pii-scan',
   'schema',
   'show',
@@ -104,6 +110,8 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
         return runDisposeLead(flags, context);
       case 'export':
         return runExport(flags, context);
+      case 'merge':
+        return runMerge(flags, context);
       case 'pii-scan':
         return runPiiScan(flags, context);
       case 'schema':
@@ -116,7 +124,9 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
         throw new CommandError('invalid-args', `expected a command (${COMMANDS.join(', ')}), got "${command ?? ''}"`);
     }
   } catch (error) {
-    if (error instanceof CommandError) return { ok: false, error: error.code, message: error.message };
+    if (error instanceof CommandError) {
+      return { ok: false, error: error.code, message: error.message, ...error.details };
+    }
     return { ok: false, error: 'command-failed', message: describeError(error) };
   }
 }
@@ -218,6 +228,30 @@ function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
   return { ok: true, commit: exported.commit, out, files: exported.files.length, purpose };
 }
 
+/** Merges the lens reports' findings into `merged.json`, and marks the leads that the reports dismiss. */
+function runMerge(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const runDir = resolveRunDir(flags, context);
+  const record = readRunRecord(runDir);
+  if (record.merge !== undefined) {
+    throw new CommandError('invalid-args', 'the run record already has a merge; use a new run directory');
+  }
+  const decisions = { join: parseGroups(flags.get('join')), keepApart: parseGroups(flags.get('keep-apart')) };
+  const reports = readLensReports(runDir);
+  const merged = mergeFindings(reports, decisions);
+  const dismissals = planDismissals(runDir, record, reports);
+  for (const { id, reason } of dismissals.dismiss) disposeLead(runDir, record, id, reason);
+  writeFileSync(path.join(runDir, MERGED_FILE), `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
+  const counts = { items: merged.items.length, untraced: merged.untraced.length };
+  updateRunRecord(runDir, (current) => ({ ...current, merge: { output: MERGED_FILE, ...counts, decisions } }));
+  return {
+    ok: true,
+    output: MERGED_FILE,
+    ...counts,
+    joined: merged.items.filter((item) => item.sources.length > 1).map(({ id, sources }) => ({ id, sources })),
+    leads: { dismissed: dismissals.dismiss.map(({ id }) => id), skipped: dismissals.skipped },
+  };
+}
+
 /** Scans the exported tree for the `--class` classes of personal data and records the tool in the run record. */
 function runPiiScan(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = resolveRunDir(flags, context);
@@ -295,6 +329,16 @@ function parseToolPaths(values: readonly string[], context: CommandContext): Map
     paths.set(name, path.resolve(context.root, toolPath));
   }
   return paths;
+}
+
+/** Parses each value of a group flag as comma-separated references. */
+function parseGroups(values: readonly string[] | undefined): string[][] {
+  return (values ?? []).map((value) =>
+    value
+      .split(',')
+      .map((reference) => reference.trim())
+      .filter((reference) => reference !== ''),
+  );
 }
 
 /** Resolves the required `--run-dir` against the context's root. */
