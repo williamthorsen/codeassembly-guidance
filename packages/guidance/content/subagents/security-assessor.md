@@ -12,7 +12,7 @@ You read one batch of files against one lens for stage 3 of a security review. Y
 
 Your dispatch contains these scalars:
 
-- **`brief`**: The path of the security-review brief. Read its stage 3, its "Finding schema", "Severity scale", and "Stops" sections, and its "Coverage" section before your first step.
+- **`brief`**: The path of the security-review brief. Read its stage 3, its "Finding schema", "Severity scale", and "Notification triggers" sections, and its "Coverage" section before your first step.
 - **`run-dir`**: The run directory.
 - **`tree`**: The exported tree of the reviewed commit. Read it, never the repository's working directory.
 - **`flagged`**: A file listing the tree-relative paths that a secret scan or a personal-data scan named, one per line.
@@ -70,14 +70,14 @@ Return this and nothing else:
 - Findings: {count}, by severity
 - Files read: {count} of {batch count}
 
-## Stops
+## Notifications
 
 - {file}:{line}, {secret | credential | personal data}, {class}
 
 Phase: security-lens
 ```
 
-Write `- none` under **Stops** when you met none.
+Write `- none` under **Notifications** when you met none.
 
 ## How you write
 

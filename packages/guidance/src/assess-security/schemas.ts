@@ -3,8 +3,11 @@ import { z } from 'zod';
 
 import { CONFIDENCES, QueueEntrySchema, RowIdSchema, ScoreSchema, SEVERITIES } from './input-schemas.ts';
 
-/** The version of the security-review brief that the helper implements. */
-export const BRIEF_VERSION = 2;
+/** The version of the security-review brief that the helper implements, which a new run records. */
+export const BRIEF_VERSION = 3;
+
+/** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */
+const BriefVersionSchema = z.union([z.literal(2), z.literal(BRIEF_VERSION)]);
 
 export const STAGE_NUMBERS = ['0', '1', '2', '3', '4', '5', '6'] as const;
 
@@ -189,7 +192,7 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
 /** The file that `queue` writes, `queue.json` in the run directory. */
 export const QueueFileSchema = z.strictObject({
   commit: z.string().min(1),
-  briefVersion: z.literal(BRIEF_VERSION),
+  briefVersion: BriefVersionSchema,
   purpose: z.enum(PURPOSES),
   rows: z.array(QueueRowSchema),
 });
@@ -231,7 +234,7 @@ export const StageTimesSchema = z.strictObject({
  * schema does not describe.
  */
 export const RunRecordSchema = z.looseObject({
-  briefVersion: z.literal(BRIEF_VERSION),
+  briefVersion: BriefVersionSchema,
   stages: z.partialRecord(z.enum(STAGE_NUMBERS), StageTimesSchema),
   export: ExportRecordSchema.optional(),
   purpose: z.enum(PURPOSES).optional(),

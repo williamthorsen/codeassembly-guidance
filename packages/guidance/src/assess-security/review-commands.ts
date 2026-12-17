@@ -57,6 +57,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
   const recommendationsFile = path.join(runDir, RECOMMENDATIONS_FILE);
   const hasRecommendations = existsSync(recommendationsFile);
   const queue = buildQueue({
+    briefVersion: record.briefVersion,
     merged: readInput(path.join(runDir, merge.output), MergedFileSchema),
     refutation: readInput(refutationFile, RefutationSchema),
     results: (record.baseline?.tools ?? []).flatMap((tool) =>

@@ -1,12 +1,12 @@
 ---
-version: 2
+version: 3
 ---
 
 # Security review procedure
 
 A security review checks one scope of a codebase, at one commit, against one or more named standards. Every run follows the stages below in order, so that two runs over the same scope and commit are comparable, a reader can tell what was checked, and a person reviews every point at which an agent's judgment is not enough.
 
-A run records the version of this brief that it followed, from the frontmatter above. A change to the stages, the finding schema, the severity scale, the stops, or the human-review triggers raises the version.
+A run records the version of this brief that it followed, from the frontmatter above. A change to the stages, the finding schema, the severity scale, the notification triggers, or the human-review triggers raises the version.
 
 ## Inputs
 
@@ -200,15 +200,15 @@ Severity is likelihood multiplied by impact, each scored 1 (low), 2 (medium), or
 
 A product of 9 is critical, 6 is high, 3 or 4 is medium, and 1 or 2 is low. Products 5, 7, and 8 cannot occur.
 
-## Stops
+## Notification triggers
 
-The run halts and notifies the reviewer, before it continues to the next stage, when it finds:
+The run records each of these, notifies the reviewer at once, and continues without waiting for a reply. A trigger is a finding to report, never a reason to end the review.
 
-- A critical finding that stage 3 shows to be reachable. A finding that rests on a dependency advisory alone, however high its score, does not stop the run until a lens shows the vulnerable code reachable.
+- A critical finding that stage 3 shows to be reachable. A finding that rests on a dependency advisory alone, however high its score, is not a trigger until a lens shows the vulnerable code reachable.
 - A secret or a credential.
-- An item of the protected data, as the engagement constraints define it. Personal data outside that definition, such as data of people whom the engagement does not protect, is recorded as a lead rather than a stop.
+- An item of the protected data, as the engagement constraints define it. Personal data outside that definition, such as data of people whom the engagement does not protect, is recorded as a lead rather than a trigger.
 
-The note for a secret, a credential, or an item of personal data names its file and line, never its value. The same rule holds for every output of the run: A report, a finding, or a record never repeats the value.
+The record and the notice for a secret, a credential, or an item of personal data name its file and line, never its value. The same rule holds for every output of the run: A report, a finding, or a record never repeats the value.
 
 ## Human-review triggers
 

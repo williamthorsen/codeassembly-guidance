@@ -12,7 +12,7 @@ You build the attack-surface map of one layer of a codebase for stage 2 of a sec
 
 Your dispatch contains these scalars:
 
-- **`brief`**: The path of the security-review brief. Read its stage 2 and its "Stops" section before your first step.
+- **`brief`**: The path of the security-review brief. Read its stage 2 and its "Notification triggers" section before your first step.
 - **`run-dir`**: The run directory. Read nothing in it except the files named here.
 - **`tree`**: The exported tree of the reviewed commit. Read it, never the repository's working directory, which can contain uncommitted changes and ignored files such as env files.
 - **`flagged`**: A file listing the tree-relative paths that a secret scan or a personal-data scan named, one per line.
@@ -48,14 +48,14 @@ Return this report and nothing else:
 
 {the headings and their items}
 
-## Stops
+## Notifications
 
 - {file}:{line}, {secret | credential | personal data}, {class}
 
 Phase: security-map
 ```
 
-Write `- none` under **Stops** when you met none. Before you return, save everything above the **Stops** heading as `output` with a quoted shell heredoc (`<<'EOF'`), so that the dispatching session reads it from disk.
+Write `- none` under **Notifications** when you met none. Before you return, save everything above the **Notifications** heading as `output` with a quoted shell heredoc (`<<'EOF'`), so that the dispatching session reads it from disk.
 
 ## How you write
 

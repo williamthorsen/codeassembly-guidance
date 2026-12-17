@@ -1,6 +1,6 @@
 ---
 name: assess-security
-description: Run a security review of one scope of a codebase at one commit through every stage of the security-review brief -- reconcile the inputs, run local scanners, map the attack surface, read every file against the named lenses, refute the findings, put every item before a person, and render the report -- halting at each of the brief's stops. Use when asked for a security review, a security audit, or an OWASP review of code.
+description: Run a security review of one scope of a codebase at one commit through every stage of the security-review brief -- reconcile the inputs, run local scanners, map the attack surface, read every file against the named lenses, refute the findings, put every item before a person, and render the report -- notifying the reviewer of each of the brief's notification triggers and continuing. Use when asked for a security review, a security audit, or an OWASP review of code.
 user-invocable: true
 supported-harnesses: [claude]
 dependencies:
@@ -10,7 +10,7 @@ dependencies:
 
 # Assess security
 
-Run the security-review procedure in [the brief](../_data/security-review/brief.md) from stage 0 to stage 6. The brief states what each stage produces, the stops, and the human-review triggers; this skill states how you carry each one out. A bundled helper does every mechanical step, and you do the judgment: the reconciliation of the inputs, the split of the work, the merge of the map, the decisions of the merge, the recommendations, and the reviewer's dispositions. The {subagent:security-mapper}, {subagent:security-assessor}, and {subagent:security-refuter} subagents read the code.
+Run the security-review procedure in [the brief](../_data/security-review/brief.md) from stage 0 to stage 6. The brief states what each stage produces, the notification triggers, and the human-review triggers; this skill states how you carry each one out. A bundled helper does every mechanical step, and you do the judgment: the reconciliation of the inputs, the split of the work, the merge of the map, the decisions of the merge, the recommendations, and the reviewer's dispositions. The {subagent:security-mapper}, {subagent:security-assessor}, and {subagent:security-refuter} subagents read the code.
 
 The skill does not write anything remote other than a ticket about this skill's own text, which the closing review files only on approval: Never post a finding to a ticket, close a ticket, or send anything to a client. It does not commit either. A finding is not final before the reviewer disposes of it at stage 5.
 
@@ -77,7 +77,7 @@ Halt at a checkpoint: Show the reconciled inputs and the conflicts. When `allowF
 3. `pii-scan --run-dir {run dir}`, with a `--class` per protected class.
 4. Write `flagged.txt` in the run directory: the tree-relative path of every gitleaks result inside the tree and every personal-data result, one per line, without duplicates.
 
-Read the saved results under `baseline/`. A gitleaks result in the tree is a [stop](#stops); a personal-data result in a protected class is a stop, and one outside the protected data stays a lead. Dismiss a lead only with `dispose-lead` and its reason. `clock` the end.
+Read the saved results under `baseline/`. A gitleaks result in the tree is a [notification trigger](#notification-triggers); a personal-data result in a protected class is a trigger, and one outside the protected data stays a lead. Dismiss a lead only with `dispose-lead` and its reason. `clock` the end.
 
 ### Stage 2: Map
 
@@ -92,7 +92,7 @@ layer: {one line naming the layer and what it holds}
 output: {run dir}/map/{layer slug}.md
 ```
 
-Merge the layer files into `map.md` under the brief's stage 2 headings, in order. Join each item marked `(crosses to …)` with its other half into one line that names both. A mapper's **Stops** entry is a stop. `clock` the end.
+Merge the layer files into `map.md` under the brief's stage 2 headings, in order. Join each item marked `(crosses to …)` with its other half into one line that names both. Each entry under a mapper's **Notifications** is a notification trigger. `clock` the end.
 
 ### Stage 3: Lens passes
 
@@ -115,11 +115,11 @@ output: {run dir}/lenses/{lens slug}-{nn}.json
 
 Never pass one lens's report, or anything learned from it, to another lens.
 
-**A reply that lacks its `Phase:` line is a subagent stopped by its turn limit.** Resume it once, asking only for its output; on Claude Code, send it a message with `SendMessage`, addressed by the agent ID that its dispatch returned. When it still does not return, dispatch its batch again once, and otherwise record the batch as not reported in `stops.md`.
+**A reply that lacks its `Phase:` line is a subagent stopped by its turn limit.** Resume it once, asking only for its output; on Claude Code, send it a message with `SendMessage`, addressed by the agent ID that its dispatch returned. When it still does not return, dispatch its batch again once, and otherwise record the batch as not reported in `notifications.md`.
 
-After each wave, act on each reply's **Stops**, then run `coverage --run-dir {run dir}`. In a review, dispatch further batches for the unread files until `complete` is true. In a rehearsal, the unread groups go to the queue.
+After each wave, act on each entry under each reply's **Notifications**, then run `coverage --run-dir {run dir}`. In a review, dispatch further batches for the unread files until `complete` is true. In a rehearsal, the unread groups go to the queue.
 
-Then run `merge --run-dir {run dir}`. While it reports `undecided-overlaps`, decide each group: `--join` the findings that describe one flaw with one fix, and `--keep-apart` the rest, then run `merge` again. A merged item whose severity is critical is a stop when one of its source findings gives an attack path from an entry point on the map with high confidence; a dependency advisory alone is not. `clock` the end.
+Then run `merge --run-dir {run dir}`. While it reports `undecided-overlaps`, decide each group: `--join` the findings that describe one flaw with one fix, and `--keep-apart` the rest, then run `merge` again. A merged item whose severity is critical is a notification trigger when one of its source findings gives an attack path from an entry point on the map with high confidence; a dependency advisory alone is not. `clock` the end.
 
 ### Stage 4: Refutation
 
@@ -149,16 +149,22 @@ Take the reviewer's dispositions from the reply: "as recommended" accepts every 
 
 `clock` the start, run `report --run-dir {run dir}`, and `clock` the end. When the engagement defines its own deliverable format, build that deliverable from the result's JSON into the run directory beside `report.md`. Then remove the scratch tree that stage 1 created, because the exported tree can contain the reviewed repository's secrets.
 
-Give the reviewer the run directory, the report's path, one line of counts (findings confirmed or changed, findings rejected, and other rows), and the deletion paths that `inputs.md`'s **Preflight** lists, which the end-of-engagement deletion covers. Do not offer a closing post or a ticket close.
+Give the reviewer the run directory, the report's path, one line of counts (findings confirmed or changed, findings rejected, and other rows), each notification trigger of the run from `notifications.md`, and the deletion paths that `inputs.md`'s **Preflight** lists, which the end-of-engagement deletion covers. Do not offer a closing post or a ticket close.
 
 Then run {skill:review-skill-run} with `--skill assess-security --exclude "the reviewed codebase: its names, paths, code, and findings"`.
 
-## Stops
+## Notification triggers
 
-A stop is each case that the brief's "Stops" section names, found at any stage. Append it to `stops.md` in the run directory as `- stage {n}: {secret | credential | personal data | critical finding}, {file}:{line}, {class or item ID}`. Never write the value, in `stops.md`, the chat, or any other output. Finish the stage's helper steps and `clock` its end before halting: [Resume](#resume) restarts at the first stage without an end, and a rerun of stage 1 fails because `export`, `baseline`, and `pii-scan` each refuse a second run on the same run directory. End the turn with the stop in the action-items block, asking whether the run continues, and continue only on the reviewer's go-ahead.
+A notification trigger is each case that the brief's "Notification triggers" section names, found at any stage. A trigger is a finding to report, never a reason to stop, pause, or end the review:
+
+1. Append it to `notifications.md` in the run directory as `- stage {n}: {secret | credential | personal data | critical finding}, {file}:{line}, {class or item ID}`.
+2. Notify the reviewer at once with `PushNotification`, naming the stage, the kind, and the location; load the tool with ToolSearch when it is deferred. When the tool is not available, state the trigger in the chat.
+3. Continue the run without waiting for a reply.
+
+Never write the value, in `notifications.md`, the notice, the chat, or any other output. The run waits for the reviewer only where this skill names a checkpoint: the preflight, stage 0, and stage 5.
 
 ## Resume
 
-Parse the YAML block of `inputs.md`, in which a `termsKb` that an older run did not record is null, and read `run.json`, `map.md`, and `stops.md`. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint, and a stage 5 without one shows `queue.md` again and waits for the dispositions. When `run.json` names an export whose directory no longer exists, report that the run cannot resume and that a new run is needed.
+Parse the YAML block of `inputs.md`, in which a `termsKb` that an older run did not record is null, and read `run.json`, `map.md`, and `notifications.md`, or `stops.md` in a run that began before notification triggers replaced stops. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint, and a stage 5 without one shows `queue.md` again and waits for the dispositions. When `run.json` names an export whose directory no longer exists, report that the run cannot resume and that a new run is needed.
 
 <!-- include: ../_partials/action-items.md / -->
