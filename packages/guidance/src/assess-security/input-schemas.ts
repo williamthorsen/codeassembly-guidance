@@ -153,7 +153,7 @@ export const ChallengeItemSchema = z.strictObject({
     .describe('Each tree-relative location that the challenger read, as `file:line` or `file:start-end`.'),
 });
 
-/** One challenger's verdicts on the finding rows of its batch, `challenges/challenge-{nn}.json` in the run directory. */
+/** One challenger's verdicts on its batch's finding rows, `challenges/challenge-{nn}.json` in the run directory. */
 export const ChallengeSchema = z
   .strictObject({
     items: z.array(ChallengeItemSchema),

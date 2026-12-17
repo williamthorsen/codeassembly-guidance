@@ -92,7 +92,7 @@ function formatDepth({ depth, reason }: NonNullable<QueueFile['readingDepth']>):
   return `, reading depth: ${depth} (${reason})`;
 }
 
-/** Formats whether a finding needs a ruling as `yes: {reasons}` or `no`, and `—` for a queue that does not record it. */
+/** Formats whether a finding needs a ruling as `yes: {reasons}` or `no`, or `—` for a queue without the record. */
 function formatRuling(ruling: { needed: boolean; reasons: readonly RulingReason[] } | undefined): string {
   if (ruling === undefined) return '—';
   return ruling.needed ? `yes: ${ruling.reasons.join(', ')}` : 'no';
