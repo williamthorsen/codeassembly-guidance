@@ -1,0 +1,37 @@
+{
+  "initial": "ask_for_the_email",
+  "states": {
+    "ask_for_the_email": {
+      "entry": [{ "type": "nl", "params": { "text": "ask the employee for their work email" } }],
+      "on": {
+        "user.gives_email": [
+          {
+            "target": "#send_the_code",
+            "guard": { "type": "nl", "params": { "text": "the email is a work email" } },
+            "meta": { "quote": "their work email", "inferred": true }
+          },
+          {
+            "target": "#ask_for_the_email",
+            "meta": { "quote": "Ask the employee for their work email", "inferred": true }
+          }
+        ]
+      },
+      "meta": {
+        "quote": "Ask the employee for their work email",
+        "findings": [
+          {
+            "kind": "unhandled-case",
+            "quotes": ["their work email"],
+            "reason": "The prompt does not say what to do when the employee has no work email."
+          }
+        ]
+      }
+    },
+    "send_the_code": {
+      "type": "final",
+      "entry": [{ "type": "nl", "params": { "text": "send a verification code to the email" } }],
+      "meta": { "quote": "text that the prompt does not contain" }
+    }
+  },
+  "meta": { "unconverted": [], "ambient": [{ "quote": "You reset passwords for employees." }] }
+}
