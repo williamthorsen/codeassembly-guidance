@@ -1,6 +1,7 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { isRecord } from '../lib/type-guards.ts';
 import { readRulesManifest } from './rules-manifest.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
 import { describeRoute, resolveTool, SCANNER_NAMES, type ScannerName } from './tools.ts';
@@ -86,24 +87,6 @@ function describeRuleset(rulesDir: string): PreflightReport['semgrepRuleset'] {
     : { path: rulesDir, exists, commit: manifest.commit, rules: manifest.rules };
 }
 
-/** Lists the harness's per-project directories for the root and, from a linked worktree, for the main worktree. */
-function listDeletionPaths(
-  options: PreflightOptions,
-  dependencies: ScanDependencies,
-): PreflightReport['deletionPaths'] {
-  const projects = [options.root];
-  const mainRoot = findMainWorktree(options.root, dependencies);
-  if (mainRoot !== undefined && mainRoot !== options.root) projects.push(mainRoot);
-  return projects.map((project) => {
-    const directory = resolveProjectDir(options.home, project);
-    return {
-      path: directory,
-      purpose: `Claude Code session transcripts and memory for ${project}`,
-      exists: existsSync(directory),
-    };
-  });
-}
-
 /** Returns the main worktree of the repository at `root`, or undefined when `root` is not in a repository. */
 function findMainWorktree(root: string, dependencies: ScanDependencies): string | undefined {
   let commonDir: string;
@@ -113,6 +96,74 @@ function findMainWorktree(root: string, dependencies: ScanDependencies): string 
     return undefined;
   }
   return path.basename(commonDir) === '.git' ? path.dirname(commonDir) : undefined;
+}
+
+/**
+ * Lists what Claude Code keeps for the root and, from a linked worktree, for the main worktree: each project directory,
+ * the file snapshots of each of its sessions, the prompt history, and the pasted content that the project's prompts
+ * reference.
+ */
+function listDeletionPaths(
+  options: PreflightOptions,
+  dependencies: ScanDependencies,
+): PreflightReport['deletionPaths'] {
+  const projects = [options.root];
+  const mainRoot = findMainWorktree(options.root, dependencies);
+  if (mainRoot !== undefined && mainRoot !== options.root) projects.push(mainRoot);
+  const claudeDir = path.join(options.home, '.claude');
+  const entries: PreflightReport['deletionPaths'] = [];
+  const sessionIds: string[] = [];
+  for (const project of projects) {
+    const directory = resolveProjectDir(options.home, project);
+    entries.push({
+      path: directory,
+      purpose: `Claude Code session transcripts and memory for ${project}`,
+      exists: existsSync(directory),
+    });
+    if (existsSync(directory)) {
+      for (const name of readdirSync(directory)) {
+        if (name.endsWith('.jsonl')) sessionIds.push(name.slice(0, -'.jsonl'.length));
+      }
+    }
+  }
+  for (const sessionId of sessionIds) {
+    const directory = path.join(claudeDir, 'file-history', sessionId);
+    if (existsSync(directory)) {
+      entries.push({ path: directory, purpose: `Claude Code file snapshots of session ${sessionId}`, exists: true });
+    }
+  }
+  const historyFile = path.join(claudeDir, 'history.jsonl');
+  entries.push({
+    path: historyFile,
+    purpose: `Claude Code prompt history: delete the lines whose project is ${projects.join(' or ')}`,
+    exists: existsSync(historyFile),
+  });
+  for (const hash of readPastedHashes(historyFile, projects)) {
+    const file = path.join(claudeDir, 'paste-cache', `${hash}.txt`);
+    entries.push({ path: file, purpose: 'Content pasted into a prompt of the project', exists: existsSync(file) });
+  }
+  return entries;
+}
+
+/** Returns the paste-cache hashes that the history's prompts of `projects` reference, once each. */
+function readPastedHashes(historyFile: string, projects: readonly string[]): string[] {
+  if (!existsSync(historyFile)) return [];
+  const hashes = new Set<string>();
+  for (const line of readFileSync(historyFile, 'utf8').split('\n')) {
+    let entry: unknown;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!isRecord(entry) || typeof entry['project'] !== 'string' || !projects.includes(entry['project'])) continue;
+    const pastedContents = entry['pastedContents'];
+    if (!isRecord(pastedContents)) continue;
+    for (const pasted of Object.values(pastedContents)) {
+      if (isRecord(pasted) && typeof pasted['contentHash'] === 'string') hashes.add(pasted['contentHash']);
+    }
+  }
+  return [...hashes];
 }
 
 // endregion | Helpers

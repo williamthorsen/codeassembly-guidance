@@ -101,14 +101,17 @@ describe('stageSemgrepRules', () => {
     const rulesDir = path.join(scratch, 'rules');
     const tmpdir = path.join(scratch, 'tmp');
     mkdirSync(tmpdir);
-    const failingGit: GitRunner = (args) => {
-      if (args[0] === 'fetch') throw new Error('git fetch failed: could not resolve host');
-      return '';
-    };
-
-    expect(() => stageSemgrepRules({ ...buildOptions(scratch, rulesDir), tmpdir }, failingGit)).toThrow(/fetch/);
+    expect(() => stageSemgrepRules({ ...buildOptions(scratch, rulesDir), tmpdir }, failFetch)).toThrow(/fetch/);
     expect(readdirSync(tmpdir)).toEqual([]);
     expect(existsSync(rulesDir)).toBe(false);
+  });
+  it('keeps the staged ruleset when --replace meets a failing fetch', () => {
+    const scratch = makeScratchDir('stage-rules-');
+    const rulesDir = path.join(scratch, 'rules');
+    stageSemgrepRules(buildOptions(scratch, rulesDir), buildGit([]));
+
+    expect(() => stageSemgrepRules({ ...buildOptions(scratch, rulesDir), replace: true }, failFetch)).toThrow(/fetch/);
+    expect(readRulesManifest(rulesDir)).toMatchObject({ commit: SEMGREP_RULES_SOURCE.commit, rules: 2 });
   });
 });
 
@@ -167,6 +170,12 @@ function buildRules(rules: ReadonlyArray<{ id: string; owasp: boolean }>): strin
     );
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** A git whose fetch fails, as on a machine without network access. */
+function failFetch(args: readonly string[]): string {
+  if (args[0] === 'fetch') throw new Error('git fetch failed: could not resolve host');
+  return '';
 }
 
 // endregion | Helpers

@@ -94,13 +94,47 @@ describe('runPreflight', () => {
         purpose: 'Claude Code session transcripts and memory for /repos/app',
         exists: false,
       },
+      {
+        path: path.join(options.home, '.claude', 'history.jsonl'),
+        purpose: 'Claude Code prompt history: delete the lines whose project is /repos/app.worktrees/12 or /repos/app',
+        exists: false,
+      },
     ]);
   });
 
-  it("lists only the root's project directory outside a repository", () => {
+  it("lists each session's file snapshots and the content pasted into the project's prompts", () => {
+    const options = buildOptions(makeScratchDir('preflight-'));
+    const claudeDir = path.join(options.home, '.claude');
+    const projectDir = resolveProjectDir(options.home, options.root);
+    mkdirSync(projectDir, { recursive: true });
+    writeFileSync(path.join(projectDir, 'session-a.jsonl'), '');
+    mkdirSync(path.join(claudeDir, 'file-history', 'session-a'), { recursive: true });
+    mkdirSync(path.join(claudeDir, 'paste-cache'), { recursive: true });
+    writeFileSync(path.join(claudeDir, 'paste-cache', 'abc.txt'), '');
+    writeFileSync(
+      path.join(claudeDir, 'history.jsonl'),
+      [
+        JSON.stringify({ project: '/repo', pastedContents: { 1: { id: 1, type: 'text', contentHash: 'abc' } } }),
+        JSON.stringify({ project: '/repo', pastedContents: { 1: { id: 1, type: 'text', contentHash: 'abc' } } }),
+        JSON.stringify({ project: '/elsewhere', pastedContents: { 1: { id: 1, type: 'text', contentHash: 'other' } } }),
+        'not json',
+      ].join('\n'),
+    );
+
+    expect(
+      runPreflight(options, buildMachine([])).deletionPaths.map(({ path: listed, exists }) => ({ listed, exists })),
+    ).toEqual([
+      { listed: projectDir, exists: true },
+      { listed: path.join(claudeDir, 'file-history', 'session-a'), exists: true },
+      { listed: path.join(claudeDir, 'history.jsonl'), exists: true },
+      { listed: path.join(claudeDir, 'paste-cache', 'abc.txt'), exists: true },
+    ]);
+  });
+
+  it("lists only the root's project directory and the history outside a repository", () => {
     const options = buildOptions(makeScratchDir('preflight-'));
 
-    expect(runPreflight(options, buildMachine([])).deletionPaths).toHaveLength(1);
+    expect(runPreflight(options, buildMachine([])).deletionPaths).toHaveLength(2);
   });
 });
 

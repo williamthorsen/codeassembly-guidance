@@ -66,7 +66,7 @@ Write `inputs.md` in the run directory:
 - **Notes read**: each note of either KB, by path.
 - **Preflight**: each scanner's status and route or reason, docker's state, the ruleset's path and commit, and each deletion path with its purpose.
 
-Halt at a checkpoint: Show the reconciled inputs and the conflicts, and, when the KB's `visibility` is `shared`, ask for the opt-in to write the run into it. A refusal of the opt-in stops the run. On approval, `clock` the end.
+Halt at a checkpoint: Show the reconciled inputs and the conflicts. When `allowFetch` is false, list each scanner that the preflight reports as `fetch-only`: Stage 1 records it as not run unless the reviewer installs it first. When the KB's `visibility` is `shared`, ask for the opt-in to write the run into it. A refusal of the opt-in stops the run. On approval, `clock` the end.
 
 ### Stage 1: Baseline
 

@@ -28,10 +28,11 @@ const SKIPPED_DIRECTORIES = new Set(['.git', '.github', 'apex', 'scripts', 'stat
 
 /**
  * Fetches semgrep-rules at the pinned commit and writes each rule that has `metadata.owasp` into `rulesDir`, keeping
- * each file's relative path, then writes the manifest. `rulesDir` is created only once the selection succeeds.
+ * each file's relative path, then writes the manifest. `rulesDir`, and a ruleset that `--replace` replaces in it,
+ * change only once the selection succeeds.
  */
 export function stageSemgrepRules(options: StageRulesOptions, git: GitRunner): RulesManifest & { rulesDir: string } {
-  prepareRulesDir(options.rulesDir, options.replace);
+  const replacing = checkRulesDir(options.rulesDir, options.replace);
   const scratch = mkdtempSync(path.join(options.tmpdir, 'assess-security-rules-'));
   try {
     const checkout = path.join(scratch, 'checkout');
@@ -51,6 +52,7 @@ export function stageSemgrepRules(options: StageRulesOptions, git: GitRunner): R
       stagedAt: options.now.toISOString(),
     };
     writeFileSync(path.join(out, RULES_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
+    if (replacing) rmSync(options.rulesDir, { recursive: true, force: true });
     mkdirSync(path.dirname(options.rulesDir), { recursive: true });
     cpSync(out, options.rulesDir, { recursive: true });
     return { rulesDir: options.rulesDir, ...manifest };
@@ -61,6 +63,21 @@ export function stageSemgrepRules(options: StageRulesOptions, git: GitRunner): R
 
 // region | Helpers
 
+/**
+ * Refuses a non-empty `rulesDir` unless `replace` is set and the directory holds a staged ruleset, and returns whether
+ * the staging replaces it.
+ */
+function checkRulesDir(rulesDir: string, replace: boolean): boolean {
+  if (!existsSync(rulesDir) || readdirSync(rulesDir).length === 0) return false;
+  if (!replace) {
+    throw new CommandError('invalid-args', `${rulesDir} is not empty; pass --replace to restage it`);
+  }
+  if (readRulesManifest(rulesDir) === undefined) {
+    throw new CommandError('invalid-args', `${rulesDir} does not contain a staged ruleset's ${RULES_MANIFEST}`);
+  }
+  return true;
+}
+
 /** Returns true when the YAML file at `relative` is a candidate rule file rather than a fixture. */
 function isCandidate(relative: string): boolean {
   const [top] = relative.split(path.sep);
@@ -68,18 +85,6 @@ function isCandidate(relative: string): boolean {
   const name = path.basename(relative);
   if (name.includes('.test.') || name.includes('.fixed.')) return false;
   return name.endsWith('.yaml') || name.endsWith('.yml');
-}
-
-/** Refuses a non-empty `rulesDir` unless `replace` is set and the directory holds a staged ruleset, then removes it. */
-function prepareRulesDir(rulesDir: string, replace: boolean): void {
-  if (!existsSync(rulesDir) || readdirSync(rulesDir).length === 0) return;
-  if (!replace) {
-    throw new CommandError('invalid-args', `${rulesDir} is not empty; pass --replace to restage it`);
-  }
-  if (readRulesManifest(rulesDir) === undefined) {
-    throw new CommandError('invalid-args', `${rulesDir} does not contain a staged ruleset's ${RULES_MANIFEST}`);
-  }
-  rmSync(rulesDir, { recursive: true, force: true });
 }
 
 /** Writes each candidate file's OWASP-tagged rules from `checkout` to the same path under `out`, and counts them. */
