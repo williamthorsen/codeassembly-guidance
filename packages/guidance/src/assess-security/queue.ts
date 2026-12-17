@@ -12,11 +12,13 @@ import {
   type QueueFile,
   type QueueRow,
   type QueueRowType,
+  type RunRecord,
   type ScanResult,
 } from './schemas.ts';
 
 /** Everything from which `buildQueue` derives the rows. */
 export interface QueueInputs {
+  briefVersion: RunRecord['briefVersion'];
   merged: MergedFile;
   refutation: Refutation;
   results: readonly ScanResult[];
@@ -72,7 +74,7 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
   const recommendationOf = new Map(entries.map(({ row, ...entry }) => [row, entry]));
   return {
     commit: inputs.exported.commit,
-    briefVersion: 2,
+    briefVersion: inputs.briefVersion,
     purpose: inputs.purpose,
     rows: rows.map((row) => ({ ...row, recommendation: recommendationOf.get(row.id) ?? null })),
   };
