@@ -4,10 +4,10 @@ import { z } from 'zod';
 import { CONFIDENCES, QueueEntrySchema, RowIdSchema, ScoreSchema, SEVERITIES } from './input-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 3;
+export const BRIEF_VERSION = 4;
 
 /** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */
-const BriefVersionSchema = z.union([z.literal(2), z.literal(BRIEF_VERSION)]);
+const BriefVersionSchema = z.union([z.literal(2), z.literal(3), z.literal(BRIEF_VERSION)]);
 
 export const STAGE_NUMBERS = ['0', '1', '2', '3', '4', '5', '6'] as const;
 

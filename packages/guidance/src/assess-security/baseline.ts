@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
+import { readResults } from './dispose.ts';
 import { gitleaksScanner } from './scanners/gitleaks.ts';
 import { hadolintScanner } from './scanners/hadolint.ts';
 import { osvScanner } from './scanners/osv.ts';
@@ -30,6 +31,21 @@ const SCANNERS: Readonly<Record<ScannerName, Scanner>> = {
   'osv-scanner': osvScanner,
   semgrep: semgrepScanner,
 };
+
+/** One secret that the secret scan found, by location only. */
+export type SecretLocation = Pick<ScanResult, 'commit' | 'disposition' | 'file' | 'id' | 'startLine'>;
+
+/**
+ * Lists every result of the secret scan, whatever its disposition, from the results file that its tool record names.
+ * Each one is a notification trigger, including a history hit outside the review's scope.
+ */
+export function listSecrets(runDir: string, tools: readonly ToolRecord[]): SecretLocation[] {
+  return tools
+    .flatMap((tool) =>
+      tool.name !== 'gitleaks' || tool.output === null ? [] : readResults(path.join(runDir, tool.output)).results,
+    )
+    .map(({ id, file, startLine, commit, disposition }) => ({ id, file, startLine, commit, disposition }));
+}
 
 /**
  * Runs every scanner over the exported tree, saves each one's results to `baseline/{tool}.json` in the run directory,

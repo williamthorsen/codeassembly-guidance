@@ -14,7 +14,7 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 import { z } from 'zod';
 
 import { isEntryPoint } from '../lib/is-entry-point.ts';
-import { runBaseline, saveResults } from './baseline.ts';
+import { listSecrets, runBaseline, saveResults } from './baseline.ts';
 import { CommandError } from './command-error.ts';
 import { runCoverage, runMerge, runRefuterInput } from './data-commands.ts';
 import { disposeLead } from './dispose.ts';
@@ -182,6 +182,7 @@ function runBaselineCommand(flags: ParsedFlags, context: CommandContext): Comman
   return {
     ok: true,
     tools: tools.map(({ name, status, reason, results }) => ({ name, status, reason, results })),
+    secrets: listSecrets(runDir, tools),
   };
 }
 
