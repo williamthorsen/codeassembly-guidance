@@ -33,6 +33,7 @@ import { INPUT_KINDS } from './input-schemas.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
 import { readInput } from './read-input.ts';
+import { runQueue } from './review-commands.ts';
 import { readRunRecord, requireExport, stampStage, updateRunRecord } from './run-record.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
 import { realToolDependencies, SCANNER_NAMES } from './tools.ts';
@@ -63,7 +64,9 @@ const COMMANDS = [
   'export',
   'merge',
   'pii-scan',
+  'queue',
   'refuter-input',
+  'report',
   'schema',
   'show',
   'validate',
@@ -110,6 +113,8 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
         return runMerge(resolveRunDir(flags, context), flags);
       case 'pii-scan':
         return runPiiScan(flags, context);
+      case 'queue':
+        return runQueue(resolveRunDir(flags, context), flags);
       case 'refuter-input':
         return runRefuterInput(resolveRunDir(flags, context));
       case 'schema':

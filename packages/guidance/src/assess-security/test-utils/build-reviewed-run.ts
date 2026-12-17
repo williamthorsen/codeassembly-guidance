@@ -1,0 +1,120 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { runCli } from '../cli.ts';
+import type { Refutation } from '../input-schemas.ts';
+import type { Purpose, ScanResult } from '../schemas.ts';
+import { buildContext } from './build-context.ts';
+import { buildFinding, buildLensReport, SUPPLEMENTARY_LENS } from './build-lens-report.ts';
+import { buildRun } from './build-run.ts';
+
+/** The refutation of the three merged items that `buildReviewedRun` produces. */
+export const REFUTATION: Refutation = {
+  items: [
+    {
+      item: 'M01',
+      verdict: 'upheld',
+      argument: 'The session cookie lacks Secure.',
+      fromMemory: false,
+      likelihood: 2,
+      impact: 2,
+      condition: null,
+    },
+    {
+      item: 'M02',
+      verdict: 'disputed',
+      argument: 'The query is parameterized | escaped.',
+      fromMemory: true,
+      likelihood: 1,
+      impact: 2,
+      condition: null,
+    },
+    {
+      item: 'M03',
+      verdict: 'upheld',
+      argument: 'No owner check.',
+      fromMemory: false,
+      likelihood: 2,
+      impact: 3,
+      condition: 'when the victim is an admin',
+    },
+  ],
+};
+
+/**
+ * Writes a run directory that has run `coverage` and `merge`, with a refutation unless one is passed as null. It
+ * merges to `M01` (`app/auth/session.ts`, supplementary only), `M02` (`app/db.ts`, one severity), and `M03`
+ * (`app/server.ts`, joined, two severities), with one untraced flow `U01`, a dismissed lead `semgrep-01`, an
+ * out-of-scope result `gitleaks-01`, and `scripts/build.ts` unread.
+ */
+export function buildReviewedRun(options: { purpose?: Purpose; refutation?: Refutation | null } = {}): string {
+  const runDir = buildRun({
+    purpose: options.purpose ?? 'rehearsal',
+    files: {
+      'app/auth/session.ts': 'export {};\n',
+      'app/db.ts': 'export {};\n',
+      'app/server.ts': 'export {};\n',
+      'scripts/build.ts': 'export {};\n',
+    },
+    reports: {
+      supplementary: buildLensReport({
+        lens: SUPPLEMENTARY_LENS,
+        findings: [
+          buildFinding({ id: 'F01', entry: 'S03', startLine: 11, endLine: 14, likelihood: 3, impact: 3 }),
+          buildFinding({ id: 'F02', entry: 'S07', file: 'app/auth/session.ts', startLine: 4, endLine: null }),
+        ],
+        filesRead: ['app/auth/session.ts', 'app/server.ts'],
+      }),
+      top10: buildLensReport({
+        findings: [
+          buildFinding({ id: 'F01', condition: 'when the victim is an admin', confidence: 'medium' }),
+          buildFinding({ id: 'F02', entry: 'A05', file: 'app/db.ts', startLine: 3, endLine: null, likelihood: 1 }),
+        ],
+        dismissedLeads: [{ id: 'semgrep-01', reason: 'The input is a constant.' }],
+        notTraced: [
+          {
+            file: 'app/queue.ts',
+            line: 8,
+            description: 'The job leaves the process.',
+            findings: ['F01'],
+            closableByRead: true,
+          },
+        ],
+        filesRead: ['app/db.ts', 'app/server.ts'],
+      }),
+    },
+    results: {
+      gitleaks: [buildResult('gitleaks-01', 'gitleaks', 'out-of-scope')],
+      semgrep: [buildResult('semgrep-01', 'semgrep', 'lead')],
+    },
+  });
+  const context = buildContext('/nowhere');
+  runCli(['coverage', '--run-dir', runDir], context);
+  runCli(['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01'], context);
+  if (options.refutation !== null) {
+    writeFileSync(path.join(runDir, 'refutation.json'), JSON.stringify(options.refutation ?? REFUTATION));
+  }
+  return runDir;
+}
+
+// region | Helpers
+
+/** Builds a saved result of one tool with a disposition. */
+function buildResult(id: string, tool: string, disposition: ScanResult['disposition']): ScanResult {
+  return {
+    id,
+    tool,
+    rule: 'rule',
+    file: 'app/server.ts',
+    startLine: 1,
+    endLine: 1,
+    commit: null,
+    reference: null,
+    severity: null,
+    detail: null,
+    disposition,
+    reason: disposition === 'lead' ? null : 'outside the scope',
+  };
+}
+
+// endregion | Helpers

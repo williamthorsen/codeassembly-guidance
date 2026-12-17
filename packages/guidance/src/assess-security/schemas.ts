@@ -1,7 +1,7 @@
 /** The documents that the security-review helper reads and writes: the run record and its sections. */
 import { z } from 'zod';
 
-import { CONFIDENCES, ScoreSchema, SEVERITIES } from './input-schemas.ts';
+import { CONFIDENCES, QueueEntrySchema, RowIdSchema, ScoreSchema, SEVERITIES } from './input-schemas.ts';
 
 /** The version of the security-review brief that the helper implements. */
 export const BRIEF_VERSION = 2;
@@ -124,6 +124,103 @@ export const MergeRecordSchema = z.strictObject({
   decisions: MergeDecisionsSchema,
 });
 
+export const QUEUE_ROW_TYPES = ['finding', 'dismissed-lead', 'untraced-flow', 'sensitive-code', 'coverage'] as const;
+
+/** A severity on the brief's scale, with the condition on which it depends. */
+export const ScoredSeveritySchema = z.strictObject({
+  likelihood: ScoreSchema,
+  impact: ScoreSchema,
+  severity: z.enum(SEVERITIES),
+  condition: z.string().min(1).nullable(),
+});
+
+const RecommendationSchema = QueueEntrySchema.omit({ row: true }).nullable();
+
+/** One row of the review queue, by the trigger that put it there. */
+export const QueueRowSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('finding'),
+    id: RowIdSchema,
+    item: MergedItemSchema,
+    refutation: z.strictObject({
+      verdict: z.enum(['upheld', 'disputed']),
+      argument: z.string().min(1),
+      fromMemory: z.boolean(),
+      severity: ScoredSeveritySchema,
+    }),
+    recommendation: RecommendationSchema,
+  }),
+  z.strictObject({
+    type: z.literal('dismissed-lead'),
+    id: RowIdSchema,
+    tool: z.string().min(1),
+    rule: z.string().min(1),
+    reference: z.string().min(1).nullable(),
+    file: z.string().min(1).nullable(),
+    startLine: z.number().int().positive().nullable(),
+    reason: z.string().min(1),
+    recommendation: RecommendationSchema,
+  }),
+  z.strictObject({
+    type: z.literal('untraced-flow'),
+    id: RowIdSchema,
+    flow: UntracedFlowSchema,
+    recommendation: RecommendationSchema,
+  }),
+  z.strictObject({
+    type: z.literal('sensitive-code'),
+    id: RowIdSchema,
+    path: z.string().min(1),
+    files: z.array(z.string().min(1)).min(1),
+    items: z.array(z.string().min(1)),
+    reports: z.array(z.string().min(1)),
+    recommendation: RecommendationSchema,
+  }),
+  z.strictObject({
+    type: z.literal('coverage'),
+    id: RowIdSchema,
+    directory: z.string().min(1),
+    files: z.array(z.string().min(1)).min(1),
+    reason: z.string().min(1),
+    recommendation: RecommendationSchema,
+  }),
+]);
+
+/** The file that `queue` writes, `queue.json` in the run directory. */
+export const QueueFileSchema = z.strictObject({
+  commit: z.string().min(1),
+  briefVersion: z.literal(BRIEF_VERSION),
+  purpose: z.enum(PURPOSES),
+  rows: z.array(QueueRowSchema),
+});
+
+/** The run record's queue section. */
+export const QueueRecordSchema = z.strictObject({
+  output: z.string().min(1),
+  markdown: z.string().min(1),
+  sensitive: z.array(z.string().min(1)),
+  unreadReasons: z.record(z.string().min(1), z.string().min(1)),
+  recommendations: z.string().min(1).nullable(),
+  counts: z.record(z.enum(QUEUE_ROW_TYPES), z.number().int().nonnegative()),
+});
+
+/** A reviewer's disposition of one queue row, as `report` resolves and records it. */
+export const ResolvedDispositionSchema = z.strictObject({
+  row: RowIdSchema,
+  type: z.enum(QUEUE_ROW_TYPES),
+  disposition: z.enum(['confirmed', 'rejected', 'changed']),
+  severity: ScoredSeveritySchema.nullable(),
+  reason: z.string().min(1),
+  reviewer: z.string().min(1),
+  acceptedRecommendation: z.boolean().nullable(),
+});
+
+/** The run record's report section. */
+export const ReportRecordSchema = z.strictObject({
+  output: z.string().min(1),
+  dispositions: z.array(ResolvedDispositionSchema),
+});
+
 export const StageTimesSchema = z.strictObject({
   start: z.string().optional(),
   end: z.string().optional(),
@@ -142,6 +239,8 @@ export const RunRecordSchema = z.looseObject({
   coverage: CoverageRecordSchema.optional(),
   merge: MergeRecordSchema.optional(),
   refuterInput: z.strictObject({ output: z.string().min(1) }).optional(),
+  queue: QueueRecordSchema.optional(),
+  report: ReportRecordSchema.optional(),
 });
 
 export type CoverageExclusion = (typeof COVERAGE_EXCLUSIONS)[number];
@@ -152,9 +251,16 @@ export type MergedFile = z.infer<typeof MergedFileSchema>;
 export type MergedItem = z.infer<typeof MergedItemSchema>;
 export type MergeRecord = z.infer<typeof MergeRecordSchema>;
 export type Purpose = (typeof PURPOSES)[number];
+export type QueueFile = z.infer<typeof QueueFileSchema>;
+export type QueueRecord = z.infer<typeof QueueRecordSchema>;
+export type QueueRow = z.infer<typeof QueueRowSchema>;
+export type QueueRowType = (typeof QUEUE_ROW_TYPES)[number];
+export type ReportRecord = z.infer<typeof ReportRecordSchema>;
+export type ResolvedDisposition = z.infer<typeof ResolvedDispositionSchema>;
 export type ResultsFile = z.infer<typeof ResultsFileSchema>;
 export type RunRecord = z.infer<typeof RunRecordSchema>;
 export type ScanResult = z.infer<typeof ScanResultSchema>;
+export type ScoredSeverity = z.infer<typeof ScoredSeveritySchema>;
 export type StageNumber = (typeof STAGE_NUMBERS)[number];
 export type StageTimes = z.infer<typeof StageTimesSchema>;
 export type ToolRecord = z.infer<typeof ToolRecordSchema>;

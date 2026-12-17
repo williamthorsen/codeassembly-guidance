@@ -1,0 +1,175 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { runCli } from '../cli.ts';
+import { readRunRecord, updateRunRecord } from '../run-record.ts';
+import { QueueFileSchema } from '../schemas.ts';
+import { buildContext } from '../test-utils/build-context.ts';
+import { buildReviewedRun, REFUTATION } from '../test-utils/build-reviewed-run.ts';
+
+const CONTEXT = buildContext('/nowhere');
+const REHEARSAL_FLAGS = ['--sensitive', 'app/auth/', '--unread-reason', 'scripts=Build scripts were out of time.'];
+
+describe('queue', () => {
+  it('puts a row in the queue for every trigger and records the queue in the run record', () => {
+    const runDir = buildReviewedRun();
+
+    const result = runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+
+    expect(result).toEqual({
+      ok: true,
+      output: 'queue.json',
+      markdown: 'queue.md',
+      counts: { finding: 3, 'dismissed-lead': 1, 'untraced-flow': 1, 'sensitive-code': 1, coverage: 1 },
+      rows: [
+        { id: 'M01', type: 'finding' },
+        { id: 'M02', type: 'finding' },
+        { id: 'M03', type: 'finding' },
+        { id: 'semgrep-01', type: 'dismissed-lead' },
+        { id: 'U01', type: 'untraced-flow' },
+        { id: 'C01', type: 'sensitive-code' },
+        { id: 'G01', type: 'coverage' },
+      ],
+      recommended: 0,
+    });
+    const queue = readQueue(runDir);
+    expect(queue.rows.find((row) => row.id === 'C01')).toMatchObject({
+      path: 'app/auth',
+      files: ['app/auth/session.ts'],
+      items: ['M01'],
+      reports: ['supplementary'],
+    });
+    expect(queue.rows.find((row) => row.id === 'G01')).toMatchObject({
+      directory: 'scripts',
+      files: ['scripts/build.ts'],
+      reason: 'Build scripts were out of time.',
+    });
+    expect(readRunRecord(runDir).queue).toEqual({
+      output: 'queue.json',
+      markdown: 'queue.md',
+      sensitive: ['app/auth'],
+      unreadReasons: { scripts: 'Build scripts were out of time.' },
+      recommendations: null,
+      counts: { finding: 3, 'dismissed-lead': 1, 'untraced-flow': 1, 'sensitive-code': 1, coverage: 1 },
+    });
+  });
+
+  it('renders each row with the fields that the brief lists, conditions in words', () => {
+    const runDir = buildReviewedRun();
+    writeRecommendations(runDir, [
+      { row: 'M02', disposition: 'rejected', reason: 'The refuter is right.' },
+      { row: 'M03', disposition: 'changed', likelihood: 3, impact: 3, condition: null, reason: 'Any user.' },
+    ]);
+
+    runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+
+    const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
+    expect(markdown).toContain(
+      '| M02 | OWASP Top 10:2025 A05 | app/db.ts:3 | The handler returns any account without checking its owner. | medium (L1×I3) | high | disputed: low (L1×I2) | The query is parameterized \\| escaped. (from memory) | rejected: The refuter is right. |',
+    );
+    expect(markdown).toContain(
+      '| critical (L3×I3); high (L2×I3), when the victim is an admin | medium | upheld: high (L2×I3), when the victim is an admin | No owner check. | changed to critical (L3×I3): Any user. |',
+    );
+    expect(markdown).toContain(
+      '| semgrep-01 | semgrep | rule | app/server.ts:1 | top10: The input is a constant. | — |',
+    );
+    expect(markdown).toContain('| U01 | app/queue.ts:8 | The job leaves the process. | M03 | yes | — |');
+    expect(markdown).toContain('| C01 | app/auth | 1 | M01 | supplementary | — |');
+    expect(markdown).toContain('| G01 | scripts | 1 | Build scripts were out of time. | — |');
+    expect(readRunRecord(runDir).queue?.recommendations).toBe('recommendations.json');
+  });
+
+  it('leaves the coverage section out of a review, which needs complete coverage', () => {
+    const runDir = buildReviewedRun({ purpose: 'review' });
+    expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: false, error: 'incomplete-coverage' });
+
+    updateRunRecord(runDir, (record) =>
+      record.coverage === undefined
+        ? record
+        : { ...record, coverage: { ...record.coverage, complete: true, groups: [] } },
+    );
+
+    expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true, counts: { coverage: 0 } });
+    expect(readFileSync(path.join(runDir, 'queue.md'), 'utf8')).not.toContain('## Coverage');
+  });
+
+  it('replaces the queue on a second run, keeping the row IDs', () => {
+    const runDir = buildReviewedRun();
+    runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+    writeRecommendations(runDir, [{ row: 'C01', disposition: 'confirmed', reason: 'Reviewed.' }]);
+
+    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+      ok: true,
+      recommended: 1,
+    });
+    expect(readQueue(runDir).rows.find((row) => row.id === 'C01')?.recommendation).toEqual({
+      disposition: 'confirmed',
+      reason: 'Reviewed.',
+    });
+  });
+
+  it.each([
+    ['a missing refutation', { refutation: null }, REHEARSAL_FLAGS, 'missing-refutation'],
+    [
+      'a refutation without every item',
+      { refutation: { items: REFUTATION.items.slice(1) } },
+      REHEARSAL_FLAGS,
+      'invalid-input',
+    ],
+    ['a group of unread files without a reason', {}, ['--sensitive', 'app/auth'], 'missing-unread-reasons'],
+    [
+      'a reason for a directory without unread files',
+      {},
+      [...REHEARSAL_FLAGS, '--unread-reason', 'app=x'],
+      'invalid-args',
+    ],
+    ['a sensitive path that covers no exported file', {}, [...REHEARSAL_FLAGS, '--sensitive', 'lib'], 'invalid-args'],
+    ['a sensitive path given twice', {}, [...REHEARSAL_FLAGS, '--sensitive', 'app/auth'], 'invalid-args'],
+  ] as const)('refuses %s and writes nothing', (_label, options, flags, error) => {
+    const runDir = buildReviewedRun(options);
+
+    expect(runCli(['queue', '--run-dir', runDir, ...flags], CONTEXT)).toMatchObject({ ok: false, error });
+    expect(existsSync(path.join(runDir, 'queue.json'))).toBe(false);
+    expect(readRunRecord(runDir).queue).toBeUndefined();
+  });
+
+  it.each([
+    ['an unknown row', { row: 'M09', disposition: 'confirmed', reason: 'x' }],
+    [
+      '`changed` on a row that is not a finding',
+      { row: 'U01', disposition: 'changed', likelihood: 1, impact: 1, reason: 'x' },
+    ],
+    ['`confirmed` on an item with two severities', { row: 'M03', disposition: 'confirmed', reason: 'x' }],
+  ])('refuses a recommendation for %s', (_label, entry) => {
+    const runDir = buildReviewedRun();
+    writeRecommendations(runDir, [entry]);
+
+    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+    });
+  });
+
+  it('reports missing-merge before a merge', () => {
+    const runDir = buildReviewedRun();
+    updateRunRecord(runDir, ({ merge: _merge, ...record }) => record);
+
+    expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: false, error: 'missing-merge' });
+  });
+});
+
+// region | Helpers
+
+/** Reads and validates the run directory's `queue.json`. */
+function readQueue(runDir: string): ReturnType<typeof QueueFileSchema.parse> {
+  return QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
+}
+
+/** Writes `recommendations.json` with the entries. */
+function writeRecommendations(runDir: string, items: ReadonlyArray<Record<string, unknown>>): void {
+  writeFileSync(path.join(runDir, 'recommendations.json'), JSON.stringify({ items }));
+}
+
+// endregion | Helpers

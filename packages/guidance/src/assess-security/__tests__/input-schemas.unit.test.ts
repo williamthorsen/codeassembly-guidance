@@ -44,7 +44,10 @@ describe('LensReportSchema', () => {
     ['an end line below the start line', buildLensReport({ findings: [buildFinding({ startLine: 9, endLine: 3 })] })],
     [
       'an untraced flow without closableByRead',
-      buildLensReport({ notTraced: [{ file: 'a.ts', line: null, description: 'stops at a queue', findings: [] }] }),
+      {
+        ...buildLensReport(),
+        notTraced: [{ file: 'a.ts', line: null, description: 'stops at a queue', findings: [] }],
+      },
     ],
     [
       'an untraced flow naming an unknown finding',

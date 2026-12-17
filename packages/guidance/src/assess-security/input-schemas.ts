@@ -99,7 +99,8 @@ export const RowIdSchema = z
   .regex(/^(?:[MUCG]\d{2,}|[a-z][a-z-]*-\d{2,})$/)
   .describe('The ID of a row of queue.json.');
 
-const QueueEntrySchema = z.strictObject({
+/** One entry of the recommendations or the dispositions: a row's disposition, its reason, and a changed severity. */
+export const QueueEntrySchema = z.strictObject({
   row: RowIdSchema,
   disposition: z
     .enum(QUEUE_DISPOSITIONS)
