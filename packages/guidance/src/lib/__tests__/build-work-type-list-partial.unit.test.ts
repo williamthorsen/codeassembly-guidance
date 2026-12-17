@@ -22,10 +22,10 @@ describe(buildWorkTypeListPartial, () => {
 
     expect(partial.split('\n').filter((line) => line.startsWith('### ') || line.startsWith('- '))).toStrictEqual([
       '### Public tier',
-      '- `feat` (**`!` allowed**): Feature.',
-      '- `fix` (**`!` allowed**): Fix.',
+      '- `feat` (✨ Feat, **`!` allowed**): Feature.',
+      '- `fix` (✨ Fix, **`!` allowed**): Fix.',
       '### Process tier',
-      '- `docs`: Docs.',
+      '- `docs` (✨ Docs): Docs.',
     ]);
     expect(partial.endsWith('\n')).toBe(true);
   });
@@ -65,12 +65,17 @@ describe(checkWorkTypeListPartial, () => {
 function makeEntry(
   fields: Pick<CanonicalWorkTypeEntry, 'breakingPolicy' | 'description' | 'key' | 'tier'>,
 ): CanonicalWorkTypeEntry {
-  return { aliases: [], emoji: '', label: fields.key, trackerLabel: fields.key, ...fields };
+  return { aliases: [], emoji: '✨', label: capitalize(fields.key), trackerLabel: fields.key, ...fields };
 }
 
 /** Builds a taxonomy from its tiers and types. */
 function makeTaxonomy(tiers: string[], types: CanonicalWorkTypeEntry[]): CanonicalTaxonomy {
   return { markers: { breaking: { emoji: '', label: 'Breaking' } }, tiers, types, version: '1' };
+}
+
+/** Uppercases the first character of `text`. */
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 // endregion | Helpers

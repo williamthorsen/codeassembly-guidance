@@ -16,11 +16,12 @@ const TIER_DESCRIPTIONS: Readonly<Record<string, string>> = {
 
 /**
  * Renders the partial that states the work types: one heading per tier, in the taxonomy's tier order, and one bullet
- * per type, marking the types that admit the breaking marker. Throws on a tier that does not have a description.
+ * per type, with its emoji and label, marking the types that admit the breaking marker. Throws on a tier that does not
+ * have a description.
  */
 export function buildWorkTypeListPartial(taxonomy: CanonicalTaxonomy = CANONICAL_TAXONOMY): string {
   const lines = [
-    'Each type belongs to one tier. A type marked **`!` allowed** takes the breaking marker `!` after the type, as in `feat!`, when the change breaks consumers; every other type never takes it.',
+    'Each type belongs to one tier. The parentheses after a type name its emoji and label, which head its group in a list of outcomes, and mark it **`!` allowed** when it takes the breaking marker `!` after the type, as in `feat!`, for a change that breaks consumers; every other type never takes the marker.',
   ];
   for (const tier of taxonomy.tiers) {
     const description = TIER_DESCRIPTIONS[tier];
@@ -29,8 +30,8 @@ export function buildWorkTypeListPartial(taxonomy: CanonicalTaxonomy = CANONICAL
     }
     lines.push('', `### ${capitalize(tier)} tier`, '', description, '');
     for (const entry of taxonomy.types.filter((type) => type.tier === tier)) {
-      const marker = entry.breakingPolicy === 'optional' ? ' (**`!` allowed**)' : '';
-      lines.push(`- \`${entry.key}\`${marker}: ${entry.description}`);
+      const marker = entry.breakingPolicy === 'optional' ? ', **`!` allowed**' : '';
+      lines.push(`- \`${entry.key}\` (${entry.emoji} ${entry.label}${marker}): ${entry.description}`);
     }
   }
   lines.push('');
