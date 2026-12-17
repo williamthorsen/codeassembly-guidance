@@ -499,15 +499,7 @@ node {harness_home_dir}/scripts/describe-change.mjs resolve-scopes \
 
 **`path_scopes` maps each path as given to its scope**, under the spelling that the invocation passed, so a caller can look a result up by the path that it asked about. **`scopes` is the sorted set** of the scopes that those paths name between them.
 
-**The derivation**: `@williamthorsen/nmr/workspace` resolves the repository root's workspace directories, honoring the `packages` patterns that `pnpm-workspace.yaml` declares, negative patterns included; each is named by its basename. The repository root is never one of them, even when `pnpm-workspace.yaml` declares it as a package (`'.'`), so a path in a root package resolves to `root` rather than to the checkout directory's name. The repository adds scope directories of its own under `project.scopes` in its `.agents/preferences.yaml`, each named by its `name` or else by its basename. A path's scope is the name of the longest of those directories that contains it, so a nested directory wins over the one enclosing it, whether either is a package or a declared directory. A path outside every scope directory resolves to `root`.
-
-```yaml
-project:
-  scopes:
-    - path: apps/dashboard
-    - path: tools/ios-shell
-      name: ios
-```
+<!-- include: ../../_partials/scope-derivation.md / -->
 
 **A declared directory owns a scope without becoming a workspace**, so a deliverable that is not a Node package, such as a SwiftPM app, can own one without a placeholder manifest that nmr and release-kit would then act on. A declared directory that is also a package directory takes its declared name. Only the project preferences file declares scopes; `project.scopes` in the global file does not have any effect. An entry that is not a mapping, that does not have a string `path`, that has a `name` that is not a non-empty string, that names the repository root without a `name`, or whose path is absolute, outside the repository, missing, or not a directory is skipped with a warning, and a `project.scopes` that is not a list is ignored with one.
 
@@ -539,30 +531,13 @@ node {harness_home_dir}/scripts/describe-change.mjs resolve-labels \
 
 ## Supported tokens
 
-| Token          | Resolves to                                                                                                         |
-| -------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `{scope}`      | Change scope (workspace, package, module), one name or several joined by commas. `*` normalizes to empty.           |
-| `{type}`       | Work type (`feat`, `fix`, `docs`, …). Renders as `feat!` when the template lacks `{breaking}` to render the marker. |
-| `{breaking}`   | The breaking marker `!`; empty for a change that is not breaking.                                                   |
-| `{title}`      | Bare title text. Required in every template that should produce a non-empty title.                                  |
-| `{ticket_ref}` | Rendered ticket reference (`#466`, `MAC-147`, …); empty for a change without a ticket.                              |
-| `{pr_number}`  | PR number; empty when not yet known. Only meaningful in `merge.title_format`.                                       |
-
-A template that omits `{title}` produces a title without the bare title text: The renderer does not insert it implicitly. Any other `{...}` run is literal text, so a typo such as `{titel}` shows up in the rendered output rather than vanishing.
+<!-- include: ../../_partials/title-tokens.md / -->
 
 ## Optional groups
 
-A `[...]` group renders verbatim when every token directly inside it resolves non-empty. When one is empty, the whole group drops, literals included.
+<!-- include: ../../_partials/title-optional-groups.md / -->
 
-A group containing both `{scope}` and `{type}` therefore drops the type along with an absent scope, and a `*` scope is absent by the time the renderer decides whether to keep the group. When preferences load, the bundle warns of such a template, naming the record shape that loses the type; it warns in the same way of a group that drops `{breaking}`. When the type should stay in the title of a change without a scope, nest the scope in a group of its own, as the piped-scope convention does.
-
-`{breaking}` never decides a group. A non-breaking change would otherwise drop the very prefix that contains the marker.
-
-Groups nest, and a nested group is kept or dropped on its own. Under `[[{scope}|]{type}: ]{title}`, a change that does not name a scope keeps its type prefix and renders `feat: Add foo`, while a change naming neither scope nor type renders the bare title.
-
-Write `\[` and `\]` for a literal bracket, and `\\` for a literal backslash.
-
-**The renderer does not run a whitespace pass.** Output is exactly what the template describes, so each group contains its own separators: Write `[{ticket_ref} ]{title}`, not `[{ticket_ref}] {title}`. That exactness lets `parse-title` invert what the renderer produced.
+The exactness of the output lets `parse-title` invert what the renderer produced. When preferences load, the bundle warns of a template whose group drops the type along with an absent scope, naming the record shape that loses the type; it warns in the same way of a group that drops `{breaking}`.
 
 ## The catalogue
 
@@ -620,10 +595,7 @@ The same misreading affects the piped-scope convention, in which a present group
 
 The `{scope}` token expects a value that identifies the part of the codebase affected. Surface-defined values:
 
-- In a monorepo, the scope is typically the workspace name or abbreviation.
-- Use `root` when the change touches only files at the monorepo root.
-- A change to root and exactly one workspace takes that workspace, since the root files support its work.
-- Use `*` when the change spans multiple workspaces, with or without root. It normalizes to an empty scope, so the rendered title does not have a scope prefix.
+<!-- include: ../../_partials/scope-values.md / -->
 
 **A scope may name several workspaces, joined by commas**, which is how one commit entry that spans two workspaces renders as one `Change:` trailer: `agents,kb|feat: Add the store-qualified wikilink`. Normalization trims each name and drops the empty ones, the `*` ones, and the duplicates, keeping first-occurrence order; `agents,*` therefore names `agents`, and a value that leaves nothing behind does not name any scope, exactly as a whole-value `*` does.
 

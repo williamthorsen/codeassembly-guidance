@@ -1,0 +1,4 @@
+- In a monorepo, the scope is typically the workspace name or abbreviation.
+- Use `root` when the change touches only files at the monorepo root.
+- A change to root and exactly one workspace takes that workspace, since the root files support its work.
+- Use `*` when the change spans multiple workspaces, with or without root. It normalizes to an empty scope, so the rendered title does not have a scope prefix.

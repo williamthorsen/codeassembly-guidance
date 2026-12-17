@@ -27,23 +27,13 @@ The branch name records the ticket. Include the ID at the end of the commit body
 
 ## Commit body
 
-**Body voice.** The body is a source that the entry drafter reads, not an entry that a reader meets. Report what the commit did, completely and factually, and leave the selecting to the drafter: It drops what the change's reader would not act on. The drafter also reads the diff, so what the body adds is the intent behind an edit, which the hunks do not show.
-
-**People's names.** A commit message, title and body alike, does not name a person who did the work, asked for it, or raised it: Git history keeps the name permanently, and every reader of the repository sees it. When the work needs the name, the ticket's body states it. Two cases keep a name: a trailer that records attribution, such as `Co-authored-by`, and a change whose subject is the name itself, such as a `CODEOWNERS` entry. The rule covers the merge commit too, whose body `merge-pr` composes from the pull request's `## What`.
-
-### Body mechanics
-
-<!-- include: ../../_partials/prose-line-breaks.md / -->
-
-- **Punctuate list items.** Each bulleted item ends with a period, comma, or semicolon.
-- **Use backticks for code identifiers.** Variable names, function names, class names, and file paths must be wrapped in backticks (e.g., `handleStateUpdate`, `AgentActor`, `src/lib/manifest.ts`).
-- **Break up large paragraphs.** Use a blank line between paragraphs. Prefer short, focused paragraphs over walls of text.
+<!-- include: ../../_partials/commit-body-rules.md / -->
 
 ## Changes touching multiple scopes
 
 For the structural scope values (`root`, `*`, workspace name), see "Scope values" in [`title-templates.md`](../../skills/_data/title-templates.md).
 
-Commit-side application: When more than one scope-value would technically apply, use the closest fit. If a root change is tightly associated with only one workspace, count it as a workspace change rather than a root change. Common example: If a package is added to `packages/workspace-a`, that updates the package lock file in root; still treat the commit as a workspace change.
+<!-- include: ../../_partials/scope-closest-fit.md / -->
 
 ## Branch naming
 
@@ -59,11 +49,9 @@ Branch names follow `{ticket}/{description}`. `_` is interchangeable with `/` as
 
 ### Precedence
 
-This section governs every work-type resolution: one commit, a multi-commit pull request, and a merge commit alike.
+A type's description is its entry in `work-types.json`.
 
-Pick the type that best describes the change's dominant purpose. A type applies only when the change meets that type's own description in `work-types.json`; a type whose description the change does not meet is excluded, and the tiebreak below never considers it. When more than one type genuinely applies, tiebreak in favor of the higher tier (public > internal > process), then by earlier listing within a tier. The tiebreak is not a promotion rule: Raising the tier raises both the audience and the strength of the claim.
-
-The tiebreak resolves the type. Having applied it, act on the result: A rule that resolves an input determines it, and re-presenting its output as a choice spends the developer's attention on a settled decision. When the result looks wrong for a specific change, apply it, state the outcome and the reservation in one sentence, and continue.
+<!-- include: ../../_partials/work-type-precedence.md / -->
 
 ### Breaking changes
 

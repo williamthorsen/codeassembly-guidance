@@ -189,6 +189,8 @@ If expected information is missing, stop and ask the developer.
 
 ## Work type test
 
+The work-type descriptions are the entries of [`work-types.json`](../_data/work-types.json).
+
 <!-- include: ../../_partials/work-type-choice.md / -->
 
 ## Output format

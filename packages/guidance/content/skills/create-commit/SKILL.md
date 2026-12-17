@@ -55,6 +55,8 @@ Record each unit as it is finished. Several single-concern commits read better t
 
 ## Work type test
 
+The work-type descriptions are the entries of [`work-types.json`](../_data/work-types.json).
+
 <!-- include: ../../_partials/work-type-choice.md / -->
 
 ## Rendering the title

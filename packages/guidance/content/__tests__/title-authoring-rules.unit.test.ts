@@ -15,7 +15,7 @@ import { listMarkdownFiles } from '../test-utils/list-markdown-files.ts';
 // the guard and the reason the pointers themselves do not contain any rule text to copy.
 
 /** The one file permitted to state a title-authoring rule; every other site reaches it through a pointer. */
-const HOME = 'skills/_data/title-voice.md';
+const HOME = '_partials/title-voice.md';
 
 /** A rule of the authored title, paired with a pattern that matches a restatement of it. */
 interface TitleRule {

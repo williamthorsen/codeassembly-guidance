@@ -36,6 +36,8 @@ Partials that the same files include are one partial when every one of those fil
 ### Partials kept apart
 
 - `skills/_partials/ticket-skeleton.md`, `skills/_partials/ticket-composition.md`, `skills/_partials/ticket-criteria-conventions.md`: Each host closes the skeleton's code fence, which `design-and-plan` opens with a title line, before the composition; `create-ticket` adds its spike-mode paragraph there, and `align-ticket-with-implementation` its `## Guidance` heading. Each host then follows the composition with its own sentence on what _the implementation_ is.
+- `_partials/commit-body-rules.md`, `_partials/scope-closest-fit.md`, `_partials/work-type-list.md`, `_partials/work-type-precedence.md`: Each host places them in different sections; `commit-conventions` also puts `work-type-choice.md` and a sentence naming `work-types.json` between the list and the precedence.
+- `_partials/scope-derivation.md`, `_partials/scope-values.md`, `_partials/title-optional-groups.md`, `_partials/title-tokens.md`: Each host places them in different sections, and `title-templates.md` follows each with its own text on the bundle that renders the titles.
 - `skills/_partials/plan-template.md`, `skills/_partials/ticket-and-plan-completeness.md`: Each host places them in different sections.
 - `skills/_partials/split-ticket-compose.md`, `skills/_partials/split-ticket-create.md`, `skills/_partials/split-launch-prompts.md`: Each host puts its own steps before and after `split-ticket-create.md`.
 
