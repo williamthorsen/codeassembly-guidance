@@ -106,6 +106,7 @@ export const UntracedFlowSchema = z.strictObject({
   line: z.number().int().positive().nullable(),
   description: z.string().min(1),
   items: z.array(z.string().min(1)),
+  closableByRead: z.boolean(),
 });
 
 /** The file that `merge` writes, `merged.json` in the run directory. */

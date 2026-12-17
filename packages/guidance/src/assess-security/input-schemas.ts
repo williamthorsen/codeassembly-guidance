@@ -45,6 +45,9 @@ export const LensReportSchema = z
         line: z.number().int().positive().nullable(),
         description: z.string().min(1),
         findings: z.array(z.string().min(1)),
+        closableByRead: z
+          .boolean()
+          .describe('Whether reading named files that the agent did not read would let the trace continue to its end.'),
       }),
     ),
     filesRead: z.array(z.string().min(1)),
@@ -79,7 +82,7 @@ export const RefutationSchema = z.strictObject({
     z.strictObject({
       item: z.string().regex(/^M\d{2,}$/),
       verdict: z.enum(['upheld', 'disputed']),
-      argument: z.string().min(1),
+      argument: z.string().min(1).describe('The argument against the finding, in one clause.'),
       fromMemory: z.boolean(),
       likelihood: ScoreSchema,
       impact: ScoreSchema,
