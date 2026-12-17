@@ -1,0 +1,88 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import { LensReportSchema, RefutationSchema, type Score, severityOf } from '../input-schemas.ts';
+import { readInput } from '../read-input.ts';
+import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
+
+describe('severityOf', () => {
+  it.each<[Score, Score, string]>([
+    [3, 3, 'critical'],
+    [3, 2, 'high'],
+    [2, 3, 'high'],
+    [3, 1, 'medium'],
+    [1, 3, 'medium'],
+    [2, 2, 'medium'],
+    [2, 1, 'low'],
+    [1, 2, 'low'],
+    [1, 1, 'low'],
+  ])('rates likelihood %i × impact %i as %s', (likelihood, impact, severity) => {
+    expect(severityOf(likelihood, impact)).toBe(severity);
+  });
+});
+
+describe('LensReportSchema', () => {
+  it('accepts a valid report', () => {
+    expect(LensReportSchema.safeParse(buildLensReport({ findings: [buildFinding()] })).success).toBe(true);
+  });
+
+  it.each([
+    ['a missing section', omitFilesRead(buildLensReport())],
+    ['an unknown field', { ...buildLensReport(), extra: true }],
+    ['a likelihood outside 1 to 3', { ...buildLensReport(), findings: [{ ...buildFinding(), likelihood: 4 }] }],
+    ['a duplicate finding ID', buildLensReport({ findings: [buildFinding(), buildFinding()] })],
+    ['an end line below the start line', buildLensReport({ findings: [buildFinding({ startLine: 9, endLine: 3 })] })],
+    [
+      'an untraced flow naming an unknown finding',
+      buildLensReport({
+        notTraced: [{ file: 'a.ts', line: null, description: 'stops at a queue', findings: ['F09'] }],
+      }),
+    ],
+  ])('rejects %s', (_label, report) => {
+    expect(LensReportSchema.safeParse(report).success).toBe(false);
+  });
+});
+
+describe('RefutationSchema', () => {
+  it('rejects an item that does not name a merged item', () => {
+    const refutation = {
+      items: [
+        { item: 'F01', verdict: 'upheld', argument: 'x', fromMemory: false, likelihood: 1, impact: 1, condition: null },
+      ],
+    };
+    expect(RefutationSchema.safeParse(refutation).success).toBe(false);
+  });
+});
+
+describe('readInput', () => {
+  it('names the file and the failing field', () => {
+    const file = path.join(makeScratchDir('security-input-'), 'report.json');
+    writeFileSync(file, JSON.stringify(buildLensReport({ batch: '' })));
+
+    expect(() => readInput(file, LensReportSchema)).toThrow(expect.objectContaining({ code: 'invalid-input' }));
+    expect(() => readInput(file, LensReportSchema)).toThrow(/report\.json: batch:/);
+  });
+
+  it.each([
+    ['a missing file', undefined],
+    ['a file that is not JSON', '{'],
+  ])('reports invalid-input for %s', (_label, content) => {
+    const file = path.join(makeScratchDir('security-input-'), 'report.json');
+    if (content !== undefined) writeFileSync(file, content);
+
+    expect(() => readInput(file, LensReportSchema)).toThrow(expect.objectContaining({ code: 'invalid-input' }));
+  });
+});
+
+// region | Helpers
+
+/** Returns the report without its `filesRead` section. */
+function omitFilesRead(report: ReturnType<typeof buildLensReport>): Record<string, unknown> {
+  const { filesRead: _filesRead, ...rest } = report;
+  return rest;
+}
+
+// endregion | Helpers

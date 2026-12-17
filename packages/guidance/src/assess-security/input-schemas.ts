@@ -1,0 +1,117 @@
+/** The files that the review's agents write into the run directory, and the severity that the helper derives. */
+import { z } from 'zod';
+
+export const CONFIDENCES = ['high', 'medium', 'low'] as const;
+
+export const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
+
+/** A likelihood or impact score on the brief's scale: 1 (low), 2 (medium), or 3 (high). */
+export const ScoreSchema = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+
+const FindingSchema = z.strictObject({
+  id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]*$/),
+  entry: z.string().min(1),
+  likelihood: ScoreSchema,
+  impact: ScoreSchema,
+  condition: z.string().min(1).nullable(),
+  file: z.string().min(1),
+  startLine: z.number().int().positive(),
+  endLine: z.number().int().positive().nullable(),
+  flaw: z.string().min(1),
+  attackPath: z.string().min(1),
+  fix: z.string().min(1),
+  confidence: z.enum(CONFIDENCES),
+  seenInPassing: z.boolean(),
+});
+
+/** One lens agent's report on one batch of files. */
+export const LensReportSchema = z
+  .strictObject({
+    lens: z.strictObject({
+      path: z.string().min(1),
+      standard: z.string().min(1),
+      edition: z.string().min(1),
+      label: z.string().min(1),
+    }),
+    categories: z.array(z.string().min(1)).nullable(),
+    passing: z.array(z.string().min(1)),
+    batch: z.string().min(1),
+    findings: z.array(FindingSchema),
+    entriesWithoutFindings: z.array(z.string().min(1)),
+    dismissedLeads: z.array(z.strictObject({ id: z.string().min(1), reason: z.string().min(1) })),
+    notTraced: z.array(
+      z.strictObject({
+        file: z.string().min(1),
+        line: z.number().int().positive().nullable(),
+        description: z.string().min(1),
+        findings: z.array(z.string().min(1)),
+      }),
+    ),
+    filesRead: z.array(z.string().min(1)),
+    searchHitsOnly: z.array(z.string().min(1)),
+  })
+  .superRefine((report, context) => {
+    const ids = new Set<string>();
+    for (const [index, finding] of report.findings.entries()) {
+      if (ids.has(finding.id)) {
+        context.addIssue({ code: 'custom', path: ['findings', index, 'id'], message: `duplicate ID ${finding.id}` });
+      }
+      ids.add(finding.id);
+      if (finding.endLine !== null && finding.endLine < finding.startLine) {
+        context.addIssue({ code: 'custom', path: ['findings', index, 'endLine'], message: 'is below startLine' });
+      }
+    }
+    for (const [index, flow] of report.notTraced.entries()) {
+      for (const id of flow.findings) {
+        if (ids.has(id)) continue;
+        context.addIssue({
+          code: 'custom',
+          path: ['notTraced', index, 'findings'],
+          message: `no finding has ID ${id}`,
+        });
+      }
+    }
+  });
+
+/** The refuter's verdict on each merged item. */
+export const RefutationSchema = z.strictObject({
+  items: z.array(
+    z.strictObject({
+      item: z.string().regex(/^M\d{2,}$/),
+      verdict: z.enum(['upheld', 'disputed']),
+      argument: z.string().min(1),
+      fromMemory: z.boolean(),
+      likelihood: ScoreSchema,
+      impact: ScoreSchema,
+      condition: z.string().min(1).nullable(),
+    }),
+  ),
+});
+
+/** The schema of each kind of file that `schema` prints and `validate` checks. */
+export const INPUT_KINDS = {
+  'lens-report': LensReportSchema,
+  refutation: RefutationSchema,
+} as const;
+
+export type Confidence = (typeof CONFIDENCES)[number];
+export type InputKind = keyof typeof INPUT_KINDS;
+export type LensFinding = z.infer<typeof FindingSchema>;
+export type LensReport = z.infer<typeof LensReportSchema>;
+export type Refutation = z.infer<typeof RefutationSchema>;
+export type Score = z.infer<typeof ScoreSchema>;
+export type Severity = (typeof SEVERITIES)[number];
+
+/** Returns the input kind that `value` names, or undefined. */
+export function findInputKind(value: string): InputKind | undefined {
+  return Object.keys(INPUT_KINDS).find((kind): kind is InputKind => kind === value);
+}
+
+/** Returns the severity of likelihood × impact on the brief's scale. */
+export function severityOf(likelihood: Score, impact: Score): Severity {
+  const product = likelihood * impact;
+  if (product === 9) return 'critical';
+  if (product === 6) return 'high';
+  if (product >= 3) return 'medium';
+  return 'low';
+}

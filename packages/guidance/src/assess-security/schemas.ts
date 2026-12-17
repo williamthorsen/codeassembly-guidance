@@ -1,6 +1,8 @@
 /** The documents that the security-review helper reads and writes: the run record and its sections. */
 import { z } from 'zod';
 
+import { CONFIDENCES, ScoreSchema, SEVERITIES } from './input-schemas.ts';
+
 /** The version of the security-review brief that the helper implements. */
 export const BRIEF_VERSION = 2;
 
@@ -14,6 +16,10 @@ export const ExportRecordSchema = z.strictObject({
   out: z.string().min(1),
   files: z.array(z.string().min(1)),
 });
+
+export const PURPOSES = ['review', 'rehearsal'] as const;
+
+export const COVERAGE_EXCLUSIONS = ['link', 'lockfile', 'binary'] as const;
 
 export const DISPOSITIONS = ['lead', 'out-of-scope', 'dismissed'] as const;
 
@@ -54,6 +60,69 @@ export const ToolRecordSchema = z.strictObject({
   output: z.string().min(1).nullable(),
 });
 
+/** The run record's coverage section: the last coverage computed over the lens reports. */
+export const CoverageRecordSchema = z.strictObject({
+  reports: z.array(z.string().min(1)),
+  readable: z.number().int().nonnegative(),
+  read: z.number().int().nonnegative(),
+  complete: z.boolean(),
+  groups: z.array(z.strictObject({ directory: z.string().min(1), files: z.array(z.string().min(1)) })),
+  excluded: z.array(z.strictObject({ file: z.string().min(1), reason: z.enum(COVERAGE_EXCLUSIONS) })),
+});
+
+const MergeDecisionsSchema = z.strictObject({
+  join: z.array(z.array(z.string().min(1))),
+  keepApart: z.array(z.array(z.string().min(1))),
+});
+
+/** One item of `merged.json`: the findings, from any lens or batch, that report one flaw at one location. */
+export const MergedItemSchema = z.strictObject({
+  id: z.string().regex(/^M\d{2,}$/),
+  label: z.string().min(1),
+  labels: z.array(z.string().min(1)),
+  sources: z.array(z.string().min(1)).min(1),
+  severities: z.array(
+    z.strictObject({
+      likelihood: ScoreSchema,
+      impact: ScoreSchema,
+      severity: z.enum(SEVERITIES),
+      condition: z.string().min(1).nullable(),
+      sources: z.array(z.string().min(1)).min(1),
+    }),
+  ),
+  file: z.string().min(1),
+  startLine: z.number().int().positive(),
+  endLine: z.number().int().positive().nullable(),
+  flaw: z.string().min(1),
+  confidence: z.enum(CONFIDENCES),
+  seenInPassing: z.boolean(),
+});
+
+/** One flow that a lens could not trace to its end, numbered across every report. */
+export const UntracedFlowSchema = z.strictObject({
+  id: z.string().regex(/^U\d{2,}$/),
+  report: z.string().min(1),
+  file: z.string().min(1),
+  line: z.number().int().positive().nullable(),
+  description: z.string().min(1),
+  items: z.array(z.string().min(1)),
+});
+
+/** The file that `merge` writes, `merged.json` in the run directory. */
+export const MergedFileSchema = z.strictObject({
+  items: z.array(MergedItemSchema),
+  untraced: z.array(UntracedFlowSchema),
+  decisions: MergeDecisionsSchema,
+});
+
+/** The run record's merge section. */
+export const MergeRecordSchema = z.strictObject({
+  output: z.string().min(1),
+  items: z.number().int().nonnegative(),
+  untraced: z.number().int().nonnegative(),
+  decisions: MergeDecisionsSchema,
+});
+
 export const StageTimesSchema = z.strictObject({
   start: z.string().optional(),
   end: z.string().optional(),
@@ -67,11 +136,21 @@ export const RunRecordSchema = z.looseObject({
   briefVersion: z.literal(BRIEF_VERSION),
   stages: z.partialRecord(z.enum(STAGE_NUMBERS), StageTimesSchema),
   export: ExportRecordSchema.optional(),
+  purpose: z.enum(PURPOSES).optional(),
   baseline: z.strictObject({ tools: z.array(ToolRecordSchema) }).optional(),
+  coverage: CoverageRecordSchema.optional(),
+  merge: MergeRecordSchema.optional(),
+  refuterInput: z.strictObject({ output: z.string().min(1) }).optional(),
 });
 
+export type CoverageExclusion = (typeof COVERAGE_EXCLUSIONS)[number];
+export type CoverageRecord = z.infer<typeof CoverageRecordSchema>;
 export type Disposition = (typeof DISPOSITIONS)[number];
 export type ExportRecord = z.infer<typeof ExportRecordSchema>;
+export type MergedFile = z.infer<typeof MergedFileSchema>;
+export type MergedItem = z.infer<typeof MergedItemSchema>;
+export type MergeRecord = z.infer<typeof MergeRecordSchema>;
+export type Purpose = (typeof PURPOSES)[number];
 export type ResultsFile = z.infer<typeof ResultsFileSchema>;
 export type RunRecord = z.infer<typeof RunRecordSchema>;
 export type ScanResult = z.infer<typeof ScanResultSchema>;
@@ -79,3 +158,4 @@ export type StageNumber = (typeof STAGE_NUMBERS)[number];
 export type StageTimes = z.infer<typeof StageTimesSchema>;
 export type ToolRecord = z.infer<typeof ToolRecordSchema>;
 export type ToolStatus = (typeof TOOL_STATUSES)[number];
+export type UntracedFlow = z.infer<typeof UntracedFlowSchema>;
