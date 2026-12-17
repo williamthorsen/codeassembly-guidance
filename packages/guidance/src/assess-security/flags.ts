@@ -82,6 +82,7 @@ export function parseFlags(argv: readonly string[]): ParsedFlags {
   }
   return flags;
 }
+
 /** Parses `--kind` as one of the kinds of file that the agents write. */
 export function parseKind(value: string): InputKind {
   const kind = findInputKind(value);
@@ -91,6 +92,7 @@ export function parseKind(value: string): InputKind {
   }
   return kind;
 }
+
 /** Parses a line-number flag as a positive integer, if it is given. */
 export function parseLineNumber(flags: ParsedFlags, name: 'from' | 'to'): number | undefined {
   const value = readSingle(flags, name);
@@ -99,6 +101,7 @@ export function parseLineNumber(flags: ParsedFlags, name: 'from' | 'to'): number
     throw new CommandError('invalid-args', `--${name} expects a line number, got "${value}"`);
   return Number(value);
 }
+
 /** Parses `--purpose` as one of the brief's purposes. */
 export function parsePurpose(value: string): Purpose {
   const purpose = PURPOSES.find((candidate) => candidate === value);
@@ -107,6 +110,7 @@ export function parsePurpose(value: string): Purpose {
   }
   return purpose;
 }
+
 /** Parses `--stage` as one of the brief's stage numbers. */
 export function parseStage(value: string): StageNumber {
   const stage = STAGE_NUMBERS.find((candidate) => candidate === value);
@@ -115,6 +119,7 @@ export function parseStage(value: string): StageNumber {
   }
   return stage;
 }
+
 /** Returns the value of a required flag, throwing `invalid-args` when it is absent or empty. */
 export function readRequired(flags: ParsedFlags, name: FlagName): string {
   const value = readSingle(flags, name);
