@@ -2,6 +2,78 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.16.0 — 2026-12-17
+
+### 🎉 Features
+
+- Adds the `ingest-correspondence` skill, which reads the email feeds that a repository declares under `correspondence.feeds` in `.agents/preferences.yaml`, records each message as a verbatim source record in the feed's knowledge base, and derives one assertion per contract term, requirement, or instruction that quotes the message and cites its record. (#357)
+- Makes `merge-pr` transition the merged ticket to `integrations.jira.done_status` when the ticket reference is a Jira key, naming the transition in the merge proposal and in its approval, and reporting a failed transition below the merge summary without stopping the run. (#358)
+- Adds a `done-status` subcommand to `manage-jira-ticket.mjs`, which prints the status to which `close` transitions a work item as `{"doneStatus": ...}` without calling `acli`. (#358)
+- Adds the `engagement-conduct` rulebook, which directs an agent in a client's repository to change the client's systems only at the developer's request in the session, to read the client's `AGENTS.md` or `CLAUDE.md` as evidence rather than authority, to announce commands that run the project's code, to record findings for the developer rather than send them to the client, to record secrets and personal data by location, and to recommend read-only credentials. (#361)
+- Adds the opt-in `client-engagement` collection, which deploys `engagement-conduct`, with a README section that shows how to declare it in a clone's machine-local `.agents/codeassembly.local.yaml` and which paths to add to `.git/info/exclude` so that the client's tracked files stay unchanged. (#361)
+- Widens the `opt-in` collection disposition in `codeassembly-content-specification` from one vendor ecosystem to one context of use, such as a vendor ecosystem or a kind of engagement. (#361)
+- Adds the `prepare-client-clone` skill, which audits a client's clone from outside it and, after a confirmation checkpoint, writes untracked Claude Code deny rules for pushes, package publishing, tracker writes, and each entry point classed as risky, along with a sandbox grant, the `client-engagement` collection and its content source, and a knowledge-base binding. (#363)
+- Adds the security-review procedure brief, `security-review/brief.md`, which sets six stages from a local scanner baseline to a report, a finding schema, a likelihood-by-impact severity scale, and the conditions under which a run stops or queues an item for a person to review. (#368)
+- Adds three lens files for a review to apply, covering the OWASP Top 10:2025, the OWASP Top 10 for LLM Applications 2026, and supplementary checks drawn from ASVS 5.0.0 and the CWE Top 25 2025, each of which assigns its categories stable IDs, such as `A01`, for findings to cite. (#368)
+- Adds a section to `bitbucket-pr-access.md` that directs a skill to find a pull request's builds through `bitbucketPipeline` by `target.pullrequest.id`, to wait for them, including on a draft, and never to start a run by hand, and links that section from the draft step of `create-bitbucket-pr`. (#372)
+- Adds a `start-ticket` route that stops on a ticket whose work runs in a session in another repository, rather than sending it to `/plan`, and reports the repository, the prompt that the ticket gives, and, once that session's artifact exists, the step that the ticket states for after it. (#373)
+- Directs a session that prepares a prompt, a scope, or a choice of tool for work in a client's clone to take the agreement's terms from the engagement's records in its knowledge base, through a new section of `williamthorsen-workflow-preferences` and a new "Agreement" rule in `engagement-conduct` that makes the stricter terms win. (#373)
+- Adds messaging a running peer session through the harness (on Claude Code, `ListAgents`, then `SendMessage`) to the routes that `williamthorsen-tooling-preferences` directs an agent to try before it asks the developer to paste a prompt into that session or relay a lesson to it. (#373)
+- Extends the under-load rule in `testing-conventions` to tests whose cost scales with CPU, and asks for a run under load when such a test's idle duration exceeds one tenth of the timeout that the project sets for its tier. (#374)
+- Adds a rule to `testing-conventions` that treats a test nearing its timeout under load as a design defect, to be fixed by reducing the test's work rather than by raising the timeout. (#374)
+- Adds a step to `testing-conventions` for diagnosing a failing file from its first failure, and states in `typescript-testing-conventions` that Vitest leaves a timed-out test's body running unless the body passes the context's `signal` to the work that it awaits. (#374)
+- Adds to `typescript-testing-conventions` the `vitest run <file> --reporter=verbose` command for reading each test's duration, which the default reporter prints only for a test slower than `slowTestThreshold`. (#374)
+- Adds four inputs to the `security-review` brief (the run's purpose, the engagement constraints, the commit's tree exported with `git archive`, which every stage reads in place of the working directory, and a lens's `passing:` list), together with a stage 0 that compares the engagement constraints with the run request and lets the engagement constraints win a conflict. (#378)
+- Keeps the baseline scan within the engagement's data limits by redacting every saved result, auditing dependencies with `osv-scanner` against its offline database, running `semgrep` only on a local ruleset, and recording each hit outside the scope as out of scope rather than as a lead. (#378)
+- Gives the attack-surface map nine headings in a fixed order, with authentication and authorization under separate headings, and lets a run split the map among several agents by layer. (#378)
+- Splits each lens pass into batches by directory, with one read-only subagent per batch, counts a file as read only when an agent read it through, and makes coverage a gate in a `review` run and a grouped queue item in a `rehearsal` run, one that does not deliver its findings. (#378)
+- Merges the findings that report one flaw at one location before refutation, and defines the refuter's input, the row types of the review queue, and the headings of the report. (#378)
+- Limits the brief's critical-finding stop to a finding that a lens shows to be reachable, and its personal-data stop to the protected data that the engagement defines, which is every item of personal data in the scope when a run does not have an engagement. (#378)
+- Extends the LLM02 entry of `lenses/owasp-llm-top-10.md` to record, for each model provider, the region in which it processes prompt data, how long it keeps the data, and whether it may train on the data. (#378)
+- Adds the `integrations.linear` preference, with which the skills that read a ticket resolve a ticket ID such as `ABC-123` or a bare issue number as a Linear issue and read its body, comments, and open blockers through the Linear MCP tools, and with which `create-ticket` stops with a report because it cannot create a Linear issue. (#362)
+- Adds the `assess-security` helper, whose commands export the reviewed tree at a commit, run gitleaks, osv-scanner, semgrep, and hadolint over it, scan it for personal data, show its source with secrets and personal data masked, and record each stage's times and results in `run.json`. (#380)
+- Adds the `schema` and `validate` commands to the assess-security helper, which print the JSON Schema of a lens report or a refutation and check a file written by an agent against it. (#382)
+- Adds the `coverage` command, which lists by directory the exported text files absent from every lens report's `filesRead` list, and which can rerun after each further batch of lenses. (#382)
+- Adds the `merge` command, which joins the lens findings that report one flaw at one location into `merged.json` and refuses with `undecided-overlaps` until `--join` or `--keep-apart` decides every pair of findings at overlapping locations. (#382)
+- Adds the `refuter-input` command, which writes each merged item's ID, label, severities, location, and flaw to `refuter-input.json` and leaves out its sources, so that the refuter argues against the flaw without knowing which lenses reported it. (#382)
+- Makes the `export` command require `--purpose review` or `--purpose rehearsal`, which it records in the run record and reports in its result. (#382)
+- Adds the `queue` command to the `assess-security` helper, which builds a security review's stage 5 review queue with one row per human-review trigger, shows any recommendation from `recommendations.json`, and writes the queue to `queue.json` and `queue.md`. (#383)
+- Adds the `report` command to the `assess-security` helper, which refuses while any queue row lacks a disposition in `dispositions.json`, records each disposition in `run.json`, and renders the stage 6 report to `report.md` and as JSON. (#383)
+- Adds the `recommendations` and `dispositions` kinds to the helper's `schema` and `validate` commands, for the files in which the run recommends and the reviewer records whether each queue row is confirmed, rejected, or changed. (#383)
+- Requires each untraced flow in a lens report to state `closableByRead`, whether reading files that the lens did not read would let the trace continue, and copies the value into `merged.json` and the queue. (#383)
+- Adds the Claude Code skill `assess-security`, which runs stages 0 to 6 of the security-review brief through the bundled helper and the `security-mapper`, `security-assessor`, and `security-refuter` subagents, halts at each of the brief's stops and before the reviewer's dispositions, and writes nothing remote. (#385)
+- Extends `start-ticket` to route a ticket to `assess-security` when the ticket's directory contains a `security/` run directory or its body directs that skill, resuming the newest run when that run lacks a report and otherwise stopping with a pointer to the run's `report.md`. (#385)
+- Adds the `checkout-conventions` rulebook, which states the commit-title format, scope, work types, commit body, pull-request body, and writing rules for an agent that has only a repository checkout, without any link, skill, helper, or deployed path that such an agent cannot follow. (#388)
+- Replaces the tier summary in the `commit-conventions` rulebook with the full list of work types, each with its description, emoji, and label, generated from the `@williamthorsen/change-grammar` taxonomy. (#388)
+- Adds the `review-skill-run` skill, which lists the problems of a finished skill run that the developer did not correct, such as a missing input, an ambiguous step, a guess, or a failed command, and for each one proposes a fix to the skill's own text or records feedback. (#389)
+- Ends `assess-security` with a run of `review-skill-run` that keeps the reviewed codebase's names, paths, code, and findings out of every lesson, and makes one exception to the skill's ban on remote writes: a ticket about the skill's own text, which the review files only on approval. (#389)
+
+### 🐛 Bug fixes
+
+- Fixes the issue that the "A test asserts what its subject owns" section of `testing-conventions` stated the rule only from a parent's side, without the default that a component's tests render that component directly and without limiting a render helper that mounts the app root to journeys and to tests of the root's own wiring. (#348)
+- Fixes the issue that `resolve-merge` raised a `pr-title-divergence` notice for a correct pull-request title whenever `pr.title_format` omits a field, by comparing `scope` only when the template names `{scope}`, `type` only when it names `{type}`, and `breaking` only when it names `{breaking}` or `{type}`. (#356)
+- Fixes the issue that `review-pr` chose the pull-request host from the tracker integrations in `.agents/preferences.yaml` rather than from the repository's `scm` setting, which could select a tracker such as Jira that does not host pull requests. (#362)
+- Fixes the issue that `validate-preferences` reported `integrations.jira.done_status` as an unrecognized key, which `--strict` treats as a failure. (#362)
+- Fixes the issue that the security-review helper `assess-security.mjs` wrote the absolute path of its scratch directory into the reference of a gitleaks finding in the scanned tree. (#385)
+
+### ♻️ Refactoring
+
+- Moves the commit-title, scope, work-type precedence, commit-body, and pull-request body text out of `commit-conventions`, `summarize-change`, and the title reference files into partials, which lets `checkout-conventions` include the same text. (#388)
+
+### 🧪 Tests
+
+- Replaces the test that required the `codeassembly-agent-logic` version in the `convert-agent-prompt` skill to equal the version that `package.json` declares with `agent-logic-contract.tool.test.ts`, which runs the installed CLI and fails when a release drops or changes a command, the `--problems-file` option, an exit code, a cited `rules` section, or an output field that the skill's report reads. (#387)
+- Adds `checkout-rulebook-links.unit.test.ts`, which fails when a rulebook that `tracked-guidance` in `.agents/codeassembly.yaml` names contains a Markdown link, a skill or rulebook token, or a path into a harness directory. (#388)
+
+### ⚙️ Tooling
+
+- Adds `scripts/sync-pinned-versions.ts`, which rewrites each `<package>@<version>` pin in the content's Markdown to the version that `package.json` declares, and runs it from `build`, from an `upgrade:post` hook after `nmr upgrade`, and from `check:content` with `--check`, in which a stale pin fails `nmr check:strict`. (#387)
+- Generates the `work-type-list.md` partial from the change-grammar taxonomy during the build, and makes `check:content` fail on a stale copy. (#388)
+
+### 📦 Dependencies
+
+- Upgrades `codeassembly-agent-logic` from 0.25.0 to 0.29.0 and sets the `pnpm dlx` commands in the `convert-agent-prompt` skill to the same version. (#351)
+
 ## 0.15.0 — 2026-12-14
 
 ### 🎉 Features
