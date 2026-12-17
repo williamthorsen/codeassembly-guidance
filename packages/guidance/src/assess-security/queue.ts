@@ -1,10 +1,14 @@
 /** The stage 5 review queue: its rows, one type per human-review trigger. */
+import { checkChallengeCoverage } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
 import {
+  type ChallengeItem,
   type QueueEntry,
   type ReadingNote,
   type Recommendations,
   type Refutation,
+  SEVERITIES,
+  type Severity,
   severityOf,
 } from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
@@ -12,10 +16,12 @@ import type {
   CoverageRecord,
   ExportRecord,
   MergedFile,
+  MergedItem,
   Purpose,
   QueueFile,
   QueueRow,
   ReadingDepth,
+  RulingReason,
   RunRecord,
   ScanResult,
 } from './schemas.ts';
@@ -34,10 +40,12 @@ export interface QueueInputs {
   sensitive: readonly string[];
   unreadReasons: ReadonlyMap<string, string>;
   recommendations: Recommendations | undefined;
+  /** Every challenger's items once the run has reached the challenge step, and undefined before it. */
+  challenges: readonly ChallengeItem[] | undefined;
 }
 
 /**
- * Builds the queue: every merged item, every dismissed scanner result, every untraced flow, each `--sensitive` path,
+ * Builds the queue: every merged item, with its challenge and whether it needs a ruling, every dismissed scanner result, every untraced flow, each `--sensitive` path,
  * and, in a run that queues unread files, each group of them, with the run's recommendation for each row, or its
  * reading note for a sensitive-code row.
  */
@@ -72,6 +80,7 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
   checkEntries(entries, rows, 'recommendations.json');
   const notes = inputs.recommendations?.reading ?? [];
   checkReadingRows(notes, rows);
+  const challengeOf = readChallenges(inputs.challenges, rows);
   const recommendationOf = new Map(entries.map(({ row, ...entry }) => [row, entry]));
   const noteOf = new Map(notes.map(({ row, note }) => [row, note]));
   return {
@@ -79,11 +88,13 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
     briefVersion: inputs.briefVersion,
     purpose: inputs.purpose,
     ...(inputs.readingDepth !== undefined && { readingDepth: inputs.readingDepth }),
-    rows: rows.map((row) =>
-      row.type === 'sensitive-code'
-        ? { ...row, reading: noteOf.get(row.id) ?? null }
-        : { ...row, recommendation: recommendationOf.get(row.id) ?? null },
-    ),
+    rows: rows.map((row): QueueRow => {
+      if (row.type === 'sensitive-code') return { ...row, reading: noteOf.get(row.id) ?? null };
+      const recommendation = recommendationOf.get(row.id) ?? null;
+      if (row.type !== 'finding') return { ...row, recommendation };
+      const challenge = challengeOf?.get(row.id) ?? null;
+      return { ...row, recommendation, challenge, ruling: decideRuling(row.item, recommendation, challenge) };
+    }),
   };
 }
 
@@ -106,6 +117,30 @@ export function checkEntries(entries: readonly QueueEntry[], rows: readonly Queu
       );
     }
   }
+}
+
+/**
+ * Decides whether a finding needs the reviewer's ruling: when its recommended severity is high or critical, when it
+ * has no recommendation, and when its challenger disagrees. The recommended severity is a `changed` recommendation's,
+ * a `confirmed` one's single lens severity, and otherwise the highest lens severity, so that rejecting a high finding
+ * needs a ruling.
+ */
+export function decideRuling(
+  item: MergedItem,
+  recommendation: Omit<QueueEntry, 'row'> | null,
+  challenge: Omit<ChallengeItem, 'row'> | null,
+): { needed: boolean; reasons: RulingReason[] } {
+  const severity =
+    recommendation?.disposition === 'changed' &&
+    recommendation.likelihood !== undefined &&
+    recommendation.impact !== undefined
+      ? severityOf(recommendation.likelihood, recommendation.impact)
+      : findHighestSeverity(item);
+  const reasons: RulingReason[] = [];
+  if (severity === 'critical' || severity === 'high') reasons.push('severity');
+  if (recommendation === null) reasons.push('no-recommendation');
+  if (challenge?.verdict === 'disagree') reasons.push('challenged');
+  return { needed: reasons.length > 0, reasons };
 }
 
 /** Returns whether an exported file is the path or lies under it; `.` covers every file. */
@@ -201,9 +236,28 @@ function checkReadingRows(notes: readonly ReadingNote[], rows: readonly QueueRow
   }
 }
 
+/** Returns an item's highest lens severity, or undefined for an item without one. */
+function findHighestSeverity(item: MergedItem): Severity | undefined {
+  return SEVERITIES.find((severity) => item.severities.some((scored) => scored.severity === severity));
+}
+
 /** Pads a row number to two digits. */
 function pad(value: number): string {
   return String(value).padStart(2, '0');
+}
+
+/**
+ * Maps each finding row to its challenge, refusing challenges that do not cover each finding row exactly once, or
+ * returns undefined before the challenge step.
+ */
+function readChallenges(
+  challenges: readonly ChallengeItem[] | undefined,
+  rows: readonly QueueRow[],
+): Map<string, Omit<ChallengeItem, 'row'>> | undefined {
+  if (challenges === undefined) return undefined;
+  const findings = rows.filter((row) => row.type === 'finding').map((row) => row.id);
+  checkChallengeCoverage(challenges, findings, 'challenges/');
+  return new Map(challenges.map(({ row, ...challenge }) => [row, challenge]));
 }
 
 // endregion | Helpers

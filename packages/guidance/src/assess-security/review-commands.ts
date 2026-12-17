@@ -10,7 +10,13 @@ import { CommandError } from './command-error.ts';
 import type { CommandSuccess } from './data-commands.ts';
 import { readResults } from './dispose.ts';
 import type { ParsedFlags } from './flags.ts';
-import { DispositionsSchema, RecommendationsSchema, RefutationSchema } from './input-schemas.ts';
+import {
+  type ChallengeItem,
+  ChallengeSchema,
+  DispositionsSchema,
+  RecommendationsSchema,
+  RefutationSchema,
+} from './input-schemas.ts';
 import { readLensReports } from './lens-reports.ts';
 import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
 import { listSensitiveFiles, renderQueue } from './queue-view.ts';
@@ -116,6 +122,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     sensitive,
     unreadReasons,
     recommendations: hasRecommendations ? readInput(recommendationsFile, RecommendationsSchema) : undefined,
+    challenges: readChallenges(runDir, record),
   });
 
   writeFileSync(path.join(runDir, QUEUE_FILE), `${JSON.stringify(queue, null, 2)}\n`, 'utf8');
@@ -237,6 +244,21 @@ function parseUnreadReasons(values: readonly string[]): Map<string, string> {
     reasons.set(directory, reason);
   }
   return reasons;
+}
+
+/**
+ * Reads every challenger's output that the run record's challenge section names, refusing a batch whose output does
+ * not exist, or returns undefined before the challenge step.
+ */
+function readChallenges(runDir: string, record: RunRecord): ChallengeItem[] | undefined {
+  if (record.challengeInput === undefined) return undefined;
+  return record.challengeInput.batches.flatMap(({ output }) => {
+    const file = path.join(runDir, output);
+    if (!existsSync(file)) {
+      throw new CommandError('missing-challenge', `${file} does not exist; its challenger writes it`);
+    }
+    return readInput(file, ChallengeSchema).items;
+  });
 }
 
 /** Returns the merge and coverage sections that the queue needs, throwing for each one that is missing. */

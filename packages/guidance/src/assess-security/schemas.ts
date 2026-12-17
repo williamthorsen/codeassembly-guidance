@@ -1,7 +1,14 @@
 /** The documents that the security-review helper reads and writes: the run record and its sections. */
 import { z } from 'zod';
 
-import { CONFIDENCES, QueueEntrySchema, RowIdSchema, ScoreSchema, SEVERITIES } from './input-schemas.ts';
+import {
+  ChallengeItemSchema,
+  CONFIDENCES,
+  QueueEntrySchema,
+  RowIdSchema,
+  ScoreSchema,
+  SEVERITIES,
+} from './input-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
 export const BRIEF_VERSION = 6;
@@ -157,6 +164,12 @@ const FindingRefutationSchema = z.strictObject({
   severity: ScoredSeveritySchema,
 });
 
+/**
+ * Why a finding needs the reviewer's ruling: its recommended severity is high or critical, it has no recommendation,
+ * or its challenger disagrees with the recommendation.
+ */
+export const RULING_REASONS = ['severity', 'no-recommendation', 'challenged'] as const;
+
 /** One row of the review queue, by the trigger that put it there. */
 export const QueueRowSchema = z.discriminatedUnion('type', [
   z.strictObject({
@@ -165,6 +178,16 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
     item: MergedItemSchema,
     refutation: FindingRefutationSchema,
     recommendation: RecommendationSchema,
+    challenge: ChallengeItemSchema.omit({ row: true })
+      .nullable()
+      .optional()
+      .describe(
+        "The challenger's verdict on the recommendation; null before the challenge step, absent from an earlier queue.",
+      ),
+    ruling: z
+      .strictObject({ needed: z.boolean(), reasons: z.array(z.enum(RULING_REASONS)) })
+      .optional()
+      .describe('Whether the finding needs a ruling and why; absent from an earlier queue.'),
   }),
   z.strictObject({
     type: z.literal('dismissed-lead'),
@@ -320,6 +343,7 @@ export type ReadingDepthRecord = z.infer<typeof ReadingDepthRecordSchema>;
 export type ReportRecord = z.infer<typeof ReportRecordSchema>;
 export type ResolvedDisposition = z.infer<typeof ResolvedDispositionSchema>;
 export type ResultsFile = z.infer<typeof ResultsFileSchema>;
+export type RulingReason = (typeof RULING_REASONS)[number];
 export type RunRecord = z.infer<typeof RunRecordSchema>;
 export type ScanResult = z.infer<typeof ScanResultSchema>;
 export type ScoredSeverity = z.infer<typeof ScoredSeveritySchema>;
