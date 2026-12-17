@@ -12,7 +12,7 @@ dependencies:
 
 Run the security-review procedure in [the brief](../_data/security-review/brief.md) from stage 0 to stage 6. The brief states what each stage produces, the stops, and the human-review triggers; this skill states how you carry each one out. A bundled helper does every mechanical step, and you do the judgment: the reconciliation of the inputs, the split of the work, the merge of the map, the decisions of the merge, the recommendations, and the reviewer's dispositions. The {subagent:security-mapper}, {subagent:security-assessor}, and {subagent:security-refuter} subagents read the code.
 
-The skill does not write anything remote: Never post a finding to a ticket, close a ticket, or send anything to a client. It does not commit either. A finding is not final before the reviewer disposes of it at stage 5.
+The skill does not write anything remote other than a ticket about this skill's own text, which the closing review files only on approval: Never post a finding to a ticket, close a ticket, or send anything to a client. It does not commit either. A finding is not final before the reviewer disposes of it at stage 5.
 
 ## Inputs
 
@@ -135,6 +135,8 @@ Take the reviewer's dispositions from the reply: "as recommended" accepts every 
 `clock` the start, run `report --run-dir {run dir}`, and `clock` the end. When the engagement defines its own deliverable format, build that deliverable from the result's JSON into the run directory beside `report.md`. Then remove the scratch tree that stage 1 created, because the exported tree can contain the reviewed repository's secrets.
 
 Give the reviewer the run directory, the report's path, and one line of counts: findings confirmed or changed, findings rejected, and other rows. Do not offer a closing post or a ticket close.
+
+Then run {skill:review-skill-run} with `--skill assess-security --exclude "the reviewed codebase: its names, paths, code, and findings"`.
 
 ## Stops
 
