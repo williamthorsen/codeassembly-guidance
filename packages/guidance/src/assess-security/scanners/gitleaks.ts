@@ -55,9 +55,9 @@ export const gitleaksScanner: Scanner = {
 };
 
 /**
- * Projects a gitleaks report into findings. A tree finding's path is made relative to the tree; a history finding
- * outside the scope is marked out of scope, and one whose commit gitleaks left empty takes the commit that introduced
- * its lines.
+ * Projects a gitleaks report into findings. A tree finding's path, in its location and its reference, is made
+ * relative to the tree; a history finding outside the scope is marked out of scope, and one whose commit gitleaks left
+ * empty takes the commit that introduced its lines.
  */
 export function projectGitleaks(report: unknown, scan: 'history' | 'tree', context: ScanContext): ScanFinding[] {
   const parsed = GitleaksReportSchema.parse(report);
@@ -69,7 +69,7 @@ export function projectGitleaks(report: unknown, scan: 'history' | 'tree', conte
       file,
       startLine: hit.StartLine > 0 ? hit.StartLine : null,
       endLine: hit.EndLine > 0 ? hit.EndLine : null,
-      reference: hit.Fingerprint === '' ? null : hit.Fingerprint,
+      reference: hit.Fingerprint === '' ? null : hit.Fingerprint.replace(hit.File, () => file),
     });
     if (scan === 'tree') return { ...base, detail: 'tree' };
 
