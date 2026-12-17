@@ -149,18 +149,21 @@ export const ScoredSeveritySchema = z.strictObject({
 
 const RecommendationSchema = QueueEntrySchema.omit({ row: true }).nullable();
 
+/** The refuter's verdict on a finding row, with the severity that the refuter would assign. */
+const FindingRefutationSchema = z.strictObject({
+  verdict: z.enum(['upheld', 'disputed']),
+  argument: z.string().min(1),
+  fromMemory: z.boolean(),
+  severity: ScoredSeveritySchema,
+});
+
 /** One row of the review queue, by the trigger that put it there. */
 export const QueueRowSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('finding'),
     id: RowIdSchema,
     item: MergedItemSchema,
-    refutation: z.strictObject({
-      verdict: z.enum(['upheld', 'disputed']),
-      argument: z.string().min(1),
-      fromMemory: z.boolean(),
-      severity: ScoredSeveritySchema,
-    }),
+    refutation: FindingRefutationSchema,
     recommendation: RecommendationSchema,
   }),
   z.strictObject({
@@ -221,6 +224,32 @@ export const QueueFileSchema = z.strictObject({
   rows: z.array(QueueRowSchema),
 });
 
+/**
+ * One challenger's input, `challenges/batch-{nn}.json` in the run directory: each finding row of its batch with the
+ * finding, the refutation, and the run's recommendation.
+ */
+export const ChallengeInputSchema = z.strictObject({
+  rows: z.array(
+    z.strictObject({
+      row: RowIdSchema,
+      item: MergedItemSchema,
+      refutation: FindingRefutationSchema,
+      recommendation: QueueEntrySchema.omit({ row: true }),
+    }),
+  ),
+});
+
+/** The run record's challenge section: each challenger's input and output file, with the count of its rows. */
+export const ChallengeInputRecordSchema = z.strictObject({
+  batches: z.array(
+    z.strictObject({
+      input: z.string().min(1),
+      output: z.string().min(1),
+      rows: z.number().int().positive(),
+    }),
+  ),
+});
+
 /** The run record's queue section. */
 export const QueueRecordSchema = z.strictObject({
   output: z.string().min(1),
@@ -267,10 +296,13 @@ export const RunRecordSchema = z.looseObject({
   coverage: CoverageRecordSchema.optional(),
   merge: MergeRecordSchema.optional(),
   refuterInput: z.strictObject({ output: z.string().min(1) }).optional(),
+  challengeInput: ChallengeInputRecordSchema.optional(),
   queue: QueueRecordSchema.optional(),
   report: ReportRecordSchema.optional(),
 });
 
+export type ChallengeInput = z.infer<typeof ChallengeInputSchema>;
+export type ChallengeInputRecord = z.infer<typeof ChallengeInputRecordSchema>;
 export type CoverageExclusion = (typeof COVERAGE_EXCLUSIONS)[number];
 export type CoverageRecord = z.infer<typeof CoverageRecordSchema>;
 export type Disposition = (typeof DISPOSITIONS)[number];

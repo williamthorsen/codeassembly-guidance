@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -7,6 +7,7 @@ import { runCli } from '../cli.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { QueueFileSchema } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
+import { writeRecommendations } from '../test-utils/build-recommended-run.ts';
 import { buildReviewedRun, REFUTATION } from '../test-utils/build-reviewed-run.ts';
 
 const CONTEXT = buildContext('/nowhere');
@@ -291,15 +292,6 @@ describe('queue', () => {
 /** Reads and validates the run directory's `queue.json`. */
 function readQueue(runDir: string): ReturnType<typeof QueueFileSchema.parse> {
   return QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
-}
-
-/** Writes `recommendations.json` with the entries and any reading notes. */
-function writeRecommendations(
-  runDir: string,
-  items: ReadonlyArray<Record<string, unknown>>,
-  reading?: ReadonlyArray<Record<string, unknown>>,
-): void {
-  writeFileSync(path.join(runDir, 'recommendations.json'), JSON.stringify({ items, reading }));
 }
 
 // endregion | Helpers

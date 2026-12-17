@@ -1,7 +1,11 @@
-/** The stage 5 and 6 commands: the review queue from the run's state, and the report from the disposed queue. */
-import { existsSync, writeFileSync } from 'node:fs';
+/**
+ * The stage 5 and 6 commands: the review queue and the challengers' inputs from the run's state, and the report from
+ * the disposed queue.
+ */
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { buildChallengeBatches } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
 import type { CommandSuccess } from './data-commands.ts';
 import { readResults } from './dispose.ts';
@@ -30,6 +34,38 @@ export const REPORT_FILE = 'report.md';
 /** The files, inside the run directory, into which `queue` writes the queue. */
 export const QUEUE_FILE = 'queue.json';
 export const QUEUE_MARKDOWN_FILE = 'queue.md';
+
+/** The directory, inside the run directory, that holds the challengers' inputs and outputs. */
+export const CHALLENGES_DIR = 'challenges';
+
+/**
+ * Writes one challenger's input per batch of the queue's finding rows into `challenges/` and records the batches,
+ * refusing a second run and a finding row without a recommendation.
+ */
+export function runChallengeInput(runDir: string): CommandSuccess {
+  const record = readRunRecord(runDir);
+  if (record.queue === undefined)
+    throw new CommandError('missing-queue', 'the run record has no queue; run `queue` first');
+  if (record.challengeInput !== undefined) {
+    throw new CommandError('invalid-args', 'the run record already has a challenge input; use a new run directory');
+  }
+  const queue = readInput(path.join(runDir, record.queue.output), QueueFileSchema);
+  const batches = buildChallengeBatches(queue.rows).map((input, index) => {
+    const number = String(index + 1).padStart(2, '0');
+    return {
+      input,
+      file: path.join(CHALLENGES_DIR, `batch-${number}.json`),
+      output: path.join(CHALLENGES_DIR, `challenge-${number}.json`),
+    };
+  });
+  mkdirSync(path.join(runDir, CHALLENGES_DIR), { recursive: true });
+  for (const { input, file } of batches) {
+    writeFileSync(path.join(runDir, file), `${JSON.stringify(input, null, 2)}\n`, 'utf8');
+  }
+  const recorded = batches.map(({ input, file, output }) => ({ input: file, output, rows: input.rows.length }));
+  updateRunRecord(runDir, (current) => ({ ...current, challengeInput: { batches: recorded } }));
+  return { ok: true, batches: recorded };
+}
 
 /** Builds the review queue from the run's state and writes `queue.json` and `queue.md`. */
 export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {

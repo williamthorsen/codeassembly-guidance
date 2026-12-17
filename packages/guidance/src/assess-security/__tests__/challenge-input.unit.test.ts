@@ -1,0 +1,185 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { buildChallengeBatches, CHALLENGE_BATCH_SIZE } from '../challenge-input.ts';
+import { runCli } from '../cli.ts';
+import { ChallengeSchema } from '../input-schemas.ts';
+import { readRunRecord } from '../run-record.ts';
+import { ChallengeInputSchema, QueueFileSchema, type QueueRow } from '../schemas.ts';
+import { buildContext } from '../test-utils/build-context.ts';
+import { buildRecommendedRun, RECOMMENDED_RUN_QUEUE_FLAGS } from '../test-utils/build-recommended-run.ts';
+import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
+
+const CONTEXT = buildContext('/nowhere');
+
+describe('challenge-input', () => {
+  it('writes one batch of the finding rows with their recommendations and records it', () => {
+    const runDir = buildRecommendedRun();
+
+    const result = runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
+
+    const batch = { input: 'challenges/batch-01.json', output: 'challenges/challenge-01.json', rows: 3 };
+    expect(result).toEqual({ ok: true, batches: [batch] });
+    expect(readRunRecord(runDir).challengeInput).toEqual({ batches: [batch] });
+    const input = ChallengeInputSchema.parse(readJson(path.join(runDir, batch.input)));
+    expect(input.rows.map(({ row }) => row)).toEqual(['M01', 'M02', 'M03']);
+    expect(input.rows[2]).toMatchObject({
+      item: { id: 'M03' },
+      refutation: { verdict: 'upheld', argument: 'No owner check.' },
+      recommendation: { disposition: 'changed', likelihood: 2, impact: 3, reason: 'Admins only.' },
+    });
+  });
+
+  it('refuses a run without a queue', () => {
+    const result = runCli(['challenge-input', '--run-dir', buildReviewedRun()], CONTEXT);
+
+    expect(result).toMatchObject({ ok: false, error: 'missing-queue' });
+  });
+
+  it('refuses a finding row without a recommendation, naming it', () => {
+    const runDir = buildReviewedRun();
+    runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+
+    const result = runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining('M01, M02, M03'),
+    });
+  });
+
+  it('refuses a second run', () => {
+    const runDir = buildRecommendedRun();
+    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
+
+    expect(runCli(['challenge-input', '--run-dir', runDir], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'invalid-args',
+    });
+  });
+});
+
+describe('buildChallengeBatches', () => {
+  it('splits the finding rows at the batch size, in row order, and leaves out other rows', () => {
+    const queue = QueueFileSchema.parse(readJson(path.join(buildRecommendedRun(), 'queue.json')));
+    const finding = queue.rows.find((row) => row.type === 'finding');
+    if (finding === undefined) throw new Error('expected a finding row');
+    const count = CHALLENGE_BATCH_SIZE + 2;
+    const rows: QueueRow[] = [
+      ...Array.from({ length: count }, (_, index) => ({ ...finding, id: `M${String(index + 1).padStart(2, '0')}` })),
+      ...queue.rows.filter((row) => row.type !== 'finding'),
+    ];
+
+    const batches = buildChallengeBatches(rows);
+
+    expect(batches.map(({ rows: batchRows }) => batchRows.length)).toEqual([CHALLENGE_BATCH_SIZE, 2]);
+    expect(batches[1]?.rows.map(({ row }) => row)).toEqual([`M${CHALLENGE_BATCH_SIZE + 1}`, `M${count}`]);
+  });
+
+  it('returns no batches for a queue without finding rows', () => {
+    expect(buildChallengeBatches([])).toEqual([]);
+  });
+});
+
+describe('validate --kind challenge', () => {
+  it('accepts a challenge that covers each row of its batch once', () => {
+    const { runDir, batch } = buildBatch();
+    const file = writeChallenge(runDir, [agree('M01'), disagree('M02'), agree('M03')]);
+
+    expect(runCli(['validate', '--kind', 'challenge', '--file', file, '--batch', batch], CONTEXT)).toEqual({
+      ok: true,
+      kind: 'challenge',
+      file,
+    });
+  });
+
+  it.each([
+    ['a missing row', [agree('M01'), agree('M02')], 'does not cover M03'],
+    ['an extra row', [agree('M01'), agree('M02'), agree('M03'), agree('M04')], 'outside its batch: M04'],
+  ])('refuses %s', (_label, items, message) => {
+    const { runDir, batch } = buildBatch();
+    const file = writeChallenge(runDir, items);
+
+    expect(runCli(['validate', '--kind', 'challenge', '--file', file, '--batch', batch], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining(message),
+    });
+  });
+
+  it('refuses a challenge without --batch, and --batch with another kind', () => {
+    const { runDir, batch } = buildBatch();
+    const file = writeChallenge(runDir, [agree('M01')]);
+
+    expect(runCli(['validate', '--kind', 'challenge', '--file', file], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'invalid-args',
+    });
+    expect(runCli(['validate', '--kind', 'refutation', '--file', file, '--batch', batch], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'invalid-args',
+    });
+  });
+});
+
+describe('ChallengeSchema', () => {
+  it.each([
+    ['a row named twice', [agree('M01'), agree('M01')]],
+    ['an agreement with a disposition', [{ ...agree('M01'), disposition: 'rejected' }]],
+    ['a disagreement without a disposition', [{ ...agree('M01'), verdict: 'disagree' }]],
+    ['`changed` without a severity', [{ ...disagree('M01'), disposition: 'changed' }]],
+    ['a severity on `rejected`', [{ ...disagree('M01'), likelihood: 1, impact: 1 }]],
+    ['evidence without a line', [{ ...agree('M01'), evidence: ['app/db.ts'] }]],
+    ['a row that is not a finding', [agree('U01')]],
+  ])('refuses %s', (_label, items) => {
+    expect(ChallengeSchema.safeParse({ items }).success).toBe(false);
+  });
+
+  it('accepts a disagreement that changes only the severity', () => {
+    const item = { ...disagree('M03'), disposition: 'changed', likelihood: 3, impact: 3, condition: null };
+
+    expect(ChallengeSchema.safeParse({ items: [item] }).success).toBe(true);
+  });
+});
+
+// region | Helpers
+
+/** Builds a challenge item that agrees with its row's recommendation. */
+function agree(row: string): Record<string, unknown> {
+  return { row, verdict: 'agree', argument: 'The recommendation holds.', evidence: ['app/db.ts:3'] };
+}
+
+/** Writes a recommended run's challenge input and returns the run directory and its one batch's path. */
+function buildBatch(): { runDir: string; batch: string } {
+  const runDir = buildRecommendedRun();
+  runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
+  return { runDir, batch: path.join(runDir, 'challenges', 'batch-01.json') };
+}
+
+/** Builds a challenge item that disagrees with its row's recommendation and would reject the finding. */
+function disagree(row: string): Record<string, unknown> {
+  return {
+    row,
+    verdict: 'disagree',
+    disposition: 'rejected',
+    argument: 'The handler checks the owner upstream.',
+    evidence: ['app/server.ts:10-14'],
+  };
+}
+
+/** Reads and parses a JSON file. */
+function readJson(file: string): unknown {
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+/** Writes the run's first challenge with the given items and returns its path. */
+function writeChallenge(runDir: string, items: ReadonlyArray<Record<string, unknown>>): string {
+  const file = path.join(runDir, 'challenges', 'challenge-01.json');
+  writeFileSync(file, JSON.stringify({ items }));
+  return file;
+}
+
+// endregion | Helpers
