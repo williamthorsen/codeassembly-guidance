@@ -126,9 +126,9 @@ output: {run dir}/refutation.json
 
 `clock` the start, and run `queue --run-dir {run dir}` with a `--sensitive` for each file that the map's **Authentication** and **Authorization** headings name or that handles cryptography or secrets, and, in a rehearsal, an `--unread-reason {directory}={reason}` for each group that `coverage` reports. The reason states whether the files went unread for a property of the files or for a choice that the run made.
 
-Write `recommendations.json` with a recommendation for each row of `queue.json`, each with its reason, and `validate --kind recommendations`. A recommendation that changes a severity states, in its `condition`, what the severity depends on in words, such as which victim makes the impact high. Run `queue` again with the same flags, show `queue.md` to the reviewer, and halt.
+Write `recommendations.json` with a recommendation for each row of `queue.json`, each with its reason, and `validate --kind recommendations --file {run dir}/recommendations.json`. A recommendation that changes a severity states, in its `condition`, what the severity depends on in words, such as which victim makes the impact high. Run `queue` again with the same flags, show `queue.md` to the reviewer, and halt.
 
-Take the reviewer's dispositions from the reply: "as recommended" accepts every recommendation that the reply does not override. Write `dispositions.json` with `reviewer` from `git config user.name`, `validate --kind dispositions`, and `clock` the end.
+Take the reviewer's dispositions from the reply: "as recommended" accepts every recommendation that the reply does not override. Write `dispositions.json` with `reviewer` from `git config user.name`, `validate --kind dispositions --file {run dir}/dispositions.json`, and `clock` the end.
 
 ### Stage 6: Report
 
@@ -138,7 +138,7 @@ Give the reviewer the run directory, the report's path, and one line of counts: 
 
 ## Stops
 
-A stop is each case that the brief's "Stops" section names, found at any stage. Append it to `stops.md` in the run directory as `- stage {n}: {secret | credential | personal data | critical finding}, {file}:{line}, {class or item ID}`. Never write the value, in `stops.md`, the chat, or any other output. Finish the stage's helper steps and `clock` its end before halting: [Resume](#resume) restarts at the first stage without an end, and a rerun of stage 1 fails because `export` refuses a non-empty `--out`. End the turn with the stop in the action-items block, asking whether the run continues, and continue only on the reviewer's go-ahead.
+A stop is each case that the brief's "Stops" section names, found at any stage. Append it to `stops.md` in the run directory as `- stage {n}: {secret | credential | personal data | critical finding}, {file}:{line}, {class or item ID}`. Never write the value, in `stops.md`, the chat, or any other output. Finish the stage's helper steps and `clock` its end before halting: [Resume](#resume) restarts at the first stage without an end, and a rerun of stage 1 fails because `export`, `baseline`, and `pii-scan` each refuse a second run on the same run directory. End the turn with the stop in the action-items block, asking whether the run continues, and continue only on the reviewer's go-ahead.
 
 ## Resume
 
