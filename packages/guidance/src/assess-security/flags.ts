@@ -22,7 +22,9 @@ export type FlagName =
   | 'out'
   | 'purpose'
   | 'reason'
+  | 'replace'
   | 'root'
+  | 'rules-dir'
   | 'run-dir'
   | 'scope'
   | 'semgrep-config'
@@ -59,7 +61,9 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'out', takesValue: true },
   { name: 'purpose', takesValue: true },
   { name: 'reason', takesValue: true },
+  { name: 'replace', takesValue: false },
   { name: 'root', takesValue: true },
+  { name: 'rules-dir', takesValue: true },
   { name: 'run-dir', takesValue: true },
   { name: 'scope', takesValue: true },
   { name: 'semgrep-config', takesValue: true },
