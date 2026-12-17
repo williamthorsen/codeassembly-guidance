@@ -49,7 +49,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'commit-conventions',
-    { bodyHash: '9f0bc40bf8295310502969bf3dc08fbdbcca55e1b6b6124b5d3424d47da0b7e8', version: '12' },
+    { bodyHash: '17b63aeeb71020e7c50cc9e19e9a24019bf1a06b66af98073e91bd430eab2757', version: '13' },
   ],
   [
     'cross-repo-migration-conventions',

@@ -2,7 +2,7 @@
 slug: commit-conventions
 description: Commit title and body conventions, the work-type taxonomy, and branch naming. Consult before writing a commit message or naming a branch.
 delivery: skill
-version: '12'
+version: '13'
 ---
 
 # Git commit conventions
@@ -51,11 +51,9 @@ Branch names follow `{ticket}/{description}`. `_` is interchangeable with `/` as
 
 ## Work types reference
 
-See [`work-types.json`](../../skills/_data/work-types.json) for the canonical taxonomy. Each type belongs to one of three tiers:
+[`work-types.json`](../../skills/_data/work-types.json) is the canonical taxonomy, from which this list is generated.
 
-- **Public**: Consumer-facing.
-- **Internal**: Not consumer-facing.
-- **Process**: Tooling and supporting work.
+<!-- include: ../../_partials/work-type-list.md / -->
 
 <!-- include: ../../_partials/work-type-choice.md / -->
 
