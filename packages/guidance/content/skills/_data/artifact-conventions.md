@@ -33,6 +33,8 @@ All artifacts are stored under a configurable base directory (`base_dir`, defaul
         │       │   ├── sense.json
         │       │   ├── {lens}/report.md
         │       │   └── {lens}/proposals.json
+        │       ├── security/                                 ← a security review's run directories, kept by `assess-security` when the run has no engagement
+        │       │   └── {run-id}/                             ← `run.json`, `inputs.md`, `map.md`, `stops.md`, the scanner results, lens reports, queue, and report
         │       ├── performance/                              ← a performance analysis's measurements and summary, kept by `analyze-performance`
         │       │   ├── summary.json
         │       │   └── raw/                                  ← the helper's run directory: `manifest.json` and each page's raw responses
@@ -88,6 +90,10 @@ A `project.ticket_ref_prefix` other than `#` is part of the ticket ID, so it nam
 ### Code-health working files
 
 `code-health/` contains the working files of the ticket's code-health assessment: the sense document with each check's log beside it, the test reports that the sensors read, each lens's report and checked proposals, and the merged proposals. The `code-health-findings` artifact cites code by paths relative to the repository root, so it does not depend on these files; they record what the run measured.
+
+### Security runs
+
+`security/` contains one directory per security review that `assess-security` runs without an engagement: the run record, the reconciled inputs, the map, the stops, the redacted scanner results, the lens reports, the merged findings, the refutation, the queue with its recommendations and dispositions, and the report. A run under an engagement keeps the same directory in the engagement's knowledge base instead. The exported tree that the run reads is a scratch directory, never kept in either place.
 
 ### Performance measurements
 

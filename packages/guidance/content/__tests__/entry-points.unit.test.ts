@@ -125,7 +125,14 @@ describe('entry points', () => {
     ]) {
       expect(route).toContain(`\`${kind}\``);
     }
-    for (const skill of ['analyze-performance', 'assess-code-health', 'assess-usability', 'triage-spike-findings']) {
+    expect(route).toContain('a `security/` run directory');
+    for (const skill of [
+      'analyze-performance',
+      'assess-code-health',
+      'assess-security',
+      'assess-usability',
+      'triage-spike-findings',
+    ]) {
       expect(route).toMatch(new RegExp(String.raw`(?<![\w-])${skill}(?![\w-])`));
     }
     expect(route).toContain('The set is closed');
