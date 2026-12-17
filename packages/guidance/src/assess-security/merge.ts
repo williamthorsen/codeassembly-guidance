@@ -131,7 +131,10 @@ function buildItem(group: readonly Source[]): Omit<MergedItem, 'id'> {
   };
 }
 
-/** Refuses an unknown reference, a group of fewer than two, overlapping join groups, and a pair both joined and kept apart. */
+/**
+ * Refuses an unknown reference, a group of fewer than two, overlapping join groups, and a pair both joined and kept
+ * apart.
+ */
 function checkDecisions(decisions: MergeDecisions, byReference: ReadonlyMap<string, Source>): void {
   const groups = [...decisions.join, ...decisions.keepApart];
   for (const reference of groups.flat()) {

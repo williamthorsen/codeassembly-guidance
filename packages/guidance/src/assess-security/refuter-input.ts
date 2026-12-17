@@ -1,6 +1,6 @@
 import type { MergedFile } from './schemas.ts';
 
-/** One item as the refuter sees it: everything that it needs to argue against the flaw, and nothing about its sources. */
+/** One item as the refuter sees it: what it needs to argue against the flaw, and nothing about its sources. */
 export interface RefuterItem {
   id: string;
   label: string;
