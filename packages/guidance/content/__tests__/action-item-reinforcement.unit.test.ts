@@ -26,6 +26,7 @@ const REINFORCED_SKILLS: ReadonlyArray<string> = [
   'pull-from-backlog',
   'refine-guidance',
   'refine-plan',
+  'review-skill-run',
   'revise-prose',
   'streamline-guidance',
   'update-project-guidance',
