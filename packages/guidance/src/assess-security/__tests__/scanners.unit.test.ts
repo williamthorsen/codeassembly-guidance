@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { isRecord } from '../../lib/type-guards.ts';
 import { projectGitleaks } from '../scanners/gitleaks.ts';
 import { projectHadolint } from '../scanners/hadolint.ts';
 import { projectOsv } from '../scanners/osv.ts';
@@ -116,6 +117,27 @@ describe('projectSemgrep', () => {
     for (const value of PLANTED_VALUES) expect(output).not.toContain(value);
     expect(output).not.toContain(FIXTURE_TREE);
   });
+
+  it("removes the configured directory's dotted path from each rule ID", () => {
+    const findings = projectSemgrep(
+      prefixRuleIds(readSemgrepWithLines(), 'home.user.rules.python.lang.'),
+      buildScanContext({}, { semgrepConfig: '/home/user/rules' }),
+    );
+
+    expect(findings.map(({ rule }) => rule)).toEqual([
+      'python.lang.fixture.hardcoded-api-key',
+      'python.lang.fixture.eval-call',
+    ]);
+  });
+
+  it("removes a configured file's directory from each rule ID", () => {
+    const findings = projectSemgrep(
+      prefixRuleIds(readSemgrepWithLines(), 'home.user.'),
+      buildScanContext({}, { semgrepConfig: '/home/user/owasp.yaml' }),
+    );
+
+    expect(findings.map(({ rule }) => rule)).toEqual(['fixture.hardcoded-api-key', 'fixture.eval-call']);
+  });
 });
 
 describe('projectHadolint', () => {
@@ -147,6 +169,17 @@ function buildHistoryHit(fields: Record<string, unknown>): Record<string, unknow
     Email: 'planted.author@example.org',
     Secret: 'REDACTED',
     ...fields,
+  };
+}
+
+/** Returns a semgrep report whose rule IDs start with `prefix`, as semgrep reports a rule loaded from a path. */
+function prefixRuleIds(report: unknown, prefix: string): unknown {
+  if (!isRecord(report) || !Array.isArray(report['results'])) throw new TypeError('expected a semgrep report');
+  return {
+    ...report,
+    results: report['results'].map((result: unknown) =>
+      isRecord(result) ? { ...result, check_id: `${prefix}${String(result['check_id'])}` } : result,
+    ),
   };
 }
 

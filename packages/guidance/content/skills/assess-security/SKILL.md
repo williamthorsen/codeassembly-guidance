@@ -21,7 +21,8 @@ The skill does not write anything remote other than a ticket about this skill's 
 - **Commit**: the commit to review, `HEAD` by default.
 - **Lenses**: in the brief's YAML shape, by default the three lenses that the brief lists, without limits.
 - **Engagement**: the name of the engagement's knowledge base in the `kb.yaml` registry. The engagement's terms are that KB's notes, and the run directory goes into it.
-- **Semgrep config**: the path of a local semgrep rule file, optional.
+- **Terms KB**: the name of a client's durable knowledge base in the registry, which states the agreement's terms when the engagement's KB does not, optional. The run only reads it.
+- **Semgrep config**: the path of a local semgrep rule file or directory, optional. By default, the standing ruleset that the preflight finds.
 - **Run directory**: an unfinished run to resume, optional.
 - **The ticket**, optional. Without one in session, {skill:save-artifact} resolves the ticket directory under the ticket ID that it generates.
 
@@ -38,20 +39,34 @@ The helper's commands, flags, results, and file schemas are documented in the gu
 ### Resolve the run
 
 1. **Resume.** When the invocation names a run directory, or the output location below contains a run directory whose `run.json` has no `report` section, resume the newest such run by name, per [Resume](#resume).
-2. **Engagement.** When the invocation names a KB, run `node {harness_home_dir}/skills/kb-add/kb-add.mjs --survey --kb {name}`. Take `kb.path` and `visibility` from its top level, and `readonly` from the `knowledgeBases` entry whose `path` matches `kb.path`. Refuse a read-only KB, and stop. When the invocation does not name a KB and the session is in a client's repository, as the `engagement-conduct` rulebook's presence shows, ask once which KB, as that rulebook states, and do not start without one.
+2. **Engagement.** When the invocation names a KB, run `node {harness_home_dir}/skills/kb-add/kb-add.mjs --survey --kb {name}`. Take `kb.path` and `visibility` from its top level, and `readonly` from the `knowledgeBases` entry whose `path` matches `kb.path`. Refuse a read-only KB, and stop. When the invocation does not name a KB and the session is in a client's repository, as the `engagement-conduct` rulebook's presence shows, ask once which KB, as that rulebook states, and do not start without one. Resolve a terms KB with the same survey, and accept a read-only one.
 3. **Output location.** With a KB, the run directory is `{kb.path}/content/security-reviews/{run id}/`. Without one, resolve the ticket directory per {skill:save-artifact}, and the run directory is `{ticket_dir}/security/{run id}/`. The run ID is `{timestamp}_{scope slug}`, with the timestamp from `date -u +%Y%m%d-%H%M%SZ` and the slug the kebab-cased last segment of the first scope path. Create the run directory with its `map/`, `lenses/`, and `batches/` subdirectories.
+
+### Preflight
+
+Run `preflight --root {repository root}`. When the run has an engagement KB or a terms KB, read the AI-tool terms with {skill:kb-retrieve}, first with `--kb` naming the engagement's KB and then with the terms KB for what the first does not state, querying model training, data retention, and AI tools. Judge from the notes whether the terms require the AI tool's training opt-out or its shortest retention: A note that limits either, or one whose reading supports both outcomes, requires them. Without either KB, skip the terms.
+
+Continue to stage 0 when nothing below applies. Otherwise halt, with one action-items entry for each:
+
+- **Missing ruleset**: Offer to run `stage-semgrep-rules`, which fetches the public semgrep-rules repository and sends nothing of the reviewed code. A machine stages it once.
+- **Unavailable scanner**: Name the scanner and the reason that `preflight` reports; without it, stage 1 records the scan as not run.
+- **Stopped runtime**: docker is installed but not running, and `neededBy` names a scanner. Ask the reviewer to start it, because a fetch that the engagement allows needs it.
+- **Privacy terms**: Ask the reviewer to confirm in `/privacy-settings` that training is off and retention is the shortest, and warn that content sent through `/feedback`, `/bug`, or `/share` is retained whatever the settings, per Anthropic's [data usage](https://code.claude.com/docs/en/data-usage) page. The agent cannot open `/privacy-settings`.
+
+Continue on the reviewer's go-ahead, and keep the preflight result for stage 0.
 
 ### Stage 0: Reconcile the inputs
 
-`clock` the start, which creates `run.json`. Read the engagement's terms with {skill:kb-retrieve} and `--kb {name}`, querying scope, exclusions, category limits, data egress, and the protected data, and read each note that it ranks as relevant. Compare each term with the request, as the brief's stage 0 states. Include among the egress terms the agents' own reading of source code, which sends it to the model provider, and the fetching of a missing scanner. Without an engagement, the protected data is every item of personal data in the scope.
+`clock` the start, which creates `run.json`. Read the engagement's terms with {skill:kb-retrieve} and `--kb {name}`, querying scope, exclusions, category limits, data egress, and the protected data, and read each note that it ranks as relevant. Then query the terms KB the same way for each term that the engagement's notes do not state; a term that both state comes from the engagement's KB. Reuse the AI-tool notes that the preflight read. When the engagement's notes do not state the agreement's terms and the invocation does not name a terms KB, ask once for one. Compare each term with the request, as the brief's stage 0 states. Include among the egress terms the agents' own reading of source code, which sends it to the model provider, and the fetching of a missing scanner. Without an engagement, the protected data is every item of personal data in the scope.
 
 Write `inputs.md` in the run directory:
 
-- A fenced `yaml` block with `purpose`, `scope`, `exclude`, `commit`, `lenses`, `kb` (or null), `allowFetch` (true only when the engagement allows fetching a scanner), `semgrepConfig` (or null), and `protectedClasses` (the `pii-scan` classes that the protected data covers). [Resume](#resume) parses this block.
+- A fenced `yaml` block with `purpose`, `scope`, `exclude`, `commit`, `lenses`, `kb` (or null), `termsKb` (or null), `allowFetch` (true only when the engagement allows fetching a scanner), `semgrepConfig` (the invocation's, else the ruleset's path when the preflight found one, else null), and `protectedClasses` (the `pii-scan` classes that the protected data covers). [Resume](#resume) parses this block.
 - **Conflicts**: each conflict, with the side that won and its source.
-- **Notes read**: each engagement note, by path.
+- **Notes read**: each note of either KB, by path.
+- **Preflight**: each scanner's status and route or reason, docker's state, the ruleset's path and commit, and each deletion path with its purpose.
 
-Halt at a checkpoint: Show the reconciled inputs and the conflicts, and, when the KB's `visibility` is `shared`, ask for the opt-in to write the run into it. A refusal of the opt-in stops the run. On approval, `clock` the end.
+Halt at a checkpoint: Show the reconciled inputs and the conflicts. When `allowFetch` is false, list each scanner that the preflight reports as `fetch-only`: Stage 1 records it as not run unless the reviewer installs it first. When the KB's `visibility` is `shared`, ask for the opt-in to write the run into it. A refusal of the opt-in stops the run. On approval, `clock` the end.
 
 ### Stage 1: Baseline
 
@@ -134,7 +149,7 @@ Take the reviewer's dispositions from the reply: "as recommended" accepts every 
 
 `clock` the start, run `report --run-dir {run dir}`, and `clock` the end. When the engagement defines its own deliverable format, build that deliverable from the result's JSON into the run directory beside `report.md`. Then remove the scratch tree that stage 1 created, because the exported tree can contain the reviewed repository's secrets.
 
-Give the reviewer the run directory, the report's path, and one line of counts: findings confirmed or changed, findings rejected, and other rows. Do not offer a closing post or a ticket close.
+Give the reviewer the run directory, the report's path, one line of counts (findings confirmed or changed, findings rejected, and other rows), and the deletion paths that `inputs.md`'s **Preflight** lists, which the end-of-engagement deletion covers. Do not offer a closing post or a ticket close.
 
 Then run {skill:review-skill-run} with `--skill assess-security --exclude "the reviewed codebase: its names, paths, code, and findings"`.
 
@@ -144,6 +159,6 @@ A stop is each case that the brief's "Stops" section names, found at any stage. 
 
 ## Resume
 
-Parse the YAML block of `inputs.md`, and read `run.json`, `map.md`, and `stops.md`. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint, and a stage 5 without one shows `queue.md` again and waits for the dispositions. When `run.json` names an export whose directory no longer exists, report that the run cannot resume and that a new run is needed.
+Parse the YAML block of `inputs.md`, in which a `termsKb` that an older run did not record is null, and read `run.json`, `map.md`, and `stops.md`. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint, and a stage 5 without one shows `queue.md` again and waits for the dispositions. When `run.json` names an export whose directory no longer exists, report that the run cannot resume and that a new run is needed.
 
 <!-- include: ../_partials/action-items.md / -->

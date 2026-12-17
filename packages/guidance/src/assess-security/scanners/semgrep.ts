@@ -77,7 +77,7 @@ export function projectSemgrep(report: unknown, context: ScanContext): ScanFindi
   return SemgrepReportSchema.parse(report).results.map((result) =>
     buildFinding({
       tool: 'semgrep',
-      rule: result.check_id,
+      rule: stripConfigPrefix(result.check_id, context.semgrepConfig),
       file: relativize(result.path, context.tree),
       startLine: result.start.line > 0 ? result.start.line : null,
       endLine: result.end.line > 0 ? result.end.line : null,
@@ -96,6 +96,19 @@ function buildEnvironment(context: ScanContext): Record<string, string> {
   const configHome = path.join(context.scratch, 'semgrep-config');
   mkdirSync(configHome, { recursive: true });
   return { XDG_CONFIG_HOME: configHome, SEMGREP_ENABLE_VERSION_CHECK: '0', SEMGREP_SEND_METRICS: 'off' };
+}
+
+/**
+ * Removes the prefix that semgrep gives the ID of a rule loaded from a local path: the dotted path of the configured
+ * directory, or of a configured file's directory, which would otherwise put the machine's paths into every result.
+ */
+function stripConfigPrefix(checkId: string, config: string | undefined): string {
+  if (config === undefined) return checkId;
+  for (const base of [config, path.dirname(config)]) {
+    const prefix = `${base.split(path.sep).filter(Boolean).join('.')}.`;
+    if (checkId.startsWith(prefix)) return checkId.slice(prefix.length);
+  }
+  return checkId;
 }
 
 /** Parses `semgrep --version`, which prints the release alone. */

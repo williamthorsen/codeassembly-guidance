@@ -32,15 +32,22 @@ import {
 import { INPUT_KINDS } from './input-schemas.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
+import { runPreflight } from './preflight.ts';
 import { readInput } from './read-input.ts';
 import { runQueue, runReport } from './review-commands.ts';
+import { DEFAULT_RULES_DIR_SEGMENTS } from './rules-manifest.ts';
 import { readRunRecord, requireExport, stampStage, updateRunRecord } from './run-record.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
+import { stageSemgrepRules } from './stage-rules.ts';
 import { realToolDependencies, SCANNER_NAMES } from './tools.ts';
 
 /** Everything a command reads from its environment, injected so that tests can supply fixtures. */
 export interface CommandContext {
   root: string;
+  /** The user's home directory, under which the standing ruleset and the harness's project directories live. */
+  home: string;
+  /** The directory under which a command creates its scratch directories. */
+  tmpdir: string;
   scan: ScanDependencies;
   tree: ExportDependencies;
   now(): Date;
@@ -64,11 +71,13 @@ const COMMANDS = [
   'export',
   'merge',
   'pii-scan',
+  'preflight',
   'queue',
   'refuter-input',
   'report',
   'schema',
   'show',
+  'stage-semgrep-rules',
   'validate',
 ] as const;
 
@@ -77,6 +86,8 @@ function main(): void {
   try {
     const result = runCli(process.argv.slice(2), {
       root: process.cwd(),
+      home: os.homedir(),
+      tmpdir: os.tmpdir(),
       scan: { ...realToolDependencies, git: (args, root) => realExportDependencies.git(args, root) },
       tree: realExportDependencies,
       now: () => new Date(),
@@ -113,6 +124,8 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
         return runMerge(resolveRunDir(flags, context), flags);
       case 'pii-scan':
         return runPiiScan(flags, context);
+      case 'preflight':
+        return runPreflightCommand(flags, context);
       case 'queue':
         return runQueue(resolveRunDir(flags, context), flags);
       case 'refuter-input':
@@ -123,6 +136,8 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
         return runSchema(flags);
       case 'show':
         return runShow(flags, context);
+      case 'stage-semgrep-rules':
+        return runStageRules(flags, context);
       case 'validate':
         return runValidate(flags, context);
       default:
@@ -249,6 +264,13 @@ function runPiiScan(flags: ParsedFlags, context: CommandContext): CommandResult 
   return { ok: true, results: scan.findings.length, counts, output };
 }
 
+/** Reports what the machine has for a review and what it lacks, without writing anything. */
+function runPreflightCommand(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const root = path.resolve(context.root, readSingle(flags, 'root') ?? '.');
+  const report = runPreflight({ root, home: context.home, rulesDir: resolveRulesDir(flags, context) }, context.scan);
+  return { ok: true, ...report };
+}
+
 /** Prints the JSON Schema of the `--kind` file. */
 function runSchema(flags: ParsedFlags): CommandResult {
   const kind = parseKind(readRequired(flags, 'kind'));
@@ -264,6 +286,20 @@ function runShow(flags: ParsedFlags, context: CommandContext): CommandResult {
   const to = parseLineNumber(flags, 'to');
   const flagged = findFlaggedLines(runDir, record);
   return { ok: true, ...showMasked(exported, readRequired(flags, 'file'), from, to, flagged) };
+}
+
+/** Stages the OWASP-tagged rules of semgrep-rules at the pinned commit into the standing ruleset's directory. */
+function runStageRules(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const staged = stageSemgrepRules(
+    {
+      rulesDir: resolveRulesDir(flags, context),
+      tmpdir: context.tmpdir,
+      replace: flags.has('replace'),
+      now: context.now(),
+    },
+    (args, root) => context.tree.git(args, root),
+  );
+  return { ok: true, ...staged };
 }
 
 /** Checks `--file` against the schema of the `--kind` file. */
@@ -296,6 +332,15 @@ function resolveOut(flags: ParsedFlags, context: CommandContext): string | undef
   const out = readSingle(flags, 'out');
   if (out === '') throw new CommandError('invalid-args', '--out may not be empty');
   return out === undefined ? undefined : path.resolve(context.root, out);
+}
+
+/** Resolves `--rules-dir` against the context's root, or returns the standing ruleset's directory. */
+function resolveRulesDir(flags: ParsedFlags, context: CommandContext): string {
+  const rulesDir = readSingle(flags, 'rules-dir');
+  if (rulesDir === '') throw new CommandError('invalid-args', '--rules-dir may not be empty');
+  return rulesDir === undefined
+    ? path.join(context.home, ...DEFAULT_RULES_DIR_SEGMENTS)
+    : path.resolve(context.root, rulesDir);
 }
 
 /** Resolves the required `--run-dir` against the context's root. */

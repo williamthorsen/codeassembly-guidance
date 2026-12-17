@@ -8,6 +8,8 @@ import { realExportDependencies } from '../export-tree.ts';
 export function buildContext(root: string, overrides: Partial<Omit<CommandContext, 'root'>> = {}): CommandContext {
   return {
     root,
+    home: '/nowhere-home',
+    tmpdir: '/nowhere-tmp',
     scan: {
       git: (args, root) => realExportDependencies.git(args, root),
       which: () => {},
