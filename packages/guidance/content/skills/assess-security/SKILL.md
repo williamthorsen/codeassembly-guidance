@@ -77,7 +77,7 @@ Halt at a checkpoint: Show the reconciled inputs and the conflicts. When `allowF
 3. `pii-scan --run-dir {run dir}`, with a `--class` per protected class.
 4. Write `flagged.txt` in the run directory: the tree-relative path of every gitleaks result inside the tree and every personal-data result, one per line, without duplicates.
 
-Read the saved results under `baseline/`. A gitleaks result in the tree is a [notification trigger](#notification-triggers); a personal-data result in a protected class is a trigger, and one outside the protected data stays a lead. Dismiss a lead only with `dispose-lead` and its reason. `clock` the end.
+Read the saved results under `baseline/`. Each entry of `baseline`'s `secrets` is a [notification trigger](#notification-triggers), whatever its disposition: An `out-of-scope` hit stays out of `flagged.txt` and stage 3, and is still reported; a personal-data result in a protected class is a trigger, and one outside the protected data stays a lead. Dismiss a lead only with `dispose-lead` and its reason. `clock` the end.
 
 ### Stage 2: Map
 
@@ -157,8 +157,8 @@ Then run {skill:review-skill-run} with `--skill assess-security --exclude "the r
 
 A notification trigger is each case that the brief's "Notification triggers" section names, found at any stage. A trigger is a finding to report, never a reason to stop, pause, or end the review:
 
-1. Append it to `notifications.md` in the run directory as `- stage {n}: {secret | credential | personal data | critical finding}, {file}:{line}, {class or item ID}`.
-2. Notify the reviewer at once with `PushNotification`, naming the stage, the kind, and the location; load the tool with ToolSearch when it is deferred. When the tool is not available, state the trigger in the chat.
+1. Append it to `notifications.md` in the run directory as `- stage {n}: {secret | credential | personal data | critical finding}, {file}:{line}, {class or item ID}`. For an entry of `secrets`, the ID is its result ID; omit `:{line}` when `startLine` is null, and follow the location with ` at {commit}`. An entry whose commit is null is a tree hit, unless its result in `baseline/gitleaks.json` has a `detail` other than `tree`: That history hit takes ` at an unknown commit`.
+2. Notify the reviewer at once with `PushNotification`, naming the stage, the kind, and the location as the record states it; load the tool with ToolSearch when it is deferred. When the tool is not available, state the trigger in the chat.
 3. Continue the run without waiting for a reply.
 
 Never write the value, in `notifications.md`, the notice, the chat, or any other output. The run waits for the reviewer only where this skill names a checkpoint: the preflight, stage 0, and stage 5.
