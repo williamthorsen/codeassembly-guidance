@@ -4,7 +4,14 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
-import { LensReportSchema, RefutationSchema, type Score, severityOf } from '../input-schemas.ts';
+import {
+  DispositionsSchema,
+  LensReportSchema,
+  RecommendationsSchema,
+  RefutationSchema,
+  type Score,
+  severityOf,
+} from '../input-schemas.ts';
 import { readInput } from '../read-input.ts';
 import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
 
@@ -63,6 +70,45 @@ describe('RefutationSchema', () => {
   });
 });
 
+describe('RecommendationsSchema and DispositionsSchema', () => {
+  it('accept entries for every row type, with a severity on `changed` only', () => {
+    const items = [
+      {
+        row: 'M01',
+        disposition: 'changed',
+        likelihood: 1,
+        impact: 3,
+        condition: 'when the user is an admin',
+        reason: 'r',
+      },
+      { row: 'U01', disposition: 'confirmed', reason: 'r' },
+      { row: 'C01', disposition: 'confirmed', reason: 'r' },
+      { row: 'G01', disposition: 'rejected', reason: 'r' },
+      { row: 'gitleaks-03', disposition: 'confirmed', reason: 'r', reviewer: 'B' },
+    ];
+
+    expect(DispositionsSchema.safeParse({ reviewer: 'A', items }).success).toBe(true);
+    expect(RecommendationsSchema.safeParse({ items: items.map(({ reviewer: _r, ...item }) => item) }).success).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ['a row named twice', [entry('M01'), entry('M01')]],
+    ['an unknown row shape', [entry('F01')]],
+    ['`changed` without a severity', [{ ...entry('M01'), disposition: 'changed' }]],
+    ['a severity without `changed`', [{ ...entry('M01'), likelihood: 1, impact: 1 }]],
+    ['an empty reason', [{ ...entry('M01'), reason: ' ' }]],
+  ])('reject %s', (_label, items) => {
+    expect(RecommendationsSchema.safeParse({ items }).success).toBe(false);
+    expect(DispositionsSchema.safeParse({ reviewer: 'A', items }).success).toBe(false);
+  });
+
+  it('requires a reviewer on the dispositions', () => {
+    expect(DispositionsSchema.safeParse({ items: [entry('M01')] }).success).toBe(false);
+  });
+});
+
 describe('readInput', () => {
   it('names the file and the failing field', () => {
     const file = path.join(makeScratchDir('security-input-'), 'report.json');
@@ -84,6 +130,11 @@ describe('readInput', () => {
 });
 
 // region | Helpers
+
+/** Builds a confirmed entry for `row`. */
+function entry(row: string): Record<string, unknown> {
+  return { row, disposition: 'confirmed', reason: 'Checked against the code.' };
+}
 
 /** Returns the report without its `filesRead` section. */
 function omitFilesRead(report: ReturnType<typeof buildLensReport>): Record<string, unknown> {
