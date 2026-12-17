@@ -117,6 +117,7 @@ describe('merge-pr contract', () => {
 
     expect(text).toContain('This step runs only when step 10 continued');
     expect(text).toContain('one that matches `^[A-Z][A-Z0-9_]+-[1-9][0-9]*$`');
+    expect(text).toContain('does not resolve to Linear, the merge also transitions that ticket at step 11');
     expect(text).toContain(
       'Skip this step silently when `effective_record.ticket_ref` from the last run of step 3 is null or is not a Jira key',
     );

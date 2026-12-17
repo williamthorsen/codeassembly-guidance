@@ -240,7 +240,7 @@ Re-run step 3 after each amendment and each override, with every override added 
 
 When the gate asks because one of these failed, do not add a line saying which: The notice, the decision, the `!` in the title, or the merge state already appears in the report.
 
-When `effective_record.ticket_ref` is a Jira key, one that matches `^[A-Z][A-Z0-9_]+-[1-9][0-9]*$`, the merge also transitions that ticket at step 11. Read the status that the transition uses before rendering:
+When `effective_record.ticket_ref` is a Jira key, one that matches `^[A-Z][A-Z0-9_]+-[1-9][0-9]*$` and that the [platform resolution cascade](../_data/ticket-source-resolution.md#platform-resolution-cascade) does not resolve to Linear, the merge also transitions that ticket at step 11. A Linear issue identifier has the same shape, so the pattern alone does not identify a Jira key. Read the status that the transition uses before rendering:
 
 ```bash
 node {harness_home_dir}/scripts/manage-jira-ticket.mjs done-status

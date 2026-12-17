@@ -30,13 +30,13 @@ Resolve the PR to review per [PR source resolution](../_data/pr-source-resolutio
 
 ### 3. Detect platform
 
-Apply the [platform resolution cascade](../_data/ticket-source-resolution.md#platform-resolution-cascade):
+Determine the platform that hosts the pull request, stopping at the first source that yields one:
 
-1. Check `.agents/preferences.yaml` → `integrations` (if exactly one is enabled, use it; if multiple, ask).
-2. Check `git remote get-url origin` (`github.com` → GitHub; `bitbucket.org` → Bitbucket).
+1. Read `scm` from the session context manifest (step 1): `"github"` or `"bitbucket"`.
+2. When `scm` is missing or names another host, check `git remote get-url origin` (`github.com` → GitHub; `bitbucket.org` → Bitbucket).
 3. Ask the user.
 
-If `<pr_id>` is a full URL, the URL host overrides the cascade: A `https://github.com/...` URL is GitHub regardless of preferences. Numeric `<pr_id>` inputs use the cascade-resolved platform.
+The tracker integrations in `.agents/preferences.yaml` do not decide this, because a tracker such as Jira or Linear does not host pull requests. If `<pr_id>` is a full URL, the URL host overrides these sources: A `https://github.com/...` URL is GitHub regardless of `scm`. A numeric `<pr_id>` uses the platform that the sources yield.
 
 ### 4. Select delegate
 
@@ -44,7 +44,7 @@ If `<pr_id>` is a full URL, the URL host overrides the cascade: A `https://githu
 | ------------------------- | -------------- |
 | `github`                  | `review-gh-pr` |
 | `bitbucket`               | `review-bb-pr` |
-| Unknown after the cascade | Ask the user   |
+| Unknown after the sources | Ask the user   |
 
 ### 5. Call delegate
 

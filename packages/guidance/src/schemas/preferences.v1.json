@@ -99,12 +99,16 @@
     },
     "integrations": {
       "type": "object",
-      "description": "Per-integration configuration. Keys are integration names (e.g., `jira`, `github`, `linear`); each integration object must declare an `enabled` boolean.",
+      "description": "Per-integration configuration. Keys are integration names (e.g., `jira`, `github`, `linear`); each integration object must declare an `enabled` boolean, and a named integration may require further keys, as `linear` requires `team`.",
       "properties": {
         "jira": {
           "type": "object",
           "description": "Jira integration configuration. Beyond `enabled`, the keys here are read by the `manage-jira-ticket` helper, which the `create-ticket` skill runs to create a Jira work item.",
           "properties": {
+            "done_status": {
+              "type": "string",
+              "description": "Status to which `manage-jira-ticket.mjs close` transitions a work item whose status category is not done, as `merge-pr` does for a Jira ticket after a merge. Defaults to `Done`."
+            },
             "enabled": {
               "type": "boolean",
               "description": "Whether the integration is enabled."
@@ -130,6 +134,22 @@
             }
           },
           "required": ["enabled"]
+        },
+        "linear": {
+          "type": "object",
+          "description": "Linear integration configuration, read by `ticket-source-resolution` to resolve and read the project's tickets as Linear issues.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether the integration is enabled."
+            },
+            "team": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Key of the Linear team that owns the project's issues, the prefix of their identifiers (e.g., `ABC` for `ABC-123`). Several repositories may name the same team."
+            }
+          },
+          "required": ["enabled", "team"]
         }
       },
       "additionalProperties": {

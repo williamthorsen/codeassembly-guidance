@@ -37,6 +37,19 @@ describe(validatePreferences, () => {
     ]);
   });
 
+  it('accepts a Linear integration that names its team and a Jira `done_status`', () => {
+    const document = {
+      integrations: { jira: { enabled: false, done_status: 'Closed' }, linear: { enabled: true, team: 'ABC' } },
+    };
+    expect(validatePreferences(document, preferencesSchema)).toEqual([]);
+  });
+
+  it('reports an enabled Linear integration without a team as an error', () => {
+    expect(
+      validatePreferences({ integrations: { linear: { enabled: true } } }, preferencesSchema).map(formatFinding),
+    ).toEqual(["error integrations.linear: missing required key 'team'"]);
+  });
+
   it('reports a known key with an invalid value as an error', () => {
     expect(validatePreferences({ project: { maturity: 'prod' } }, preferencesSchema).map(formatFinding)).toEqual([
       'error project.maturity: must be one of "exploration", "hobby", "early", "production" (got "prod")',
