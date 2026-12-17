@@ -260,6 +260,7 @@ function numberUntraced(reports: readonly NamedLensReport[], itemOf: ReadonlyMap
       line: flow.line,
       description: flow.description,
       items: [...new Set(flow.findings.map((id) => itemOf.get(`${name}/${id}`)).filter(isDefined))],
+      closableByRead: flow.closableByRead,
     }));
 }
 

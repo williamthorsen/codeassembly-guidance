@@ -26,11 +26,22 @@ export type FlagName =
   | 'run-dir'
   | 'scope'
   | 'semgrep-config'
+  | 'sensitive'
   | 'stage'
   | 'to'
-  | 'tool';
+  | 'tool'
+  | 'unread-reason';
 
-const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['class', 'exclude', 'join', 'keep-apart', 'scope', 'tool']);
+const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set([
+  'class',
+  'exclude',
+  'join',
+  'keep-apart',
+  'scope',
+  'sensitive',
+  'tool',
+  'unread-reason',
+]);
 
 const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'allow-fetch', takesValue: false },
@@ -52,9 +63,11 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'run-dir', takesValue: true },
   { name: 'scope', takesValue: true },
   { name: 'semgrep-config', takesValue: true },
+  { name: 'sensitive', takesValue: true },
   { name: 'stage', takesValue: true },
   { name: 'to', takesValue: true },
   { name: 'tool', takesValue: true },
+  { name: 'unread-reason', takesValue: true },
 ];
 
 /** Parsed flags: every value of each flag in the order given. */

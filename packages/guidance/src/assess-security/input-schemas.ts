@@ -45,6 +45,9 @@ export const LensReportSchema = z
         line: z.number().int().positive().nullable(),
         description: z.string().min(1),
         findings: z.array(z.string().min(1)),
+        closableByRead: z
+          .boolean()
+          .describe('Whether reading named files that the agent did not read would let the trace continue to its end.'),
       }),
     ),
     filesRead: z.array(z.string().min(1)),
@@ -79,7 +82,7 @@ export const RefutationSchema = z.strictObject({
     z.strictObject({
       item: z.string().regex(/^M\d{2,}$/),
       verdict: z.enum(['upheld', 'disputed']),
-      argument: z.string().min(1),
+      argument: z.string().min(1).describe('The argument against the finding, in one clause.'),
       fromMemory: z.boolean(),
       likelihood: ScoreSchema,
       impact: ScoreSchema,
@@ -88,16 +91,63 @@ export const RefutationSchema = z.strictObject({
   ),
 });
 
+export const QUEUE_DISPOSITIONS = ['confirmed', 'rejected', 'changed'] as const;
+
+/** A queue row's ID: a merged item, an untraced flow, sensitive code, a coverage group, or a saved scanner result. */
+export const RowIdSchema = z
+  .string()
+  .regex(/^(?:[MUCG]\d{2,}|[a-z][a-z-]*-\d{2,})$/)
+  .describe('The ID of a row of queue.json.');
+
+/** One entry of the recommendations or the dispositions: a row's disposition, its reason, and a changed severity. */
+export const QueueEntrySchema = z.strictObject({
+  row: RowIdSchema,
+  disposition: z
+    .enum(QUEUE_DISPOSITIONS)
+    .describe('`changed` applies to a finding row only, and changes its severity to likelihood × impact.'),
+  likelihood: ScoreSchema.optional(),
+  impact: ScoreSchema.optional(),
+  condition: z.string().min(1).nullable().optional(),
+  reason: z.string().trim().min(1),
+});
+
+/** The run's recommended disposition of each queue row, `recommendations.json` in the run directory. */
+export const RecommendationsSchema = z
+  .strictObject({ items: z.array(QueueEntrySchema) })
+  .superRefine((file, context) => {
+    checkEntries(file.items, context);
+  });
+
+/** The reviewer's disposition of each queue row, `dispositions.json` in the run directory. */
+export const DispositionsSchema = z
+  .strictObject({
+    reviewer: z.string().trim().min(1),
+    items: z.array(
+      QueueEntrySchema.extend({
+        reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this row."),
+      }),
+    ),
+  })
+  .superRefine((file, context) => {
+    checkEntries(file.items, context);
+  });
+
 /** The schema of each kind of file that `schema` prints and `validate` checks. */
 export const INPUT_KINDS = {
+  dispositions: DispositionsSchema,
   'lens-report': LensReportSchema,
+  recommendations: RecommendationsSchema,
   refutation: RefutationSchema,
 } as const;
 
 export type Confidence = (typeof CONFIDENCES)[number];
+export type Dispositions = z.infer<typeof DispositionsSchema>;
 export type InputKind = keyof typeof INPUT_KINDS;
 export type LensFinding = z.infer<typeof FindingSchema>;
 export type LensReport = z.infer<typeof LensReportSchema>;
+export type QueueDisposition = (typeof QUEUE_DISPOSITIONS)[number];
+export type QueueEntry = z.infer<typeof QueueEntrySchema>;
+export type Recommendations = z.infer<typeof RecommendationsSchema>;
 export type Refutation = z.infer<typeof RefutationSchema>;
 export type Score = z.infer<typeof ScoreSchema>;
 export type Severity = (typeof SEVERITIES)[number];
@@ -115,3 +165,27 @@ export function severityOf(likelihood: Score, impact: Score): Severity {
   if (product >= 3) return 'medium';
   return 'low';
 }
+
+// region | Helpers
+
+/** Refuses a row named twice, and a severity given without `changed` or `changed` without a full severity. */
+function checkEntries(entries: readonly QueueEntry[], context: z.RefinementCtx): void {
+  const rows = new Set<string>();
+  for (const [index, entry] of entries.entries()) {
+    if (rows.has(entry.row)) {
+      context.addIssue({ code: 'custom', path: ['items', index, 'row'], message: `duplicate row ${entry.row}` });
+    }
+    rows.add(entry.row);
+    const hasSeverity = entry.likelihood !== undefined && entry.impact !== undefined;
+    const hasAnySeverity =
+      entry.likelihood !== undefined || entry.impact !== undefined || entry.condition !== undefined;
+    if (entry.disposition === 'changed' && !hasSeverity) {
+      context.addIssue({ code: 'custom', path: ['items', index], message: '`changed` needs likelihood and impact' });
+    }
+    if (entry.disposition !== 'changed' && hasAnySeverity) {
+      context.addIssue({ code: 'custom', path: ['items', index], message: 'only `changed` takes a severity' });
+    }
+  }
+}
+
+// endregion | Helpers

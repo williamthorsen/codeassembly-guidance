@@ -22,7 +22,15 @@ const REPORTS = {
       buildFinding({ id: 'F01', condition: 'when the victim is an admin', confidence: 'medium' }),
       buildFinding({ id: 'F02', entry: 'A05', file: 'app/db.ts', startLine: 3, endLine: null }),
     ],
-    notTraced: [{ file: 'app/queue.ts', line: 8, description: 'The job leaves the process.', findings: ['F01'] }],
+    notTraced: [
+      {
+        file: 'app/queue.ts',
+        line: 8,
+        description: 'The job leaves the process.',
+        findings: ['F01'],
+        closableByRead: true,
+      },
+    ],
   }),
 };
 
@@ -94,6 +102,7 @@ describe('merge', () => {
         line: 8,
         description: 'The job leaves the process.',
         items: ['M02'],
+        closableByRead: true,
       },
     ]);
     expect(readRunRecord(runDir).merge).toEqual({

@@ -63,11 +63,14 @@ describe('runCli', () => {
 });
 
 describe('schema', () => {
-  it.each(['lens-report', 'refutation'])('prints the JSON Schema of a %s', (kind) => {
-    const result = runCli(['schema', '--kind', kind], buildContext('/nowhere'));
+  it.each(['dispositions', 'lens-report', 'recommendations', 'refutation'])(
+    'prints the JSON Schema of a %s',
+    (kind) => {
+      const result = runCli(['schema', '--kind', kind], buildContext('/nowhere'));
 
-    expect(result).toMatchObject({ ok: true, kind, schema: { type: 'object', additionalProperties: false } });
-  });
+      expect(result).toMatchObject({ ok: true, kind, schema: { type: 'object', additionalProperties: false } });
+    },
+  );
 
   it('lists every section of a lens report as required', () => {
     const result = runCli(['schema', '--kind', 'lens-report'], buildContext('/nowhere'));
