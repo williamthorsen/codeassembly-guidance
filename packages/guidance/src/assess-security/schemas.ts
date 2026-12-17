@@ -187,6 +187,7 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
     files: z.array(z.string().min(1)).min(1),
     items: z.array(z.string().min(1)),
     reports: z.array(z.string().min(1)),
+    reading: z.string().min(1).nullable().optional().describe("The run's reading note; absent from an earlier queue."),
     recommendation: RecommendationSchema,
   }),
   z.strictObject({

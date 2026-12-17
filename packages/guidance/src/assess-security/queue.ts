@@ -1,6 +1,12 @@
 /** The stage 5 review queue: its rows, one type per human-review trigger, and their Markdown rendering. */
 import { CommandError } from './command-error.ts';
-import { type QueueEntry, type Recommendations, type Refutation, severityOf } from './input-schemas.ts';
+import {
+  type QueueEntry,
+  type ReadingNote,
+  type Recommendations,
+  type Refutation,
+  severityOf,
+} from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
 import { formatEntry, formatLocation, formatSeverity, renderTable } from './markdown.ts';
 import {
@@ -75,13 +81,20 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
   ];
   const entries = inputs.recommendations?.items ?? [];
   checkEntries(entries, rows, 'recommendations.json');
+  const notes = inputs.recommendations?.reading ?? [];
+  checkReadingRows(notes, rows);
   const recommendationOf = new Map(entries.map(({ row, ...entry }) => [row, entry]));
+  const noteOf = new Map(notes.map(({ row, note }) => [row, note]));
   return {
     commit: inputs.exported.commit,
     briefVersion: inputs.briefVersion,
     purpose: inputs.purpose,
     ...(inputs.readingDepth !== undefined && { readingDepth: inputs.readingDepth }),
-    rows: rows.map((row) => ({ ...row, recommendation: recommendationOf.get(row.id) ?? null })),
+    rows: rows.map((row) =>
+      row.type === 'sensitive-code'
+        ? { ...row, reading: noteOf.get(row.id) ?? null }
+        : { ...row, recommendation: recommendationOf.get(row.id) ?? null },
+    ),
   };
 }
 
@@ -194,8 +207,17 @@ function buildSensitiveRow(sensitivePath: string, index: number, inputs: QueueIn
     reports: inputs.reports
       .filter(({ report }) => report.filesRead.some((file) => fileSet.has(file)))
       .map(({ name }) => name),
+    reading: null,
     recommendation: null,
   };
+}
+
+/** Refuses a reading note for a row that the queue does not contain. */
+function checkReadingRows(notes: readonly ReadingNote[], rows: readonly QueueRow[]): void {
+  const ids = new Set(rows.map((row) => row.id));
+  for (const { row } of notes) {
+    if (!ids.has(row)) throw new CommandError('invalid-input', `recommendations.json: the queue has no row ${row}`);
+  }
 }
 
 /** Formats a recorded reading depth for the queue's header, as `, reading depth: {depth} ({reason})`. */
@@ -281,7 +303,7 @@ function renderSection(rows: readonly QueueRow[]): string {
       );
     case 'sensitive-code':
       return renderTable(
-        ['Row', 'Code', 'Files', 'Findings', 'Read by', 'Recommendation'],
+        ['Row', 'Code', 'Files', 'Findings', 'Read by', 'Reading note'],
         rows.flatMap((row) =>
           row.type === 'sensitive-code'
             ? [
@@ -291,7 +313,7 @@ function renderSection(rows: readonly QueueRow[]): string {
                   String(row.files.length),
                   row.items.join(', ') || '—',
                   row.reports.join(', ') || 'no lens report',
-                  formatEntry(row.recommendation),
+                  row.reading ?? '—',
                 ],
               ]
             : [],

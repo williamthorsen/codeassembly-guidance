@@ -44,6 +44,27 @@ describe('report', () => {
     expect(readRunRecord(runDir).report).toBeUndefined();
   });
 
+  it('holds a sensitive-code row that has a reading note until the reviewer disposes of it by ID', () => {
+    const runDir = queueRun({
+      recommendations: DISPOSITIONS.filter(({ row }) => row !== 'C01').map(({ reviewer: _r, ...entry }) => entry),
+      reading: [{ row: 'C01', note: 'Read the session cookie.' }],
+    });
+    const asRecommended = DISPOSITIONS.filter(({ row }) => row !== 'C01');
+    writeDispositions(runDir, asRecommended);
+
+    expect(runCli(['report', '--run-dir', runDir], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'undisposed-items',
+      rows: ['C01'],
+    });
+
+    writeDispositions(runDir, DISPOSITIONS);
+
+    expect(runCli(['report', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true });
+    const c01 = readRunRecord(runDir).report?.dispositions.find(({ row }) => row === 'C01');
+    expect(c01).toMatchObject({ disposition: 'confirmed', acceptedRecommendation: null });
+  });
+
   it('records each disposition with its reviewer, resolved severity, and whether it followed the recommendation', () => {
     const runDir = queueRun({
       recommendations: [
@@ -169,17 +190,21 @@ describe('report', () => {
 
 // region | Helpers
 
-/** Builds a run, a rehearsal unless the options say otherwise, and its queue, with any recommendations given. */
+/**
+ * Builds a run, a rehearsal unless the options say otherwise, and its queue, with any recommendations and reading notes
+ * given.
+ */
 function queueRun(
   options: {
     recommendations?: ReadonlyArray<Record<string, unknown>>;
+    reading?: ReadonlyArray<Record<string, unknown>>;
     run?: Parameters<typeof buildReviewedRun>[0];
   } = {},
 ): string {
-  const { recommendations = [], run = {} } = options;
+  const { recommendations = [], reading, run = {} } = options;
   const runDir = buildReviewedRun(run);
-  if (recommendations.length > 0) {
-    writeFileSync(path.join(runDir, 'recommendations.json'), JSON.stringify({ items: recommendations }));
+  if (recommendations.length > 0 || reading !== undefined) {
+    writeFileSync(path.join(runDir, 'recommendations.json'), JSON.stringify({ items: recommendations, reading }));
   }
   const flags = ['--sensitive', 'app/auth', '--unread-reason', 'scripts=Out of time.'];
   const result = runCli(['queue', '--run-dir', runDir, ...flags], CONTEXT);

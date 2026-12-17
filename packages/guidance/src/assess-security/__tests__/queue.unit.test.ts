@@ -144,15 +144,39 @@ describe('queue', () => {
   it('replaces the queue on a second run, keeping the row IDs', () => {
     const runDir = buildReviewedRun();
     runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
-    writeRecommendations(runDir, [{ row: 'C01', disposition: 'confirmed', reason: 'Reviewed.' }]);
+    writeRecommendations(runDir, [{ row: 'U01', disposition: 'rejected', reason: 'Trace it.' }]);
 
     expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
       ok: true,
       recommended: 1,
     });
-    expect(readQueue(runDir).rows.find((row) => row.id === 'C01')?.recommendation).toEqual({
-      disposition: 'confirmed',
-      reason: 'Reviewed.',
+    expect(readQueue(runDir).rows.find((row) => row.id === 'U01')?.recommendation).toEqual({
+      disposition: 'rejected',
+      reason: 'Trace it.',
+    });
+  });
+
+  it('puts each reading note on its sensitive-code row, without a recommendation', () => {
+    const runDir = buildReviewedRun();
+    writeRecommendations(runDir, [], [{ row: 'C01', note: 'M01 is in the session cookie; read its flags.' }]);
+
+    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+      ok: true,
+      recommended: 0,
+    });
+    expect(readQueue(runDir).rows.find((row) => row.id === 'C01')).toMatchObject({
+      reading: 'M01 is in the session cookie; read its flags.',
+      recommendation: null,
+    });
+  });
+
+  it('refuses a reading note for a row that the queue does not contain', () => {
+    const runDir = buildReviewedRun();
+    writeRecommendations(runDir, [], [{ row: 'C02', note: 'n' }]);
+
+    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
     });
   });
 
@@ -188,6 +212,7 @@ describe('queue', () => {
       { row: 'U01', disposition: 'changed', likelihood: 1, impact: 1, reason: 'x' },
     ],
     ['`confirmed` on an item with two severities', { row: 'M03', disposition: 'confirmed', reason: 'x' }],
+    ['`confirmed` on sensitive code', { row: 'C01', disposition: 'confirmed', reason: 'x' }],
   ])('refuses a recommendation for %s', (_label, entry) => {
     const runDir = buildReviewedRun();
     writeRecommendations(runDir, [entry]);
@@ -220,9 +245,13 @@ function readQueue(runDir: string): ReturnType<typeof QueueFileSchema.parse> {
   return QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
 }
 
-/** Writes `recommendations.json` with the entries. */
-function writeRecommendations(runDir: string, items: ReadonlyArray<Record<string, unknown>>): void {
-  writeFileSync(path.join(runDir, 'recommendations.json'), JSON.stringify({ items }));
+/** Writes `recommendations.json` with the entries and any reading notes. */
+function writeRecommendations(
+  runDir: string,
+  items: ReadonlyArray<Record<string, unknown>>,
+  reading?: ReadonlyArray<Record<string, unknown>>,
+): void {
+  writeFileSync(path.join(runDir, 'recommendations.json'), JSON.stringify({ items, reading }));
 }
 
 // endregion | Helpers
