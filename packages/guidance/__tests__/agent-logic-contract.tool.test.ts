@@ -22,6 +22,19 @@ const PACKAGE_ROOT = path.resolve(import.meta.dirname, '..');
 const PROMPT_PATH = path.join(FIXTURES_DIR, 'prompt.md');
 const SKILL_PATH = path.join(PACKAGE_ROOT, 'content', 'skills', 'convert-agent-prompt', 'SKILL.md');
 
+// The fields of the output config that the skill's report reads; every other field is left unchecked.
+const transitionSchema = z.object({ meta: z.object({ inferred: z.boolean().optional() }).optional() });
+const outputConfigSchema = z.object({
+  meta: z.object({ ambient: z.unknown(), unconverted: z.unknown() }),
+  states: z.record(
+    z.string(),
+    z.object({
+      always: z.array(transitionSchema).optional(),
+      on: z.record(z.string(), z.array(transitionSchema)).optional(),
+    }),
+  ),
+});
+
 const binPath = resolveAgentLogicBin();
 
 describe('codeassembly-agent-logic contract of the convert-agent-prompt skill', () => {
@@ -66,6 +79,23 @@ describe('codeassembly-agent-logic contract of the convert-agent-prompt skill', 
 
       expect(convert('draft.valid.json', outputPath).status, '`convert` exit code 0').toBe(0);
       expect(existsSync(outputPath)).toBe(true);
+    });
+
+    it('writes the output fields that the skill reports from', () => {
+      const outputPath = path.join(scratch, 'out.json');
+      convert('draft.valid.json', outputPath);
+      const output = outputConfigSchema.parse(JSON.parse(readFileSync(outputPath, 'utf8')));
+      const transitions = Object.values(output.states).flatMap((state) => [
+        ...Object.values(state.on ?? {}).flat(),
+        ...(state.always ?? []),
+      ]);
+
+      expect(Array.isArray(output.meta.unconverted), 'the output no longer has `meta.unconverted`').toBe(true);
+      expect(Array.isArray(output.meta.ambient), 'the output no longer has `meta.ambient`').toBe(true);
+      expect(
+        transitions.some((transition) => transition.meta?.inferred === true),
+        'no transition of the output has `meta.inferred`',
+      ).toBe(true);
     });
 
     it('exits 1 and writes the problems file for a draft with problems', () => {
