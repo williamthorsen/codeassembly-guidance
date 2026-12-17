@@ -13,7 +13,13 @@ import { readAllFiles } from '../test-utils/read-all-files.ts';
 import { FIXTURE_ROOT, PLANTED_VALUES } from '../test-utils/scanner-fixtures.ts';
 
 const PLANTED_PERSONAL_DATA = ['jane.doe@example.org', '+1 (604) 555-0147', '4111 1111 1111 1111', '81.2.69.160'];
-const PLANTED_PASSWORD = 'hunter2-plain-yaml';
+const PLANTED_UNQUOTED = [
+  'hunter2-plain-yaml',
+  'key-3ax6xnjp29jd6fds4gc373sgvjxteol0',
+  'q7vn2kd9w3mx8pzr5tl1yb4hc6fj0sa2',
+  's3cr3tpassw0rd',
+  'curl-pass-17',
+];
 
 describe('every command', () => {
   it('prints and saves none of the planted secrets, personal data, or author details', () => {
@@ -51,7 +57,7 @@ describe('every command', () => {
       'phone',
     ]);
     const written = [...outputs.map((output) => JSON.stringify(output)), ...readAllFiles(runDir)].join('\n');
-    for (const value of [...PLANTED_VALUES, ...PLANTED_PERSONAL_DATA, PLANTED_PASSWORD]) {
+    for (const value of [...PLANTED_VALUES, ...PLANTED_PERSONAL_DATA, ...PLANTED_UNQUOTED]) {
       expect(written).not.toContain(value);
     }
   });
@@ -85,13 +91,20 @@ function recordExport(runDir: string, tree: string): void {
 /** Writes an exported tree that contains planted secrets, quoted and unquoted, and each class of personal data. */
 function writeTree(tree: string): string {
   mkdirSync(path.join(tree, 'app'), { recursive: true });
-  writeFileSync(path.join(tree, 'app', '.env.example'), `AWS_SECRET_ACCESS_KEY=${PLANTED_VALUES[4] ?? ''}\n`);
+  const environment = [
+    `AWS_SECRET_ACCESS_KEY=${PLANTED_VALUES[4] ?? ''}`,
+    `MAILGUN_KEY=${PLANTED_UNQUOTED[1] ?? ''}`,
+    `ENCRYPTION_KEY=${PLANTED_UNQUOTED[2] ?? ''}`,
+    `MYSQL_ROOT_PW=${PLANTED_UNQUOTED[3] ?? ''}`,
+    `# curl -u admin:${PLANTED_UNQUOTED[4] ?? ''} https://example.com/api`,
+  ];
+  writeFileSync(path.join(tree, 'app', '.env.example'), `${environment.join('\n')}\n`);
   writeFileSync(path.join(tree, 'app', 'Dockerfile'), 'FROM node:latest\n');
   writeFileSync(path.join(tree, 'app', 'config.js'), `const api_key = "${PLANTED_VALUES[3] ?? ''}";\n`);
   writeFileSync(path.join(tree, 'app', 'contacts.txt'), `${PLANTED_PERSONAL_DATA.join('\n')}\n`);
   writeFileSync(path.join(tree, 'app', 'package-lock.json'), '{}\n');
   writeFileSync(path.join(tree, 'app', 'run.js'), 'eval(input);\n');
-  writeFileSync(path.join(tree, 'app', 'settings.yml'), `database:\n  password: ${PLANTED_PASSWORD}\n`);
+  writeFileSync(path.join(tree, 'app', 'settings.yml'), `database:\n  password: ${PLANTED_UNQUOTED[0] ?? ''}\n`);
   return tree;
 }
 

@@ -18,7 +18,7 @@ import { runBaseline, saveResults } from './baseline.ts';
 import { CommandError } from './command-error.ts';
 import { disposeLead } from './dispose.ts';
 import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
-import { showMasked } from './masked-view.ts';
+import { findFlaggedLines, showMasked } from './masked-view.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
 import { readRunRecord, stampStage, updateRunRecord } from './run-record.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
@@ -251,7 +251,7 @@ function runPiiScan(flags: ParsedFlags, context: CommandContext): CommandResult 
   return { ok: true, results: scan.findings.length, counts, output };
 }
 
-/** Prints a range of lines of an exported file with its literals and personal data masked. */
+/** Prints a range of lines of an exported file with its literals, secrets, and personal data masked. */
 function runShow(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = resolveRunDir(flags, context);
   const record = readRunRecord(runDir);
@@ -260,7 +260,8 @@ function runShow(flags: ParsedFlags, context: CommandContext): CommandResult {
   }
   const from = parseLineNumber(flags, 'from') ?? 1;
   const to = parseLineNumber(flags, 'to');
-  return { ok: true, ...showMasked(record.export, readRequired(flags, 'file'), from, to) };
+  const flagged = findFlaggedLines(runDir, record);
+  return { ok: true, ...showMasked(record.export, readRequired(flags, 'file'), from, to, flagged) };
 }
 
 // region | Helpers

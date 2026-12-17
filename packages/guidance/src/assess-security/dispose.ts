@@ -26,13 +26,9 @@ export function disposeLead(runDir: string, record: RunRecord, id: string, reaso
   throw new CommandError('invalid-args', `no saved result has the ID ${id}`);
 }
 
-// region | Helpers
-
 /** Reads and validates a results file. */
-function readResults(file: string): ResultsFile {
+export function readResults(file: string): ResultsFile {
   const parsed = ResultsFileSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')));
   if (!parsed.success) throw new CommandError('invalid-results', `${file} does not match the results schema`);
   return parsed.data;
 }
-
-// endregion | Helpers

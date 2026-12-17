@@ -31,6 +31,11 @@ describe('maskSource', () => {
       'DATABASE_URL=postgres://admin:hunter2@db.internal/app',
       'DATABASE_URL=postgres://«userinfo»@db.internal/app',
     ],
+    ['a value of a key named by a `key` segment', 'MAILGUN_KEY=key-3ax6xnjp29', 'MAILGUN_KEY=«value:14»'],
+    ['a value of a key named by a `pw` segment', 'MYSQL_ROOT_PW=s3cr3tpassw0rd', 'MYSQL_ROOT_PW=«value:14»'],
+    ['a single-case token with digits', 'seed q7vn2kd9w3mx8pzr5tl1yb4hc6fj0sa2', 'seed «token:32»'],
+    ['the credentials of a `-u` option', 'curl -u admin:hunter2 https://x.test', 'curl -u «userinfo» https://x.test'],
+    ['the credentials of a `--user` option', 'curl --user=admin:hunter2 x.test', 'curl --user=«userinfo» x.test'],
   ])('masks %s', (_label, line, expected) => {
     expect(maskSource(line)).toEqual([expected]);
   });
@@ -39,6 +44,7 @@ describe('maskSource', () => {
     ['a comparison with a secret-named variable', 'if (token === undefined) return;'],
     ['a long identifier without digits', 'const context = buildScanContextFromOptions(options);'],
     ['a lowercase path with digits', '// see packages/guidance/src/v2/assess-security-scanners'],
+    ['a name that ends in `key` without a separator', 'monkey: banana'],
   ])('leaves %s readable', (_label, line) => {
     expect(maskSource(line)).toEqual([line]);
   });
@@ -47,6 +53,12 @@ describe('maskSource', () => {
     const content = ['const body = `', `  token: ${SECRET}`, '`;', 'call(1);', ''].join('\n');
 
     expect(maskSource(content)).toEqual(['const body = `', '«str:39»', '`;', 'call(1);']);
+  });
+
+  it('masks each flagged line whole and keeps tracking literals through it', () => {
+    const content = ['a = 1', 'b = `', 'TOKEN_LIKE value', '`', 'c = 3'].join('\n');
+
+    expect(maskSource(content, new Set([1, 3]))).toEqual(['«flagged:5»', 'b = `', '«flagged:16»', '`', 'c = 3']);
   });
 
   it('masks a triple-quoted literal across lines', () => {
@@ -72,6 +84,25 @@ describe('show', () => {
       lines: [
         { number: 2, text: 'const key = "«str:6»";' },
         { number: 3, text: 'third' },
+      ],
+    });
+  });
+
+  it('masks each line that a saved gitleaks tree result flags, and only in its file', () => {
+    const runDir = prepareRun(['plain = 1', 'ENCRYPTION_SALT=lowercaseonly', 'plain = 3'].join('\n'));
+    saveGitleaksResults(runDir, [
+      { file: 'src/app.ts', startLine: 2, endLine: 2, detail: 'tree' },
+      { file: 'src/app.ts', startLine: 3, endLine: 3, detail: null },
+      { file: 'src/other.ts', startLine: 1, endLine: 1, detail: 'tree' },
+    ]);
+
+    const result = runCli(['show', '--run-dir', runDir, '--file', 'src/app.ts'], buildContext('/nowhere'));
+
+    expect(result).toMatchObject({
+      lines: [
+        { number: 1, text: 'plain = 1' },
+        { number: 2, text: '«flagged:29»' },
+        { number: 3, text: 'plain = 3' },
       ],
     });
   });
@@ -149,6 +180,44 @@ function prepareRun(content: string): string {
     },
   }));
   return runDir;
+}
+
+/** Saves gitleaks results with the given locations and records them in the run record's baseline. */
+function saveGitleaksResults(
+  runDir: string,
+  locations: { file: string; startLine: number; endLine: number; detail: string | null }[],
+): void {
+  const results = locations.map((location, index) => ({
+    id: `gitleaks-${String(index + 1).padStart(2, '0')}`,
+    tool: 'gitleaks',
+    rule: 'generic-api-key',
+    commit: null,
+    reference: null,
+    severity: null,
+    disposition: 'lead',
+    reason: null,
+    ...location,
+  }));
+  mkdirSync(path.join(runDir, 'baseline'), { recursive: true });
+  writeFileSync(path.join(runDir, 'baseline', 'gitleaks.json'), JSON.stringify({ tool: 'gitleaks', results }));
+  updateRunRecord(runDir, (record) => ({
+    ...record,
+    baseline: {
+      tools: [
+        {
+          name: 'gitleaks',
+          version: '8.0.0',
+          route: 'local',
+          commands: ['gitleaks dir'],
+          status: 'ran',
+          reason: null,
+          detail: null,
+          results: results.length,
+          output: 'baseline/gitleaks.json',
+        },
+      ],
+    },
+  }));
 }
 
 // endregion | Helpers
