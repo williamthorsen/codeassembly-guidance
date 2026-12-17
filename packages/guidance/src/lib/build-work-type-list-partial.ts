@@ -29,7 +29,8 @@ export function buildWorkTypeListPartial(taxonomy: CanonicalTaxonomy = CANONICAL
       throw new Error(`Tier "${tier}" does not have a description in build-work-type-list-partial.ts.`);
     }
     lines.push('', `### ${capitalize(tier)} tier`, '', description, '');
-    for (const entry of taxonomy.types.filter((type) => type.tier === tier)) {
+    for (const entry of taxonomy.types) {
+      if (entry.tier !== tier) continue;
       const marker = entry.breakingPolicy === 'optional' ? ', **`!` allowed**' : '';
       lines.push(`- \`${entry.key}\` (${entry.emoji} ${entry.label}${marker}): ${entry.description}`);
     }
