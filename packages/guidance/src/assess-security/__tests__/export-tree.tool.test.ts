@@ -60,12 +60,15 @@ describe('export', () => {
         'app/fixtures/**',
         '--exclude',
         '**/*.generated.ts',
+        '--purpose',
+        'rehearsal',
       ],
       buildContext(scratch),
     );
 
     const head = git('rev-parse', 'HEAD').trim();
-    expect(result).toEqual({ ok: true, commit: head, out, files: 1 });
+    expect(result).toEqual({ ok: true, commit: head, out, files: 1, purpose: 'rehearsal' });
+    expect(readRunRecord(runDir).purpose).toBe('rehearsal');
     expect(readRunRecord(runDir).export).toEqual({
       commit: head,
       root: repo,
@@ -80,7 +83,17 @@ describe('export', () => {
     const out = path.join(scratch, 'tree');
     mkdirSync(out);
     writeFileSync(path.join(out, 'stale.ts'), '');
-    const base = ['export', '--run-dir', path.join(scratch, 'run'), '--root', repo, '--scope', 'app'];
+    const base = [
+      'export',
+      '--run-dir',
+      path.join(scratch, 'run'),
+      '--root',
+      repo,
+      '--scope',
+      'app',
+      '--purpose',
+      'review',
+    ];
 
     expect(runCli([...base, '--commit', 'HEAD', '--out', out], buildContext(scratch))).toMatchObject({
       ok: false,
@@ -92,7 +105,17 @@ describe('export', () => {
   });
 
   it('refuses a scope path that leaves the repository', () => {
-    const argv = ['export', '--run-dir', path.join(scratch, 'run'), '--root', repo, '--commit', 'HEAD'];
+    const argv = [
+      'export',
+      '--run-dir',
+      path.join(scratch, 'run'),
+      '--root',
+      repo,
+      '--commit',
+      'HEAD',
+      '--purpose',
+      'review',
+    ];
 
     expect(
       runCli([...argv, '--out', path.join(scratch, 'tree'), '--scope', '../elsewhere'], buildContext(scratch)),

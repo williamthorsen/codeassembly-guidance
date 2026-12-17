@@ -1,0 +1,277 @@
+import path from 'node:path';
+
+import { CommandError } from './command-error.ts';
+import { readResults } from './dispose.ts';
+import { type Confidence, type LensFinding, severityOf } from './input-schemas.ts';
+import type { NamedLensReport } from './lens-reports.ts';
+import type { MergedFile, MergedItem, RunRecord, UntracedFlow } from './schemas.ts';
+
+/** The groups of finding references that `--join` and `--keep-apart` name. */
+export interface MergeDecisions {
+  join: string[][];
+  keepApart: string[][];
+}
+
+/** The leads that the lens reports dismiss: those to mark as dismissed, and those that already had a disposition. */
+export interface DismissalPlan {
+  dismiss: Array<{ id: string; reason: string }>;
+  skipped: string[];
+}
+
+/**
+ * Joins the findings that report one flaw at one location into merged items and numbers the untraced flows. Every pair
+ * of findings whose locations overlap must be decided by the groups in `decisions`; any undecided pair fails the merge
+ * with `undecided-overlaps`, whose `groups` list the undecided findings by connected group.
+ */
+export function mergeFindings(reports: readonly NamedLensReport[], decisions: MergeDecisions): MergedFile {
+  const sources = listSources(reports);
+  const byReference = new Map(sources.map((source) => [source.reference, source]));
+  checkDecisions(decisions, byReference);
+  const joinGroupOf = new Map(decisions.join.flatMap((group, index) => group.map((reference) => [reference, index])));
+  const keptApart = new Set(decisions.keepApart.flatMap((group) => listPairs(group).map(([a, b]) => pairKey(a, b))));
+  const undecided = listPairs(sources).filter(
+    ([a, b]) =>
+      overlaps(a.finding, b.finding) &&
+      !isJoined(joinGroupOf.get(a.reference), joinGroupOf.get(b.reference)) &&
+      !keptApart.has(pairKey(a.reference, b.reference)),
+  );
+  if (undecided.length > 0) {
+    throw new CommandError(
+      'undecided-overlaps',
+      'findings at overlapping locations need --join or --keep-apart before they can be merged',
+      { groups: groupConnected(undecided).map((group) => group.map((source) => describeSource(source))) },
+    );
+  }
+  const joined = decisions.join.map((group) => group.map((reference) => byReference.get(reference)).filter(isDefined));
+  const singles = sources.filter((source) => !joinGroupOf.has(source.reference)).map((source) => [source]);
+  const items = [...joined, ...singles]
+    .map((group) => buildItem(group.toSorted((a, b) => a.order - b.order)))
+    .toSorted(compareItems)
+    .map((item, index) => ({ ...item, id: `M${String(index + 1).padStart(2, '0')}` }));
+  const itemOf = new Map(items.flatMap((item) => item.sources.map((reference) => [reference, item.id])));
+  return { items, untraced: numberUntraced(reports, itemOf), decisions };
+}
+
+/**
+ * Collects the leads that the reports dismiss, with each report's reason, and checks each against the saved baseline
+ * results: An unknown ID is `invalid-input`, and a result that already has a disposition other than `lead` is skipped.
+ */
+export function planDismissals(runDir: string, record: RunRecord, reports: readonly NamedLensReport[]): DismissalPlan {
+  const reasons = new Map<string, string[]>();
+  for (const { name, report } of reports) {
+    for (const lead of report.dismissedLeads) {
+      reasons.set(lead.id, [...(reasons.get(lead.id) ?? []), `${name}: ${lead.reason}`]);
+    }
+  }
+  const saved = new Map(
+    (record.baseline?.tools ?? [])
+      .flatMap((tool) => (tool.output === null ? [] : readResults(path.join(runDir, tool.output)).results))
+      .map((result) => [result.id, result]),
+  );
+  const plan: DismissalPlan = { dismiss: [], skipped: [] };
+  for (const [id, leadReasons] of reasons) {
+    const result = saved.get(id);
+    if (result === undefined)
+      throw new CommandError('invalid-input', `a lens report dismisses ${id}, which no saved result has`);
+    if (result.disposition === 'lead') plan.dismiss.push({ id, reason: leadReasons.join('; ') });
+    else plan.skipped.push(id);
+  }
+  return plan;
+}
+
+// region | Helpers
+
+/** One finding of one report, with its reference and its place in reference order. */
+interface Source {
+  reference: string;
+  order: number;
+  label: string;
+  supplementary: boolean;
+  finding: LensFinding;
+}
+
+const CONFIDENCE_RANK: Readonly<Record<Confidence, number>> = { low: 0, medium: 1, high: 2 };
+
+/** Builds a merged item, without its ID, from sources in reference order. */
+function buildItem(group: readonly Source[]): Omit<MergedItem, 'id'> {
+  const winner = group.find((source) => !source.supplementary) ?? group[0];
+  if (winner === undefined) throw new Error('a merged item needs at least one source');
+  const severities: MergedItem['severities'] = [];
+  for (const { reference, finding } of group) {
+    const same = severities.find(
+      (severity) =>
+        severity.likelihood === finding.likelihood &&
+        severity.impact === finding.impact &&
+        severity.condition === finding.condition,
+    );
+    if (same === undefined) {
+      const { likelihood, impact, condition } = finding;
+      severities.push({
+        likelihood,
+        impact,
+        severity: severityOf(likelihood, impact),
+        condition,
+        sources: [reference],
+      });
+    } else {
+      same.sources.push(reference);
+    }
+  }
+  return {
+    label: winner.label,
+    labels: [...new Set(group.map((source) => source.label))],
+    sources: group.map((source) => source.reference),
+    severities,
+    file: winner.finding.file,
+    startLine: winner.finding.startLine,
+    endLine: winner.finding.endLine,
+    flaw: winner.finding.flaw,
+    confidence: findLowestConfidence(group),
+    seenInPassing: group.every((source) => source.finding.seenInPassing),
+  };
+}
+
+/**
+ * Refuses an unknown reference, a group of fewer than two, overlapping join groups, and a pair both joined and kept
+ * apart.
+ */
+function checkDecisions(decisions: MergeDecisions, byReference: ReadonlyMap<string, Source>): void {
+  const groups = [...decisions.join, ...decisions.keepApart];
+  for (const reference of groups.flat()) {
+    if (!byReference.has(reference))
+      throw new CommandError('invalid-args', `no finding has the reference ${reference}`);
+  }
+  if (groups.some((group) => group.length < 2 || new Set(group).size < group.length)) {
+    throw new CommandError('invalid-args', '--join and --keep-apart each name two or more different findings');
+  }
+  const joined = decisions.join.flat();
+  if (new Set(joined).size < joined.length) {
+    throw new CommandError('invalid-args', 'a finding may be in only one --join group');
+  }
+  const joinedPairs = new Set(decisions.join.flatMap((group) => listPairs(group).map(([a, b]) => pairKey(a, b))));
+  const keptApartPairs = decisions.keepApart.flatMap((group) => listPairs(group));
+  for (const [a, b] of keptApartPairs) {
+    if (joinedPairs.has(pairKey(a, b))) {
+      throw new CommandError('invalid-args', `${a} and ${b} are both joined and kept apart`);
+    }
+  }
+}
+
+/** Orders items by file, start line, label, then first source reference. */
+function compareItems(a: Omit<MergedItem, 'id'>, b: Omit<MergedItem, 'id'>): number {
+  return (
+    compareStrings(a.file, b.file) ||
+    a.startLine - b.startLine ||
+    compareStrings(a.label, b.label) ||
+    compareStrings(a.sources[0] ?? '', b.sources[0] ?? '')
+  );
+}
+
+/** Compares two strings by JavaScript's default string order. */
+function compareStrings(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+/** Describes an undecided finding with what an agent needs to decide it without opening the report. */
+function describeSource(source: Source): Record<string, unknown> {
+  const { file, startLine, endLine, flaw } = source.finding;
+  return { reference: source.reference, label: source.label, file, startLine, endLine, flaw };
+}
+
+/** Returns the lowest confidence among the sources. */
+function findLowestConfidence(group: readonly Source[]): Confidence {
+  let lowest: Confidence = 'high';
+  for (const { finding } of group) {
+    if (CONFIDENCE_RANK[finding.confidence] < CONFIDENCE_RANK[lowest]) lowest = finding.confidence;
+  }
+  return lowest;
+}
+
+/** Groups the sources of the pairs into connected groups, each in reference order, ordered by their first source. */
+function groupConnected(pairs: ReadonlyArray<readonly [Source, Source]>): Source[][] {
+  const neighbors = new Map<Source, Source[]>();
+  for (const [a, b] of pairs) {
+    neighbors.set(a, [...(neighbors.get(a) ?? []), b]);
+    neighbors.set(b, [...(neighbors.get(b) ?? []), a]);
+  }
+  const seen = new Set<Source>();
+  const groups: Source[][] = [];
+  const starts = neighbors
+    .keys()
+    .toArray()
+    .toSorted((a, b) => a.order - b.order);
+  for (const start of starts) {
+    if (seen.has(start)) continue;
+    const group: Source[] = [];
+    const pending = [start];
+    seen.add(start);
+    for (let source = pending.pop(); source !== undefined; source = pending.pop()) {
+      group.push(source);
+      const nextSources = neighbors.get(source) ?? [];
+      for (const next of nextSources) {
+        if (seen.has(next)) continue;
+        seen.add(next);
+        pending.push(next);
+      }
+    }
+    groups.push(group.toSorted((a, b) => a.order - b.order));
+  }
+  return groups;
+}
+
+/** Returns whether two findings' join groups are one group. */
+function isJoined(a: number | undefined, b: number | undefined): boolean {
+  return a !== undefined && a === b;
+}
+
+/** Narrows out `undefined`. */
+function isDefined<Value>(value: Value | undefined): value is Value {
+  return value !== undefined;
+}
+
+/** Returns every unordered pair of the values, in order. */
+function listPairs<Value>(values: readonly Value[]): Array<[Value, Value]> {
+  return values.flatMap((a, index) => values.slice(index + 1).map((b): [Value, Value] => [a, b]));
+}
+
+/** Lists every finding of every report in reference order: reports by name, then each report's findings in order. */
+function listSources(reports: readonly NamedLensReport[]): Source[] {
+  return reports
+    .flatMap(({ name, report }) =>
+      report.findings.map((finding) => ({
+        reference: `${name}/${finding.id}`,
+        label: `${report.lens.label} ${finding.entry}`,
+        supplementary: report.lens.standard === 'Supplementary',
+        finding,
+      })),
+    )
+    .map((source, order) => ({ ...source, order }));
+}
+
+/** Numbers the untraced flows of every report, with the merged items of the findings that each one names. */
+function numberUntraced(reports: readonly NamedLensReport[], itemOf: ReadonlyMap<string, string>): UntracedFlow[] {
+  return reports
+    .flatMap(({ name, report }) => report.notTraced.map((flow) => ({ name, flow })))
+    .map(({ name, flow }, index) => ({
+      id: `U${String(index + 1).padStart(2, '0')}`,
+      report: name,
+      file: flow.file,
+      line: flow.line,
+      description: flow.description,
+      items: [...new Set(flow.findings.map((id) => itemOf.get(`${name}/${id}`)).filter(isDefined))],
+    }));
+}
+
+/** Returns whether two findings name the same file and line ranges that intersect. */
+function overlaps(a: LensFinding, b: LensFinding): boolean {
+  if (a.file !== b.file) return false;
+  return a.startLine <= (b.endLine ?? b.startLine) && b.startLine <= (a.endLine ?? a.startLine);
+}
+
+/** Returns a key for an unordered pair of references. */
+function pairKey(a: string, b: string): string {
+  return a < b ? `${a}\n${b}` : `${b}\n${a}`;
+}
+
+// endregion | Helpers

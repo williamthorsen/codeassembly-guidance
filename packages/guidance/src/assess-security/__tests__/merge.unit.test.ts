@@ -1,0 +1,254 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { runCli } from '../cli.ts';
+import { readResults } from '../dispose.ts';
+import { readRunRecord } from '../run-record.ts';
+import { MergedFileSchema, type ScanResult } from '../schemas.ts';
+import { buildContext } from '../test-utils/build-context.ts';
+import { buildFinding, buildLensReport, SUPPLEMENTARY_LENS } from '../test-utils/build-lens-report.ts';
+import { buildRun } from '../test-utils/build-run.ts';
+
+/** An access-control flaw reported by the Top 10 lens and, at an overlapping range, by the supplementary lens. */
+const REPORTS = {
+  supplementary: buildLensReport({
+    lens: SUPPLEMENTARY_LENS,
+    findings: [buildFinding({ id: 'F01', entry: 'S03', startLine: 11, endLine: 14, likelihood: 3, impact: 3 })],
+  }),
+  top10: buildLensReport({
+    findings: [
+      buildFinding({ id: 'F01', condition: 'when the victim is an admin', confidence: 'medium' }),
+      buildFinding({ id: 'F02', entry: 'A05', file: 'app/db.ts', startLine: 3, endLine: null }),
+    ],
+    notTraced: [{ file: 'app/queue.ts', line: 8, description: 'The job leaves the process.', findings: ['F01'] }],
+  }),
+};
+
+describe('merge', () => {
+  it('refuses overlapping findings without a decision, lists them, and writes nothing', () => {
+    const runDir = buildRun({ reports: REPORTS });
+
+    const result = runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: 'undecided-overlaps',
+      groups: [
+        [
+          { reference: 'supplementary/F01', label: 'Supplementary S03', file: 'app/server.ts', startLine: 11 },
+          { reference: 'top10/F01', label: 'OWASP Top 10:2025 A01', file: 'app/server.ts', startLine: 10 },
+        ],
+      ],
+    });
+    expect(existsSync(path.join(runDir, 'merged.json'))).toBe(false);
+    expect(readRunRecord(runDir).merge).toBeUndefined();
+  });
+
+  it('joins a decided group under the standard label, keeping every severity and the lowest confidence', () => {
+    const runDir = buildRun({ reports: REPORTS });
+
+    const result = runCli(
+      ['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01'],
+      buildContext('/nowhere'),
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      output: 'merged.json',
+      items: 2,
+      untraced: 1,
+      joined: [{ id: 'M02', sources: ['supplementary/F01', 'top10/F01'] }],
+      leads: { dismissed: [], skipped: [] },
+    });
+    const merged = readMerged(runDir);
+    expect(merged.items[1]).toEqual({
+      id: 'M02',
+      label: 'OWASP Top 10:2025 A01',
+      labels: ['Supplementary S03', 'OWASP Top 10:2025 A01'],
+      sources: ['supplementary/F01', 'top10/F01'],
+      severities: [
+        { likelihood: 3, impact: 3, severity: 'critical', condition: null, sources: ['supplementary/F01'] },
+        {
+          likelihood: 2,
+          impact: 3,
+          severity: 'high',
+          condition: 'when the victim is an admin',
+          sources: ['top10/F01'],
+        },
+      ],
+      file: 'app/server.ts',
+      startLine: 10,
+      endLine: 12,
+      flaw: 'The handler returns any account without checking its owner.',
+      confidence: 'medium',
+      seenInPassing: false,
+    });
+    expect(merged.items[0]).toMatchObject({ id: 'M01', file: 'app/db.ts', sources: ['top10/F02'] });
+    expect(merged.untraced).toEqual([
+      {
+        id: 'U01',
+        report: 'top10',
+        file: 'app/queue.ts',
+        line: 8,
+        description: 'The job leaves the process.',
+        items: ['M02'],
+      },
+    ]);
+    expect(readRunRecord(runDir).merge).toEqual({
+      output: 'merged.json',
+      items: 2,
+      untraced: 1,
+      decisions: { join: [['top10/F01', 'supplementary/F01']], keepApart: [] },
+    });
+  });
+
+  it('keeps findings apart when told to', () => {
+    const runDir = buildRun({ reports: REPORTS });
+
+    const result = runCli(
+      ['merge', '--run-dir', runDir, '--keep-apart', 'top10/F01,supplementary/F01'],
+      buildContext('/nowhere'),
+    );
+
+    expect(result).toMatchObject({ ok: true, items: 3, joined: [] });
+    expect(readMerged(runDir).items.map((item) => item.label)).toEqual([
+      'OWASP Top 10:2025 A05',
+      'OWASP Top 10:2025 A01',
+      'Supplementary S03',
+    ]);
+  });
+
+  it('decides pairs, not groups: a chain of overlaps needs every overlapping pair decided', () => {
+    const runDir = buildRun({
+      reports: {
+        top10: buildLensReport({
+          findings: [
+            buildFinding({ id: 'A', startLine: 1, endLine: 5 }),
+            buildFinding({ id: 'B', startLine: 5, endLine: 9 }),
+            buildFinding({ id: 'C', startLine: 9, endLine: 12 }),
+          ],
+        }),
+      },
+    });
+
+    expect(
+      runCli(['merge', '--run-dir', runDir, '--keep-apart', 'top10/A,top10/B'], buildContext('/nowhere')),
+    ).toMatchObject({
+      ok: false,
+      error: 'undecided-overlaps',
+      groups: [[{ reference: 'top10/B' }, { reference: 'top10/C' }]],
+    });
+    expect(
+      runCli(
+        ['merge', '--run-dir', runDir, '--keep-apart', 'top10/A,top10/B', '--keep-apart', 'top10/B,top10/C'],
+        buildContext('/nowhere'),
+      ),
+    ).toMatchObject({ ok: true, items: 3 });
+  });
+
+  it.each([
+    ['an unknown reference', ['--join', 'top10/F01,top10/F09']],
+    ['a group of one', ['--join', 'top10/F01']],
+    ['a finding in two join groups', ['--join', 'top10/F01,top10/F02', '--join', 'top10/F01,supplementary/F01']],
+    [
+      'a pair both joined and kept apart',
+      ['--join', 'top10/F01,supplementary/F01', '--keep-apart', 'supplementary/F01,top10/F01'],
+    ],
+  ])('reports invalid-args for %s', (_label, flags) => {
+    const runDir = buildRun({ reports: REPORTS });
+
+    expect(runCli(['merge', '--run-dir', runDir, ...flags], buildContext('/nowhere'))).toMatchObject({
+      ok: false,
+      error: 'invalid-args',
+    });
+  });
+
+  it('refuses a second merge on the same run directory', () => {
+    const runDir = buildRun({ reports: { top10: buildLensReport({ findings: [buildFinding()] }) } });
+    runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+
+    expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
+      ok: false,
+      error: 'invalid-args',
+    });
+  });
+
+  describe('dismissed leads', () => {
+    it('marks each lead dismissed with every report reason, and skips one that already has a disposition', () => {
+      const runDir = buildRun({
+        reports: {
+          a: buildLensReport({ dismissedLeads: [{ id: 'semgrep-01', reason: 'the plugin is not enabled' }] }),
+          b: buildLensReport({
+            dismissedLeads: [
+              { id: 'semgrep-01', reason: 'the parser never takes that path' },
+              { id: 'semgrep-02', reason: 'a test fixture' },
+            ],
+          }),
+        },
+        results: {
+          semgrep: [buildResult('semgrep-01', 'lead'), buildResult('semgrep-02', 'dismissed')],
+        },
+      });
+
+      const result = runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+
+      expect(result).toMatchObject({ ok: true, leads: { dismissed: ['semgrep-01'], skipped: ['semgrep-02'] } });
+      const [first, second] = readResults(path.join(runDir, 'baseline/semgrep.json')).results;
+      expect(first).toMatchObject({
+        disposition: 'dismissed',
+        reason: 'a: the plugin is not enabled; b: the parser never takes that path',
+      });
+      expect(second).toMatchObject({ disposition: 'dismissed', reason: 'set earlier' });
+    });
+
+    it('reports invalid-input for an unknown lead, before writing anything', () => {
+      const runDir = buildRun({
+        reports: {
+          a: buildLensReport({
+            dismissedLeads: [
+              { id: 'semgrep-01', reason: 'not reachable' },
+              { id: 'semgrep-09', reason: 'not reachable' },
+            ],
+          }),
+        },
+        results: { semgrep: [buildResult('semgrep-01', 'lead')] },
+      });
+
+      expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
+        ok: false,
+        error: 'invalid-input',
+      });
+      expect(readResults(path.join(runDir, 'baseline/semgrep.json')).results[0]?.disposition).toBe('lead');
+      expect(existsSync(path.join(runDir, 'merged.json'))).toBe(false);
+    });
+  });
+});
+
+// region | Helpers
+
+/** Builds a saved semgrep result with a disposition. */
+function buildResult(id: string, disposition: ScanResult['disposition']): ScanResult {
+  return {
+    id,
+    tool: 'semgrep',
+    rule: 'rule',
+    file: 'app/server.ts',
+    startLine: 1,
+    endLine: 1,
+    commit: null,
+    reference: null,
+    severity: null,
+    detail: null,
+    disposition,
+    reason: disposition === 'lead' ? null : 'set earlier',
+  };
+}
+
+/** Reads and validates the run directory's `merged.json`. */
+function readMerged(runDir: string): ReturnType<typeof MergedFileSchema.parse> {
+  return MergedFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'merged.json'), 'utf8')));
+}
+
+// endregion | Helpers
