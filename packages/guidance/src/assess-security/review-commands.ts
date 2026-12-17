@@ -3,6 +3,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
+import type { CommandSuccess } from './data-commands.ts';
 import { readResults } from './dispose.ts';
 import type { ParsedFlags } from './flags.ts';
 import { DispositionsSchema, RecommendationsSchema, RefutationSchema } from './input-schemas.ts';
@@ -12,9 +13,6 @@ import { readInput } from './read-input.ts';
 import { buildReport, renderReport, resolveDispositions } from './report.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import { MergedFileSchema, QueueFileSchema, type QueueRowType, type RunRecord } from './schemas.ts';
-
-/** A command's success payload. */
-export type CommandSuccess = { ok: true } & Record<string, unknown>;
 
 /** The file, inside the run directory, in which the refuter writes its verdicts. */
 export const REFUTATION_FILE = 'refutation.json';

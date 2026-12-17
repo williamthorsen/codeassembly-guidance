@@ -91,6 +91,10 @@ describe('queue', () => {
         : { ...record, coverage: { ...record.coverage, complete: true, groups: [] } },
     );
 
+    expect(runCli(['queue', '--run-dir', runDir, '--unread-reason', 'scripts=x'], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'invalid-args',
+    });
     expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true, counts: { coverage: 0 } });
     expect(readFileSync(path.join(runDir, 'queue.md'), 'utf8')).not.toContain('## Coverage');
   });
@@ -157,6 +161,13 @@ describe('queue', () => {
     updateRunRecord(runDir, ({ merge: _merge, ...record }) => record);
 
     expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: false, error: 'missing-merge' });
+  });
+
+  it('reports missing-coverage before coverage', () => {
+    const runDir = buildReviewedRun();
+    updateRunRecord(runDir, ({ coverage: _coverage, ...record }) => record);
+
+    expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: false, error: 'missing-coverage' });
   });
 });
 
