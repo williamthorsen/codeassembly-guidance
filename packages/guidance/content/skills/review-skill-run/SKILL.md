@@ -11,7 +11,7 @@ dependencies:
 
 Turn the problems of one skill run into lessons before the session ends. A correction from the developer reaches {skill:capture-feedback} on its own; a problem that the agent met and worked around does not, and this review is where it gets recorded. A problem in the calling skill's own text becomes a proposed diff to that text, and every other problem becomes a feedback record.
 
-**Announce at start:** "Using review-skill-run to review the run of `{skill}`."
+**Announce at start:** "Using review-skill-run to review the run of `{slug}`."
 
 ## Arguments
 
@@ -36,7 +36,7 @@ From the run as this session saw it, list each problem in these categories:
 - A command or helper that failed, and how the run worked around it.
 - A correction from the developer that the session did not already pass to {skill:capture-feedback}. Skip one that it did, because a second record would duplicate it.
 
-State each problem in one line, as the behavior that the run showed and the text or input that caused it. When the list is empty, report `No problems in the run of {skill}.` and stop.
+State each problem in one line, as the behavior that the run showed and the text or input that caused it. When the list is empty, report `No problems in the run of {slug}.` and stop.
 
 ### 2. Classify each problem
 
@@ -65,7 +65,7 @@ Show the problems, their classes, each diff, and the destination at one approval
 
 - **Approved diffs, working tree**: Write them. Do not commit; the current ticket's own commit takes them.
 - **Approved diffs, ticket**: File one ticket with {skill:create-ticket}, passing `--repo {owner}` when the owner is not the current repository. Its proposed solution contains the diffs, and its problem states what the run showed.
-- **Declined diffs**: Record each through {skill:capture-feedback} with `--skill {skill}`.
+- **Declined diffs**: Record each through {skill:capture-feedback} with `--skill {slug}`.
 - **General problems**: Record each through {skill:capture-feedback}.
 
 ### 5. Report
