@@ -25,7 +25,7 @@ const SECTION_TITLES: Readonly<Record<QueueRowType, string>> = {
 /** The paragraph that opens each section of `queue.md`: why its rows are queued and what each disposition attests. */
 const SECTION_GUIDES: Readonly<Record<QueueRowType, string>> = {
   finding:
-    'Each finding is queued because no finding is final before a person confirms it. The findings that need a ruling come first: Each has a recommended severity of high or critical, no recommendation, or a challenger who disagrees with the recommendation. `confirmed` makes a finding final at its one lens severity, `changed` makes it final at the severity that the disposition states, and `rejected` drops it from the findings.',
+    'Each finding is queued because no finding is final before a person confirms it. The findings that need a ruling come first: Each has a lens or recommended severity of high or critical, no recommendation, or a challenger who disagrees with the recommendation. `confirmed` makes a finding final at its one lens severity, `changed` makes it final at the severity that the disposition states, and `rejected` drops it from the findings.',
   'sensitive-code':
     "Each file below handles authentication, sessions, authorization, cryptography, or secrets. It is queued so that a person reads the code on which the review's all-clear rests, whether or not a lens reported anything in it; the files without findings come first. The run does not recommend a disposition for this code, and accepting the queue as recommended does not dispose of it: Each row takes a disposition by its ID. `confirmed` attests that the reviewer read the row's files, and `rejected` records that they still need a review.",
   'dismissed-lead':

@@ -172,8 +172,8 @@ const FindingRefutationSchema = z.strictObject({
 });
 
 /**
- * Why a finding needs the reviewer's ruling: its recommended severity is high or critical, it has no recommendation,
- * or its challenger disagrees with the recommendation.
+ * Why a finding needs the reviewer's ruling: a lens or a `changed` recommendation scores it high or critical, it has
+ * no recommendation, or its challenger disagrees with the recommendation.
  */
 export const RULING_REASONS = ['severity', 'no-recommendation', 'challenged'] as const;
 

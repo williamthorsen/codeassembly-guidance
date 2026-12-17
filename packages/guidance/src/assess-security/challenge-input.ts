@@ -31,7 +31,9 @@ export function buildChallengeBatches(rows: readonly QueueRow[]): ChallengeInput
   return batches;
 }
 
-/** Refuses challenge items that do not name each of `rows` exactly once, naming each missing and each extra row. */
+/**
+ * Refuses challenge items that do not name each of `rows` exactly once, naming each missing, extra, and repeated row.
+ */
 export function checkChallengeCoverage(items: readonly ChallengeItem[], rows: readonly string[], file: string): void {
   const expected = new Set(rows);
   const seen = new Set<string>();

@@ -7,8 +7,6 @@ import {
   type ReadingNote,
   type Recommendations,
   type Refutation,
-  SEVERITIES,
-  type Severity,
   severityOf,
 } from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
@@ -120,24 +118,25 @@ export function checkEntries(entries: readonly QueueEntry[], rows: readonly Queu
 }
 
 /**
- * Decides whether a finding needs the reviewer's ruling: when its recommended severity is high or critical, when it
- * has no recommendation, and when its challenger disagrees. The recommended severity is a `changed` recommendation's,
- * a `confirmed` one's single lens severity, and otherwise the highest lens severity, so that rejecting a high finding
- * needs a ruling.
+ * Decides whether a finding needs the reviewer's ruling: when a lens or a `changed` recommendation scores it high or
+ * critical, when it has no recommendation, and when its challenger disagrees. A recommendation that rejects or lowers a
+ * high finding therefore still needs a ruling.
  */
 export function decideRuling(
   item: MergedItem,
   recommendation: Omit<QueueEntry, 'row'> | null,
   challenge: Omit<ChallengeItem, 'row'> | null,
 ): { needed: boolean; reasons: RulingReason[] } {
-  const severity =
+  const severities = item.severities.map((scored) => scored.severity);
+  if (
     recommendation?.disposition === 'changed' &&
     recommendation.likelihood !== undefined &&
     recommendation.impact !== undefined
-      ? severityOf(recommendation.likelihood, recommendation.impact)
-      : findHighestSeverity(item);
+  ) {
+    severities.push(severityOf(recommendation.likelihood, recommendation.impact));
+  }
   const reasons: RulingReason[] = [];
-  if (severity === 'critical' || severity === 'high') reasons.push('severity');
+  if (severities.some((severity) => severity === 'critical' || severity === 'high')) reasons.push('severity');
   if (recommendation === null) reasons.push('no-recommendation');
   if (challenge?.verdict === 'disagree') reasons.push('challenged');
   return { needed: reasons.length > 0, reasons };
@@ -234,11 +233,6 @@ function checkReadingRows(notes: readonly ReadingNote[], rows: readonly QueueRow
   for (const { row } of notes) {
     if (!ids.has(row)) throw new CommandError('invalid-input', `recommendations.json: the queue has no row ${row}`);
   }
-}
-
-/** Returns an item's highest lens severity, or undefined for an item without one. */
-function findHighestSeverity(item: MergedItem): Severity | undefined {
-  return SEVERITIES.find((severity) => item.severities.some((scored) => scored.severity === severity));
 }
 
 /** Pads a row number to two digits. */

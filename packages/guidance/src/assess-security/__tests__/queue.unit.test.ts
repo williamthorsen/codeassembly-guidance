@@ -370,18 +370,37 @@ describe('decideRuling', () => {
   it.each<[string, Omit<QueueEntry, 'row'> | null, Omit<ChallengeItem, 'row'> | null, RulingReason[]]>([
     ['a rejected high finding', { disposition: 'rejected', reason: 'r' }, null, ['severity']],
     ['a high finding without a recommendation', null, null, ['severity', 'no-recommendation']],
-    ['a finding changed to medium', { disposition: 'changed', likelihood: 1, impact: 3, reason: 'r' }, null, []],
     [
-      'a finding changed to medium whose challenger disagrees on the severity alone',
+      'a high finding changed to medium',
+      { disposition: 'changed', likelihood: 1, impact: 3, reason: 'r' },
+      null,
+      ['severity'],
+    ],
+    [
+      'a high finding whose challenger disagrees on the severity alone',
       { disposition: 'changed', likelihood: 1, impact: 3, reason: 'r' },
       { verdict: 'disagree', disposition: 'changed', likelihood: 2, impact: 3, argument: 'a', evidence: ['f:1'] },
-      ['challenged'],
+      ['severity', 'challenged'],
     ],
   ])('decides %s', (_label, recommendation, challenge, reasons) => {
     const [item] = buildMergedItems();
     if (item === undefined) throw new Error('expected a merged item');
 
     expect(decideRuling(item, recommendation, challenge)).toEqual({ needed: reasons.length > 0, reasons });
+  });
+
+  it('needs a ruling for a medium finding only when the recommendation raises it to high', () => {
+    const medium = buildMergedItems()[1];
+    if (medium === undefined) throw new Error('expected a second merged item');
+
+    expect(decideRuling(medium, { disposition: 'rejected', reason: 'r' }, null)).toEqual({
+      needed: false,
+      reasons: [],
+    });
+    expect(decideRuling(medium, { disposition: 'changed', likelihood: 2, impact: 3, reason: 'r' }, null)).toEqual({
+      needed: true,
+      reasons: ['severity'],
+    });
   });
 });
 
@@ -392,7 +411,7 @@ function agreeWith(row: string): Record<string, unknown> {
   return { row, verdict: 'agree', argument: 'The recommendation holds.', evidence: ['app/db.ts:3'] };
 }
 
-/** Returns the merged items of a recommended run, the first of them high. */
+/** Returns the merged items of a recommended run, the first of them high and the second medium. */
 function buildMergedItems(): MergedItem[] {
   const runDir = buildRecommendedRun();
   return MergedFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'merged.json'), 'utf8'))).items;

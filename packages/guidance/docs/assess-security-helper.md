@@ -103,7 +103,7 @@ A severity renders as `{severity} (L{likelihood}×I{impact})`, followed by its c
 
 Only the lens severities decide a finding's severity: The refuter's severity is advice shown in the queue.
 
-A finding's `ruling` is `{ needed, reasons }`, with `reasons` drawn in order from `severity` (the recommended severity is high or critical), `no-recommendation`, and `challenged` (the challenger disagrees). The recommended severity is a `changed` recommendation's, a `confirmed` one's lens severity, and otherwise the highest lens severity, so that rejecting a high finding needs a ruling. A queue written by an earlier helper does not have `challenge` or `ruling`, and still validates and renders.
+A finding's `ruling` is `{ needed, reasons }`, with `reasons` drawn in order from `severity` (a lens severity or a `changed` recommendation's severity is high or critical, so that a recommendation that rejects or lowers a high finding still needs a ruling), `no-recommendation`, and `challenged` (the challenger disagrees). A queue written by an earlier helper does not have `challenge` or `ruling`, and still validates and renders.
 
 ### Report
 
