@@ -41,14 +41,15 @@
     "schemas"
   ],
   "scripts": {
-    "build": "codeassembly bundle-helpers && node scripts/generate-work-types.ts && node scripts/generate-kb-standard-tags.ts",
-    "check:content": "codeassembly validate && codeassembly bundle-helpers --check && node scripts/generate-work-types.ts --check && node scripts/generate-kb-standard-tags.ts --check",
+    "build": "codeassembly bundle-helpers && node scripts/generate-work-types.ts && node scripts/generate-kb-standard-tags.ts && node scripts/sync-pinned-versions.ts",
+    "check:content": "codeassembly validate && codeassembly bundle-helpers --check && node scripts/generate-work-types.ts --check && node scripts/generate-kb-standard-tags.ts --check && node scripts/sync-pinned-versions.ts --check",
     "check:post": "pnpm run check:content",
     "check:strict:post": "pnpm run check:content",
     "prepack": "node scripts/generate-schemas.ts",
     "test:post": "pnpm run test:sh && pnpm run test:smoke",
     "test:sh": "bash scripts/test-sh.sh",
-    "test:smoke": "node scripts/__tests__/smoke-test-skill-helpers.ts"
+    "test:smoke": "node scripts/__tests__/smoke-test-skill-helpers.ts",
+    "upgrade:post": "node scripts/sync-pinned-versions.ts"
   },
   "devDependencies": {
     "@hyperjump/json-schema": "1.18.1",

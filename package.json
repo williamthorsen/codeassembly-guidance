@@ -24,7 +24,8 @@
     "agents:sync": "codeassembly sync",
     "bootstrap": "nmr build && pnpm run agents:sync",
     "check:strict:post": "pnpm --filter codeassembly-guidance run check:content",
-    "prepare": "lefthook install"
+    "prepare": "lefthook install",
+    "upgrade:post": "pnpm --filter codeassembly-guidance exec node scripts/sync-pinned-versions.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",
