@@ -72,6 +72,15 @@ export const PINNED_SOURCES: Readonly<Record<ScannerName, PinnedSource>> = {
   semgrep: { kind: 'runner', command: 'uvx', prefix: ['semgrep==1.189.0'], release: '1.189.0' },
 };
 
+/**
+ * The repository and commit from which `stage-semgrep-rules` stages the standing ruleset: the default branch's head
+ * on 2026-12-17.
+ */
+export const SEMGREP_RULES_SOURCE = {
+  url: 'https://github.com/semgrep/semgrep-rules',
+  commit: 'bcee624f7732fd29d7fea9a3256a4aa9d3a9bbe3',
+} as const;
+
 /** The adapter that searches `PATH` and starts processes. */
 export const realToolDependencies: ToolDependencies = {
   which(command) {

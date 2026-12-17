@@ -37,6 +37,7 @@ import { readInput } from './read-input.ts';
 import { runQueue, runReport } from './review-commands.ts';
 import { DEFAULT_RULES_DIR_SEGMENTS } from './rules-manifest.ts';
 import { readRunRecord, requireExport, stampStage, updateRunRecord } from './run-record.ts';
+import { stageSemgrepRules } from './stage-rules.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
 import { realToolDependencies, SCANNER_NAMES } from './tools.ts';
 
@@ -76,6 +77,7 @@ const COMMANDS = [
   'report',
   'schema',
   'show',
+  'stage-semgrep-rules',
   'validate',
 ] as const;
 
@@ -134,6 +136,8 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
         return runSchema(flags);
       case 'show':
         return runShow(flags, context);
+      case 'stage-semgrep-rules':
+        return runStageRules(flags, context);
       case 'validate':
         return runValidate(flags, context);
       default:
@@ -282,6 +286,20 @@ function runShow(flags: ParsedFlags, context: CommandContext): CommandResult {
   const to = parseLineNumber(flags, 'to');
   const flagged = findFlaggedLines(runDir, record);
   return { ok: true, ...showMasked(exported, readRequired(flags, 'file'), from, to, flagged) };
+}
+
+/** Stages the OWASP-tagged rules of semgrep-rules at the pinned commit into the standing ruleset's directory. */
+function runStageRules(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const staged = stageSemgrepRules(
+    {
+      rulesDir: resolveRulesDir(flags, context),
+      tmpdir: context.tmpdir,
+      replace: flags.has('replace'),
+      now: context.now(),
+    },
+    (args, root) => context.tree.git(args, root),
+  );
+  return { ok: true, ...staged };
 }
 
 /** Checks `--file` against the schema of the `--kind` file. */
