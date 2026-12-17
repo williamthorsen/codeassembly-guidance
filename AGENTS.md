@@ -18,6 +18,10 @@ When authoring a skill, subagent, rulebook, or collection, consult `packages/gui
 
 Content appearing identically in two or more skill or subagent files belongs in a partial. The expander inlines partials at install time to byte-identical output, so they are the correct DRY mechanism even when verbatim execution context is a requirement. See `packages/guidance/content/_partials/README.md`.
 
+## Commits and pull requests
+
+Write commits and pull requests per `docs/agents/checkout-conventions.md`. `codeassembly sync` renders it from the `checkout-conventions` rulebook, as `tracked-guidance` in `.agents/codeassembly.yaml` declares, and `nmr check:strict` fails when it is stale.
+
 ## Deployment
 
 A machine deploys guidance with `codeassembly-sync-live`: A developer machine from this repository's `live` worktree, a consumer machine from its main clone on `main`; see `docs/live-deployment.md`.
@@ -26,7 +30,7 @@ A machine deploys guidance with `codeassembly-sync-live`: A developer machine fr
 
 - `pnpm run bootstrap` builds the package, then deploys current guidance into the worktree's harness directories. `pnpm run agents:sync` does the deploy half alone.
 - The helper bundles under `packages/guidance/content/` are tracked build output, so a helper edit is committed together with its rebuilt bundle. `nmr build` regenerates them, and `nmr check:strict` fails on a bundle that is stale or not produced by any helper declared in `packages/guidance/content/codeassembly-content.yaml`. A bundle that embeds `package.json` changes whenever the manifest does.
-- `packages/guidance/content/skills/_data/work-types.json` is also build output, written from `@williamthorsen/change-grammar`'s `CANONICAL_TAXONOMY`. Change a work type in that package, not in the file. The same build regenerates the file, and `nmr check:strict` fails on a stale copy.
+- `packages/guidance/content/skills/_data/work-types.json` and `packages/guidance/content/_partials/work-type-list.md` are also build output, written from `@williamthorsen/change-grammar`'s `CANONICAL_TAXONOMY`. Change a work type in that package, not in either file. The same build regenerates both, and `nmr check:strict` fails on a stale copy. A tier that the taxonomy adds needs a description in `src/lib/build-work-type-list-partial.ts`, or the build fails.
 - `packages/guidance/content/_partials/kb-standard-tags.md` is also build output, written from `@williamthorsen/kb`'s `STANDARD_TAGS`. Change a standard tag in that package, not in the partial. The same build regenerates the partial, and `nmr check:strict` fails on a stale copy.
 - A `<package>@<version>` pin in `packages/guidance/content/` Markdown, for a package that `packages/guidance/package.json` declares, is also build output: `scripts/sync-pinned-versions.ts` rewrites it to the declared version. Change the version in `package.json`, not in the content. The build and `upgrade:post` regenerate it, and `nmr check:strict` fails on a stale pin. `__tests__/agent-logic-contract.tool.test.ts` fails when an upgrade of `codeassembly-agent-logic` drops something that the `convert-agent-prompt` skill relies on.
 - Deleting `dist/` does not force a rebuild. Because the `nmr-compile` cache is in `node_modules/.cache/nmr-compile/` and is keyed on inputs alone, the rebuild skips and leaves `dist/` empty. Clear the cache too. Tracked upstream at williamthorsen/node-monorepo-tools#470.

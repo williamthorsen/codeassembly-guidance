@@ -215,7 +215,7 @@ Then re-run step 3 with the same override set and the same `--head`. Its fresh r
 - **`missing-type` or `undeclared-type`**: Add `--override-type` with the type that the test below assigns to the diff.
 - **`policy-violation`**: Add `--override-type` with the test's type when it differs from the record's, and `--no-override-breaking` when that type's `breakingPolicy` forbids the marker.
 
-Decide each type by applying this test to the change, whether the diff or an entry's own text, not by how many sources name the type:
+The work-type descriptions are the entries of [`work-types.json`](../_data/work-types.json). Decide each type by applying this test to the change, whether the diff or an entry's own text, not by how many sources name the type:
 
 <!-- include: ../../_partials/work-type-choice.md / -->
 

@@ -4,6 +4,9 @@ pnpm-lock.yaml
 # Written by the guidance build from the change-grammar package; its staleness check compares bytes.
 packages/guidance/content/skills/_data/work-types.json
 
+# Rendered by `codeassembly sync` from the declaration's `tracked-guidance`; `sync --check` compares bytes.
+docs/agents/checkout-conventions.md
+
 # Test fixtures no parser can read, marked by a `.malformed` infix. Prettier cannot parse
 # them, and reformatting would erase the defect they exist to test.
 **/__tests__/**/fixtures/**/*.malformed/

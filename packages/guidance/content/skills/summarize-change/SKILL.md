@@ -86,11 +86,7 @@ Both are optional, and each is recorded as an override beside the consolidated r
 
 4. **Compose `## Why`, `## Notes for reviewers` when a fact passes the reader test, and `## How to test` when the change has a surface to exercise**, per the output format below. `## What` and `## Details` both come from what step 5 draws, so neither exists until step 8. Step 6's writing-rules check reads the sections composed here with the drafted passages.
 
-   **The reader test.** The reader of a pull-request description is a reviewer who hasn't read the ticket. Each line of a section composed here must change what the reviewer checks or decides. A line fails the test when it states what the diff already shows, the author's own follow-ups or checklists, a step for the author rather than for a reviewer (such as the merge order), ownership or approval routing that tooling already reports, or the history of how the approach was chosen. The test applies to `## Why`, `## Notes for reviewers`, and `## How to test`; `## What` and `## Details` come from `entry-drafter` and follow its contract instead.
-
-   Write `## Notes for reviewers` only when a fact passes the test and the other sections do not state it; otherwise omit the section, heading included. Draw the facts from the diff, the commit bodies, and the ticket, and write each as a bullet. Such a fact explains, for example, why a consumer that the reviewer would expect to be affected is not, how the change was tested beyond what CI runs, what must happen for the change to take effect, such as a deploy or a sync, or why a test runs at an expensive tier. Add a divergence from the ticket's proposal only when it changes what a reviewer checks, and state it as the current fact rather than as a departure from the ticket.
-
-   Write `## How to test` only when the diff changes a surface that a person sees or operates: a page, a UI component, or a command's output. Otherwise omit the section, heading included. Compose it from the diff and the ticket as numbered steps, each stating where to go (the route, the page, or the command, and how to start the app when the repository does not make that obvious), what to do there, and what the reviewer should observe. Cover only what CI does not assert: Never list automated checks, such as formatting, linting, typechecking, or tests.
+   Apply the reader test and the section rules that [Guidance](#guidance) states. `## What` and `## Details` come from `entry-drafter` and follow its contract instead, so the test does not apply to them.
 
 5. **Draft the lede and the entries via `entry-drafter`**: Resolve the tier by looking up the effective type from step 2 in [work-types.json](../_data/work-types.json); if there is none, use `internal`. Then dispatch the `{subagent:entry-drafter}` subagent via the {tool:Task} tool with this block:
 
@@ -189,6 +185,8 @@ If expected information is missing, stop and ask the developer.
 
 ## Work type test
 
+The work-type descriptions are the entries of [`work-types.json`](../_data/work-types.json).
+
 <!-- include: ../../_partials/work-type-choice.md / -->
 
 ## Output format
@@ -213,7 +211,7 @@ Good: "Heavy-upload sessions were intermittently failing as users hit the upstre
 
 ## Notes for reviewers
 
-{Only when a fact passes the reader test in step 4.}
+{Only when a fact passes the reader test.}
 
 - `kb sync` does not resolve wikilinks, so the stricter resolution leaves it unaffected.
 
@@ -249,12 +247,11 @@ entries:
 ## Guidance
 
 - When `ticket_ref` is null (the branch does not have a ticket), omit the `{ticket_ref} ` portion of the heading and the title so that they read naturally without it.
-- The change summary follows **newspaper style**, progressive disclosure from most to least essential: `## What` is the lede, `## Why` is the purpose that the change serves, `## Notes for reviewers`, when present, is what a reviewer needs that the other sections do not state, `## Details` is every outcome that the change contains, and `## How to test`, when present, is how a reviewer exercises the change by hand
 - Both `## What` and `## Details` come from the drafter, so neither is composed in this session
-- `## What` contains none of the `## Details` bullets: The two sections cover the change at different lengths rather than repeating one list
 - Ignore auto-formatter and lint-fix changes
-- `## What` and `## Why` are required; `## Notes for reviewers` appears only when a fact passes the reader test, and `## How to test` only when the change alters a surface that a person sees or operates, per step 4
 - The rendered `change-record` block is the body's last element, per [the change record](../_data/change-record.md)
+
+<!-- include: ../../_partials/pr-body-sections.md / -->
 
 <!-- include: ../../_partials/prose-line-breaks.md / -->
 
