@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { runBaseline, saveResults } from './baseline.ts';
 import { CommandError } from './command-error.ts';
+import { computeCoverage } from './coverage.ts';
 import { disposeLead } from './dispose.ts';
 import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
 import {
@@ -29,10 +30,11 @@ import {
   readSingle,
 } from './flags.ts';
 import { INPUT_KINDS } from './input-schemas.ts';
+import { readLensReports } from './lens-reports.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
 import { readInput } from './read-input.ts';
-import { readRunRecord, stampStage, updateRunRecord } from './run-record.ts';
+import { readRunRecord, requireExport, stampStage, updateRunRecord } from './run-record.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
 import { realToolDependencies, SCANNER_NAMES } from './tools.ts';
 
@@ -53,7 +55,17 @@ const PERSONAL_DATA_TOOL = 'personal-data';
 /** The directory that holds osv-scanner's offline databases when `--cache-dir` is not given. */
 export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'assess-security', 'osv-db');
 
-const COMMANDS = ['baseline', 'clock', 'dispose-lead', 'export', 'pii-scan', 'schema', 'show', 'validate'] as const;
+const COMMANDS = [
+  'baseline',
+  'clock',
+  'coverage',
+  'dispose-lead',
+  'export',
+  'pii-scan',
+  'schema',
+  'show',
+  'validate',
+] as const;
 
 /** Executes the helper from `process.argv`, writing the JSON result to stdout and exiting non-zero on a failure. */
 function main(): void {
@@ -86,6 +98,8 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
         return runBaselineCommand(flags, context);
       case 'clock':
         return runClock(flags, context);
+      case 'coverage':
+        return runCoverage(flags, context);
       case 'dispose-lead':
         return runDisposeLead(flags, context);
       case 'export':
@@ -111,9 +125,7 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
 function runBaselineCommand(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = resolveRunDir(flags, context);
   const record = readRunRecord(runDir);
-  if (record.export === undefined) {
-    throw new CommandError('missing-export', 'the run record has no export; run `export` first');
-  }
+  const exported = requireExport(record);
   if (record.baseline?.tools.some((tool) => SCANNER_NAMES.some((name) => name === tool.name)) === true) {
     throw new CommandError('invalid-args', 'the run record already has a baseline; use a new run directory');
   }
@@ -125,7 +137,7 @@ function runBaselineCommand(flags: ParsedFlags, context: CommandContext): Comman
   const tools = runBaseline(
     {
       runDir,
-      exported: record.export,
+      exported,
       cacheDir: path.resolve(context.root, readSingle(flags, 'cache-dir') ?? DEFAULT_CACHE_DIR),
       semgrepConfig: semgrepPath,
       allowFetch: flags.has('allow-fetch'),
@@ -153,6 +165,27 @@ function runClock(flags: ParsedFlags, context: CommandContext): CommandResult {
   }
   const record = updateRunRecord(runDir, (current) => stampStage(current, stage, event, context.now()));
   return { ok: true, stage, event, time: record.stages[stage]?.[event] };
+}
+
+/** Computes coverage over the lens reports and replaces the run record's coverage section. */
+function runCoverage(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const runDir = resolveRunDir(flags, context);
+  const exported = requireExport(readRunRecord(runDir));
+  const coverage = computeCoverage(exported, readLensReports(runDir));
+  const record = updateRunRecord(runDir, (current) => ({ ...current, coverage }));
+  const counts = { link: 0, lockfile: 0, binary: 0 };
+  for (const { reason } of coverage.excluded) counts[reason] += 1;
+  return {
+    ok: true,
+    purpose: record.purpose ?? null,
+    reports: coverage.reports.length,
+    readable: coverage.readable,
+    read: coverage.read,
+    unread: coverage.readable - coverage.read,
+    complete: coverage.complete,
+    groups: coverage.groups.map(({ directory, files }) => ({ directory, count: files.length })),
+    excluded: counts,
+  };
 }
 
 /** Marks the saved result `--id` as dismissed with `--reason`. */
@@ -190,13 +223,11 @@ function runPiiScan(flags: ParsedFlags, context: CommandContext): CommandResult 
   const runDir = resolveRunDir(flags, context);
   const classes = parseClasses(flags.get('class') ?? []);
   const record = readRunRecord(runDir);
-  if (record.export === undefined) {
-    throw new CommandError('missing-export', 'the run record has no export; run `export` first');
-  }
+  const exported = requireExport(record);
   if (record.baseline?.tools.some((tool) => tool.name === PERSONAL_DATA_TOOL) === true) {
     throw new CommandError('invalid-args', 'the run record already has a personal-data scan; use a new run directory');
   }
-  const scan = scanPersonalData(record.export, classes);
+  const scan = scanPersonalData(exported, classes);
   const output = saveResults(runDir, PERSONAL_DATA_TOOL, scan.findings);
   const skipped = `skipped ${scan.skippedBinary} binary, ${scan.skippedLarge} large, and ${scan.skippedLinks} linked files`;
   updateRunRecord(runDir, (current) => ({
@@ -234,13 +265,11 @@ function runSchema(flags: ParsedFlags): CommandResult {
 function runShow(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = resolveRunDir(flags, context);
   const record = readRunRecord(runDir);
-  if (record.export === undefined) {
-    throw new CommandError('missing-export', 'the run record has no export; run `export` first');
-  }
+  const exported = requireExport(record);
   const from = parseLineNumber(flags, 'from') ?? 1;
   const to = parseLineNumber(flags, 'to');
   const flagged = findFlaggedLines(runDir, record);
-  return { ok: true, ...showMasked(record.export, readRequired(flags, 'file'), from, to, flagged) };
+  return { ok: true, ...showMasked(exported, readRequired(flags, 'file'), from, to, flagged) };
 }
 
 /** Checks `--file` against the schema of the `--kind` file. */

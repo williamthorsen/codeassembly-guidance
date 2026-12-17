@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { CommandError } from './command-error.ts';
-import { BRIEF_VERSION, type RunRecord, RunRecordSchema, type StageNumber } from './schemas.ts';
+import { BRIEF_VERSION, type ExportRecord, type RunRecord, RunRecordSchema, type StageNumber } from './schemas.ts';
 
 /** The run record's file name inside the run directory. */
 export const RUN_RECORD_FILE = 'run.json';
@@ -25,6 +25,14 @@ export function readRunRecord(runDir: string): RunRecord {
     throw new CommandError('invalid-run-record', `${file}: ${issues.join('; ')}`);
   }
   return parsed.data;
+}
+
+/** Returns the run record's export, throwing `missing-export` when the record does not have one. */
+export function requireExport(record: RunRecord): ExportRecord {
+  if (record.export === undefined) {
+    throw new CommandError('missing-export', 'the run record has no export; run `export` first');
+  }
+  return record.export;
 }
 
 /**

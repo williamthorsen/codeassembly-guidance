@@ -1,8 +1,9 @@
-import { closeSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { isIPv4, isIPv6 } from 'node:net';
 import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
+import { isBinary } from './file-kind.ts';
 import { buildFinding, type ScanFinding } from './scanners/scanner.ts';
 import type { ExportRecord } from './schemas.ts';
 
@@ -120,18 +121,6 @@ function findIpv6(line: string): string[] {
     .map((match) => match[0])
     .filter((candidate) => isIPv6(candidate))
     .toArray();
-}
-
-/** Returns whether a file contains a NUL byte in its first 8 KiB. */
-function isBinary(file: string): boolean {
-  const buffer = Buffer.alloc(8192);
-  const descriptor = openSync(file, 'r');
-  try {
-    const read = readSync(descriptor, buffer, 0, buffer.length, 0);
-    return buffer.subarray(0, read).includes(0);
-  } finally {
-    closeSync(descriptor);
-  }
 }
 
 /**

@@ -142,6 +142,11 @@ export function projectOsv(report: unknown, context: ScanContext): ScanFinding[]
   );
 }
 
+/** Returns the exported files that osv-scanner reads as lockfiles. */
+export function findLockfiles(files: readonly string[]): string[] {
+  return files.filter((file) => Object.hasOwn(LOCKFILE_ECOSYSTEMS, path.posix.basename(file)));
+}
+
 // region | Helpers
 
 /** Returns the ecosystem of a lockfile path. */
@@ -194,11 +199,6 @@ function fetchDatabases(
     notes.push(`${ecosystem} downloaded`);
   }
   return { notes };
-}
-
-/** Returns the exported files that osv-scanner reads as lockfiles. */
-function findLockfiles(files: readonly string[]): string[] {
-  return files.filter((file) => Object.hasOwn(LOCKFILE_ECOSYSTEMS, path.posix.basename(file)));
 }
 
 /** Parses `osv-scanner --version`, whose first line reads `osv-scanner version: 2.7.1`. */
