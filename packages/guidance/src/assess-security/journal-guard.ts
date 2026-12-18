@@ -22,12 +22,12 @@ export function checkNote(note: string, runDir: string, record: RunRecord): Note
   const classes = findClasses(note, PERSONAL_DATA_CLASSES);
   if (classes.length > 0) refuse(`it contains personal data (${classes.join(', ')})`);
   if (findGeneratedTokens(note).length > 0) refuse('it contains a token that looks generated');
-  const exported = record.export;
-  if (exported === undefined || !existsSync(exported.out)) return ['personal-data', 'generated-token'];
+  const exportRecord = record.export;
+  if (exportRecord === undefined || !existsSync(exportRecord.out)) return ['personal-data', 'generated-token'];
   for (const [file, lines] of findFlaggedLines(runDir, record)) {
-    const absolute = path.join(exported.out, file);
-    if (!existsSync(absolute)) continue;
-    const fragments = listMaskedFragments(readFileSync(absolute, 'utf8'), lines);
+    const absolutePath = path.join(exportRecord.out, file);
+    if (!existsSync(absolutePath)) continue;
+    const fragments = listMaskedFragments(readFileSync(absolutePath, 'utf8'), lines);
     if (fragments.some((fragment) => fragment.length >= MIN_FRAGMENT_LENGTH && note.includes(fragment))) {
       refuse(`it repeats a value from a flagged line of ${file}; cite the line as file:line instead`);
     }

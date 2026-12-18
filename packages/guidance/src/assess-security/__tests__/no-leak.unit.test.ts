@@ -47,10 +47,10 @@ describe('every command', () => {
       run('journal', '--type', 'notice-sent', '--subject', 'app/config.js:1', '--note', 'Pushed the notice.'),
       run('clock', '--stage', '1', '--event', 'end'),
     ];
-    const refused = run('journal', '--type', 'correction', '--note', `The key is ${PLANTED_VALUES[3] ?? ''}.`);
+    const refusedResult = run('journal', '--type', 'correction', '--note', `The key is ${PLANTED_VALUES[3] ?? ''}.`);
 
     for (const output of outputs) expect(output).toMatchObject({ ok: true });
-    expect(refused).toMatchObject({ ok: false, error: 'sensitive-note' });
+    expect(refusedResult).toMatchObject({ ok: false, error: 'sensitive-note' });
     expect(existsSync(path.join(runDir, JOURNAL_FILE))).toBe(true);
     expect(existsSync(path.join(runDir, JOURNAL_MARKDOWN_FILE))).toBe(true);
     const personalData = ResultsFileSchema.parse(
@@ -62,11 +62,12 @@ describe('every command', () => {
       'payment-card',
       'phone',
     ]);
-    const written = [...[...outputs, refused].map((output) => JSON.stringify(output)), ...readAllFiles(runDir)].join(
-      '\n',
-    );
+    const writtenText = [
+      ...[...outputs, refusedResult].map((output) => JSON.stringify(output)),
+      ...readAllFiles(runDir),
+    ].join('\n');
     for (const value of [...PLANTED_VALUES, ...PLANTED_PERSONAL_DATA, ...PLANTED_UNQUOTED]) {
-      expect(written).not.toContain(value);
+      expect(writtenText).not.toContain(value);
     }
   });
 });

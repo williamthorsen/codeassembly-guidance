@@ -59,6 +59,7 @@
     "@williamthorsen/nmr": "catalog:",
     "@williamthorsen/readout-journal": "0.2.0",
     "@williamthorsen/toolbelt.errors": "catalog:",
+    "@williamthorsen/toolbelt.strings": "11.0.0",
     "@williamthorsen/toolbelt.terminal": "catalog:",
     "@williamthorsen/toolbelt.testing": "catalog:",
     "@williamthorsen/toolbelt.vitest": "catalog:",

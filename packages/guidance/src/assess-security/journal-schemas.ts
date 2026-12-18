@@ -12,15 +12,18 @@ const StageSchema = z.enum(STAGE_NUMBERS).nullable();
 
 const LineSchema = z.number().int().positive().nullable();
 
+/** A number of things, the value of each field of an entry's `counts`. */
+const CountSchema = z.number().int().nonnegative();
+
 /** A run-directory-relative file that holds the text that the entry leaves out, such as a reason. */
-const ReasonInSchema = z.string().min(1);
+const ReasonFileSchema = z.string().min(1);
 
 /** The data of the scanner entries. A scanner's reason for not running is in `run.json`. */
 const ScannerDataSchema = z.strictObject({
   stage: StageSchema,
   name: z.string().min(1),
   version: z.string().min(1).nullable(),
-  results: z.number().int().nonnegative(),
+  counts: z.strictObject({ results: CountSchema }),
 });
 
 /** The note of an agent's entry, which `journal` checks for values before it appends the entry. */
@@ -35,14 +38,11 @@ const HELPER_EVENT_DATA = {
   }),
   'challenges-batched': z.strictObject({
     stage: StageSchema,
-    batches: z.number().int().nonnegative(),
-    rows: z.number().int().nonnegative(),
+    counts: z.strictObject({ batches: CountSchema, rows: CountSchema }),
   }),
   'coverage-computed': z.strictObject({
     stage: StageSchema,
-    reports: z.number().int().nonnegative(),
-    readable: z.number().int().nonnegative(),
-    read: z.number().int().nonnegative(),
+    counts: z.strictObject({ reports: CountSchema, readableFiles: CountSchema, filesRead: CountSchema }),
     complete: z.boolean(),
   }),
   'disposition-recorded': z.strictObject({
@@ -50,8 +50,8 @@ const HELPER_EVENT_DATA = {
     rowType: z.enum(QUEUE_ROW_TYPES),
     disposition: z.enum(QUEUE_DISPOSITIONS),
     severity: z.enum(SEVERITIES).nullable(),
-    acceptedRecommendation: z.boolean().nullable(),
-    reasonIn: ReasonInSchema,
+    wasRecommendationAccepted: z.boolean().nullable(),
+    reasonFile: ReasonFileSchema,
   }),
   'item-merged': z.strictObject({
     stage: StageSchema,
@@ -69,12 +69,12 @@ const HELPER_EVENT_DATA = {
     rule: z.string().min(1),
     file: z.string().min(1).nullable(),
     startLine: LineSchema,
-    reasonIn: ReasonInSchema,
+    reasonFile: ReasonFileSchema,
   }),
   'lens-finding': z.strictObject({
     stage: StageSchema,
-    report: z.string().min(1),
-    finding: z.string().min(1),
+    reportName: z.string().min(1),
+    findingId: z.string().min(1),
     label: z.string().min(1),
     entry: z.string().min(1),
     likelihood: ScoreSchema,
@@ -87,8 +87,7 @@ const HELPER_EVENT_DATA = {
   'lens-report-received': z.strictObject({
     stage: StageSchema,
     label: z.string().min(1),
-    filesRead: z.number().int().nonnegative(),
-    findings: z.number().int().nonnegative(),
+    counts: z.strictObject({ filesRead: CountSchema, findings: CountSchema }),
     writtenAt: z.string().min(1).nullable(),
   }),
   'overlap-joined': z.strictObject({ stage: StageSchema }),
@@ -101,32 +100,34 @@ const HELPER_EVENT_DATA = {
   }),
   'queue-built': z.strictObject({
     stage: StageSchema,
-    rows: z.number().int().nonnegative(),
-    recommended: z.number().int().nonnegative(),
+    counts: z.strictObject({ rows: CountSchema, recommendedRows: CountSchema }),
   }),
-  'reading-depth-set': z.strictObject({ stage: StageSchema, depth: z.enum(READING_DEPTHS), reasonIn: ReasonInSchema }),
+  'reading-depth-set': z.strictObject({
+    stage: StageSchema,
+    depth: z.enum(READING_DEPTHS),
+    reasonFile: ReasonFileSchema,
+  }),
   'reading-guide-received': z.strictObject({ stage: StageSchema }),
   'reading-guides-batched': z.strictObject({
     stage: StageSchema,
-    batches: z.number().int().nonnegative(),
-    files: z.number().int().nonnegative(),
+    counts: z.strictObject({ batches: CountSchema, files: CountSchema }),
   }),
   'recommendation-recorded': z.strictObject({
     stage: StageSchema,
     rowType: z.enum(QUEUE_ROW_TYPES),
     disposition: z.enum(QUEUE_DISPOSITIONS),
-    reasonIn: ReasonInSchema,
+    reasonFile: ReasonFileSchema,
   }),
   'refutation-received': z.strictObject({
     stage: StageSchema,
     verdict: z.enum(['upheld', 'disputed']),
     severity: z.enum(SEVERITIES),
   }),
-  'refuter-input-written': z.strictObject({ stage: StageSchema, items: z.number().int().nonnegative() }),
+  'refuter-input-written': z.strictObject({ stage: StageSchema, counts: z.strictObject({ items: CountSchema }) }),
   'report-rendered': z.strictObject({
     stage: StageSchema,
-    output: z.string().min(1),
-    dispositions: z.number().int().nonnegative(),
+    outputFile: z.string().min(1),
+    counts: z.strictObject({ dispositions: CountSchema }),
   }),
   'scan-result': z.strictObject({
     stage: StageSchema,
@@ -147,9 +148,9 @@ const HELPER_EVENT_DATA = {
     stage: StageSchema,
     commit: z.string().min(1),
     purpose: z.enum(PURPOSES),
-    files: z.number().int().nonnegative(),
-    scope: z.array(z.string().min(1)),
-    exclude: z.array(z.string().min(1)),
+    counts: z.strictObject({ files: CountSchema }),
+    scopePaths: z.array(z.string().min(1)),
+    excludedPaths: z.array(z.string().min(1)),
   }),
 } as const;
 

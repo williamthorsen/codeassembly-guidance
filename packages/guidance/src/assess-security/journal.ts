@@ -24,25 +24,25 @@ export function appendTransition<S, A>(
   transition: { before: S; action: A; after: S; at: Date },
   derive: DeriveEntries<S, A, JournalEvents>,
 ): RunJournalEntry[] {
-  const recorded = readJournal(runDir);
+  const recordedEntries = readJournal(runDir);
   const reduce = withJournal<S, A, JournalEvents>(() => transition.after, derive);
-  const next = reduce(createJournal(transition.before, recorded), {
+  const nextState = reduce(createJournal(transition.before, recordedEntries), {
     action: transition.action,
     at: transition.at.getTime(),
   });
-  const appended = next.journal.slice(recorded.length);
-  if (appended.length === 0) return [];
+  const appendedEntries = nextState.journal.slice(recordedEntries.length);
+  if (appendedEntries.length === 0) return [];
   appendFileSync(
     path.join(runDir, JOURNAL_FILE),
-    appended.map((entry) => `${JSON.stringify(entry)}\n`).join(''),
+    appendedEntries.map((entry) => `${JSON.stringify(entry)}\n`).join(''),
     'utf8',
   );
-  const markdown = path.join(runDir, JOURNAL_MARKDOWN_FILE);
+  const markdownFile = path.join(runDir, JOURNAL_MARKDOWN_FILE);
   // Write through a temporary file so that an interrupted write never leaves a truncated page.
-  const temporary = `${markdown}.tmp`;
-  writeFileSync(temporary, renderJournal(next.journal), 'utf8');
-  renameSync(temporary, markdown);
-  return appended;
+  const temporaryFile = `${markdownFile}.tmp`;
+  writeFileSync(temporaryFile, renderJournal(nextState.journal), 'utf8');
+  renameSync(temporaryFile, markdownFile);
+  return appendedEntries;
 }
 
 /**
@@ -50,12 +50,12 @@ export function appendTransition<S, A>(
  * null.
  */
 export function findOpenStage(record: RunRecord): StageNumber | null {
-  const open = Object.entries(record.stages)
+  const openStages = Object.entries(record.stages)
     .filter(([, times]) => times.start !== undefined && times.end === undefined)
     .map(([stage]) => stage)
     .toSorted();
-  const last = open.at(-1);
-  return STAGE_NUMBERS.find((stage) => stage === last) ?? null;
+  const lastOpenStage = openStages.at(-1);
+  return STAGE_NUMBERS.find((stage) => stage === lastOpenStage) ?? null;
 }
 
 /** Returns the recorded entries of the run's journal, or none when the run does not have a journal. */
@@ -78,12 +78,12 @@ function parseLine(line: string, location: string): RunJournalEntry {
   } catch {
     throw new CommandError('invalid-journal', `${location} is not JSON`);
   }
-  const parsed = JournalEntrySchema.safeParse(json);
-  if (!parsed.success) {
-    const issues = parsed.error.issues.map((issue) => `${issue.path.map(String).join('.')}: ${issue.message}`);
+  const parseResult = JournalEntrySchema.safeParse(json);
+  if (!parseResult.success) {
+    const issues = parseResult.error.issues.map((issue) => `${issue.path.map(String).join('.')}: ${issue.message}`);
     throw new CommandError('invalid-journal', `${location}: ${issues.join('; ')}`);
   }
-  return parsed.data;
+  return parseResult.data;
 }
 
 // endregion | Helpers

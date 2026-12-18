@@ -23,9 +23,9 @@ const UNJOURNALED_COMMANDS = ['journal', 'preflight', 'schema', 'show', 'stage-s
 
 describe('the journaled commands', () => {
   it('cover every command except the ones that do not change a run', () => {
-    const journaled = Object.keys(JOURNALED_COMMANDS);
+    const journaledCommands = Object.keys(JOURNALED_COMMANDS);
 
-    expect([...journaled, ...UNJOURNALED_COMMANDS].toSorted()).toEqual([...COMMAND_NAMES].toSorted());
+    expect([...journaledCommands, ...UNJOURNALED_COMMANDS].toSorted()).toEqual([...COMMAND_NAMES].toSorted());
   });
 });
 
@@ -59,6 +59,8 @@ describe('coverage', () => {
       'lens-finding',
       'coverage-computed',
     ]);
+    expect(entries[0]?.data).toMatchObject({ counts: { reports: 1 } });
+    expect(entries[1]?.data).toMatchObject({ counts: { findings: 1 } });
     expect(entries[2]?.subjects).toEqual(['top10/F01', 'app/a.ts:2']);
   });
 });
@@ -104,7 +106,7 @@ describe('reading-depth', () => {
     const runDir = buildReviewedRun({ readingDepth: 'risk-based' });
     const entry = readJournal(runDir).find(({ type }) => type === 'reading-depth-set');
 
-    expect(entry?.data).toEqual({ stage: null, depth: 'risk-based', reasonIn: 'run.json' });
+    expect(entry?.data).toEqual({ stage: null, depth: 'risk-based', reasonFile: 'run.json' });
     expect(readFileSync(path.join(runDir, JOURNAL_FILE), 'utf8')).not.toContain('Ada');
   });
 });

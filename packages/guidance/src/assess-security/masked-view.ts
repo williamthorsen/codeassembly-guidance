@@ -160,12 +160,12 @@ function isGenerated(candidate: string): boolean {
 
 /**
  * Masks one line, given the delimiter of a literal left open by the previous line, and returns the one it leaves. Each
- * masked fragment is added to `found` when it is given.
+ * masked fragment is added to `foundFragments` when it is given.
  */
 function maskLine(
   line: string,
   initial: string | undefined,
-  found?: string[],
+  foundFragments?: string[],
 ): { text: string; open: string | undefined } {
   let text = '';
   let open = initial;
@@ -175,7 +175,7 @@ function maskLine(
     if (open !== undefined) {
       const close = findClose(line, index, open);
       const end = close === -1 ? line.length : close;
-      if (end > index) found?.push(line.slice(index, end));
+      if (end > index) foundFragments?.push(line.slice(index, end));
       text += maskLiteral(end - index);
       if (close === -1) return { text, open: MULTI_LINE_DELIMITERS.has(open) ? open : undefined };
       text += open;
@@ -189,13 +189,13 @@ function maskLine(
       index += 1;
       continue;
     }
-    text += maskPlain(line.slice(plainStart, index), found) + delimiter;
+    text += maskPlain(line.slice(plainStart, index), foundFragments) + delimiter;
     index += delimiter.length;
     plainStart = index;
     open = delimiter;
   }
   const carried = open !== undefined && MULTI_LINE_DELIMITERS.has(open) ? open : undefined;
-  return { text: text + maskPlain(line.slice(plainStart), found), open: carried };
+  return { text: text + maskPlain(line.slice(plainStart), foundFragments), open: carried };
 }
 
 /** Returns the mask of a literal's content, or nothing when the content is empty. */
@@ -205,35 +205,35 @@ function maskLiteral(length: number): string {
 
 /**
  * Masks the secret-like values, emails, and long digit runs in text outside a literal, adding each masked fragment to
- * `found` when it is given.
+ * `foundFragments` when it is given.
  */
-function maskPlain(text: string, found?: string[]): string {
+function maskPlain(text: string, foundFragments?: string[]): string {
   return text
     .replace(SECRET_ASSIGNMENT, (_match, key: string, value: string) => {
-      found?.push(value);
+      foundFragments?.push(value);
       return `${key}«value:${value.length}»`;
     })
     .replaceAll(URL_USERINFO, (match, scheme: string) => {
-      found?.push(match.slice(scheme.length, -1));
+      foundFragments?.push(match.slice(scheme.length, -1));
       return `${scheme}«userinfo»@`;
     })
     .replaceAll(USER_OPTION, (match, option: string) => {
-      found?.push(match.slice(option.length));
+      foundFragments?.push(match.slice(option.length));
       return `${option}«userinfo»`;
     })
     .replaceAll(TOKEN_CANDIDATE, (candidate) => {
       if (!isGenerated(candidate)) return candidate;
-      found?.push(candidate);
+      foundFragments?.push(candidate);
       return `«token:${candidate.length}»`;
     })
     .replaceAll(EMAIL, (match, domain: string) => {
-      found?.push(match);
+      foundFragments?.push(match);
       return `«email@${domain}»`;
     })
     .replaceAll(DIGIT_RUN, (run) => {
       const digits = run.replaceAll(/\D/g, '').length;
       if (digits < 7) return run;
-      found?.push(run);
+      foundFragments?.push(run);
       return `«digits:${digits}»`;
     });
 }

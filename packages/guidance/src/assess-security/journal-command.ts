@@ -23,19 +23,22 @@ const MAX_NOTE_LENGTH = 500;
  */
 export function runJournalCommand(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = path.resolve(context.root, readRequired(flags, 'run-dir'));
-  const value = readRequired(flags, 'type');
-  const type = AGENT_EVENT_TYPES.find((candidate) => candidate === value);
+  const typeText = readRequired(flags, 'type');
+  const type = AGENT_EVENT_TYPES.find((candidate) => candidate === typeText);
   if (type === undefined) {
-    throw new CommandError('invalid-args', `--type expects one of ${AGENT_EVENT_TYPES.join(', ')}, got "${value}"`);
+    throw new CommandError('invalid-args', `--type expects one of ${AGENT_EVENT_TYPES.join(', ')}, got "${typeText}"`);
   }
   const note = readRequired(flags, 'note').trim();
   if (note === '' || note.length > MAX_NOTE_LENGTH) {
     throw new CommandError('invalid-args', `--note must have 1 to ${MAX_NOTE_LENGTH} characters`);
   }
   const subjects = flags.get('subject') ?? [];
-  const malformed = subjects.find((subject) => !/^\S{1,200}$/.test(subject));
-  if (malformed !== undefined) {
-    throw new CommandError('invalid-args', `--subject expects an ID or file:line without spaces, got "${malformed}"`);
+  const malformedSubject = subjects.find((subject) => !/^\S{1,200}$/.test(subject));
+  if (malformedSubject !== undefined) {
+    throw new CommandError(
+      'invalid-args',
+      `--subject expects an ID or file:line without spaces, got "${malformedSubject}"`,
+    );
   }
   if (!existsSync(path.join(runDir, RUN_RECORD_FILE))) {
     throw new CommandError('invalid-args', `${runDir} does not contain a run record`);

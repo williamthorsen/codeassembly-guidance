@@ -17,12 +17,12 @@ describe('appendTransition', () => {
   it('creates the record and the page, and numbers later entries after the recorded ones', () => {
     const runDir = makeScratchDir('security-journal-');
     append(runDir, [{ type: 'stage-started', subjects: [], data: { stage: '1' } }]);
-    const appended = append(runDir, [
+    const appendedEntries = append(runDir, [
       { type: 'reading-guide-received', subjects: ['src/a.ts'], data: { stage: '5' } },
       { type: 'stage-ended', subjects: [], data: { stage: '1' } },
     ]);
 
-    expect(appended.map(({ id }) => id)).toEqual(['entry-2', 'entry-3']);
+    expect(appendedEntries.map(({ id }) => id)).toEqual(['entry-2', 'entry-3']);
     expect(readJournal(runDir).map(({ type }) => type)).toEqual([
       'stage-started',
       'reading-guide-received',
