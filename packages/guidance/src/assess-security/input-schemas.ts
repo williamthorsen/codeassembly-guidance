@@ -115,7 +115,8 @@ export const LensReportSchema = z
       }
     }
     const closedFlows = new Set<string>();
-    for (const [index, closure] of (report.closures ?? []).entries()) {
+    const closures = report.closures ?? [];
+    for (const [index, closure] of closures.entries()) {
       if (closedFlows.has(closure.flow)) {
         context.addIssue({
           code: 'custom',

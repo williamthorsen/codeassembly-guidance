@@ -65,9 +65,11 @@ export function buildTraceGroups(reports: readonly NamedLensReport[], exportedFi
       byKey.set(key, [...(byKey.get(key) ?? []), candidate]);
     }
   }
-  const unnamed = [...byKey.values()]
+  const unnamed = byKey
+    .values()
     .flatMap((candidates) => groupConnected(candidates))
     .map((candidates) => buildUnnamedGroup(candidates))
+    .toArray()
     .toSorted((a, b) => compareStrings(a.slug, b.slug) || compareStrings(a.files[0] ?? '', b.files[0] ?? ''));
   const counts = new Map<string, number>();
   const groups = unnamed.map(({ slug, input, files }) => {
@@ -132,7 +134,7 @@ function groupConnected(candidates: readonly Candidate[]): Candidate[][] {
     const root = find(index);
     groups.set(root, [...(groups.get(root) ?? []), candidate]);
   }
-  return [...groups.values()];
+  return groups.values().toArray();
 }
 
 // endregion | Helpers

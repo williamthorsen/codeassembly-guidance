@@ -129,7 +129,8 @@ function attachClosedFlows(
   const closedOf = new Map<string, NonNullable<MergedItem['closedFlows']>>();
   for (const [flow, { report, closure }] of closures.byFlow) {
     if (!closure.closed) continue;
-    for (const itemId of new Set(closure.findings.map(({ finding }) => itemOf.get(finding)).filter(isDefined))) {
+    const itemIds = new Set(closure.findings.map(({ finding }) => itemOf.get(finding)).filter(isDefined));
+    for (const itemId of itemIds) {
       const from = closure.findings
         .filter(({ finding }) => itemOf.get(finding) === itemId)
         .map(({ finding }) => {
@@ -152,9 +153,8 @@ function buildItem(group: readonly Source[]): Omit<MergedItem, 'id'> {
   const winner = group.find((source) => !source.supplementary) ?? group[0];
   if (winner === undefined) throw new Error('a merged item needs at least one source');
   const severities: MergedItem['severities'] = [];
-  for (const { reference, likelihood, impact, condition } of group.flatMap((source) =>
-    source.scores.map((scored) => ({ reference: source.reference, ...scored })),
-  )) {
+  const scores = group.flatMap((source) => source.scores.map((scored) => ({ reference: source.reference, ...scored })));
+  for (const { reference, likelihood, impact, condition } of scores) {
     const same = severities.find(
       (severity) =>
         severity.likelihood === likelihood && severity.impact === impact && severity.condition === condition,
@@ -227,7 +227,8 @@ function collectClosures(reports: readonly NamedLensReport[]): Closures {
   const byFlow = new Map<string, RecordedClosure>();
   const restated = new Map<string, Scored[]>();
   for (const { name, report } of reports) {
-    for (const closure of report.closures ?? []) {
+    const reportClosures = report.closures ?? [];
+    for (const closure of reportClosures) {
       if (byFlow.has(closure.flow)) {
         throw new CommandError('invalid-input', `more than one report closes the flow ${closure.flow}`);
       }
