@@ -36,6 +36,7 @@ describe('queue', () => {
       ok: true,
       output: 'queue.json',
       markdown: 'queue.md',
+      html: 'queue.html',
       counts: { finding: 3, 'dismissed-lead': 1, 'untraced-flow': 1, 'sensitive-code': 1, coverage: 1 },
       rows: [
         { id: 'M01', type: 'finding' },
@@ -66,6 +67,7 @@ describe('queue', () => {
     expect(readRunRecord(runDir).queue).toEqual({
       output: 'queue.json',
       markdown: 'queue.md',
+      html: 'queue.html',
       sensitive: ['app/auth'],
       unreadReasons: { scripts: 'Build scripts were out of time.' },
       recommendations: null,
@@ -232,6 +234,7 @@ describe('queue', () => {
       disposition: 'rejected',
       reason: 'Trace it.',
     });
+    expect(readFileSync(path.join(runDir, 'queue.html'), 'utf8')).toContain('Exceptions: U01 (rejected)');
   });
 
   it('puts each reading note on its sensitive-code row, without a recommendation', () => {

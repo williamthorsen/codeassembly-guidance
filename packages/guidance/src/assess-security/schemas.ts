@@ -291,6 +291,7 @@ export const ReadingGuideInputRecordSchema = z.strictObject({
 export const QueueRecordSchema = z.strictObject({
   output: z.string().min(1),
   markdown: z.string().min(1),
+  html: z.string().min(1).optional().describe('The reviewer page; absent from a run record of an earlier helper.'),
   sensitive: z.array(z.string().min(1)),
   unreadReasons: z.record(z.string().min(1), z.string().min(1)),
   recommendations: z.string().min(1).nullable(),
