@@ -236,6 +236,30 @@ node {harness_home_dir}/scripts/manage-jira-ticket.mjs record-repo --key {ticket
 
 The helper names the repository after its `origin` remote, runs `thor-jira repo set` once, and prints JSON naming the repo that it recorded, the reason that it skipped the record (`skipped`), or the error from `thor-jira` (`error`, with a non-zero exit). Report the result in the completion output. Run it once and never again: Its result, a failure included, does not change the work item or stop the run. Skip it on the [no-remote fallback](#fallback-no-remote-platform) and whenever a key was not returned.
 
+#### Linear path
+
+##### Create the issue
+
+Identify the Linear tools by their parameters, as [ticket source resolution](../_data/ticket-source-resolution.md#linear) does for reading. Create the issue through the tool that creates an issue when called without an issue identifier, such as `save_issue`, passing only:
+
+- `team`: `integrations.linear.team` (step 3)
+- `title`: the rendered `ticket_title`
+- `description`: the step-2 body as Markdown, with literal newlines. Linear keeps task-list syntax as checkboxes, so do not flatten it.
+
+Labels and relationships are applied after the issue exists, so that a label or a reference that Linear rejects fails only itself. Call the creation tool once. When the call fails without saying whether the issue was created, check Linear for an issue with the rendered title in the team rather than calling again: A second call creates a second issue.
+
+##### Apply the labels
+
+For each label in step 5's combined list, call the same tool with the new issue's identifier as `id` and the label as `addLabels`, one call per label: A team may hold labels in a single-select group, which accepts one label per issue, and a call that carried several would fail or succeed as a whole.
+
+After the last call, read the issue's labels: from the last response, when it contains the full label set, and otherwise once through the read tool that [ticket source resolution](../_data/ticket-source-resolution.md#linear) names. Report each label skipped in the completion output, with its reason: the error message when Linear rejected the call, or `not applied by Linear` when the label is absent from the issue's labels.
+
+##### Record the identifiers
+
+`ticket_id` is the returned `identifier` verbatim (e.g. `ABC-123`). The identifier already contains the team key, so the `ticket_ref_prefix` reconstruction performed by the GitHub path does not apply here.
+
+`url` is the returned `url`. If the tool returns none, the issue still exists: Report it created by identifier without a URL, and skip the persist below.
+
 #### Persist the branch association
 
 For a [target repository](#another-repository), skip this section and report the skip, e.g. `Ticket {target_repo}#{number} filed in another repository; skipped branch-manifest association.` The `ticket_id` comparison below would match a target issue whose number equals the branch's ticket ID.
@@ -254,7 +278,9 @@ Persist the new ticket's URL into the branch manifest so that later sessions reu
 
 The deriver refuses the write on the default branch regardless, per [Stored ticket URL](../_data/ticket-source-resolution.md#stored-ticket-url). Deciding it here produces the reported skip rather than a stderr diagnostic that never appears in the completion output.
 
-Compare `ticket_id` rather than a bare issue number. `branch_ticket_id` comes from the same deriver logic that the GitHub path's construction mirrors, so the two agree in form on every project: bare when `ticket_ref_prefix` is `#` or absent, prefixed when it is a project key. Comparing a bare number works only in the first case and silently skips every persist in the second.
+Compare `ticket_id` rather than a bare issue number. `branch_ticket_id` comes from the same deriver logic that the GitHub path's construction mirrors, so the two agree in form on every GitHub or Jira project: bare when `ticket_ref_prefix` is `#` or absent, prefixed when it is a project key. Comparing a bare number works only in the first case and silently skips every persist in the second.
+
+On the Linear path, the deriver does not read `integrations.linear.team`, so a bare-number branch such as `357` yields a bare `branch_ticket_id`. When `branch_ticket_id` is purely numeric, compare `{team}-{branch_ticket_id}` with `ticket_id` in its place. When `ticket_ref_prefix` names the team's prefix, `branch_ticket_id` already has the form `ABC-357`, and the comparison above applies as written.
 
 Skip this section entirely when step 6 did not resolve a URL; there is nothing to store.
 
