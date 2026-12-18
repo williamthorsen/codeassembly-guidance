@@ -4,9 +4,17 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { runCli } from '../cli.ts';
+import type { ChallengeItem, QueueEntry } from '../input-schemas.ts';
+import { decideRuling } from '../queue.ts';
+import { renderQueue } from '../queue-view.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
-import { QueueFileSchema } from '../schemas.ts';
+import { MergedFileSchema, type MergedItem, QueueFileSchema, type RulingReason } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
+import {
+  buildRecommendedRun,
+  RECOMMENDED_RUN_QUEUE_FLAGS,
+  writeRecommendations,
+} from '../test-utils/build-recommended-run.ts';
 import { buildReviewedRun, REFUTATION } from '../test-utils/build-reviewed-run.ts';
 
 const CONTEXT = buildContext('/nowhere');
@@ -70,7 +78,7 @@ describe('queue', () => {
 
     const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
     expect(markdown).toContain(
-      '| M02 | OWASP Top 10:2025 A05 | app/db.ts:3 | The handler returns any account without checking its owner. | medium (L1×I3) | high | disputed: low (L1×I2) | The query is parameterized \\| escaped. (from memory) | rejected: The refuter is right. |',
+      '| M02 | no | OWASP Top 10:2025 A05 | app/db.ts:3 | The handler returns any account without checking its owner. | medium (L1×I3) | high | disputed: low (L1×I2) | The query is parameterized \\| escaped. (from memory) | rejected: The refuter is right. | — |',
     );
     expect(markdown).toContain(
       '| critical (L3×I3); high (L2×I3), when the victim is an admin | medium | upheld: high (L2×I3), when the victim is an admin | No owner check. | changed to critical (L3×I3): Any user. |',
@@ -286,20 +294,137 @@ describe('queue', () => {
   });
 });
 
+describe('queue with challenges', () => {
+  it('marks each finding with whether it needs a ruling, and leaves the challenge null before the challenge step', () => {
+    const runDir = buildRecommendedRun();
+
+    const rows = readQueue(runDir).rows.filter((row) => row.type === 'finding');
+
+    expect(rows.map(({ id, ruling, challenge }) => ({ id, ruling, challenge }))).toEqual([
+      { id: 'M01', ruling: { needed: true, reasons: ['severity'] }, challenge: null },
+      { id: 'M02', ruling: { needed: false, reasons: [] }, challenge: null },
+      { id: 'M03', ruling: { needed: true, reasons: ['severity'] }, challenge: null },
+    ]);
+  });
+
+  it('attaches each challenge to its row and marks a disagreement as needing a ruling', () => {
+    const runDir = buildRecommendedRun();
+    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
+    writeChallenge(runDir, [
+      agreeWith('M01'),
+      { ...agreeWith('M02'), verdict: 'disagree', disposition: 'confirmed', argument: 'The query is concatenated.' },
+      agreeWith('M03'),
+    ]);
+
+    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+
+    expect(result).toMatchObject({ ok: true });
+    const m02 = readQueue(runDir).rows.find((row) => row.id === 'M02');
+    expect(m02).toMatchObject({
+      challenge: { verdict: 'disagree', disposition: 'confirmed', evidence: ['app/db.ts:3'] },
+      ruling: { needed: true, reasons: ['challenged'] },
+    });
+    const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
+    expect(markdown).toContain('| M02 | yes: challenged |');
+    expect(markdown).toContain('| disagree, would be confirmed: The query is concatenated. (app/db.ts:3) |');
+  });
+
+  it('refuses a recorded batch without its challenge', () => {
+    const runDir = buildRecommendedRun();
+    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
+
+    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+
+    expect(result).toMatchObject({ ok: false, error: 'missing-challenge' });
+  });
+
+  it('refuses challenges that leave a finding row unchallenged', () => {
+    const runDir = buildRecommendedRun();
+    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
+    writeChallenge(runDir, [agreeWith('M01'), agreeWith('M02')]);
+
+    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+
+    expect(result).toMatchObject({ ok: false, error: 'invalid-input', message: expect.stringContaining('M03') });
+  });
+
+  it('reads and renders a queue written before challenges and rulings', () => {
+    const runDir = buildRecommendedRun();
+    const queue = readQueue(runDir);
+    const earlier = {
+      ...queue,
+      rows: queue.rows.map((row) => {
+        if (row.type !== 'finding') return row;
+        const { challenge: _challenge, ruling: _ruling, ...rest } = row;
+        return rest;
+      }),
+    };
+
+    const parsed = QueueFileSchema.parse(earlier);
+
+    expect(renderQueue(parsed)).toContain('| M02 | — | OWASP Top 10:2025 A05 |');
+  });
+});
+
+describe('decideRuling', () => {
+  it.each<[string, Omit<QueueEntry, 'row'> | null, Omit<ChallengeItem, 'row'> | null, RulingReason[]]>([
+    ['a rejected high finding', { disposition: 'rejected', reason: 'r' }, null, ['severity']],
+    ['a high finding without a recommendation', null, null, ['severity', 'no-recommendation']],
+    [
+      'a high finding changed to medium',
+      { disposition: 'changed', likelihood: 1, impact: 3, reason: 'r' },
+      null,
+      ['severity'],
+    ],
+    [
+      'a high finding whose challenger disagrees on the severity alone',
+      { disposition: 'changed', likelihood: 1, impact: 3, reason: 'r' },
+      { verdict: 'disagree', disposition: 'changed', likelihood: 2, impact: 3, argument: 'a', evidence: ['f:1'] },
+      ['severity', 'challenged'],
+    ],
+  ])('decides %s', (_label, recommendation, challenge, reasons) => {
+    const [item] = buildMergedItems();
+    if (item === undefined) throw new Error('expected a merged item');
+
+    expect(decideRuling(item, recommendation, challenge)).toEqual({ needed: reasons.length > 0, reasons });
+  });
+
+  it('needs a ruling for a medium finding only when the recommendation raises it to high', () => {
+    const medium = buildMergedItems()[1];
+    if (medium === undefined) throw new Error('expected a second merged item');
+
+    expect(decideRuling(medium, { disposition: 'rejected', reason: 'r' }, null)).toEqual({
+      needed: false,
+      reasons: [],
+    });
+    expect(decideRuling(medium, { disposition: 'changed', likelihood: 2, impact: 3, reason: 'r' }, null)).toEqual({
+      needed: true,
+      reasons: ['severity'],
+    });
+  });
+});
+
 // region | Helpers
+
+/** Builds a challenge item that agrees with its row's recommendation. */
+function agreeWith(row: string): Record<string, unknown> {
+  return { row, verdict: 'agree', argument: 'The recommendation holds.', evidence: ['app/db.ts:3'] };
+}
+
+/** Returns the merged items of a recommended run, the first of them high and the second medium. */
+function buildMergedItems(): MergedItem[] {
+  const runDir = buildRecommendedRun();
+  return MergedFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'merged.json'), 'utf8'))).items;
+}
 
 /** Reads and validates the run directory's `queue.json`. */
 function readQueue(runDir: string): ReturnType<typeof QueueFileSchema.parse> {
   return QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
 }
 
-/** Writes `recommendations.json` with the entries and any reading notes. */
-function writeRecommendations(
-  runDir: string,
-  items: ReadonlyArray<Record<string, unknown>>,
-  reading?: ReadonlyArray<Record<string, unknown>>,
-): void {
-  writeFileSync(path.join(runDir, 'recommendations.json'), JSON.stringify({ items, reading }));
+/** Writes the run's first challenge with the given items. */
+function writeChallenge(runDir: string, items: ReadonlyArray<Record<string, unknown>>): void {
+  writeFileSync(path.join(runDir, 'challenges', 'challenge-01.json'), JSON.stringify({ items }));
 }
 
 // endregion | Helpers

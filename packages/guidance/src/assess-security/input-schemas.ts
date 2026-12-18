@@ -135,6 +135,40 @@ export const RecommendationsSchema = z
     checkReadingNotes(file.reading ?? [], context);
   });
 
+/** A challenger's verdict on one finding row's recommendation, with the disposition and severity it would set. */
+export const ChallengeItemSchema = z.strictObject({
+  row: RowIdSchema.regex(/^M\d{2,}$/, 'a challenge names a finding row'),
+  verdict: z.enum(['agree', 'disagree']),
+  disposition: z
+    .enum(QUEUE_DISPOSITIONS)
+    .optional()
+    .describe('Required on `disagree`, absent on `agree`; `changed` adds likelihood and impact.'),
+  likelihood: ScoreSchema.optional(),
+  impact: ScoreSchema.optional(),
+  condition: z.string().min(1).nullable().optional(),
+  argument: z.string().trim().min(1).describe('The argument against the recommendation, in one or two sentences.'),
+  evidence: z
+    .array(z.string().regex(/^[^\s:][^:]*:\d+(?:-\d+)?$/, 'expected file:line or file:start-end'))
+    .min(1)
+    .describe('Each tree-relative location that the challenger read, as `file:line` or `file:start-end`.'),
+});
+
+/** One challenger's verdicts on its batch's finding rows, `challenges/challenge-{nn}.json` in the run directory. */
+export const ChallengeSchema = z
+  .strictObject({
+    items: z.array(ChallengeItemSchema),
+  })
+  .superRefine((file, context) => {
+    const rows = new Set<string>();
+    for (const [index, item] of file.items.entries()) {
+      if (rows.has(item.row)) {
+        context.addIssue({ code: 'custom', path: ['items', index, 'row'], message: `duplicate row ${item.row}` });
+      }
+      rows.add(item.row);
+      checkChallengeSeverity(item, index, context);
+    }
+  });
+
 /** The reviewer's disposition of each queue row, `dispositions.json` in the run directory. */
 export const DispositionsSchema = z
   .strictObject({
@@ -151,12 +185,15 @@ export const DispositionsSchema = z
 
 /** The schema of each kind of file that `schema` prints and `validate` checks. */
 export const INPUT_KINDS = {
+  challenge: ChallengeSchema,
   dispositions: DispositionsSchema,
   'lens-report': LensReportSchema,
   recommendations: RecommendationsSchema,
   refutation: RefutationSchema,
 } as const;
 
+export type Challenge = z.infer<typeof ChallengeSchema>;
+export type ChallengeItem = z.infer<typeof ChallengeItemSchema>;
 export type Confidence = (typeof CONFIDENCES)[number];
 export type Dispositions = z.infer<typeof DispositionsSchema>;
 export type InputKind = keyof typeof INPUT_KINDS;
@@ -185,6 +222,25 @@ export function severityOf(likelihood: Score, impact: Score): Severity {
 }
 
 // region | Helpers
+
+/**
+ * Refuses an `agree` that names a disposition or a severity, a `disagree` without a disposition, and a severity on
+ * any disposition but `changed`, which needs likelihood and impact.
+ */
+function checkChallengeSeverity(item: ChallengeItem, index: number, context: z.RefinementCtx): void {
+  const hasSeverity = item.likelihood !== undefined && item.impact !== undefined;
+  const hasAnySeverity = item.likelihood !== undefined || item.impact !== undefined || item.condition !== undefined;
+  function issue(message: string): void {
+    context.addIssue({ code: 'custom', path: ['items', index], message });
+  }
+  if (item.verdict === 'agree') {
+    if (item.disposition !== undefined || hasAnySeverity) issue('`agree` takes no disposition or severity');
+    return;
+  }
+  if (item.disposition === undefined) issue('`disagree` needs a disposition');
+  else if (item.disposition === 'changed' && !hasSeverity) issue('`changed` needs likelihood and impact');
+  else if (item.disposition !== 'changed' && hasAnySeverity) issue('only `changed` takes a severity');
+}
 
 /** Refuses a row named twice, and a severity given without `changed` or `changed` without a full severity. */
 function checkEntries(entries: readonly QueueEntry[], context: z.RefinementCtx): void {

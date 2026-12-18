@@ -15,6 +15,7 @@ import {
 
 export type FlagName =
   | 'allow-fetch'
+  | 'batch'
   | 'cache-dir'
   | 'class'
   | 'commit'
@@ -56,6 +57,7 @@ const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set([
 
 const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'allow-fetch', takesValue: false },
+  { name: 'batch', takesValue: true },
   { name: 'cache-dir', takesValue: true },
   { name: 'class', takesValue: true },
   { name: 'commit', takesValue: true },

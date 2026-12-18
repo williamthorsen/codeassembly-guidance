@@ -1,7 +1,8 @@
 /** The reviewer's view of the stage 5 queue: `queue.md`, and the sensitive files that the skill's halt names. */
+import type { ChallengeItem } from './input-schemas.ts';
 import { formatEntry, formatLocation, formatSeverity, renderTable } from './markdown.ts';
 import { queuesUnreadFiles } from './queue.ts';
-import type { QueueFile, QueueRow, QueueRowType } from './schemas.ts';
+import type { QueueFile, QueueRow, QueueRowType, RulingReason } from './schemas.ts';
 
 /** The order of the sections of `queue.md`: the findings, then the code to read, then the bookkeeping rows. */
 const SECTION_ORDER: readonly QueueRowType[] = [
@@ -24,7 +25,7 @@ const SECTION_TITLES: Readonly<Record<QueueRowType, string>> = {
 /** The paragraph that opens each section of `queue.md`: why its rows are queued and what each disposition attests. */
 const SECTION_GUIDES: Readonly<Record<QueueRowType, string>> = {
   finding:
-    'Each finding is queued because no finding is final before a person confirms it. `confirmed` makes it final at its one lens severity, `changed` makes it final at the severity that the disposition states, and `rejected` drops it from the findings.',
+    'Each finding is queued because no finding is final before a person confirms it. The findings that need a ruling come first: Each has a lens or recommended severity of high or critical, no recommendation, or a challenger who disagrees with the recommendation. `confirmed` makes a finding final at its one lens severity, `changed` makes it final at the severity that the disposition states, and `rejected` drops it from the findings.',
   'sensitive-code':
     "Each file below handles authentication, sessions, authorization, cryptography, or secrets. It is queued so that a person reads the code on which the review's all-clear rests, whether or not a lens reported anything in it; the files without findings come first. The run does not recommend a disposition for this code, and accepting the queue as recommended does not dispose of it: Each row takes a disposition by its ID. `confirmed` attests that the reviewer read the row's files, and `rejected` records that they still need a review.",
   'dismissed-lead':
@@ -74,9 +75,37 @@ export function renderQueue(queue: QueueFile): string {
 
 // region | Helpers
 
+/**
+ * Formats a challenge as `agree: {argument}`, or as `disagree, would be {disposition}: {argument}`, followed by the
+ * evidence that the challenger read.
+ */
+function formatChallenge(challenge: Omit<ChallengeItem, 'row'> | null | undefined): string {
+  if (challenge === null || challenge === undefined) return '—';
+  const { verdict, disposition, likelihood, impact, condition, argument, evidence } = challenge;
+  const evidenceList = ` (${evidence.join(', ')})`;
+  if (verdict === 'agree' || disposition === undefined) return `agree: ${argument}${evidenceList}`;
+  return `disagree, would be ${formatEntry({ disposition, likelihood, impact, condition, reason: argument })}${evidenceList}`;
+}
+
 /** Formats a recorded reading depth for the queue's header, as `, reading depth: {depth} ({reason})`. */
 function formatDepth({ depth, reason }: NonNullable<QueueFile['readingDepth']>): string {
   return `, reading depth: ${depth} (${reason})`;
+}
+
+/** Formats whether a finding needs a ruling as `yes: {reasons}` or `no`, or `—` for a queue without the record. */
+function formatRuling(ruling: { needed: boolean; reasons: readonly RulingReason[] } | undefined): string {
+  if (ruling === undefined) return '—';
+  return ruling.needed ? `yes: ${ruling.reasons.join(', ')}` : 'no';
+}
+
+/** Returns whether a row is a finding that needs the reviewer's ruling. */
+function isRulingNeeded(row: QueueRow): boolean {
+  return row.type === 'finding' && row.ruling?.needed === true;
+}
+
+/** Orders the findings that need a ruling ahead of the rest, keeping the order within each group. */
+function orderByRuling(rows: readonly QueueRow[]): QueueRow[] {
+  return [...rows.filter((row) => isRulingNeeded(row)), ...rows.filter((row) => !isRulingNeeded(row))];
 }
 
 /** Orders files without findings ahead of those with findings, keeping the order within each group. */
@@ -97,6 +126,7 @@ function renderSection(rows: readonly QueueRow[]): string {
       return renderTable(
         [
           'Row',
+          'Needs a ruling',
           'Label',
           'Location',
           'Flaw',
@@ -105,13 +135,15 @@ function renderSection(rows: readonly QueueRow[]): string {
           'Refuter',
           "Refuter's argument",
           'Recommendation',
+          'Challenge',
         ],
-        rows.flatMap((row) => {
+        orderByRuling(rows).flatMap((row) => {
           if (row.type !== 'finding') return [];
           const { item, refutation } = row;
           return [
             [
               row.id,
+              formatRuling(row.ruling),
               item.label,
               formatLocation(item.file, item.startLine, item.endLine),
               item.flaw,
@@ -120,6 +152,7 @@ function renderSection(rows: readonly QueueRow[]): string {
               `${refutation.verdict}: ${formatSeverity(refutation.severity)}`,
               refutation.fromMemory ? `${refutation.argument} (from memory)` : refutation.argument,
               formatEntry(row.recommendation),
+              formatChallenge(row.challenge),
             ],
           ];
         }),

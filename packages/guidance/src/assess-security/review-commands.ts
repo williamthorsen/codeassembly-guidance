@@ -1,12 +1,22 @@
-/** The stage 5 and 6 commands: the review queue from the run's state, and the report from the disposed queue. */
-import { existsSync, writeFileSync } from 'node:fs';
+/**
+ * The stage 5 and 6 commands: the review queue and the challengers' inputs from the run's state, and the report from
+ * the disposed queue.
+ */
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { buildChallengeBatches } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
 import type { CommandSuccess } from './data-commands.ts';
 import { readResults } from './dispose.ts';
 import type { ParsedFlags } from './flags.ts';
-import { DispositionsSchema, RecommendationsSchema, RefutationSchema } from './input-schemas.ts';
+import {
+  type ChallengeItem,
+  ChallengeSchema,
+  DispositionsSchema,
+  RecommendationsSchema,
+  RefutationSchema,
+} from './input-schemas.ts';
 import { readLensReports } from './lens-reports.ts';
 import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
 import { listSensitiveFiles, renderQueue } from './queue-view.ts';
@@ -30,6 +40,38 @@ export const REPORT_FILE = 'report.md';
 /** The files, inside the run directory, into which `queue` writes the queue. */
 export const QUEUE_FILE = 'queue.json';
 export const QUEUE_MARKDOWN_FILE = 'queue.md';
+
+/** The directory, inside the run directory, that holds the challengers' inputs and outputs. */
+export const CHALLENGES_DIR = 'challenges';
+
+/**
+ * Writes one challenger's input per batch of the queue's finding rows into `challenges/` and records the batches,
+ * refusing a second run and a finding row without a recommendation.
+ */
+export function runChallengeInput(runDir: string): CommandSuccess {
+  const record = readRunRecord(runDir);
+  if (record.queue === undefined)
+    throw new CommandError('missing-queue', 'the run record has no queue; run `queue` first');
+  if (record.challengeInput !== undefined) {
+    throw new CommandError('invalid-args', 'the run record already has a challenge input; use a new run directory');
+  }
+  const queue = readInput(path.join(runDir, record.queue.output), QueueFileSchema);
+  const batches = buildChallengeBatches(queue.rows).map((input, index) => {
+    const number = String(index + 1).padStart(2, '0');
+    return {
+      input,
+      file: path.join(CHALLENGES_DIR, `batch-${number}.json`),
+      output: path.join(CHALLENGES_DIR, `challenge-${number}.json`),
+    };
+  });
+  mkdirSync(path.join(runDir, CHALLENGES_DIR), { recursive: true });
+  for (const { input, file } of batches) {
+    writeFileSync(path.join(runDir, file), `${JSON.stringify(input, null, 2)}\n`, 'utf8');
+  }
+  const recorded = batches.map(({ input, file, output }) => ({ input: file, output, rows: input.rows.length }));
+  updateRunRecord(runDir, (current) => ({ ...current, challengeInput: { batches: recorded } }));
+  return { ok: true, batches: recorded };
+}
 
 /** Builds the review queue from the run's state and writes `queue.json` and `queue.md`. */
 export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
@@ -80,6 +122,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     sensitive,
     unreadReasons,
     recommendations: hasRecommendations ? readInput(recommendationsFile, RecommendationsSchema) : undefined,
+    challenges: readChallenges(runDir, record),
   });
 
   writeFileSync(path.join(runDir, QUEUE_FILE), `${JSON.stringify(queue, null, 2)}\n`, 'utf8');
@@ -201,6 +244,21 @@ function parseUnreadReasons(values: readonly string[]): Map<string, string> {
     reasons.set(directory, reason);
   }
   return reasons;
+}
+
+/**
+ * Reads every challenger's output that the run record's challenge section names, refusing a batch whose output does
+ * not exist, or returns undefined before the challenge step.
+ */
+function readChallenges(runDir: string, record: RunRecord): ChallengeItem[] | undefined {
+  if (record.challengeInput === undefined) return undefined;
+  return record.challengeInput.batches.flatMap(({ output }) => {
+    const file = path.join(runDir, output);
+    if (!existsSync(file)) {
+      throw new CommandError('missing-challenge', `${file} does not exist; its challenger writes it`);
+    }
+    return readInput(file, ChallengeSchema).items;
+  });
 }
 
 /** Returns the merge and coverage sections that the queue needs, throwing for each one that is missing. */

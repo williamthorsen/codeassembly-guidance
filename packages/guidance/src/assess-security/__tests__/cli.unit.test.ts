@@ -16,6 +16,7 @@ describe('runCli', () => {
   it.each([
     ['an unknown command', ['nope']],
     ['a missing command', []],
+    ['an inherited property as a command', ['toString']],
     ['an unknown flag', ['clock', '--run-dir', 'r', '--stage', '1', '--event', 'start', '--nope']],
     ['a positional argument', ['clock', 'extra', '--run-dir', 'r', '--stage', '1', '--event', 'start']],
     ['a repeated single-value flag', ['clock', '--run-dir', 'r', '--run-dir', 's', '--stage', '1', '--event', 'end']],

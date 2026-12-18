@@ -1,13 +1,27 @@
 /** The documents that the security-review helper reads and writes: the run record and its sections. */
 import { z } from 'zod';
 
-import { CONFIDENCES, QueueEntrySchema, RowIdSchema, ScoreSchema, SEVERITIES } from './input-schemas.ts';
+import {
+  ChallengeItemSchema,
+  CONFIDENCES,
+  QueueEntrySchema,
+  RowIdSchema,
+  ScoreSchema,
+  SEVERITIES,
+} from './input-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 6;
+export const BRIEF_VERSION = 7;
 
 /** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */
-const BriefVersionSchema = z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(BRIEF_VERSION)]);
+const BriefVersionSchema = z.union([
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+  z.literal(5),
+  z.literal(6),
+  z.literal(BRIEF_VERSION),
+]);
 
 export const STAGE_NUMBERS = ['0', '1', '2', '3', '4', '5', '6'] as const;
 
@@ -149,19 +163,38 @@ export const ScoredSeveritySchema = z.strictObject({
 
 const RecommendationSchema = QueueEntrySchema.omit({ row: true }).nullable();
 
+/** The refuter's verdict on a finding row, with the severity that the refuter would assign. */
+const FindingRefutationSchema = z.strictObject({
+  verdict: z.enum(['upheld', 'disputed']),
+  argument: z.string().min(1),
+  fromMemory: z.boolean(),
+  severity: ScoredSeveritySchema,
+});
+
+/**
+ * Why a finding needs the reviewer's ruling: a lens or a `changed` recommendation scores it high or critical, it has
+ * no recommendation, or its challenger disagrees with the recommendation.
+ */
+export const RULING_REASONS = ['severity', 'no-recommendation', 'challenged'] as const;
+
 /** One row of the review queue, by the trigger that put it there. */
 export const QueueRowSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('finding'),
     id: RowIdSchema,
     item: MergedItemSchema,
-    refutation: z.strictObject({
-      verdict: z.enum(['upheld', 'disputed']),
-      argument: z.string().min(1),
-      fromMemory: z.boolean(),
-      severity: ScoredSeveritySchema,
-    }),
+    refutation: FindingRefutationSchema,
     recommendation: RecommendationSchema,
+    challenge: ChallengeItemSchema.omit({ row: true })
+      .nullable()
+      .optional()
+      .describe(
+        "The challenger's verdict on the recommendation; null before the challenge step, absent from an earlier queue.",
+      ),
+    ruling: z
+      .strictObject({ needed: z.boolean(), reasons: z.array(z.enum(RULING_REASONS)) })
+      .optional()
+      .describe('Whether the finding needs a ruling and why; absent from an earlier queue.'),
   }),
   z.strictObject({
     type: z.literal('dismissed-lead'),
@@ -221,6 +254,32 @@ export const QueueFileSchema = z.strictObject({
   rows: z.array(QueueRowSchema),
 });
 
+/**
+ * One challenger's input, `challenges/batch-{nn}.json` in the run directory: each finding row of its batch with the
+ * finding, the refutation, and the run's recommendation.
+ */
+export const ChallengeInputSchema = z.strictObject({
+  rows: z.array(
+    z.strictObject({
+      row: RowIdSchema,
+      item: MergedItemSchema,
+      refutation: FindingRefutationSchema,
+      recommendation: QueueEntrySchema.omit({ row: true }),
+    }),
+  ),
+});
+
+/** The run record's challenge section: each challenger's input and output file, with the count of its rows. */
+export const ChallengeInputRecordSchema = z.strictObject({
+  batches: z.array(
+    z.strictObject({
+      input: z.string().min(1),
+      output: z.string().min(1),
+      rows: z.number().int().positive(),
+    }),
+  ),
+});
+
 /** The run record's queue section. */
 export const QueueRecordSchema = z.strictObject({
   output: z.string().min(1),
@@ -267,10 +326,13 @@ export const RunRecordSchema = z.looseObject({
   coverage: CoverageRecordSchema.optional(),
   merge: MergeRecordSchema.optional(),
   refuterInput: z.strictObject({ output: z.string().min(1) }).optional(),
+  challengeInput: ChallengeInputRecordSchema.optional(),
   queue: QueueRecordSchema.optional(),
   report: ReportRecordSchema.optional(),
 });
 
+export type ChallengeInput = z.infer<typeof ChallengeInputSchema>;
+export type ChallengeInputRecord = z.infer<typeof ChallengeInputRecordSchema>;
 export type CoverageExclusion = (typeof COVERAGE_EXCLUSIONS)[number];
 export type CoverageRecord = z.infer<typeof CoverageRecordSchema>;
 export type Disposition = (typeof DISPOSITIONS)[number];
@@ -288,6 +350,7 @@ export type ReadingDepthRecord = z.infer<typeof ReadingDepthRecordSchema>;
 export type ReportRecord = z.infer<typeof ReportRecordSchema>;
 export type ResolvedDisposition = z.infer<typeof ResolvedDispositionSchema>;
 export type ResultsFile = z.infer<typeof ResultsFileSchema>;
+export type RulingReason = (typeof RULING_REASONS)[number];
 export type RunRecord = z.infer<typeof RunRecordSchema>;
 export type ScanResult = z.infer<typeof ScanResultSchema>;
 export type ScoredSeverity = z.infer<typeof ScoredSeveritySchema>;

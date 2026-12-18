@@ -15,6 +15,7 @@ import { z } from 'zod';
 
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { listSecrets, runBaseline, saveResults } from './baseline.ts';
+import { validateChallenge } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
 import { runCoverage, runMerge, runReadingDepth, runRefuterInput } from './data-commands.ts';
 import { disposeLead } from './dispose.ts';
@@ -34,7 +35,7 @@ import { findFlaggedLines, showMasked } from './masked-view.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
 import { runPreflight } from './preflight.ts';
 import { readInput } from './read-input.ts';
-import { runQueue, runReport } from './review-commands.ts';
+import { runChallengeInput, runQueue, runReport } from './review-commands.ts';
 import { DEFAULT_RULES_DIR_SEGMENTS } from './rules-manifest.ts';
 import { readRunRecord, requireExport, stampStage, updateRunRecord } from './run-record.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
@@ -63,24 +64,26 @@ const PERSONAL_DATA_TOOL = 'personal-data';
 /** The directory that holds osv-scanner's offline databases when `--cache-dir` is not given. */
 export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'assess-security', 'osv-db');
 
-const COMMANDS = [
-  'baseline',
-  'clock',
-  'coverage',
-  'dispose-lead',
-  'export',
-  'merge',
-  'pii-scan',
-  'preflight',
-  'queue',
-  'reading-depth',
-  'refuter-input',
-  'report',
-  'schema',
-  'show',
-  'stage-semgrep-rules',
-  'validate',
-] as const;
+/** Each command's handler, which reads its flags and its context. */
+const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: CommandContext) => CommandResult>> = {
+  baseline: runBaselineCommand,
+  'challenge-input': (flags, context) => runChallengeInput(resolveRunDir(flags, context)),
+  clock: runClock,
+  coverage: (flags, context) => runCoverage(resolveRunDir(flags, context)),
+  'dispose-lead': runDisposeLead,
+  export: runExport,
+  merge: (flags, context) => runMerge(resolveRunDir(flags, context), flags),
+  'pii-scan': runPiiScan,
+  preflight: runPreflightCommand,
+  queue: (flags, context) => runQueue(resolveRunDir(flags, context), flags),
+  'reading-depth': (flags, context) => runReadingDepth(resolveRunDir(flags, context), flags),
+  'refuter-input': (flags, context) => runRefuterInput(resolveRunDir(flags, context)),
+  report: (flags, context) => runReport(resolveRunDir(flags, context), resolveOut(flags, context)),
+  schema: (flags) => runSchema(flags),
+  show: runShow,
+  'stage-semgrep-rules': runStageRules,
+  validate: runValidate,
+};
 
 /** Executes the helper from `process.argv`, writing the JSON result to stdout and exiting non-zero on a failure. */
 function main(): void {
@@ -110,42 +113,13 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
   const [command, ...rest] = argv;
   try {
     const flags = parseFlags(rest);
-    switch (command) {
-      case 'baseline':
-        return runBaselineCommand(flags, context);
-      case 'clock':
-        return runClock(flags, context);
-      case 'coverage':
-        return runCoverage(resolveRunDir(flags, context));
-      case 'dispose-lead':
-        return runDisposeLead(flags, context);
-      case 'export':
-        return runExport(flags, context);
-      case 'merge':
-        return runMerge(resolveRunDir(flags, context), flags);
-      case 'pii-scan':
-        return runPiiScan(flags, context);
-      case 'preflight':
-        return runPreflightCommand(flags, context);
-      case 'queue':
-        return runQueue(resolveRunDir(flags, context), flags);
-      case 'reading-depth':
-        return runReadingDepth(resolveRunDir(flags, context), flags);
-      case 'refuter-input':
-        return runRefuterInput(resolveRunDir(flags, context));
-      case 'report':
-        return runReport(resolveRunDir(flags, context), resolveOut(flags, context));
-      case 'schema':
-        return runSchema(flags);
-      case 'show':
-        return runShow(flags, context);
-      case 'stage-semgrep-rules':
-        return runStageRules(flags, context);
-      case 'validate':
-        return runValidate(flags, context);
-      default:
-        throw new CommandError('invalid-args', `expected a command (${COMMANDS.join(', ')}), got "${command ?? ''}"`);
+    const handler =
+      command !== undefined && Object.hasOwn(COMMAND_HANDLERS, command) ? COMMAND_HANDLERS[command] : undefined;
+    if (handler === undefined) {
+      const commands = Object.keys(COMMAND_HANDLERS).join(', ');
+      throw new CommandError('invalid-args', `expected a command (${commands}), got "${command ?? ''}"`);
     }
+    return handler(flags, context);
   } catch (error) {
     if (error instanceof CommandError) {
       return { ok: false, error: error.code, message: error.message, ...error.details };
@@ -306,10 +280,17 @@ function runStageRules(flags: ParsedFlags, context: CommandContext): CommandResu
   return { ok: true, ...staged };
 }
 
-/** Checks `--file` against the schema of the `--kind` file. */
+/** Checks `--file` against the schema of the `--kind` file, and a challenge against the rows of its `--batch`. */
 function runValidate(flags: ParsedFlags, context: CommandContext): CommandResult {
   const kind = parseKind(readRequired(flags, 'kind'));
   const file = path.resolve(context.root, readRequired(flags, 'file'));
+  const batch = readSingle(flags, 'batch');
+  if (kind === 'challenge') {
+    if (batch === undefined) throw new CommandError('invalid-args', '--kind challenge needs --batch');
+    validateChallenge(file, path.resolve(context.root, batch));
+    return { ok: true, kind, file };
+  }
+  if (batch !== undefined) throw new CommandError('invalid-args', '--batch applies to --kind challenge only');
   readInput(file, INPUT_KINDS[kind]);
   return { ok: true, kind, file };
 }
