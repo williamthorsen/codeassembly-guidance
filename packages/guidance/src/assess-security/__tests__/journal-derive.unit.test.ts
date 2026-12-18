@@ -13,8 +13,10 @@ import { QueueFileSchema } from '../schemas.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
+import { buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
 import { buildRun } from '../test-utils/build-run.ts';
+import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
 
 const CONTEXT = buildContext('/nowhere');
 
@@ -154,8 +156,10 @@ describe('report', () => {
         : { row: id, disposition: 'confirmed', reason: 'Read it.' },
     );
     writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', items }));
+    writeFileSync(path.join(runDir, 'report-notes.json'), JSON.stringify(buildReportNotes()));
 
-    expect(run('report', runDir)).toMatchObject({ ok: true });
+    const templateFlags = ['--template', resolveReportTemplate('default'), '--brief', BRIEF_FILE];
+    expect(run('report', runDir, ...templateFlags)).toMatchObject({ ok: true });
     const entries = readJournal(runDir);
     const disposed = queue.rows.filter(({ type }) => type !== 'sensitive-code').map(({ id }) => id);
     expect(listSubjects(entries, 'disposition-recorded')).toEqual(disposed);

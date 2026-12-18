@@ -1,0 +1,66 @@
+/** The parts of a lens file that the report cites: the standard, its sources, and each entry's name and CWEs. */
+import { existsSync, readFileSync } from 'node:fs';
+
+import { parse as parseYaml } from 'yaml';
+import { z } from 'zod';
+
+import { CommandError } from './command-error.ts';
+
+/** A lens file's standard, edition, and source URLs, with each entry's name and CWE IDs by entry ID. */
+export interface LensEntries {
+  standard: string;
+  edition: string;
+  sources: string[];
+  entries: Map<string, { name: string; cwes: string[] }>;
+}
+
+const LensFrontmatterSchema = z.looseObject({
+  standard: z.string().min(1),
+  edition: z.string().min(1),
+  source: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]),
+});
+
+/**
+ * Reads a lens file into its standard, edition, sources, and entries, taking each entry from its `## {ID}: {name}`
+ * heading and its `**CWEs:**` line. A missing file, and a file without frontmatter or entries, are `invalid-input`.
+ */
+export function readLensEntries(file: string): LensEntries {
+  if (!existsSync(file)) throw new CommandError('invalid-input', `the lens file ${file} does not exist`);
+  const content = readFileSync(file, 'utf8');
+  const match = /^---\n([\s\S]*?)\n---\n/.exec(content);
+  if (match === null) throw new CommandError('invalid-input', `the lens file ${file} has no frontmatter`);
+  const parsed = LensFrontmatterSchema.safeParse(parseYaml(match[1] ?? ''));
+  if (!parsed.success) {
+    throw new CommandError('invalid-input', `the lens file ${file} lacks a standard, an edition, or a source`);
+  }
+  const entries = parseEntries(content.slice(match[0].length));
+  if (entries.size === 0) throw new CommandError('invalid-input', `the lens file ${file} has no entries`);
+  const { standard, edition, source } = parsed.data;
+  return { standard, edition, sources: typeof source === 'string' ? [source] : source, entries };
+}
+
+// region | Helpers
+
+/** Parses each `## {ID}: {name}` entry of a lens body, with the CWE IDs of its `**CWEs:**` line. */
+function parseEntries(body: string): Map<string, { name: string; cwes: string[] }> {
+  const entries = new Map<string, { name: string; cwes: string[] }>();
+  let current: { name: string; cwes: string[] } | undefined;
+  for (const line of body.split('\n')) {
+    const heading = /^## ([A-Z]+\d+): (.+)$/.exec(line);
+    if (heading !== null) {
+      current = { name: (heading[2] ?? '').trim(), cwes: [] };
+      entries.set(heading[1] ?? '', current);
+      continue;
+    }
+    const cwes = /^\*\*CWEs:\*\*\s+(.+)$/.exec(line);
+    if (cwes !== null && current !== undefined) {
+      current.cwes = (cwes[1] ?? '')
+        .split(',')
+        .map((cwe) => cwe.trim())
+        .filter((cwe) => cwe !== '');
+    }
+  }
+  return entries;
+}
+
+// endregion | Helpers

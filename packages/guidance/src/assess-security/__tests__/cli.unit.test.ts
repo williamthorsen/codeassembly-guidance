@@ -64,7 +64,7 @@ describe('runCli', () => {
 });
 
 describe('schema', () => {
-  it.each(['dispositions', 'lens-report', 'recommendations', 'refutation'])(
+  it.each(['dispositions', 'lens-report', 'recommendations', 'refutation', 'report-notes'])(
     'prints the JSON Schema of a %s',
     (kind) => {
       const result = runCli(['schema', '--kind', kind], buildContext('/nowhere'));

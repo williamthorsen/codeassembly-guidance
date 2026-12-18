@@ -16,6 +16,7 @@ import {
 export type FlagName =
   | 'allow-fetch'
   | 'batch'
+  | 'brief'
   | 'cache-dir'
   | 'class'
   | 'commit'
@@ -47,6 +48,7 @@ export type FlagName =
   | 'skip-trace'
   | 'stage'
   | 'subject'
+  | 'template'
   | 'to'
   | 'ticket-dir'
   | 'tool'
@@ -69,6 +71,7 @@ const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set([
 const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'allow-fetch', takesValue: false },
   { name: 'batch', takesValue: true },
+  { name: 'brief', takesValue: true },
   { name: 'cache-dir', takesValue: true },
   { name: 'class', takesValue: true },
   { name: 'commit', takesValue: true },
@@ -100,6 +103,7 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'skip-trace', takesValue: true },
   { name: 'stage', takesValue: true },
   { name: 'subject', takesValue: true },
+  { name: 'template', takesValue: true },
   { name: 'ticket-dir', takesValue: true },
   { name: 'to', takesValue: true },
   { name: 'tool', takesValue: true },

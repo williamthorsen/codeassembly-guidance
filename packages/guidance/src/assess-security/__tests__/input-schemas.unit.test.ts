@@ -9,11 +9,22 @@ import {
   LensReportSchema,
   RecommendationsSchema,
   RefutationSchema,
+  ReportNotesSchema,
   type Score,
   severityOf,
 } from '../input-schemas.ts';
 import { readInput } from '../read-input.ts';
 import { buildClosure, buildFinding, buildFlow, buildLensReport } from '../test-utils/build-lens-report.ts';
+import { buildReportNotes } from '../test-utils/build-report-notes.ts';
+
+const QUESTION = {
+  id: 'Q01',
+  question: 'Can a user become an admin?',
+  findings: ['M03'],
+  effect: 'Impact rises to 3.',
+};
+
+const SECTION = { key: 'cvss-scores', term: 'SOW 4.2', text: 'Scores follow CVSS 4.0.' };
 
 describe('severityOf', () => {
   it.each<[Score, Score, string]>([
@@ -171,6 +182,37 @@ describe('RecommendationsSchema and DispositionsSchema', () => {
 
   it('requires a reviewer on the dispositions', () => {
     expect(DispositionsSchema.safeParse({ items: [entry('M01')] }).success).toBe(false);
+  });
+});
+
+describe('ReportNotesSchema', () => {
+  it('accepts notes with questions, a rating rule, limitations, and sections', () => {
+    const notes = buildReportNotes({
+      questions: [QUESTION],
+      ratingRule: 'A finding takes the severity of the likelier answer.',
+      limitations: {
+        tools: [{ name: 'semgrep', reason: null, term: 'SOW 3.1' }],
+        other: [{ subject: 'Dynamic testing', reason: 'Not in scope.', term: null }],
+      },
+      sections: [SECTION],
+    });
+
+    expect(ReportNotesSchema.safeParse(notes).success).toBe(true);
+  });
+
+  it.each([
+    ['open questions without a rating rule', buildReportNotes({ questions: [QUESTION] })],
+    [
+      'a duplicate question ID',
+      buildReportNotes({ questions: [QUESTION, { ...QUESTION, findings: ['M01'] }], ratingRule: 'Rule.' }),
+    ],
+    ['a question ID that is not Q and two digits', buildReportNotes({ questions: [{ ...QUESTION, id: 'Q1' }] })],
+    ['a question without findings', buildReportNotes({ questions: [{ ...QUESTION, findings: [] }] })],
+    ['a section key that is not kebab-case', buildReportNotes({ sections: [{ ...SECTION, key: 'CVSS scores' }] })],
+    ['a duplicate section key', buildReportNotes({ sections: [SECTION, SECTION] })],
+    ['an unknown overall risk', { ...buildReportNotes(), summary: { overallRisk: 'severe', text: 'x' } }],
+  ])('refuses %s', (_label, notes) => {
+    expect(ReportNotesSchema.safeParse(notes).success).toBe(false);
   });
 });
 

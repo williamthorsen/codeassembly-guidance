@@ -1,26 +1,35 @@
-/** The stage 6 report: the disposed queue resolved into final findings, a risk matrix, coverage, and the other rows. */
-import {
-  buildSensitive,
-  formatFilesRead,
-  resolveAttestations,
-  type ResolvedReview,
-  type SensitiveReportRow,
-} from './attestation.ts';
+/**
+ * The stage 6 report: the disposed queue resolved into final findings, with the run's scope, limitations, and coverage
+ * and the report notes' judgments, rendered through a template.
+ */
+import { buildSensitive, resolveAttestations, type ResolvedReview, type SensitiveReportRow } from './attestation.ts';
 import { CommandError } from './command-error.ts';
 import {
   type Dispositions,
   type LensFinding,
   type LensReport,
   type QueueEntry,
+  type ReportNotes,
   type Score,
   type Severity,
   severityOf,
 } from './input-schemas.ts';
+import type { LensEntries } from './lens-entries.ts';
 import type { NamedLensReport } from './lens-reports.ts';
-import { formatLocation, formatSeverity, renderTable } from './markdown.ts';
+import { formatLocation } from './markdown.ts';
 import { checkEntries } from './queue.ts';
+import { renderBlock } from './report-blocks.ts';
+import {
+  listTemplateBlocks,
+  listTemplateSections,
+  renderTemplate,
+  type ReportBlock,
+  type ReportTemplate,
+  type TemplateVariant,
+} from './report-template.ts';
 import type {
   CoverageRecord,
+  ExportRecord,
   Purpose,
   QueueFile,
   QueueRow,
@@ -28,9 +37,27 @@ import type {
   ReadingDepth,
   ResolvedDisposition,
   ScoredSeverity,
+  ToolRecord,
+  ToolStatus,
 } from './schemas.ts';
 
-/** The report as `report` prints it, from which a skill can render an engagement's own deliverable format. */
+/** What `report` reads besides the queue: the run's records, the lens files, the notes, and the templates. */
+export interface ReportInputs {
+  queue: QueueFile;
+  review: ResolvedReview;
+  reports: readonly NamedLensReport[];
+  coverage: CoverageRecord;
+  exported: ExportRecord;
+  tools: readonly ToolRecord[];
+  /** Each lens file that a lens report names, by the `lens.path` that the report records. */
+  lenses: ReadonlyMap<string, LensEntries>;
+  notes: ReportNotes;
+  template: ReportTemplate;
+  /** The library template of the template's variant, from which a derived template omits `omittedBlocks`. */
+  baseTemplate: ReportTemplate;
+}
+
+/** The report as `report` prints it, from which a skill can check what the rendered template contains. */
 export interface ReportResult {
   commit: string;
   briefVersion: number;
@@ -38,29 +65,67 @@ export interface ReportResult {
   deliverable: boolean;
   /** The reading depth, with the reviewer's reason when the run recorded one. */
   readingDepth: { depth: ReadingDepth; reason: string | null };
-  findings: Array<{ label: string; items: ReportFinding[] }>;
+  template: { file: string; variant: TemplateVariant };
+  summary: ReportNotes['summary'];
+  /** The final findings, by severity, then likelihood, both highest first, then ID. */
+  findings: ReportFinding[];
+  questions: ReportNotes['questions'];
+  ratingRule: string | null;
+  limitations: {
+    tools: Array<{ name: string; status: ToolStatus; reason: string | null; term: string | null }>;
+    other: ReportNotes['limitations']['other'];
+  };
+  scope: {
+    scope: string[];
+    exclude: string[];
+    lenses: Array<{
+      standard: string;
+      edition: string;
+      label: string;
+      categories: string[] | null;
+      passing: string[];
+    }>;
+    tools: Array<{ name: string; version: string | null; status: ToolStatus }>;
+  };
+  recommendations: ReportNotes['recommendations'];
+  /** Each report-notes section, with its text, in the order in which the template places it. */
+  sections: Array<{ key: string; term: string; text: string }>;
+  /** The blocks of the library template of the template's variant that the rendered template does not place. */
+  omittedBlocks: ReportBlock[];
   matrix: Record<MatrixCell, string[]>;
   coverage: {
     counts: { readableFiles: number; filesRead: number };
     complete: boolean;
-    groups: Array<{ id: string; directory: string; count: number; disposition: string; reason: string }>;
+    groups: Array<{
+      id: string;
+      directory: string;
+      count: number;
+      unreadReason: string;
+      disposition: string;
+      reason: string;
+    }>;
   };
   /** Each sensitive-code row with the files that the reviewer read and those not yet reviewed by a person. */
   sensitive: SensitiveReportRow[];
+  /** Each row that is neither a final finding, sensitive code, nor a coverage group, with its disposition. */
   others: Array<{
     id: string;
     type: QueueRowType;
     subject: string;
+    /** Why a lead was dismissed, or the findings that depend on an untraced flow; null for a rejected finding. */
+    detail: string | null;
     disposition: string;
     reason: string;
     reviewer: string;
   }>;
 }
 
-/** A confirmed or changed finding, with its resolved severity and each source's attack path and fix. */
+/** A confirmed or changed finding, with its resolved severity, its entry, and each source's attack path and fix. */
 export interface ReportFinding {
   id: string;
+  label: string;
   entry: string;
+  entryName: string;
   severity: Severity;
   likelihood: Score;
   impact: Score;
@@ -72,147 +137,132 @@ export interface ReportFinding {
   disposition: 'changed' | 'confirmed';
   sources: Array<{ reference: string; attackPath: string; fix: string }>;
   closedTraces: string[];
+  /** The standard's sources, then the entry's CWE IDs. */
+  references: string[];
+  /** The IDs of the open questions on which the finding's severity depends. */
+  questions: string[];
 }
 
 /** A cell of the risk matrix, as `{likelihood}x{impact}`. */
 export type MatrixCell = `${Score}x${Score}`;
 
-const SCORES: readonly Score[] = [1, 2, 3];
-const SCORE_NAMES: Readonly<Record<Score, string>> = { 1: 'Low', 2: 'Medium', 3: 'High' };
+/** The blocks that cite open questions by ID, which `limitations` states. */
+const QUESTION_CITING_BLOCKS: readonly ReportBlock[] = ['summary-of-findings', 'detailed-findings'];
+
+const SEVERITY_RANK: Readonly<Record<Severity, number>> = { critical: 0, high: 1, medium: 2, low: 3 };
 
 /**
- * Builds the report from the queue and its resolved dispositions and attestations. Each finding takes its lens label
- * and entry from the source that gave the merged item its label, and its attack paths and fixes from every source.
+ * Builds the report from the queue and its resolved dispositions and attestations, and checks the notes against it.
+ * Each finding takes its lens label and entry from the source that gave the merged item its label, and its attack
+ * paths and fixes from every source. A conditional finding that no open question lists, a question that names a row
+ * that is not a final finding, a note on a tool that the baseline does not contain, a section that the template and
+ * the notes do not both name, and a block that cites open questions in a template that does not state them are
+ * `invalid-input`.
  */
-export function buildReport(
-  queue: QueueFile,
-  { dispositions: resolved, attestations }: ResolvedReview,
-  reports: readonly NamedLensReport[],
-  coverage: CoverageRecord,
-): ReportResult {
-  const dispositionOf = new Map(resolved.map((disposition) => [disposition.row, disposition]));
-  const attestationOf = new Map(attestations.map((attestation) => [attestation.row, attestation]));
-  const groups = new Map<string, { supplementary: boolean; items: ReportFinding[] }>();
+export function buildReport(inputs: ReportInputs): ReportResult {
+  const { queue, review, reports, coverage, notes, template } = inputs;
+  const dispositionOf = new Map(review.dispositions.map((disposition) => [disposition.row, disposition]));
+  const attestationOf = new Map(review.attestations.map((attestation) => [attestation.row, attestation]));
+  const questionsOf = indexQuestions(notes.questions);
+  const findings: ReportFinding[] = [];
   const others: ReportResult['others'] = [];
   const coverageGroups: ReportResult['coverage']['groups'] = [];
   for (const row of queue.rows) {
     const disposition = dispositionOf.get(row.id);
     if (disposition === undefined || row.type === 'sensitive-code') continue;
     if (row.type === 'finding' && disposition.severity !== null) {
-      const { severity } = disposition;
-      const sources = row.item.sources.map((reference) => findSource(reference, reports));
-      const labelSource = sources.find(({ report }) => !isSupplementary(report)) ?? sources[0];
-      if (labelSource === undefined) throw new Error(`${row.id} has no source`);
-      const label = labelSource.report.lens.label;
-      const group = groups.get(label) ?? { supplementary: isSupplementary(labelSource.report), items: [] };
-      group.items.push(buildFinding(row.item, severity, disposition, labelSource.finding.entry, sources));
-      groups.set(label, group);
+      findings.push(buildFinding(row.item, disposition.severity, disposition, reports, inputs.lenses, questionsOf));
     } else if (row.type === 'coverage') {
-      const { id, directory, files } = row;
+      const { id, directory, files, reason: unreadReason } = row;
       const { disposition: value, reason } = disposition;
-      coverageGroups.push({ id, directory, count: files.length, disposition: value, reason });
+      coverageGroups.push({ id, directory, count: files.length, unreadReason, disposition: value, reason });
     } else {
       const { disposition: value, reason, reviewer } = disposition;
-      others.push({ id: row.id, type: row.type, subject: describeRow(row), disposition: value, reason, reviewer });
+      const subject = describeRow(row);
+      others.push({
+        id: row.id,
+        type: row.type,
+        subject,
+        detail: describeDetail(row),
+        disposition: value,
+        reason,
+        reviewer,
+      });
     }
   }
-  const findings = Array.from(groups)
-    .toSorted(([a, first], [b, second]) => Number(first.supplementary) - Number(second.supplementary) || compare(a, b))
-    .map(([label, { items }]) => ({
-      label,
-      items: items.toSorted((a, b) => compare(a.entry, b.entry) || compare(a.id, b.id)),
-    }));
+  findings.sort(compareFindings);
+  checkNotes(notes, findings, inputs.tools, template);
+  const blocks = new Set(listTemplateBlocks(template));
+  const sectionOf = new Map(notes.sections.map((section) => [section.key, section]));
   return {
     commit: queue.commit,
     briefVersion: queue.briefVersion,
     purpose: queue.purpose,
     deliverable: queue.purpose === 'review',
     readingDepth: queue.readingDepth ?? { depth: 'full', reason: null },
+    template: { file: template.file, variant: template.variant },
+    summary: notes.summary,
     findings,
-    matrix: buildMatrix(findings.flatMap(({ items }) => items)),
-    sensitive: buildSensitive(queue, attestationOf),
-    coverage: {
-      counts: coverage.counts,
-      complete: coverage.complete,
-      groups: coverageGroups,
+    questions: notes.questions.toSorted((a, b) => compare(a.id, b.id)),
+    ratingRule: notes.ratingRule,
+    limitations: { tools: buildToolLimitations(inputs.tools, notes), other: notes.limitations.other },
+    scope: {
+      scope: inputs.exported.scope,
+      exclude: inputs.exported.exclude,
+      lenses: listLenses(reports),
+      tools: inputs.tools.map(({ name, version, status }) => ({ name, version, status })),
     },
+    recommendations: notes.recommendations,
+    sections: listTemplateSections(template).flatMap((key) => {
+      const section = sectionOf.get(key);
+      return section === undefined ? [] : [section];
+    }),
+    omittedBlocks: listTemplateBlocks(inputs.baseTemplate).filter((block) => !blocks.has(block)),
+    matrix: buildMatrix(findings),
+    sensitive: buildSensitive(queue, attestationOf),
+    coverage: { counts: coverage.counts, complete: coverage.complete, groups: coverageGroups },
     others,
   };
 }
 
-/** Renders the report as Markdown, under the brief's stage 6 headings in the brief's order. */
-export function renderReport(report: ReportResult): string {
-  const { depth, reason } = report.readingDepth;
-  const atDepth =
-    depth === 'risk-based' ? `, at a risk-based reading depth: ${endSentence(reason ?? 'not recorded')}` : '.';
-  const purpose = report.deliverable
-    ? `for a review${atDepth}`
-    : `for a rehearsal${atDepth} It records data about the procedure and is not deliverable.`;
-  const header = `This report covers commit \`${report.commit}\` under version ${report.briefVersion} of the security-review brief, ${purpose}`;
-  const findings =
-    report.findings.length === 0
-      ? 'None.'
-      : report.findings
-          .map(({ label, items }) => {
-            const hasClosures = items.some(({ closedTraces }) => closedTraces.length > 0);
-            return `### ${label}\n\n${renderTable(
-              ['Item', 'Entry', 'Severity', 'Location', ...(hasClosures ? ['Traces closed in review'] : [])],
-              items.map((item) => [
-                item.id,
-                item.entry,
-                formatSeverity(item),
-                formatLocation(item.file, item.startLine, item.endLine),
-                ...(hasClosures ? [item.closedTraces.join('; ') || '—'] : []),
-              ]),
-            )}`;
-          })
-          .join('\n\n');
-  const matrix = renderTable(
-    [String.raw`Likelihood \ Impact`, ...SCORES.map((impact) => `${SCORE_NAMES[impact]} (${impact})`)],
-    SCORES.toReversed().map((likelihood) => [
-      `**${SCORE_NAMES[likelihood]} (${likelihood})**`,
-      ...SCORES.map((impact) => report.matrix[`${likelihood}x${impact}`].join(', ')),
-    ]),
-  );
-  const { counts, complete, groups } = report.coverage;
-  const coverageLine = `${counts.filesRead} of ${counts.readableFiles} readable files read; coverage is ${complete ? 'complete' : 'incomplete'}.`;
-  const coverage =
-    groups.length === 0
-      ? coverageLine
-      : `${coverageLine}\n\n${renderTable(
-          ['Row', 'Directory', 'Unread files', 'Disposition', 'Reason'],
-          groups.map((group) => [group.id, group.directory, String(group.count), group.disposition, group.reason]),
-        )}`;
-  const sensitive =
-    report.sensitive.length === 0
-      ? 'None.'
-      : renderTable(
-          ['Row', 'Path', 'Read by the reviewer', 'Not yet reviewed by a person'],
-          report.sensitive.map((row) => [row.id, row.path, formatFilesRead(row), row.filesNotRead.join(', ') || '—']),
-        );
-  const others =
-    report.others.length === 0
-      ? 'None.'
-      : renderTable(
-          ['Row', 'Type', 'Subject', 'Disposition', 'Reason', 'Reviewer'],
-          report.others.map((row) => [row.id, row.type, row.subject, row.disposition, row.reason, row.reviewer]),
-        );
-  return [
-    '# Security review report',
-    header,
-    '## Findings, by label',
-    findings,
-    '## Risk matrix',
-    matrix,
-    '## Coverage',
-    coverage,
-    '## Sensitive code, as read',
-    sensitive,
-    '## Other queue items, as disposed',
-    others,
-  ]
-    .join('\n\n')
-    .concat('\n');
+/**
+ * Returns the likelihood and impact definitions of a brief's `## Severity scale` section: the `**Likelihood**:` and
+ * `**Impact**:` lines, each with the bullet list after it, verbatim. A brief without the section, or a section without
+ * either label or its list, is `invalid-input`.
+ */
+export function readSeverityDefinitions(brief: string, file: string): string {
+  const start = brief.search(/^## Severity scale$/m);
+  if (start === -1) throw new CommandError('invalid-input', `${file} has no "## Severity scale" section`);
+  const rest = brief.slice(start + '## Severity scale'.length);
+  const end = rest.search(/^## /m);
+  const lines = (end === -1 ? rest : rest.slice(0, end)).split('\n');
+  return ['Likelihood', 'Impact']
+    .map((label) => {
+      const at = lines.indexOf(`**${label}**:`);
+      if (at === -1) throw new CommandError('invalid-input', `${file}: the severity scale has no **${label}**: line`);
+      const following = lines.slice(at + 1);
+      const first = following.findIndex((line) => line.trim() !== '');
+      const items = first === -1 ? [] : following.slice(first);
+      const stop = items.findIndex((line) => !line.startsWith('- '));
+      const list = stop === -1 ? items : items.slice(0, stop);
+      if (list.length === 0) {
+        throw new CommandError('invalid-input', `${file}: the severity scale has no list after **${label}**:`);
+      }
+      return `**${label}**:\n\n${list.join('\n')}`;
+    })
+    .join('\n\n');
+}
+
+/** Renders the report through its template. */
+export function renderReport(report: ReportResult, template: ReportTemplate, severityDefinitions: string): string {
+  return renderTemplate(template, (part) => {
+    if (part.kind === 'section') {
+      const section = report.sections.find(({ key }) => key === part.key);
+      if (section === undefined) throw new Error(`the report has no section ${part.key}`);
+      return section.text;
+    }
+    return renderBlock(part.block, part.condensed, { report, severityDefinitions });
+  });
 }
 
 /**
@@ -252,17 +302,30 @@ export function resolveDispositions(queue: QueueFile, dispositions: Dispositions
 
 // region | Helpers
 
-/** Builds a report finding from a merged item, its disposition, and its sources. */
+/** Builds a report finding from a merged item, its disposition, its sources, and its lens entry. */
 function buildFinding(
   item: Extract<QueueRow, { type: 'finding' }>['item'],
   severity: ScoredSeverity,
   disposition: ResolvedDisposition,
-  entry: string,
-  sources: ReadonlyArray<{ reference: string; finding: LensFinding }>,
+  reports: readonly NamedLensReport[],
+  lenses: ReadonlyMap<string, LensEntries>,
+  questionsOf: ReadonlyMap<string, string[]>,
 ): ReportFinding {
+  const sources = item.sources.map((reference) => findSource(reference, reports));
+  const labelSource = sources.find(({ report }) => !isSupplementary(report)) ?? sources[0];
+  if (labelSource === undefined) throw new Error(`${item.id} has no source`);
+  const { entry } = labelSource.finding;
+  const lens = lenses.get(labelSource.report.lens.path);
+  if (lens === undefined) throw new Error(`the lens ${labelSource.report.lens.path} was not read`);
+  const lensEntry = lens.entries.get(entry);
+  if (lensEntry === undefined) {
+    throw new CommandError('invalid-input', `the lens ${labelSource.report.lens.path} has no entry ${entry}`);
+  }
   return {
     id: item.id,
+    label: labelSource.report.lens.label,
     entry,
+    entryName: lensEntry.name,
     severity: severity.severity,
     likelihood: severity.likelihood,
     impact: severity.impact,
@@ -274,6 +337,8 @@ function buildFinding(
     disposition: disposition.disposition === 'changed' ? 'changed' : 'confirmed',
     sources: sources.map(({ reference, finding }) => ({ reference, attackPath: finding.attackPath, fix: finding.fix })),
     closedTraces: (item.closedFlows ?? []).map(({ outcome }) => outcome),
+    references: [...lens.sources, ...lensEntry.cwes],
+    questions: questionsOf.get(item.id) ?? [],
   };
 }
 
@@ -294,10 +359,81 @@ function buildMatrix(findings: readonly ReportFinding[]): Record<MatrixCell, str
   return matrix;
 }
 
+/** Lists each baseline tool that did not run, with the notes' reason when it sets one, and the term. */
+function buildToolLimitations(tools: readonly ToolRecord[], notes: ReportNotes): ReportResult['limitations']['tools'] {
+  const noteOf = new Map(notes.limitations.tools.map((note) => [note.name, note]));
+  return tools
+    .filter(({ status }) => status !== 'ran')
+    .map(({ name, status, reason }) => {
+      const note = noteOf.get(name);
+      return { name, status, reason: note?.reason ?? reason, term: note?.term ?? null };
+    });
+}
+
+/** Refuses notes that do not match the run's findings and tools or the template's sections, naming what differs. */
+function checkNotes(
+  notes: ReportNotes,
+  findings: readonly ReportFinding[],
+  tools: readonly ToolRecord[],
+  template: ReportTemplate,
+): void {
+  const unlisted = findings.filter(({ condition, questions }) => condition !== null && questions.length === 0);
+  if (unlisted.length > 0) {
+    const ids = unlisted.map(({ id }) => id).join(', ');
+    throw new CommandError('invalid-input', `no open question lists the conditional findings ${ids}`);
+  }
+  const finalIds = new Set(findings.map(({ id }) => id));
+  const unknown = new Set(notes.questions.flatMap((question) => question.findings))
+    .difference(finalIds)
+    .values()
+    .toArray();
+  if (unknown.length > 0) {
+    throw new CommandError(
+      'invalid-input',
+      `the open questions name rows that are not final findings: ${unknown.join(', ')}`,
+    );
+  }
+  const toolNames = new Set(tools.map(({ name }) => name));
+  const unknownTools = notes.limitations.tools.map(({ name }) => name).filter((name) => !toolNames.has(name));
+  if (unknownTools.length > 0) {
+    throw new CommandError('invalid-input', `the baseline does not contain the tools ${unknownTools.join(', ')}`);
+  }
+  const directives = listTemplateSections(template);
+  const keys = new Set(notes.sections.map(({ key }) => key));
+  const unfilled = directives.filter((key) => !keys.has(key));
+  if (unfilled.length > 0) {
+    throw new CommandError('invalid-input', `the report notes have no section ${unfilled.join(', ')}`);
+  }
+  const unplaced = notes.sections.map(({ key }) => key).filter((key) => !directives.includes(key));
+  if (unplaced.length > 0) {
+    throw new CommandError('invalid-input', `${template.file} does not place the sections ${unplaced.join(', ')}`);
+  }
+  const blocks = listTemplateBlocks(template);
+  const citing = QUESTION_CITING_BLOCKS.filter((block) => blocks.includes(block));
+  if (notes.questions.length > 0 && citing.length > 0 && !blocks.includes('limitations')) {
+    throw new CommandError(
+      'invalid-input',
+      `${template.file} places "${citing.join('", "')}", which cites open questions, without "limitations", which states them`,
+    );
+  }
+}
+
 /** Compares two strings by JavaScript's default string order. */
 function compare(a: string, b: string): number {
   if (a === b) return 0;
   return a < b ? -1 : 1;
+}
+
+/** Orders findings by severity, then likelihood, both highest first, then ID. */
+function compareFindings(a: ReportFinding, b: ReportFinding): number {
+  return SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.likelihood - a.likelihood || compare(a.id, b.id);
+}
+
+/** Returns why a lead was dismissed, or the findings that depend on an untraced flow. */
+function describeDetail(row: QueueRow): string | null {
+  if (row.type === 'dismissed-lead') return row.reason;
+  if (row.type === 'untraced-flow') return row.flow.items.join(', ') || null;
+  return null;
 }
 
 /** Describes what a row that is not a final finding concerns, in a few words for the report's table. */
@@ -316,11 +452,6 @@ function describeRow(row: QueueRow): string {
   }
 }
 
-/** Ends a sentence with a period, unless it already ends with terminal punctuation. */
-function endSentence(text: string): string {
-  return /[.!?]$/.test(text) ? text : `${text}.`;
-}
-
 /** Finds the lens finding that a `{report}/{id}` reference names. */
 function findSource(
   reference: string,
@@ -337,6 +468,16 @@ function findSource(
   return { reference, report, finding };
 }
 
+/** Maps each finding ID to the IDs of the questions that list it, in question order. */
+function indexQuestions(questions: ReportNotes['questions']): Map<string, string[]> {
+  const index = new Map<string, string[]>();
+  const ordered = questions.toSorted((a, b) => compare(a.id, b.id));
+  for (const question of ordered) {
+    for (const id of question.findings) index.set(id, [...(index.get(id) ?? []), question.id]);
+  }
+  return index;
+}
+
 /** Returns whether a recommendation and a disposition agree, including a changed severity. */
 function isSameEntry(entry: QueueEntry, recommendation: Omit<QueueEntry, 'row'>): boolean {
   if (entry.disposition !== recommendation.disposition) return false;
@@ -351,6 +492,18 @@ function isSameEntry(entry: QueueEntry, recommendation: Omit<QueueEntry, 'row'>)
 /** Returns whether a lens report is the supplementary lens's. */
 function isSupplementary(report: LensReport): boolean {
   return report.lens.standard === 'Supplementary';
+}
+
+/** Lists each lens that the reports read, once per category limit, in the reports' order. */
+function listLenses(reports: readonly NamedLensReport[]): ReportResult['scope']['lenses'] {
+  const lenses = new Map<string, ReportResult['scope']['lenses'][number]>();
+  for (const { report } of reports) {
+    const { standard, edition, label } = report.lens;
+    const key = JSON.stringify([report.lens.path, report.categories, report.passing]);
+    if (!lenses.has(key))
+      lenses.set(key, { standard, edition, label, categories: report.categories, passing: report.passing });
+  }
+  return lenses.values().toArray();
 }
 
 /** Returns a finding row's final severity: its one lens severity when confirmed, the new one when changed. */

@@ -18,15 +18,18 @@ import {
   ReadingGuideSchema,
   RecommendationsSchema,
   RefutationSchema,
+  ReportNotesSchema,
 } from './input-schemas.ts';
-import { readLensReports } from './lens-reports.ts';
+import { type LensEntries, readLensEntries } from './lens-entries.ts';
+import { type NamedLensReport, readLensReports } from './lens-reports.ts';
 import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
 import { renderQueueHtml } from './queue-html.ts';
 import { renderQueue } from './queue-markdown.ts';
 import { listSensitiveFiles } from './queue-view.ts';
 import { readInput } from './read-input.ts';
 import { buildReadingGuideBatches, checkGuideCoverage, listGuidedFiles } from './reading-guide-input.ts';
-import { buildReport, renderReport, resolveDispositions } from './report.ts';
+import { buildReport, readSeverityDefinitions, renderReport, resolveDispositions } from './report.ts';
+import { readReportTemplate } from './report-template.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import { MergedFileSchema, QueueFileSchema, type QueueRowType, type RunRecord } from './schemas.ts';
 
@@ -39,6 +42,9 @@ export const RECOMMENDATIONS_FILE = 'recommendations.json';
 /** The file, inside the run directory, in which the reviewer writes the dispositions. */
 export const DISPOSITIONS_FILE = 'dispositions.json';
 
+/** The file, inside the run directory, in which the run writes its stage 6 judgments. */
+export const REPORT_NOTES_FILE = 'report-notes.json';
+
 /** The file, inside the run directory, into which `report` renders the report unless `--out` names another. */
 export const REPORT_FILE = 'report.md';
 
@@ -46,6 +52,9 @@ export const REPORT_FILE = 'report.md';
 export const QUEUE_FILE = 'queue.json';
 export const QUEUE_HTML_FILE = 'queue.html';
 export const QUEUE_MARKDOWN_FILE = 'queue.md';
+
+/** The directory, beside the brief, that holds the library's report templates. */
+const REPORT_TEMPLATES_DIR = 'report-templates';
 
 /** The directory, inside the run directory, that holds the challengers' inputs and outputs. */
 export const CHALLENGES_DIR = 'challenges';
@@ -211,24 +220,55 @@ export function runReadingGuideInput(runDir: string): CommandSuccess {
 }
 
 /**
- * Records the reviewer's dispositions and attestations of the queue in the run record and renders the stage 6 report,
- * refusing with `undisposed-items` while any row other than a sensitive-code row lacks a disposition. A second run
- * replaces the dispositions and the report.
+ * Records the reviewer's dispositions and attestations of the queue in the run record and renders the stage 6 report
+ * through the template, from the run's data and `report-notes.json`. It refuses with `undisposed-items` while any row
+ * other than a sensitive-code row lacks a disposition, and with `missing-report-notes` before the notes exist. The
+ * brief supplies the severity definitions, the directory against which a relative lens path resolves, and, beside it,
+ * the library template of the template's variant. A second run replaces the dispositions and the report.
  */
-export function runReport(runDir: string, out: string | undefined): CommandSuccess {
+export function runReport(
+  runDir: string,
+  options: { out: string | undefined; template: string; brief: string },
+): CommandSuccess {
   const record = readRunRecord(runDir);
   if (record.queue === undefined)
     throw new CommandError('missing-queue', 'the run record has no queue; run `queue` first');
   const { coverage } = requireQueueInputs(record);
+  const exported = requireExport(record);
+  const notesFile = path.join(runDir, REPORT_NOTES_FILE);
+  if (!existsSync(notesFile)) {
+    throw new CommandError('missing-report-notes', `${notesFile} does not exist; the run writes it at stage 6`);
+  }
+  const notes = readInput(notesFile, ReportNotesSchema);
+  const template = readReportTemplate(options.template);
+  if (!existsSync(options.brief)) throw new CommandError('invalid-input', `the brief ${options.brief} does not exist`);
+  const briefDir = path.dirname(options.brief);
+  const severityDefinitions = readSeverityDefinitions(readFileSync(options.brief, 'utf8'), options.brief);
+  const baseTemplate = readReportTemplate(path.join(briefDir, REPORT_TEMPLATES_DIR, `${template.variant}.md`));
   const queue = readInput(path.join(runDir, record.queue.output), QueueFileSchema);
   const { dispositions, attestations } = resolveDispositions(
     queue,
     readInput(path.join(runDir, DISPOSITIONS_FILE), DispositionsSchema),
   );
-  const report = buildReport(queue, { dispositions, attestations }, readLensReports(runDir), coverage);
-  const output = out ?? REPORT_FILE;
-  writeFileSync(path.resolve(runDir, output), renderReport(report), 'utf8');
-  updateRunRecord(runDir, (current) => ({ ...current, report: { output, dispositions, attestations } }));
+  const reports = readLensReports(runDir);
+  const report = buildReport({
+    queue,
+    review: { dispositions, attestations },
+    reports,
+    coverage,
+    exported,
+    tools: record.baseline?.tools ?? [],
+    lenses: readLenses(reports, briefDir),
+    notes,
+    template,
+    baseTemplate,
+  });
+  const output = options.out ?? REPORT_FILE;
+  writeFileSync(path.resolve(runDir, output), renderReport(report, template, severityDefinitions), 'utf8');
+  updateRunRecord(runDir, (current) => ({
+    ...current,
+    report: { output, template: options.template, notes: REPORT_NOTES_FILE, dispositions, attestations },
+  }));
   return { ok: true, output, ...report };
 }
 
@@ -334,6 +374,19 @@ function readChallenges(runDir: string, record: RunRecord): ChallengeItem[] | un
     }
     return readInput(file, ChallengeSchema).items;
   });
+}
+
+/**
+ * Reads the lens file that each lens report names, once per path, resolving a relative path against the brief's
+ * directory, which contains `lenses/`.
+ */
+function readLenses(reports: readonly NamedLensReport[], briefDir: string): Map<string, LensEntries> {
+  const lenses = new Map<string, LensEntries>();
+  for (const { report } of reports) {
+    const lensPath = report.lens.path;
+    if (!lenses.has(lensPath)) lenses.set(lensPath, readLensEntries(path.resolve(briefDir, lensPath)));
+  }
+  return lenses;
 }
 
 /**

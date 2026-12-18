@@ -1,5 +1,5 @@
 ---
-version: 11
+version: 12
 ---
 
 # Security review procedure
@@ -156,24 +156,24 @@ The queue has one row type per trigger, each with the fields that the reviewer n
 | Sensitive code | The files that handle authentication, sessions, authorization, cryptography, or secrets, each with its findings, the agents that read it, and its reading guide, and the run's reading note                                        |
 | Coverage       | In a rehearsal or a review at a risk-based depth, the unread files grouped by directory, the count in each group, and the reason that they went unread                                                                             |
 
-A severity that depends on a condition states the condition in words, such as which victim makes the impact high, rather than as a bare product.
+A severity that depends on a condition states the condition in words, such as which victim makes the impact high, rather than as a bare product. The run's records keep the condition on the finding; the report states it once, as an open question that lists every finding that depends on it, and each of those findings cites the question.
 
 ### 6. Report
 
-- **Input**: the disposed queue and the run record.
-- **Output**: the report.
-- **Run record**: the report's path.
+- **Input**: the disposed queue, the run record, and the report template.
+- **Output**: the report notes, and the report.
+- **Run record**: the report's path, its template, and its notes.
 
-The report has these headings, in this order:
+The report follows a template, a Markdown file of headings, fixed prose, and blocks that the helper fills from the run's data. The library provides two:
 
-- A header paragraph that names the commit, the brief's version, and the run's purpose, states a risk-based reading depth with its reason, and marks a rehearsal's report as not deliverable. The report of a review at a risk-based depth is deliverable.
-- **Findings, by label**: one table per label, with the columns `Item | Entry | Severity | Location`, the OWASP labels first, then the supplementary label.
-- **Risk matrix**: the severity grid below, with item IDs in its cells.
-- **Coverage**: the coverage result, and in a rehearsal or a review at a risk-based depth the disposition of each group of unread files.
-- **Sensitive code, as read**: each sensitive-code item, with the files that the reviewer read and those not yet reviewed by a person.
-- **Other queue items, as disposed**: each item that is neither a finding nor sensitive code, with its disposition.
+- [Default](report-templates/default.md): the usual structure of a client report: a header, an executive summary, the scope and method, the assumptions, limitations, and open questions, a summary of findings ordered by severity, the detailed findings, recommendations, a disclaimer, and appendices that contain the severity scale, the risk matrix, and every queue item that is not a final finding, as disposed.
+- [Interim](report-templates/interim.md): a findings list delivered before a retest, under a header marked as preliminary, with the scope, the method, and the limitations condensed, the severity key, the summary of findings, and the detailed findings.
 
-When the engagement defines its own deliverable format, that format overrides these headings and this order.
+The run uses the default template unless its inputs select the interim template or a template of the run's own. The header names the commit, the brief's version, and the run's purpose, states a risk-based reading depth with its reason, and marks a rehearsal's report as not deliverable. The report of a review at a risk-based depth is deliverable.
+
+The run records its judgments in the report notes before it renders the report: the overall risk and the executive summary, the recommendations, each open question, with the findings that depend on it and how their severity changes with the answer, one rule for rating a finding that depends on an open question, and, for each tool or test not run, the engagement term that excluded it when one did. Each finding whose severity depends on a condition appears under an open question.
+
+An engagement that defines a deliverable format constrains the selected template rather than replacing it. The run writes a template of its own from the selected one: It keeps every section unless the engagement excludes one, applies the engagement's order, adds each item that the engagement requires and that no block provides as a section whose text the report notes contain, and meets a page budget with the condensed form of each block that has one, the detailed findings included, whose full entries then move to an appendix. When the report still exceeds the budget with every condensed form, the run keeps every required item and tells the reviewer by how much the report exceeds it. The run tells the reviewer each section that the engagement excluded, with the term that excluded it.
 
 ## Finding schema
 

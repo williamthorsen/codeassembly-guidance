@@ -305,6 +305,92 @@ export const DispositionsSchema = z
     checkReadEntries(file.read ?? [], context);
   });
 
+export const OVERALL_RISKS = ['critical', 'high', 'medium', 'low', 'none'] as const;
+
+/** A kebab-case key, which names a report-notes section and the template directive that places it. */
+const SectionKeySchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a kebab-case key');
+
+/**
+ * The run's stage 6 judgments, `report-notes.json` in the run directory, from which `report` fills the blocks that
+ * the run's data cannot. `report` checks the findings, the tools, and the section keys against the run and the
+ * template.
+ */
+export const ReportNotesSchema = z
+  .strictObject({
+    summary: z.strictObject({
+      overallRisk: z.enum(OVERALL_RISKS),
+      text: z.string().trim().min(1).describe('The executive summary, in plain language, as Markdown.'),
+    }),
+    questions: z
+      .array(
+        z.strictObject({
+          id: z.string().regex(/^Q\d{2}$/, 'expected Q followed by two digits'),
+          question: z.string().trim().min(1).describe('The unknown, stated once.'),
+          findings: z.array(RowIdSchema).min(1).describe('Each final finding whose severity depends on the answer.'),
+          effect: z.string().trim().min(1).describe('How the severity of those findings changes with the answer.'),
+        }),
+      )
+      .describe('Each open question; every final finding with a condition appears under one.'),
+    ratingRule: z
+      .string()
+      .trim()
+      .min(1)
+      .nullable()
+      .describe('How a finding that depends on an open question is rated; required when there are questions.'),
+    limitations: z.strictObject({
+      tools: z
+        .array(
+          z.strictObject({
+            name: z.string().min(1).describe("A tool of the run record's baseline, by its name there."),
+            reason: z.string().trim().min(1).nullable().describe('Replaces the recorded reason; null keeps it.'),
+            term: z.string().trim().min(1).nullable().describe('The engagement term that excluded the tool.'),
+          }),
+        )
+        .describe('A note on a tool that did not run.'),
+      other: z
+        .array(
+          z.strictObject({
+            subject: z.string().trim().min(1),
+            reason: z.string().trim().min(1),
+            term: z.string().trim().min(1).nullable(),
+          }),
+        )
+        .describe('A test not run, or another limit on the review.'),
+    }),
+    recommendations: z.strictObject({
+      first: z.array(z.string().trim().min(1)).describe('What to fix first.'),
+      furtherWork: z.array(z.string().trim().min(1)).describe('Further work that would cover what the review did not.'),
+    }),
+    sections: z
+      .array(
+        z.strictObject({
+          key: SectionKeySchema.describe('The key that the template names in `<!-- report:section {key} -->`.'),
+          term: z.string().trim().min(1).describe('The engagement term that requires the item.'),
+          text: z.string().trim().min(1).describe('The section, as Markdown.'),
+        }),
+      )
+      .describe('Each item that the engagement requires and that no block provides.'),
+  })
+  .superRefine((notes, context) => {
+    const ids = new Set<string>();
+    for (const [index, question] of notes.questions.entries()) {
+      if (ids.has(question.id)) {
+        context.addIssue({ code: 'custom', path: ['questions', index, 'id'], message: `duplicate ID ${question.id}` });
+      }
+      ids.add(question.id);
+    }
+    if (notes.questions.length > 0 && notes.ratingRule === null) {
+      context.addIssue({ code: 'custom', path: ['ratingRule'], message: 'open questions need a rating rule' });
+    }
+    const keys = new Set<string>();
+    for (const [index, section] of notes.sections.entries()) {
+      if (keys.has(section.key)) {
+        context.addIssue({ code: 'custom', path: ['sections', index, 'key'], message: `duplicate key ${section.key}` });
+      }
+      keys.add(section.key);
+    }
+  });
+
 /** The schema of each kind of file that the review's agents and the reviewer write. */
 export const INPUT_KINDS = {
   challenge: ChallengeSchema,
@@ -313,6 +399,7 @@ export const INPUT_KINDS = {
   'reading-guide': ReadingGuideSchema,
   recommendations: RecommendationsSchema,
   refutation: RefutationSchema,
+  'report-notes': ReportNotesSchema,
 } as const;
 
 export type Challenge = z.infer<typeof ChallengeSchema>;
@@ -330,6 +417,7 @@ export type ReadingGuide = z.infer<typeof ReadingGuideSchema>;
 export type ReadingNote = z.infer<typeof ReadingNoteSchema>;
 export type Recommendations = z.infer<typeof RecommendationsSchema>;
 export type Refutation = z.infer<typeof RefutationSchema>;
+export type ReportNotes = z.infer<typeof ReportNotesSchema>;
 export type Score = z.infer<typeof ScoreSchema>;
 export type Severity = (typeof SEVERITIES)[number];
 

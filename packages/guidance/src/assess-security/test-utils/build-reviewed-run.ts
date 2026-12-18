@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { runCli } from '../cli.ts';
 import type { Refutation } from '../input-schemas.ts';
+import { updateRunRecord } from '../run-record.ts';
 import type { Purpose, ScanResult } from '../schemas.ts';
 import { buildContext } from './build-context.ts';
 import { buildClosure, buildFinding, buildLensReport, SUPPLEMENTARY_LENS } from './build-lens-report.ts';
@@ -45,8 +46,9 @@ export const REFUTATION: Refutation = {
  * Writes a run directory that has run `coverage` and `merge`, with a refutation unless one is passed as null, and
  * records `readingDepth` before the merge when one is passed. It merges to `M01` (`app/auth/session.ts`, supplementary
  * only), `M02` (`app/db.ts`, one severity), and `M03` (`app/server.ts`, joined, two severities), with one untraced
- * flow `U01`, a dismissed lead `semgrep-01`, an out-of-scope result `gitleaks-01`, and `scripts/build.ts` unread. With
- * `closeFlow`, a closing report closes that flow instead, restating `top10/F01` and leaving no untraced flow.
+ * flow `U01`, a dismissed lead `semgrep-01`, an out-of-scope result `gitleaks-01`, `osv-scanner` not run, and
+ * `scripts/build.ts` unread. With `closeFlow`, a closing report closes that flow instead, restating `top10/F01` and
+ * leaving no untraced flow.
  */
 export function buildReviewedRun(
   options: {
@@ -108,6 +110,10 @@ export function buildReviewedRun(
       semgrep: [buildResult('semgrep-01', 'semgrep', 'lead')],
     },
   });
+  updateRunRecord(runDir, (record) => ({
+    ...record,
+    baseline: { tools: [...(record.baseline?.tools ?? []), OSV_NOT_RUN] },
+  }));
   const context = buildContext('/nowhere');
   runCli(['coverage', '--run-dir', runDir], context);
   if (options.readingDepth !== undefined) {
@@ -122,6 +128,19 @@ export function buildReviewedRun(
 }
 
 // region | Helpers
+
+/** The baseline row of a dependency audit that did not run. */
+const OSV_NOT_RUN = {
+  name: 'osv-scanner',
+  version: null,
+  route: null,
+  commands: [],
+  status: 'not-run' as const,
+  reason: 'The scope has no lockfile.',
+  detail: null,
+  counts: { results: 0 },
+  output: null,
+};
 
 /** Builds a saved result of one tool with a disposition. */
 function buildResult(id: string, tool: string, disposition: ScanResult['disposition']): ScanResult {
