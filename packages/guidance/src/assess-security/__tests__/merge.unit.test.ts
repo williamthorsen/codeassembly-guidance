@@ -107,8 +107,7 @@ describe('merge', () => {
     ]);
     expect(readRunRecord(runDir).merge).toEqual({
       output: 'merged.json',
-      items: 2,
-      untraced: 1,
+      counts: { items: 2, untracedFlows: 1 },
       decisions: { join: [['top10/F01', 'supplementary/F01']], keepApart: [] },
     });
   });

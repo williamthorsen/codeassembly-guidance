@@ -202,7 +202,7 @@ describe('baseline', () => {
     runCli(['baseline', '--run-dir', runDir, '--cache-dir', cacheDir], buildContext('/nowhere', { scan: failing }));
 
     const record = readRunRecord(runDir).baseline?.tools.find((tool) => tool.name === 'gitleaks');
-    expect(record).toMatchObject({ status: 'failed', reason: 'tree scan exited with code 2', results: 0 });
+    expect(record).toMatchObject({ status: 'failed', reason: 'tree scan exited with code 2', counts: { results: 0 } });
     expect(JSON.stringify(record)).not.toContain('x8f3k2Lm9QzR7tY1wE5uI0pA4sD6fG');
   });
 
@@ -265,7 +265,7 @@ function withBaseline(runDir: string): string {
           status: 'not-run',
           reason: 'not installed',
           detail: null,
-          results: 0,
+          counts: { results: 0 },
           output: null,
         },
       ],

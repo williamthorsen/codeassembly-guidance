@@ -77,7 +77,11 @@ export function runChallengeInput(runDir: string): CommandSuccess {
   for (const { input, file } of batches) {
     writeFileSync(path.join(runDir, file), `${JSON.stringify(input, null, 2)}\n`, 'utf8');
   }
-  const recorded = batches.map(({ input, file, output }) => ({ input: file, output, rows: input.rows.length }));
+  const recorded = batches.map(({ input, file, output }) => ({
+    input: file,
+    output,
+    counts: { rows: input.rows.length },
+  }));
   updateRunRecord(runDir, (current) => ({ ...current, challengeInput: { batches: recorded } }));
   return { ok: true, batches: recorded };
 }
@@ -195,7 +199,11 @@ export function runReadingGuideInput(runDir: string): CommandSuccess {
   for (const { input, file } of batches) {
     writeFileSync(path.join(runDir, file), `${JSON.stringify(input, null, 2)}\n`, 'utf8');
   }
-  const recorded = batches.map(({ input, file, output }) => ({ input: file, output, files: input.files.length }));
+  const recorded = batches.map(({ input, file, output }) => ({
+    input: file,
+    output,
+    counts: { files: input.files.length },
+  }));
   updateRunRecord(runDir, (current) => ({ ...current, readingGuideInput: { batches: recorded } }));
   return { ok: true, batches: recorded };
 }

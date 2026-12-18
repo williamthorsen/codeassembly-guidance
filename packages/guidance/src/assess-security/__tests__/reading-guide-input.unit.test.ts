@@ -23,7 +23,11 @@ describe('reading-guide-input', () => {
 
     const result = runCli(['reading-guide-input', '--run-dir', runDir], CONTEXT);
 
-    const batch = { input: 'reading-guides/batch-01.json', output: 'reading-guides/guide-01.json', files: 1 };
+    const batch = {
+      input: 'reading-guides/batch-01.json',
+      output: 'reading-guides/guide-01.json',
+      counts: { files: 1 },
+    };
     expect(result).toEqual({ ok: true, batches: [batch] });
     expect(readRunRecord(runDir).readingGuideInput).toEqual({ batches: [batch] });
     const input = ReadingGuideInputSchema.parse(readJson(path.join(runDir, batch.input)));

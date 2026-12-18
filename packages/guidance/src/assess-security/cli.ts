@@ -165,7 +165,7 @@ function runBaselineCommand(flags: ParsedFlags, context: CommandContext): Comman
   }));
   return {
     ok: true,
-    tools: tools.map(({ name, status, reason, results }) => ({ name, status, reason, results })),
+    tools: tools.map(({ name, status, reason, counts }) => ({ name, status, reason, results: counts.results })),
     secrets: listSecrets(runDir, tools),
   };
 }
@@ -237,7 +237,7 @@ function runPiiScan(flags: ParsedFlags, context: CommandContext): CommandResult 
           status: 'ran',
           reason: null,
           detail: `classes: ${classes.join(', ')}; ${skipped}`,
-          results: scan.findings.length,
+          counts: { results: scan.findings.length },
           output,
         },
       ],

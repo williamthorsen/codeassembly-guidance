@@ -33,9 +33,9 @@ export function runCoverage(runDir: string): CommandSuccess {
     ok: true,
     purpose: record.purpose ?? null,
     reports: coverage.reports.length,
-    readable: coverage.readable,
-    read: coverage.read,
-    unread: coverage.readable - coverage.read,
+    readable: coverage.counts.readableFiles,
+    read: coverage.counts.filesRead,
+    unread: coverage.counts.readableFiles - coverage.counts.filesRead,
     complete: coverage.complete,
     readingDepth: record.readingDepth?.depth ?? 'full',
     groups: coverage.groups.map(({ directory, files }) => ({ directory, count: files.length })),
@@ -68,12 +68,13 @@ export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
   const dismissals = planDismissals(runDir, record, reports);
   for (const { id, reason } of dismissals.dismiss) disposeLead(runDir, record, id, reason);
   writeFileSync(path.join(runDir, MERGED_FILE), `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
-  const counts = { items: merged.items.length, untraced: merged.untraced.length };
-  updateRunRecord(runDir, (current) => ({ ...current, merge: { output: MERGED_FILE, ...counts, decisions } }));
+  const counts = { items: merged.items.length, untracedFlows: merged.untraced.length };
+  updateRunRecord(runDir, (current) => ({ ...current, merge: { output: MERGED_FILE, counts, decisions } }));
   return {
     ok: true,
     output: MERGED_FILE,
-    ...counts,
+    items: counts.items,
+    untraced: counts.untracedFlows,
     joined: merged.items.filter((item) => item.sources.length > 1).map(({ id, sources }) => ({ id, sources })),
     leads: { dismissed: dismissals.dismiss.map(({ id }) => id), skipped: dismissals.skipped },
   };
@@ -101,7 +102,9 @@ export function runReadingDepth(runDir: string, flags: ParsedFlags): CommandSucc
     reason,
     reviewer,
     coverage:
-      coverage === undefined ? null : { complete: coverage.complete, unread: coverage.readable - coverage.read },
+      coverage === undefined
+        ? null
+        : { complete: coverage.complete, unread: coverage.counts.readableFiles - coverage.counts.filesRead },
   };
 }
 

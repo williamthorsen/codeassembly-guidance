@@ -76,7 +76,7 @@ describe('pii-scan', () => {
       expect.objectContaining({
         name: 'personal-data',
         status: 'ran',
-        results: 1,
+        counts: { results: 1 },
         detail: 'classes: email; skipped 1 binary, 1 large, and 1 linked files',
       }),
     ]);

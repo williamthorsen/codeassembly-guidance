@@ -120,7 +120,12 @@ export function buildReport(
     readingDepth: queue.readingDepth ?? { depth: 'full', reason: null },
     findings,
     matrix: buildMatrix(findings.flatMap(({ items }) => items)),
-    coverage: { readable: coverage.readable, read: coverage.read, complete: coverage.complete, groups: coverageGroups },
+    coverage: {
+      readable: coverage.counts.readableFiles,
+      read: coverage.counts.filesRead,
+      complete: coverage.complete,
+      groups: coverageGroups,
+    },
     others,
   };
 }
