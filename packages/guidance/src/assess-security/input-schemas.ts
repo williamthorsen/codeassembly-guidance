@@ -24,7 +24,7 @@ const FindingSchema = z.strictObject({
   seenInPassing: z.boolean(),
 });
 
-/** A reference to one untraced flow before the merge numbers it: `{report name}#{position in its notTraced, from 1}`. */
+/** A reference to one untraced flow before the merge numbers it: `{report name}#{1-based place in its notTraced}`. */
 export const FlowReferenceSchema = z.string().regex(/^[^#\s]+#[1-9]\d*$/);
 
 /** A reference to one finding of one report: `{report name}/{finding ID}`. */
