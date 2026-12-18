@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { runCli } from '../cli.ts';
 import type { ChallengeItem, QueueEntry } from '../input-schemas.ts';
 import { decideRuling } from '../queue.ts';
-import { renderQueue } from '../queue-view.ts';
+import { renderQueue } from '../queue-markdown.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { MergedFileSchema, type MergedItem, QueueFileSchema, type RulingReason } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';

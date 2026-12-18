@@ -1,0 +1,256 @@
+/** The reviewer's page of the stage 5 queue, `queue.html`: a static document without scripts, styled inline. */
+import { escapeHtml } from '../lib/escape-html.ts';
+import { type Guide, type Severity, severityOf } from './input-schemas.ts';
+import {
+  buildClassTable,
+  buildQueueView,
+  CLASS_GUIDES,
+  CLASS_TITLES,
+  type FindingRow,
+  formatClassSummary,
+  formatDepth,
+  formatRange,
+  listFindingFields,
+  listRowFiles,
+  type QueueClass,
+  REPLY_GUIDE,
+  RULING_GUIDE,
+  SENSITIVE_GUIDE,
+  type SensitiveRow,
+} from './queue-view.ts';
+import type { QueueFile, RulingReason } from './schemas.ts';
+
+/** The page's title, which also heads it. */
+const PAGE_TITLE = 'Security review queue';
+
+/**
+ * The page's styles. Each text token meets 4.5:1 against every surface on which it is set, in both themes, and the
+ * focus ring meets 3:1 against the page.
+ */
+const STYLES = `
+:root {
+  color-scheme: light dark;
+  --page: #f7f6f3;
+  --surface: #ffffff;
+  --text: #1f2328;
+  --text-secondary: #57606a;
+  --border: #c9ced4;
+  --warning-text: #7a3e00;
+  --warning-surface: #fff1db;
+  --warning-border: #b86e00;
+  --code-surface: #eef0f2;
+  --focus: #0b5cc5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #15191e;
+    --surface: #1e242b;
+    --text: #e6eaee;
+    --text-secondary: #a7b0ba;
+    --border: #46505b;
+    --warning-text: #f4c27a;
+    --warning-surface: #3a2b14;
+    --warning-border: #c98a2e;
+    --code-surface: #2a313a;
+    --focus: #6cb2ff;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+main { max-width: 72rem; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 8px; }
+h2 { font-size: 20px; line-height: 1.3; margin: 40px 0 4px; }
+h3 { font-size: 16px; line-height: 1.4; margin: 0 0 8px; }
+h4 { font-size: 15px; margin: 16px 0 4px; }
+p { margin: 0 0 8px; }
+code { font: 13px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; background: var(--code-surface); padding: 1px 4px; border-radius: 4px; overflow-wrap: anywhere; }
+.secondary { color: var(--text-secondary); font-size: 13px; }
+.guide { color: var(--text-secondary); font-size: 13px; margin-bottom: 16px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin: 0 0 24px; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.tag { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px; font-size: 13px; line-height: 1.4; }
+.tag-warning { background: var(--warning-surface); border-color: var(--warning-border); color: var(--warning-text); font-weight: 600; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+dt { color: var(--text-secondary); font-size: 13px; padding-top: 1px; }
+dd { margin: 0; overflow-wrap: anywhere; }
+ul.guide-list { margin: 4px 0 0; padding-left: 20px; }
+details { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin: 0 0 12px; }
+summary { cursor: pointer; padding: 12px 16px; border-radius: 8px; }
+summary:hover { background: var(--code-surface); }
+summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+summary .title { font-weight: 600; }
+details[open] summary { border-bottom: 1px solid var(--border); border-radius: 8px 8px 0 0; }
+.details-body { padding: 12px 16px 16px; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: start; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+th { color: var(--text-secondary); font-weight: 600; font-size: 13px; }
+td.number { text-align: end; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  dl { grid-template-columns: 1fr; gap: 2px; }
+  dd { margin-bottom: 8px; }
+}
+`;
+
+/** The severities that the page marks. */
+const MARKED_SEVERITIES: ReadonlySet<Severity> = new Set(['critical', 'high']);
+
+/** The columns of a class table that hold numbers, by heading. */
+const NUMBER_COLUMNS: ReadonlySet<string> = new Set(['Unread files']);
+
+/**
+ * Renders the queue as one HTML document: the findings that need a ruling first, then the sensitive code to read, then
+ * one collapsed line per other class. Every value taken from the queue is escaped.
+ */
+export function renderQueueHtml(queue: QueueFile): string {
+  const view = buildQueueView(queue);
+  const header = `Commit ${view.commit}, brief version ${view.briefVersion}, purpose: ${view.purpose}${formatDepth(view.readingDepth)}. ${view.rowCount} rows.`;
+  const rulings =
+    view.rulings.length === 0
+      ? '<p>None.</p>'
+      : view.rulings.map(({ row, reasons }) => renderRulingCard(row, reasons)).join('\n');
+  const sensitive =
+    view.sensitive.length === 0 ? '<p>None.</p>' : view.sensitive.map((row) => renderSensitiveCard(row)).join('\n');
+  const classes = view.classes.map((queueClass) => renderClass(queueClass)).join('\n');
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${PAGE_TITLE}</title>
+<style>${STYLES}</style>
+</head>
+<body>
+<main>
+<header>
+<h1>${PAGE_TITLE}</h1>
+<p class="secondary">${escapeHtml(header)}</p>
+<p>${renderInline(REPLY_GUIDE)}</p>
+</header>
+<section aria-labelledby="rulings">
+<h2 id="rulings">Findings that need a ruling (${view.rulings.length})</h2>
+<p class="guide">${renderInline(RULING_GUIDE)}</p>
+${rulings}
+</section>
+<section aria-labelledby="sensitive">
+<h2 id="sensitive">Sensitive code to read (${view.sensitive.length})</h2>
+<p class="guide">${renderInline(SENSITIVE_GUIDE)}</p>
+${sensitive}
+</section>
+<section aria-labelledby="others">
+<h2 id="others">Other rows</h2>
+${classes}
+</section>
+</main>
+</body>
+</html>
+`;
+}
+
+// region | Helpers
+
+/** Returns the highest severity that a lens or a `changed` recommendation gives a finding. */
+function readTopSeverity(row: FindingRow): Severity {
+  const order: Severity[] = ['low', 'medium', 'high', 'critical'];
+  const severities = row.item.severities.map(({ severity }) => severity);
+  const { recommendation } = row;
+  if (
+    recommendation?.disposition === 'changed' &&
+    recommendation.likelihood !== undefined &&
+    recommendation.impact !== undefined
+  ) {
+    severities.push(severityOf(recommendation.likelihood, recommendation.impact));
+  }
+  let top: Severity = 'low';
+  for (const severity of severities) {
+    if (order.indexOf(severity) > order.indexOf(top)) top = severity;
+  }
+  return top;
+}
+
+/** Renders one collapsed class: its title and summary in the summary line, then its guide and its table. */
+function renderClass(queueClass: QueueClass): string {
+  const title = `<span class="title">${escapeHtml(CLASS_TITLES[queueClass.type])}</span>`;
+  const summary = `${title}: ${escapeHtml(formatClassSummary(queueClass))}`;
+  const guide = `<p class="guide">${renderInline(CLASS_GUIDES[queueClass.type])}</p>`;
+  if (queueClass.rows.length === 0) return `<div class="card"><p>${summary}</p>${guide}</div>`;
+  const { header, rows } = buildClassTable(queueClass);
+  const headCells = header.map((heading) => `<th scope="col">${escapeHtml(heading)}</th>`).join('');
+  const bodyRows = rows
+    .map((cells) => {
+      const tds = cells.map((cell, index) => {
+        const numeric = NUMBER_COLUMNS.has(header[index] ?? '') ? ' class="number"' : '';
+        return `<td${numeric}>${escapeHtml(cell)}</td>`;
+      });
+      return `<tr>${tds.join('')}</tr>`;
+    })
+    .join('\n');
+  const table = `<div class="table-wrap"><table><thead><tr>${headCells}</tr></thead><tbody>\n${bodyRows}\n</tbody></table></div>`;
+  return `<details>\n<summary>${summary}</summary>\n<div class="details-body">${guide}${table}</div>\n</details>`;
+}
+
+/** Renders one file's reading guide: its purpose, then its decisions and the checks on which other files rely. */
+function renderGuide(guide: Guide): string {
+  const decisions = guide.decisions.map(
+    ({ startLine, endLine, why }) => `<li>Decision, ${formatRange(startLine, endLine)}: ${escapeHtml(why)}</li>`,
+  );
+  const reliedOn = guide.reliedOnBy.map(
+    ({ startLine, endLine, check, items }) =>
+      `<li>Relied on by ${escapeHtml(items.join(', '))}, ${formatRange(startLine, endLine)}: ${escapeHtml(check)}</li>`,
+  );
+  const list = [...decisions, ...reliedOn];
+  const listHtml = list.length === 0 ? '' : `<ul class="guide-list">${list.join('')}</ul>`;
+  return `<p>${escapeHtml(guide.purpose)}</p>${listHtml}`;
+}
+
+/** Escapes text and renders each backticked span in it as code. */
+function renderInline(text: string): string {
+  return text
+    .split('`')
+    .map((part, index) => (index % 2 === 1 ? `<code>${escapeHtml(part)}</code>` : escapeHtml(part)))
+    .join('');
+}
+
+/** Renders one finding that needs a ruling as a card: its ID and label, its tags, and its fields. */
+function renderRulingCard(row: FindingRow, reasons: readonly RulingReason[]): string {
+  const severity = readTopSeverity(row);
+  const severityClass = MARKED_SEVERITIES.has(severity) ? 'tag tag-warning' : 'tag';
+  const tags = [
+    `<li class="${severityClass}">${escapeHtml(severity)}</li>`,
+    ...reasons.map((reason) => `<li class="tag">${escapeHtml(reason)}</li>`),
+  ].join('');
+  const fields = listFindingFields(row)
+    .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`)
+    .join('');
+  return `<article class="card" id="${escapeHtml(row.id)}">
+<h3>${escapeHtml(row.id)}: ${escapeHtml(row.item.label)}</h3>
+<ul class="tags" aria-label="Severity and why a ruling is needed">${tags}</ul>
+<dl>${fields}</dl>
+</article>`;
+}
+
+/** Renders one sensitive-code row as a card: its path and reading note, then each file with its guide. */
+function renderSensitiveCard(row: SensitiveRow): string {
+  const files = listRowFiles(row)
+    .map(({ file, items, reports, guide }) => {
+      const findings = items.length === 0 ? '—' : items.join(', ');
+      const readBy = reports.length === 0 ? 'no lens report' : reports.join(', ');
+      const guideHtml = guide === undefined || guide === null ? '' : renderGuide(guide);
+      return `<h4><code>${escapeHtml(file)}</code></h4>
+<p class="secondary">Findings: ${escapeHtml(findings)}. Read by: ${escapeHtml(readBy)}.</p>
+${guideHtml}`;
+    })
+    .join('\n');
+  return `<article class="card" id="${escapeHtml(row.id)}">
+<h3>${escapeHtml(row.id)}: ${escapeHtml(row.path)}</h3>
+<p>Reading note: ${escapeHtml(row.reading ?? '—')}</p>
+${files}
+</article>`;
+}
+
+// endregion | Helpers

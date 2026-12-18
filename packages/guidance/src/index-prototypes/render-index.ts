@@ -1,6 +1,7 @@
 import { access } from 'node:fs/promises';
 import path from 'node:path';
 
+import { escapeHtml } from '../lib/escape-html.ts';
 import { INDEX_PAGE_SCRIPT } from './index-page-script.ts';
 import { formatId } from './manifest.ts';
 import { formatIndexTitle } from './page-title.ts';
@@ -105,16 +106,6 @@ function buildSourceLink(setDir: string, source: string | null): string | null {
 /** Percent-encodes each segment of a relative path for use as a URL path. */
 function encodePath(relative: string): string {
   return relative.split(path.sep).map(encodeURIComponent).join('/');
-}
-
-/** Escapes text for use in HTML content and double-quoted attribute values. */
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }
 
 /** Formats an ISO-8601 timestamp as `YYYY-MM-DD HH:MM UTC`, returning an unparseable value as given. */

@@ -1,0 +1,106 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { type Document, Window } from 'happy-dom';
+import { describe, expect, it } from 'vitest';
+
+import { renderQueueHtml } from '../queue-html.ts';
+import { type QueueFile, QueueFileSchema } from '../schemas.ts';
+import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
+
+/** A value that breaks out of its element or attribute unless the page escapes it. */
+const PAYLOAD = `<b data-probe="1">&"'</b>`;
+
+/** The enum values of the queue, which the renderer branches on and the probe therefore leaves as they are. */
+const ENUM_VALUES: ReadonlySet<string> = new Set([
+  'agree',
+  'challenged',
+  'changed',
+  'confirmed',
+  'coverage',
+  'critical',
+  'disagree',
+  'dismissed-lead',
+  'disputed',
+  'finding',
+  'full',
+  'high',
+  'low',
+  'medium',
+  'no-recommendation',
+  'rehearsal',
+  'rejected',
+  'review',
+  'risk-based',
+  'sensitive-code',
+  'severity',
+  'untraced-flow',
+  'upheld',
+]);
+
+describe('renderQueueHtml', () => {
+  it('escapes every value taken from the queue', () => {
+    const probed = probeStrings(readQueue(buildCompleteQueueRun()));
+
+    const document = parsePage(renderQueueHtml(probed));
+
+    expect(document.querySelectorAll('[data-probe]')).toHaveLength(0);
+    const text = document.body.textContent;
+    expect(text.split(PAYLOAD).length - 1).toBeGreaterThan(20);
+  });
+
+  it('leads with the findings that need a ruling, then the sensitive code, then the collapsed classes', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const headings = Array.from(document.querySelectorAll('h2'), (heading) => heading.textContent);
+    expect(headings).toEqual(['Findings that need a ruling (3)', 'Sensitive code to read (1)', 'Other rows']);
+    const cards = Array.from(document.querySelectorAll('section[aria-labelledby="rulings"] article'));
+    expect(cards.map((card) => card.id)).toEqual(['M01', 'M02', 'M03']);
+    const m02Tags =
+      cards[1] === undefined ? [] : Array.from(cards[1].querySelectorAll('.tag'), (tag) => tag.textContent);
+    expect(m02Tags).toEqual(['medium', 'challenged']);
+    expect(cards[2]?.querySelector('.tag-warning')?.textContent).toBe('critical');
+    expect(document.querySelector('#C01')?.textContent).toContain('Relied on by M03, L1: The session lookup.');
+  });
+
+  it('collapses each non-empty class into a summary that names its count and its exceptions', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const summaries = Array.from(document.querySelectorAll('details > summary'), (summary) => summary.textContent);
+    expect(summaries).toEqual([
+      'Dismissed leads: 1: 1 without a recommendation. Exceptions: semgrep-01 (none)',
+      'Untraced flows: 1: 1 without a recommendation. Exceptions: U01 (none)',
+      'Unread files: 1: 1 without a recommendation. Exceptions: G01 (none)',
+    ]);
+    expect(document.querySelector('section[aria-labelledby="others"] .card')?.textContent).toContain(
+      'Other findings: none',
+    );
+  });
+});
+
+// region | Helpers
+
+/** Parses a page into a happy-dom document. */
+function parsePage(html: string): Document {
+  const window = new Window();
+  window.document.write(html);
+  return window.document;
+}
+
+/** Replaces every string of the queue that is not an enum value with the probe payload, keeping its shape. */
+function probeStrings(queue: QueueFile): QueueFile {
+  const json = JSON.stringify(queue, (_key, value: unknown) =>
+    typeof value === 'string' && !ENUM_VALUES.has(value) ? PAYLOAD : value,
+  );
+  // `JSON.parse` returns `any`; the typed local narrows it to the queue's shape without the schema's string checks,
+  // which the payload fails by design.
+  const probed: QueueFile = JSON.parse(json);
+  return probed;
+}
+
+/** Reads and parses `queue.json` from a run directory. */
+function readQueue(runDir: string): QueueFile {
+  return QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
+}
+
+// endregion | Helpers

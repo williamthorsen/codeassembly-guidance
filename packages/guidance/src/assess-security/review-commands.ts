@@ -21,7 +21,8 @@ import {
 } from './input-schemas.ts';
 import { readLensReports } from './lens-reports.ts';
 import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
-import { listSensitiveFiles, renderQueue } from './queue-view.ts';
+import { renderQueue } from './queue-markdown.ts';
+import { listSensitiveFiles } from './queue-view.ts';
 import { readInput } from './read-input.ts';
 import { buildReadingGuideBatches, checkGuideCoverage, listGuidedFiles } from './reading-guide-input.ts';
 import { buildReport, renderReport, resolveDispositions } from './report.ts';

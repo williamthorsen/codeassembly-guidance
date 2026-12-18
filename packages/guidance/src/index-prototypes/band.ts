@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { escapeHtml } from '../lib/escape-html.ts';
 import { BAND_RUNTIME_SCRIPT } from './band-runtime.ts';
 import { BAND_STYLES, CONTROLS_HOST_STYLE, NOTES_HOST_STYLE } from './band-styles.ts';
 
@@ -186,16 +187,6 @@ export function renderBand(data: BandData): string {
 }
 
 // region | Helpers
-
-/** Escapes text for use in HTML content and double-quoted attribute values. */
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
 
 /** Renders a button that the runtime enables once it connects. */
 function renderButton(label: string, attributes: string, className?: string): string {
