@@ -332,6 +332,10 @@ acli jira workitem link create --out "{blocked}" --in "{blocker}" --type Blocks 
 
 If the available clients do not offer a link surface, report each link as skipped, naming the client.
 
+#### Linear path
+
+Apply each relationship through the tool that created the issue, called with the new issue's identifier as `id`, and make one call per reference: `parentId` for the parent, and `blockedBy` or `blocks` naming one referenced identifier. A reference that Linear rejects then fails only its own link. Pass the references as given, without checking their form, because Linear rejects a malformed or unknown identifier itself. Do not retry a call that fails: Record the relationship as skipped, with the error, per [When a relationship cannot be established](#when-a-relationship-cannot-be-established).
+
 #### Other platforms
 
 Use whatever the platform's own tooling offers for parent and blocking relationships.
@@ -342,8 +346,9 @@ A relationship that the platform cannot express, and a call that fails, are each
 
 ### 8. Save local artifacts
 
-Compute `ticket_ref` for the heading from `ticket_id` and `ticket_ref_prefix` (both already in scope from step 1) using the same logic applied by the bundled deriver:
+Compute `ticket_ref` for the heading from `ticket_id` and `ticket_ref_prefix` (both already in scope from step 1). The last two rules are the logic that the bundled deriver applies:
 
+- If step 6 took the Jira or the Linear path: `ticket_ref = ticket_id`, because the key or the identifier already contains its prefix
 - If `ticket_ref_prefix == '#'`: `ticket_ref = '#' + ticket_id`
 - Otherwise: `ticket_ref = ticket_id`
 
@@ -403,6 +408,8 @@ adf_path="{absolute path from the write step}"
 acli jira workitem comment create --key "{ticket_id}" --body-file "$adf_path"
 ```
 
+**Linear.** Comment through the tool that comments on an issue, such as `save_comment`, with the new issue's identifier as `issueId` and the comment as Markdown.
+
 **Neither.** When the client does not offer a comment surface, or the [no-remote fallback](#fallback-no-remote-platform) left nothing to comment on, the plan is saved locally alone. Report that in the completion output rather than passing over the attachment in silence.
 
 Plan comment format:
@@ -433,7 +440,7 @@ Plan saved: {plan artifact path}           <- only if plan existed
 Plan comment skipped: {reason}             <- only if a plan was saved but not attached
 Relationships: {list}                      <- only if any were created
 Relationships skipped: {list with reasons} <- only if any were skipped
-Labels skipped: {labels}                   <- only when `--label` was given on the Jira path
+Labels skipped: {labels with reasons}     <- when `--label` was given on the Jira path, or the Linear path skipped a label
 Repo recorded: {repo}                      <- Jira path, when `record-repo` recorded the repo
 Repo record skipped: {reason}              <- Jira path, when `record-repo` skipped the record
 Repo record failed: {error}                <- Jira path, when `thor-jira` failed
