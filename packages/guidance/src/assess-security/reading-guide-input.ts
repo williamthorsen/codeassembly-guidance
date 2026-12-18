@@ -1,6 +1,7 @@
 /** The stage 5 reading guide: the agents' batches of sensitive files, and the check that a guide covers its batch. */
 import { z } from 'zod';
 
+import { checkBatchCoverage } from './batch-coverage.ts';
 import { CommandError } from './command-error.ts';
 import { type ReadingGuide, ReadingGuideSchema } from './input-schemas.ts';
 import { listSensitiveFiles } from './queue-view.ts';
@@ -64,22 +65,12 @@ export function checkGuideCoverage(
   files: readonly string[],
   source: string,
 ): void {
-  const expected = new Set(files);
-  const seen = new Set<string>();
-  const duplicate: string[] = [];
-  const extra: string[] = [];
-  for (const { file } of guides) {
-    if (seen.has(file)) duplicate.push(file);
-    else if (!expected.has(file)) extra.push(file);
-    seen.add(file);
-  }
-  const missing = files.filter((file) => !seen.has(file));
-  const problems = [
-    ...(missing.length > 0 ? [`does not cover ${missing.join(', ')}`] : []),
-    ...(extra.length > 0 ? [`names files outside its batch: ${extra.join(', ')}`] : []),
-    ...(duplicate.length > 0 ? [`names more than once: ${duplicate.join(', ')}`] : []),
-  ];
-  if (problems.length > 0) throw new CommandError('invalid-input', `${source} ${problems.join('; ')}`);
+  checkBatchCoverage(
+    guides.map(({ file }) => file),
+    files,
+    'files',
+    source,
+  );
 }
 
 /**
