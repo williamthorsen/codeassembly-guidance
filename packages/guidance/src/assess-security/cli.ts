@@ -31,7 +31,7 @@ import {
   readRequired,
   readSingle,
 } from './flags.ts';
-import { runJournaled } from './journal-command.ts';
+import { runJournalCommand, runJournaled } from './journal-command.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
 import { runPreflight } from './preflight.ts';
@@ -74,6 +74,7 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
   coverage: (flags, context) => runCoverage(resolveRunDir(flags, context)),
   'dispose-lead': runDisposeLead,
   export: runExport,
+  journal: runJournalCommand,
   merge: (flags, context) => runMerge(resolveRunDir(flags, context), flags),
   'pii-scan': runPiiScan,
   preflight: runPreflightCommand,

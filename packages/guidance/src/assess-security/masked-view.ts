@@ -92,6 +92,29 @@ export function maskSource(content: string, flagged: ReadonlySet<number> = new S
   });
 }
 
+/**
+ * Returns the text that `maskSource` would mask on each of `lines`, a line's literal contents and secret-like values,
+ * so that a caller can check other text for them.
+ */
+export function listMaskedFragments(content: string, lines: ReadonlySet<number>): string[] {
+  const fragments: string[] = [];
+  let open: string | undefined;
+  for (const [index, line] of content.split('\n').entries()) {
+    const result = maskLine(line, open, lines.has(index + 1) ? fragments : undefined);
+    open = result.open;
+  }
+  return fragments;
+}
+
+/** Returns each run of token characters in `text` that looks generated, other than a git object ID. */
+export function findGeneratedTokens(text: string): string[] {
+  return text
+    .matchAll(TOKEN_CANDIDATE)
+    .map(([candidate]) => candidate)
+    .filter((candidate) => isGenerated(candidate) && !/^(?:[\da-f]{40}|[\da-f]{64})$/.test(candidate))
+    .toArray();
+}
+
 // region | Helpers
 
 const MULTI_LINE_DELIMITERS = new Set(['"""', "'''", '`']);
@@ -135,8 +158,15 @@ function isGenerated(candidate: string): boolean {
   return digits >= (hasMixedCase ? 1 : 4) || /^[\da-f]{32,}$/i.test(candidate);
 }
 
-/** Masks one line, given the delimiter of a literal left open by the previous line, and returns the one it leaves. */
-function maskLine(line: string, initial: string | undefined): { text: string; open: string | undefined } {
+/**
+ * Masks one line, given the delimiter of a literal left open by the previous line, and returns the one it leaves. Each
+ * masked fragment is added to `found` when it is given.
+ */
+function maskLine(
+  line: string,
+  initial: string | undefined,
+  found?: string[],
+): { text: string; open: string | undefined } {
   let text = '';
   let open = initial;
   let index = 0;
@@ -145,6 +175,7 @@ function maskLine(line: string, initial: string | undefined): { text: string; op
     if (open !== undefined) {
       const close = findClose(line, index, open);
       const end = close === -1 ? line.length : close;
+      if (end > index) found?.push(line.slice(index, end));
       text += maskLiteral(end - index);
       if (close === -1) return { text, open: MULTI_LINE_DELIMITERS.has(open) ? open : undefined };
       text += open;
@@ -158,13 +189,13 @@ function maskLine(line: string, initial: string | undefined): { text: string; op
       index += 1;
       continue;
     }
-    text += maskPlain(line.slice(plainStart, index)) + delimiter;
+    text += maskPlain(line.slice(plainStart, index), found) + delimiter;
     index += delimiter.length;
     plainStart = index;
     open = delimiter;
   }
   const carried = open !== undefined && MULTI_LINE_DELIMITERS.has(open) ? open : undefined;
-  return { text: text + maskPlain(line.slice(plainStart)), open: carried };
+  return { text: text + maskPlain(line.slice(plainStart), found), open: carried };
 }
 
 /** Returns the mask of a literal's content, or nothing when the content is empty. */
@@ -172,17 +203,38 @@ function maskLiteral(length: number): string {
   return length === 0 ? '' : `«str:${length}»`;
 }
 
-/** Masks the secret-like values, emails, and long digit runs in text outside a literal. */
-function maskPlain(text: string): string {
+/**
+ * Masks the secret-like values, emails, and long digit runs in text outside a literal, adding each masked fragment to
+ * `found` when it is given.
+ */
+function maskPlain(text: string, found?: string[]): string {
   return text
-    .replace(SECRET_ASSIGNMENT, (_match, key: string, value: string) => `${key}«value:${value.length}»`)
-    .replaceAll(URL_USERINFO, (_match, scheme: string) => `${scheme}«userinfo»@`)
-    .replaceAll(USER_OPTION, (_match, option: string) => `${option}«userinfo»`)
-    .replaceAll(TOKEN_CANDIDATE, (candidate) => (isGenerated(candidate) ? `«token:${candidate.length}»` : candidate))
-    .replaceAll(EMAIL, (_match, domain: string) => `«email@${domain}»`)
+    .replace(SECRET_ASSIGNMENT, (_match, key: string, value: string) => {
+      found?.push(value);
+      return `${key}«value:${value.length}»`;
+    })
+    .replaceAll(URL_USERINFO, (match, scheme: string) => {
+      found?.push(match.slice(scheme.length, -1));
+      return `${scheme}«userinfo»@`;
+    })
+    .replaceAll(USER_OPTION, (match, option: string) => {
+      found?.push(match.slice(option.length));
+      return `${option}«userinfo»`;
+    })
+    .replaceAll(TOKEN_CANDIDATE, (candidate) => {
+      if (!isGenerated(candidate)) return candidate;
+      found?.push(candidate);
+      return `«token:${candidate.length}»`;
+    })
+    .replaceAll(EMAIL, (match, domain: string) => {
+      found?.push(match);
+      return `«email@${domain}»`;
+    })
     .replaceAll(DIGIT_RUN, (run) => {
       const digits = run.replaceAll(/\D/g, '').length;
-      return digits >= 7 ? `«digits:${digits}»` : run;
+      if (digits < 7) return run;
+      found?.push(run);
+      return `«digits:${digits}»`;
     });
 }
 

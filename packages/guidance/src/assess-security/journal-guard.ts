@@ -1,0 +1,45 @@
+/** Keeps a secret's value and personal data out of the note of an agent's journal entry. */
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { CommandError } from './command-error.ts';
+import { findFlaggedLines, findGeneratedTokens, listMaskedFragments } from './masked-view.ts';
+import { findClasses, PERSONAL_DATA_CLASSES } from './personal-data.ts';
+import type { RunRecord } from './schemas.ts';
+
+/** The shortest fragment of a flagged line that a note may not repeat; a shorter one matches ordinary words. */
+const MIN_FRAGMENT_LENGTH = 4;
+
+/** The checks that `checkNote` can apply. */
+export type NoteCheck = 'flagged-lines' | 'generated-token' | 'personal-data';
+
+/**
+ * Refuses with `sensitive-note` a note that contains personal data of any class, a token that looks generated, or a
+ * value masked on a line that gitleaks flagged in the exported tree. The refusal names the reason and never the value.
+ * Returns the checks applied: The flagged-line check needs the exported tree, which stage 6 removes.
+ */
+export function checkNote(note: string, runDir: string, record: RunRecord): NoteCheck[] {
+  const classes = findClasses(note, PERSONAL_DATA_CLASSES);
+  if (classes.length > 0) refuse(`it contains personal data (${classes.join(', ')})`);
+  if (findGeneratedTokens(note).length > 0) refuse('it contains a token that looks generated');
+  const exported = record.export;
+  if (exported === undefined || !existsSync(exported.out)) return ['personal-data', 'generated-token'];
+  for (const [file, lines] of findFlaggedLines(runDir, record)) {
+    const absolute = path.join(exported.out, file);
+    if (!existsSync(absolute)) continue;
+    const fragments = listMaskedFragments(readFileSync(absolute, 'utf8'), lines);
+    if (fragments.some((fragment) => fragment.length >= MIN_FRAGMENT_LENGTH && note.includes(fragment))) {
+      refuse(`it repeats a value from a flagged line of ${file}; cite the line as file:line instead`);
+    }
+  }
+  return ['personal-data', 'generated-token', 'flagged-lines'];
+}
+
+// region | Helpers
+
+/** Throws the guard's refusal. */
+function refuse(reason: string): never {
+  throw new CommandError('sensitive-note', `--note was refused because ${reason}`);
+}
+
+// endregion | Helpers
