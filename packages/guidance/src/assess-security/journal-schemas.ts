@@ -76,7 +76,7 @@ const HELPER_EVENT_DATA = {
     reportName: z.string().min(1),
     findingId: z.string().min(1),
     label: z.string().min(1),
-    entry: z.string().min(1),
+    standardEntry: z.string().min(1),
     likelihood: ScoreSchema,
     impact: ScoreSchema,
     confidence: z.enum(CONFIDENCES),

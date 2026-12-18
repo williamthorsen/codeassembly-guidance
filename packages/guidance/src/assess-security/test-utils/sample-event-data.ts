@@ -42,7 +42,7 @@ export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] }
     reportName: 'owasp-01',
     findingId: 'F1',
     label: 'OWASP Top 10:2025',
-    entry: 'A01',
+    standardEntry: 'A01',
     likelihood: 3,
     impact: 2,
     confidence: 'high',

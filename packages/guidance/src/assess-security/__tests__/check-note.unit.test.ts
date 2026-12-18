@@ -2,9 +2,9 @@ import { rmSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
+import { checkNote, countCharacters } from '../check-note.ts';
 import { runCli } from '../cli.ts';
 import { readJournal } from '../journal.ts';
-import { checkNote } from '../journal-guard.ts';
 import { readRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildRun } from '../test-utils/build-run.ts';
@@ -44,6 +44,12 @@ describe('checkNote', () => {
       'personal-data',
       'generated-token',
     ]);
+  });
+});
+
+describe('countCharacters', () => {
+  it('counts each user-perceived character once, an emoji and an accented letter included', () => {
+    expect(countCharacters('ok 👍🏼 é')).toBe(6);
   });
 });
 

@@ -4,18 +4,18 @@ import path from 'node:path';
 
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
+import { checkNote, countCharacters } from './check-note.ts';
 import type { CommandContext, CommandResult } from './cli.ts';
 import { CommandError } from './command-error.ts';
 import { type ParsedFlags, readRequired } from './flags.ts';
 import { appendTransition, findOpenStage } from './journal.ts';
 import { JOURNALED_COMMANDS, takeSnapshot } from './journal-derive.ts';
-import { checkNote } from './journal-guard.ts';
 import { AGENT_EVENT_TYPES, type AgentEventType } from './journal-schemas.ts';
 import { RUN_RECORD_FILE } from './run-record.ts';
 import type { StageNumber } from './schemas.ts';
 
 /** The longest note that an agent's entry takes. */
-const MAX_NOTE_LENGTH = 500;
+const MAX_NOTE_CHARACTERS = 500;
 
 /**
  * Appends one of the agent's own actions to the journal: a ruling, a notice sent or withdrawn, a notice to the client,
@@ -29,8 +29,8 @@ export function runJournalCommand(flags: ParsedFlags, context: CommandContext): 
     throw new CommandError('invalid-args', `--type expects one of ${AGENT_EVENT_TYPES.join(', ')}, got "${typeText}"`);
   }
   const note = readRequired(flags, 'note').trim();
-  if (note === '' || note.length > MAX_NOTE_LENGTH) {
-    throw new CommandError('invalid-args', `--note must have 1 to ${MAX_NOTE_LENGTH} characters`);
+  if (note === '' || countCharacters(note) > MAX_NOTE_CHARACTERS) {
+    throw new CommandError('invalid-args', `--note must have 1 to ${MAX_NOTE_CHARACTERS} characters`);
   }
   const subjects = flags.get('subject') ?? [];
   const malformedSubject = subjects.find((subject) => !/^\S{1,200}$/.test(subject));

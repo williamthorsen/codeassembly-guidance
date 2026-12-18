@@ -93,14 +93,14 @@ export function maskSource(content: string, flagged: ReadonlySet<number> = new S
 }
 
 /**
- * Returns the text that `maskSource` would mask on each of `lines`, a line's literal contents and secret-like values,
- * so that a caller can check other text for them.
+ * Returns the text that `maskSource` would mask on each line that `flaggedLineNumbers` names, a line's literal contents
+ * and secret-like values, so that a caller can check other text for them.
  */
-export function listMaskedFragments(content: string, lines: ReadonlySet<number>): string[] {
+export function listMaskedFragments(content: string, flaggedLineNumbers: ReadonlySet<number>): string[] {
   const fragments: string[] = [];
   let open: string | undefined;
   for (const [index, line] of content.split('\n').entries()) {
-    const result = maskLine(line, open, lines.has(index + 1) ? fragments : undefined);
+    const result = maskLine(line, open, flaggedLineNumbers.has(index + 1) ? fragments : undefined);
     open = result.open;
   }
   return fragments;

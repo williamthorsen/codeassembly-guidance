@@ -9,7 +9,7 @@ import { appendTransition, findOpenStage, JOURNAL_FILE, JOURNAL_MARKDOWN_FILE, r
 import { renderJournal } from '../journal-markdown.ts';
 import { EVENT_TYPES, JournalEntrySchema, type JournalEvents, type RunJournalEntry } from '../journal-schemas.ts';
 import { BRIEF_VERSION, type RunRecord } from '../schemas.ts';
-import { SAMPLE_EVENT_DATA } from '../test-utils/journal-samples.ts';
+import { SAMPLE_EVENT_DATA } from '../test-utils/sample-event-data.ts';
 
 const AT = new Date('2026-01-01T00:00:00.000Z');
 
@@ -66,7 +66,7 @@ describe('findOpenStage', () => {
 describe('renderJournal', () => {
   it('renders an entry of every event type, each of which the entry schema accepts', () => {
     const entries = EVENT_TYPES.map((type, index) => {
-      const entry = { id: `entry-${index + 1}`, at: AT.toISOString(), type, subjects: ['M01'], data: sampleOf(type) };
+      const entry = { id: `entry-${index + 1}`, at: AT.toISOString(), type, subjects: ['M01'], data: findSample(type) };
       return JournalEntrySchema.parse(entry);
     });
     const lines = renderJournal(entries)
@@ -86,7 +86,7 @@ function append(runDir: string, drafts: readonly EntryDraft<JournalEvents>[]): R
 }
 
 /** Returns the sample data of the event type that `type` names. */
-function sampleOf(type: string): unknown {
+function findSample(type: string): unknown {
   return Object.entries(SAMPLE_EVENT_DATA).find(([key]) => key === type)?.[1];
 }
 

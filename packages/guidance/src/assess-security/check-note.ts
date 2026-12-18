@@ -8,7 +8,7 @@ import { findClasses, PERSONAL_DATA_CLASSES } from './personal-data.ts';
 import type { RunRecord } from './schemas.ts';
 
 /** The shortest fragment of a flagged line that a note may not repeat; a shorter one matches ordinary words. */
-const MIN_FRAGMENT_LENGTH = 4;
+const MIN_FRAGMENT_CHARACTERS = 4;
 
 /** The checks that `checkNote` can apply. */
 export type NoteCheck = 'flagged-lines' | 'generated-token' | 'personal-data';
@@ -24,18 +24,25 @@ export function checkNote(note: string, runDir: string, record: RunRecord): Note
   if (findGeneratedTokens(note).length > 0) refuse('it contains a token that looks generated');
   const exportRecord = record.export;
   if (exportRecord === undefined || !existsSync(exportRecord.out)) return ['personal-data', 'generated-token'];
-  for (const [file, lines] of findFlaggedLines(runDir, record)) {
+  for (const [file, flaggedLineNumbers] of findFlaggedLines(runDir, record)) {
     const absolutePath = path.join(exportRecord.out, file);
     if (!existsSync(absolutePath)) continue;
-    const fragments = listMaskedFragments(readFileSync(absolutePath, 'utf8'), lines);
-    if (fragments.some((fragment) => fragment.length >= MIN_FRAGMENT_LENGTH && note.includes(fragment))) {
+    const fragments = listMaskedFragments(readFileSync(absolutePath, 'utf8'), flaggedLineNumbers);
+    if (fragments.some((fragment) => countCharacters(fragment) >= MIN_FRAGMENT_CHARACTERS && note.includes(fragment))) {
       refuse(`it repeats a value from a flagged line of ${file}; cite the line as file:line instead`);
     }
   }
   return ['personal-data', 'generated-token', 'flagged-lines'];
 }
 
+/** Returns the number of characters in `text`, counting each user-perceived character, such as an emoji, once. */
+export function countCharacters(text: string): number {
+  return [...CHARACTER_SEGMENTER.segment(text)].length;
+}
+
 // region | Helpers
+
+const CHARACTER_SEGMENTER = new Intl.Segmenter();
 
 /** Throws the guard's refusal. */
 function refuse(reason: string): never {

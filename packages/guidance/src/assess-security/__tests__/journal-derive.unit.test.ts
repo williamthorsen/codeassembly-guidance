@@ -66,8 +66,12 @@ describe('coverage', () => {
 });
 
 describe('merge', () => {
-  it('journals the decisions and each merged item by location', () => {
+  it('journals the decisions, each lead that it dismisses, and each merged item by location', () => {
     const entries = readJournal(buildReviewedRun());
+
+    expect(entries.filter(({ type }) => type === 'lead-dismissed')).toMatchObject([
+      { subjects: ['semgrep-01', expect.any(String)], data: { tool: 'semgrep', reasonFile: 'baseline/semgrep.json' } },
+    ]);
 
     expect(entries.filter(({ type }) => type === 'overlap-joined').map(({ subjects }) => subjects)).toEqual([
       ['top10/F01', 'supplementary/F01'],
@@ -118,12 +122,12 @@ describe('the stage 5 commands', () => {
     const queue = QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
     const findingRows = queue.rows.filter(({ type }) => type === 'finding').map(({ id }) => id);
 
-    expect(subjectsOf(entries, 'refutation-received')).toEqual(findingRows);
-    expect(subjectsOf(entries, 'challenge-received')).toEqual(findingRows);
-    expect(subjectsOf(entries, 'recommendation-recorded')).toEqual(
+    expect(listSubjects(entries, 'refutation-received')).toEqual(findingRows);
+    expect(listSubjects(entries, 'challenge-received')).toEqual(findingRows);
+    expect(listSubjects(entries, 'recommendation-recorded')).toEqual(
       queue.rows.filter(({ recommendation }) => recommendation !== null).map(({ id }) => id),
     );
-    expect(subjectsOf(entries, 'reading-guide-received')).toEqual(['app/auth/session.ts']);
+    expect(listSubjects(entries, 'reading-guide-received')).toEqual(['app/auth/session.ts']);
     expect(entries.filter(({ type }) => type === 'queue-built')).toHaveLength(2);
     expect(entries.map(({ type }) => type)).toEqual(
       expect.arrayContaining(['challenges-batched', 'reading-guides-batched']),
@@ -144,7 +148,7 @@ describe('report', () => {
 
     expect(run('report', runDir)).toMatchObject({ ok: true });
     const entries = readJournal(runDir);
-    expect(subjectsOf(entries, 'disposition-recorded')).toEqual(queue.rows.map(({ id }) => id));
+    expect(listSubjects(entries, 'disposition-recorded')).toEqual(queue.rows.map(({ id }) => id));
     expect(entries.at(-1)?.type).toBe('report-rendered');
   });
 });
@@ -183,14 +187,14 @@ function buildLead(id: string) {
   };
 }
 
+/** Returns the first subject of each entry of one type. */
+function listSubjects(entries: readonly RunJournalEntry[], type: string): (string | undefined)[] {
+  return entries.filter((entry) => entry.type === type).map(({ subjects }) => subjects[0]);
+}
+
 /** Runs a command against the run directory. */
 function run(command: string, runDir: string, ...flags: string[]) {
   return runCli([command, '--run-dir', runDir, ...flags], CONTEXT);
-}
-
-/** Returns the first subject of each entry of one type. */
-function subjectsOf(entries: readonly RunJournalEntry[], type: string): (string | undefined)[] {
-  return entries.filter((entry) => entry.type === type).map(({ subjects }) => subjects[0]);
 }
 
 /** Returns each entry's type, stage, and subjects. */
