@@ -21,6 +21,7 @@ export type FlagName =
   | 'class'
   | 'commit'
   | 'depth'
+  | 'earlier'
   | 'event'
   | 'exclude'
   | 'file'
@@ -76,6 +77,7 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'class', takesValue: true },
   { name: 'commit', takesValue: true },
   { name: 'depth', takesValue: true },
+  { name: 'earlier', takesValue: true },
   { name: 'event', takesValue: true },
   { name: 'exclude', takesValue: true },
   { name: 'file', takesValue: true },

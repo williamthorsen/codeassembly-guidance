@@ -1,5 +1,5 @@
 /** The stage 3 and 4 commands, which turn the lens reports into coverage, merged findings, and the refuter's input. */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
@@ -10,7 +10,7 @@ import { LENS_REPORTS_DIR, readLensReports } from './lens-reports.ts';
 import { mergeFindings, planDismissals } from './merge.ts';
 import { readInput } from './read-input.ts';
 import { buildRefuterInput } from './refuter-input.ts';
-import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
+import { readRunRecord, requireExport, RUN_RECORD_FILE, updateRunRecord } from './run-record.ts';
 import { MergedFileSchema, type RunRecord } from './schemas.ts';
 import { buildTraceGroups, TRACE_INPUT_DIR } from './trace-input.ts';
 
@@ -46,6 +46,36 @@ export function runCoverage(runDir: string): CommandSuccess {
     readingDepth: record.readingDepth?.depth ?? 'full',
     groups: coverage.groups.map(({ directory, files }) => ({ directory, count: files.length })),
   };
+}
+
+/**
+ * Records the finished run that a retest follows up: the IDs of its final findings, which `merge --carry` may give to
+ * the retest's items, and the highest number among its merged items, after which `merge` numbers the rest. It is
+ * refused once the run has merged, and refuses with `unfinished-earlier-run` a run whose record has no report.
+ */
+export function runEarlierRun(runDir: string, earlierDir: string): CommandSuccess {
+  const record = readRunRecord(runDir);
+  if (record.merge !== undefined) {
+    throw new CommandError('invalid-args', 'the run record already has a merge, which numbered its items');
+  }
+  if (!existsSync(path.join(earlierDir, RUN_RECORD_FILE))) {
+    throw new CommandError('invalid-args', `${earlierDir} does not contain a run record`);
+  }
+  if (existsSync(runDir) && realpathSync(earlierDir) === realpathSync(runDir)) {
+    throw new CommandError('invalid-args', 'the earlier run is the run itself');
+  }
+  const earlier = readRunRecord(earlierDir);
+  if (earlier.report === undefined || earlier.merge === undefined) {
+    throw new CommandError('unfinished-earlier-run', `the run record in ${earlierDir} has no report`);
+  }
+  const merged = readInput(path.join(earlierDir, earlier.merge.output), MergedFileSchema);
+  const findings = earlier.report.dispositions
+    .filter(({ type, severity }) => type === 'finding' && severity !== null)
+    .map(({ row }) => row);
+  const lastNumber = Math.max(0, ...merged.items.map(({ id }) => Number(id.slice(1))));
+  const earlierRun = { runDir: earlierDir, findings, lastNumber };
+  updateRunRecord(runDir, (current) => ({ ...current, earlierRun }));
+  return { ok: true, ...earlierRun };
 }
 
 /**

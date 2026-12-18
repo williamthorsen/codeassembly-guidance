@@ -99,6 +99,16 @@ export const ReadingDepthRecordSchema = z.strictObject({
   reviewer: z.string().min(1),
 });
 
+/**
+ * The run record's earlier-run section: the finished run whose findings a retest follows up, with the IDs of its final
+ * findings and the highest number among its merged items.
+ */
+export const EarlierRunRecordSchema = z.strictObject({
+  runDir: z.string().min(1),
+  findings: z.array(RowIdSchema),
+  lastNumber: CountSchema,
+});
+
 /** The run record's coverage section: the last coverage computed over the lens reports. */
 export const CoverageRecordSchema = z.strictObject({
   reports: z.array(z.string().min(1)),
@@ -425,6 +435,7 @@ export const RunRecordSchema = z.looseObject({
   revealFlagged: z.boolean().optional(),
   baseline: z.strictObject({ tools: z.array(ToolRecordSchema) }).optional(),
   readingDepth: ReadingDepthRecordSchema.optional(),
+  earlierRun: EarlierRunRecordSchema.optional(),
   coverage: CoverageRecordSchema.optional(),
   traceInput: TraceInputRecordSchema.optional(),
   merge: MergeRecordSchema.optional(),
@@ -441,6 +452,7 @@ export type ChallengeInputRecord = z.infer<typeof ChallengeInputRecordSchema>;
 export type CoverageExclusion = (typeof COVERAGE_EXCLUSIONS)[number];
 export type CoverageRecord = z.infer<typeof CoverageRecordSchema>;
 export type Disposition = (typeof DISPOSITIONS)[number];
+export type EarlierRunRecord = z.infer<typeof EarlierRunRecordSchema>;
 export type ExportRecord = z.infer<typeof ExportRecordSchema>;
 export type MergedFile = z.infer<typeof MergedFileSchema>;
 export type MergedItem = z.infer<typeof MergedItemSchema>;
