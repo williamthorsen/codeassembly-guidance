@@ -44,6 +44,7 @@ export type FlagName =
   | 'scope'
   | 'semgrep-config'
   | 'sensitive'
+  | 'skip-trace'
   | 'stage'
   | 'subject'
   | 'to'
@@ -59,6 +60,7 @@ const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set([
   'keep-apart',
   'scope',
   'sensitive',
+  'skip-trace',
   'subject',
   'tool',
   'unread-reason',
@@ -95,6 +97,7 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'scope', takesValue: true },
   { name: 'semgrep-config', takesValue: true },
   { name: 'sensitive', takesValue: true },
+  { name: 'skip-trace', takesValue: true },
   { name: 'stage', takesValue: true },
   { name: 'subject', takesValue: true },
   { name: 'ticket-dir', takesValue: true },

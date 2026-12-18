@@ -131,6 +131,26 @@ export const MergedItemSchema = z.strictObject({
   flaw: z.string().min(1),
   confidence: z.enum(CONFIDENCES),
   seenInPassing: z.boolean(),
+  closedFlows: z
+    .array(
+      z.strictObject({
+        flow: z.string().min(1),
+        report: z.string().min(1),
+        outcome: z.string().min(1),
+        from: z.array(
+          z.strictObject({
+            finding: z.string().min(1),
+            likelihood: ScoreSchema,
+            impact: ScoreSchema,
+            condition: z.string().min(1).nullable(),
+          }),
+        ),
+      }),
+    )
+    .optional()
+    .describe(
+      'The untraced flows on which the item depended and that a closing read closed, each with the scores that the read replaced; absent when none did.',
+    ),
 });
 
 /** One flow that a lens could not trace to its end, numbered across every report. */
@@ -142,6 +162,10 @@ export const UntracedFlowSchema = z.strictObject({
   description: z.string().min(1),
   items: z.array(z.string().min(1)),
   closableByRead: z.boolean(),
+  closure: z
+    .strictObject({ report: z.string().min(1), outcome: z.string().min(1) })
+    .optional()
+    .describe('A closing read that did not close the flow, with what it found; absent when none was attempted.'),
 });
 
 /** The file that `merge` writes, `merged.json` in the run directory. */
@@ -154,7 +178,7 @@ export const MergedFileSchema = z.strictObject({
 /** The run record's merge section. */
 export const MergeRecordSchema = z.strictObject({
   output: z.string().min(1),
-  counts: z.strictObject({ items: CountSchema, untracedFlows: CountSchema }),
+  counts: z.strictObject({ items: CountSchema, untracedFlows: CountSchema, closedFlows: CountSchema.optional() }),
   decisions: MergeDecisionsSchema,
 });
 

@@ -8,7 +8,13 @@ import { readResults } from '../dispose.ts';
 import { readRunRecord } from '../run-record.ts';
 import { MergedFileSchema, type Purpose, type ScanResult } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
-import { buildFinding, buildLensReport, SUPPLEMENTARY_LENS } from '../test-utils/build-lens-report.ts';
+import {
+  buildClosure,
+  buildFinding,
+  buildFlow,
+  buildLensReport,
+  SUPPLEMENTARY_LENS,
+} from '../test-utils/build-lens-report.ts';
 import { buildRun } from '../test-utils/build-run.ts';
 
 /** An access-control flaw reported by the Top 10 lens and, at an overlapping range, by the supplementary lens. */
@@ -34,6 +40,30 @@ const REPORTS = {
     ],
   }),
 };
+
+/** A Top 10 finding that depends on a closable flow, a non-closable flow, a second closable flow, and a closure. */
+const CLOSURE_REPORTS = {
+  top10: buildLensReport({
+    findings: [buildFinding({ id: 'F01', condition: 'when the consumer skips the check' })],
+    notTraced: [
+      buildFlow({ findings: ['F01'] }),
+      buildFlow({ closableByRead: false, closingFiles: [] }),
+      buildFlow({ description: 'The mail leaves the process.', closingFiles: ['lib/b.ts'] }),
+    ],
+  }),
+  'trace-top10': buildLensReport({
+    closures: [
+      buildClosure({
+        flow: 'top10#1',
+        outcome: 'The consumer checks the owner.',
+        findings: [{ finding: 'top10/F01', likelihood: 1, impact: 3, condition: null }],
+      }),
+    ],
+  }),
+};
+
+/** The files that the closure reports' flows name. */
+const CLOSURE_FILES = { 'app/queue.ts': 'export {};\n', 'lib/b.ts': 'export {};\n' };
 
 describe('merge', () => {
   it('refuses overlapping findings without a decision, lists them, and writes nothing', () => {
@@ -66,7 +96,7 @@ describe('merge', () => {
     expect(result).toEqual({
       ok: true,
       output: 'merged.json',
-      counts: { items: 2, untracedFlows: 1 },
+      counts: { items: 2, untracedFlows: 1, closedFlows: 0 },
       joined: [{ id: 'M02', sources: ['supplementary/F01', 'top10/F01'] }],
       leads: { dismissed: [], skipped: [] },
     });
@@ -107,7 +137,7 @@ describe('merge', () => {
     ]);
     expect(readRunRecord(runDir).merge).toEqual({
       output: 'merged.json',
-      counts: { items: 2, untracedFlows: 1 },
+      counts: { items: 2, untracedFlows: 1, closedFlows: 0 },
       decisions: { join: [['top10/F01', 'supplementary/F01']], keepApart: [] },
     });
   });
@@ -274,6 +304,132 @@ describe('merge', () => {
       expect(readResults(path.join(runDir, 'baseline/semgrep.json')).results[0]?.disposition).toBe('lead');
       expect(existsSync(path.join(runDir, 'merged.json'))).toBe(false);
     });
+  });
+});
+
+describe('merge with trace closures', () => {
+  it('drops a closed flow, scores its finding by the restated score, and records the closure on the item', () => {
+    const runDir = buildRun({ reports: CLOSURE_REPORTS });
+
+    expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
+      ok: true,
+      counts: { items: 1, untracedFlows: 2, closedFlows: 1 },
+    });
+
+    const merged = readMerged(runDir);
+    expect(merged.untraced.map(({ id, closableByRead }) => ({ id, closableByRead }))).toEqual([
+      { id: 'U01', closableByRead: false },
+      { id: 'U02', closableByRead: true },
+    ]);
+    expect(merged.items[0]).toMatchObject({
+      sources: ['top10/F01'],
+      severities: [{ likelihood: 1, impact: 3, condition: null, sources: ['top10/F01'] }],
+      closedFlows: [
+        {
+          flow: 'top10#1',
+          report: 'trace-top10',
+          outcome: 'The consumer checks the owner.',
+          from: [{ finding: 'top10/F01', likelihood: 2, impact: 3, condition: 'when the consumer skips the check' }],
+        },
+      ],
+    });
+  });
+
+  it('carries a flow that the read did not close, with the closure', () => {
+    const runDir = buildRun({
+      reports: {
+        top10: CLOSURE_REPORTS.top10,
+        'trace-top10': buildLensReport({
+          closures: [{ flow: 'top10#1', closed: false, outcome: 'The consumer is generated.', findings: [] }],
+        }),
+      },
+    });
+
+    runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+
+    const merged = readMerged(runDir);
+    expect(merged.untraced[0]).toMatchObject({
+      report: 'top10',
+      closure: { report: 'trace-top10', outcome: 'The consumer is generated.' },
+    });
+    expect(merged.items[0]?.closedFlows).toBeUndefined();
+  });
+
+  it('keeps each restated score when two closures restate one finding differently', () => {
+    const top10 = buildLensReport({
+      findings: [buildFinding({ id: 'F01' })],
+      notTraced: [buildFlow({ findings: ['F01'] }), buildFlow({ findings: ['F01'], closingFiles: ['lib/b.ts'] })],
+    });
+    const restate = (flow: string, likelihood: 1 | 3) =>
+      buildClosure({ flow, findings: [{ finding: 'top10/F01', likelihood, impact: 3, condition: null }] });
+    const runDir = buildRun({
+      reports: { top10, x: buildLensReport({ closures: [restate('top10#1', 1), restate('top10#2', 3)] }) },
+    });
+
+    runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+
+    expect(readMerged(runDir).items[0]?.severities.map(({ severity }) => severity)).toEqual(['medium', 'critical']);
+  });
+
+  it.each([
+    ['a flow that no report has', [buildClosure({ flow: 'top10#9', findings: [] })]],
+    ['a flow that a read cannot close', [buildClosure({ flow: 'top10#2', findings: [] })]],
+    [
+      'a finding that the flow does not name',
+      [
+        buildClosure({
+          flow: 'top10#1',
+          findings: [{ finding: 'top10/F02', likelihood: 1, impact: 1, condition: null }],
+        }),
+      ],
+    ],
+  ])('refuses a closure of %s', (_label, closures) => {
+    const runDir = buildRun({ reports: { top10: CLOSURE_REPORTS.top10, x: buildLensReport({ closures }) } });
+
+    expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+    });
+  });
+
+  it('refuses a flow that two reports close', () => {
+    const closure = buildClosure({ flow: 'top10#1', findings: [] });
+    const runDir = buildRun({
+      reports: {
+        top10: CLOSURE_REPORTS.top10,
+        x: buildLensReport({ closures: [closure] }),
+        y: buildLensReport({ closures: [closure] }),
+      },
+    });
+
+    expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+    });
+  });
+
+  it('refuses a recorded group without its closing report until --skip-trace names it', () => {
+    const top10 = { ...CLOSURE_REPORTS.top10, filesRead: Object.keys(CLOSURE_FILES) };
+    const runDir = buildRun({ files: CLOSURE_FILES, reports: { top10 } });
+    runCli(['trace-input', '--run-dir', runDir], buildContext('/nowhere'));
+
+    expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
+      ok: false,
+      error: 'missing-trace-closure',
+      groups: [
+        { name: 'owasp-top-10-01', output: 'lenses/trace-owasp-top-10-01.json' },
+        { name: 'owasp-top-10-02', output: 'lenses/trace-owasp-top-10-02.json' },
+      ],
+    });
+    expect(
+      runCli(['merge', '--run-dir', runDir, '--skip-trace', 'owasp-top-10-09'], buildContext('/nowhere')),
+    ).toMatchObject({ ok: false, error: 'invalid-args' });
+    expect(
+      runCli(
+        ['merge', '--run-dir', runDir, '--skip-trace', 'owasp-top-10-01', '--skip-trace', 'owasp-top-10-02'],
+        buildContext('/nowhere'),
+      ),
+    ).toMatchObject({ ok: true, counts: { untracedFlows: 3 } });
   });
 });
 

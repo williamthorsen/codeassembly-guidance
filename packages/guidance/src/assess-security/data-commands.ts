@@ -1,5 +1,5 @@
 /** The stage 3 and 4 commands, which turn the lens reports into coverage, merged findings, and the refuter's input. */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
@@ -11,7 +11,7 @@ import { mergeFindings, planDismissals } from './merge.ts';
 import { readInput } from './read-input.ts';
 import { buildRefuterInput } from './refuter-input.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
-import { MergedFileSchema } from './schemas.ts';
+import { MergedFileSchema, type RunRecord } from './schemas.ts';
 import { buildTraceGroups, TRACE_INPUT_DIR } from './trace-input.ts';
 
 /** A command's success payload. */
@@ -69,11 +69,13 @@ export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
       { groups: coverage.groups.map(({ directory, files }) => ({ directory, count: files.length })) },
     );
   }
+  checkTraceClosure(runDir, record, flags.get('skip-trace') ?? []);
   const merged = mergeFindings(reports, decisions);
   const dismissals = planDismissals(runDir, record, reports);
   for (const { id, reason } of dismissals.dismiss) disposeLead(runDir, record, id, reason);
   writeFileSync(path.join(runDir, MERGED_FILE), `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
-  const counts = { items: merged.items.length, untracedFlows: merged.untraced.length };
+  const closedFlows = new Set(merged.items.flatMap((item) => (item.closedFlows ?? []).map(({ flow }) => flow))).size;
+  const counts = { items: merged.items.length, untracedFlows: merged.untraced.length, closedFlows };
   updateRunRecord(runDir, (current) => ({ ...current, merge: { output: MERGED_FILE, counts, decisions } }));
   return {
     ok: true,
@@ -163,6 +165,29 @@ export function runTraceInput(runDir: string): CommandSuccess {
 }
 
 // region | Helpers
+
+/**
+ * Refuses a merge while a recorded trace-closure group lacks its closing report and `--skip-trace` does not name it,
+ * and refuses a `--skip-trace` value that names no recorded group.
+ */
+function checkTraceClosure(runDir: string, record: RunRecord, skipped: readonly string[]): void {
+  const groups = record.traceInput?.groups ?? [];
+  const names = new Set(groups.map(({ name }) => name));
+  const unknown = skipped.filter((name) => !names.has(name));
+  if (unknown.length > 0) {
+    throw new CommandError('invalid-args', `--skip-trace names no recorded trace-closure group: ${unknown.join(', ')}`);
+  }
+  const missing = groups
+    .filter(({ name, output }) => !skipped.includes(name) && !existsSync(path.join(runDir, output)))
+    .map(({ name, output }) => ({ name, output }));
+  if (missing.length > 0) {
+    throw new CommandError(
+      'missing-trace-closure',
+      'a trace-closure group has no closing report; dispatch it, or pass --skip-trace for a group that never reported',
+      { groups: missing },
+    );
+  }
+}
 
 /** Parses each value of a group flag as comma-separated references. */
 function parseGroups(values: readonly string[] | undefined): string[][] {
