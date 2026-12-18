@@ -5,7 +5,7 @@ import { runCli } from '../cli.ts';
 import type { Refutation } from '../input-schemas.ts';
 import type { Purpose, ScanResult } from '../schemas.ts';
 import { buildContext } from './build-context.ts';
-import { buildFinding, buildLensReport, SUPPLEMENTARY_LENS } from './build-lens-report.ts';
+import { buildClosure, buildFinding, buildLensReport, SUPPLEMENTARY_LENS } from './build-lens-report.ts';
 import { buildRun } from './build-run.ts';
 
 /** The refutation of the three merged items that `buildReviewedRun` produces. */
@@ -45,10 +45,16 @@ export const REFUTATION: Refutation = {
  * Writes a run directory that has run `coverage` and `merge`, with a refutation unless one is passed as null, and
  * records `readingDepth` before the merge when one is passed. It merges to `M01` (`app/auth/session.ts`, supplementary
  * only), `M02` (`app/db.ts`, one severity), and `M03` (`app/server.ts`, joined, two severities), with one untraced
- * flow `U01`, a dismissed lead `semgrep-01`, an out-of-scope result `gitleaks-01`, and `scripts/build.ts` unread.
+ * flow `U01`, a dismissed lead `semgrep-01`, an out-of-scope result `gitleaks-01`, and `scripts/build.ts` unread. With
+ * `closeFlow`, a closing report closes that flow instead, restating `top10/F01` and leaving no untraced flow.
  */
 export function buildReviewedRun(
-  options: { purpose?: Purpose; readingDepth?: 'risk-based'; refutation?: Refutation | null } = {},
+  options: {
+    purpose?: Purpose;
+    readingDepth?: 'risk-based';
+    refutation?: Refutation | null;
+    closeFlow?: boolean;
+  } = {},
 ): string {
   const runDir = buildRun({
     purpose: options.purpose ?? 'rehearsal',
@@ -80,9 +86,21 @@ export function buildReviewedRun(
             description: 'The job leaves the process.',
             findings: ['F01'],
             closableByRead: true,
+            closingFiles: ['app/worker.ts'],
           },
         ],
         filesRead: ['app/db.ts', 'app/server.ts'],
+      }),
+      ...(options.closeFlow === true && {
+        'trace-top10': buildLensReport({
+          closures: [
+            buildClosure({
+              flow: 'top10#1',
+              outcome: 'The worker checks the owner.',
+              findings: [{ finding: 'top10/F01', likelihood: 1, impact: 3, condition: null }],
+            }),
+          ],
+        }),
       }),
     },
     results: {

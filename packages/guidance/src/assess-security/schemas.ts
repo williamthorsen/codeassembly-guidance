@@ -12,7 +12,7 @@ import {
 } from './input-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 9;
+export const BRIEF_VERSION = 10;
 
 /** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */
 const BriefVersionSchema = z.union([
@@ -23,6 +23,7 @@ const BriefVersionSchema = z.union([
   z.literal(6),
   z.literal(7),
   z.literal(8),
+  z.literal(9),
   z.literal(BRIEF_VERSION),
 ]);
 
@@ -131,6 +132,26 @@ export const MergedItemSchema = z.strictObject({
   flaw: z.string().min(1),
   confidence: z.enum(CONFIDENCES),
   seenInPassing: z.boolean(),
+  closedFlows: z
+    .array(
+      z.strictObject({
+        flow: z.string().min(1),
+        report: z.string().min(1),
+        outcome: z.string().min(1),
+        from: z.array(
+          z.strictObject({
+            finding: z.string().min(1),
+            likelihood: ScoreSchema,
+            impact: ScoreSchema,
+            condition: z.string().min(1).nullable(),
+          }),
+        ),
+      }),
+    )
+    .optional()
+    .describe(
+      'The untraced flows on which the item depended and that a closing read closed, each with the scores that the read replaced; absent when none did.',
+    ),
 });
 
 /** One flow that a lens could not trace to its end, numbered across every report. */
@@ -142,6 +163,10 @@ export const UntracedFlowSchema = z.strictObject({
   description: z.string().min(1),
   items: z.array(z.string().min(1)),
   closableByRead: z.boolean(),
+  closure: z
+    .strictObject({ report: z.string().min(1), outcome: z.string().min(1) })
+    .optional()
+    .describe('A closing read that did not close the flow, with what it found; absent when none was attempted.'),
 });
 
 /** The file that `merge` writes, `merged.json` in the run directory. */
@@ -154,7 +179,7 @@ export const MergedFileSchema = z.strictObject({
 /** The run record's merge section. */
 export const MergeRecordSchema = z.strictObject({
   output: z.string().min(1),
-  counts: z.strictObject({ items: CountSchema, untracedFlows: CountSchema }),
+  counts: z.strictObject({ items: CountSchema, untracedFlows: CountSchema, closedFlows: CountSchema.optional() }),
   decisions: MergeDecisionsSchema,
 });
 
@@ -292,6 +317,42 @@ export const ReadingGuideInputRecordSchema = z.strictObject({
   batches: z.array(z.strictObject({ ...BatchFilesShape, counts: z.strictObject({ files: BatchCountSchema }) })),
 });
 
+/** A closure group's input, `trace/{lens slug}-{nn}.json`: the originating lens and the flows that its read closes. */
+export const TraceInputSchema = z.strictObject({
+  lens: z.strictObject({
+    path: z.string().min(1),
+    standard: z.string().min(1),
+    edition: z.string().min(1),
+    label: z.string().min(1),
+  }),
+  categories: z.array(z.string().min(1)).nullable(),
+  passing: z.array(z.string().min(1)),
+  flows: z.array(
+    z.strictObject({
+      flow: z.string().min(1).describe('The flow reference that a closure names: `{report name}#{n}`.'),
+      file: z.string().min(1),
+      line: z.number().int().positive().nullable(),
+      description: z.string().min(1),
+      findings: z.array(z.string().min(1)).describe('Each dependent finding: `{report name}/{finding ID}`.'),
+      closingFiles: z.array(z.string().min(1)).min(1),
+    }),
+  ),
+});
+
+/** The run record's trace-closure section: each group's input, batch, and closing report, and the ungrouped flows. */
+export const TraceInputRecordSchema = z.strictObject({
+  groups: z.array(
+    z.strictObject({
+      name: z.string().min(1),
+      ...BatchFilesShape,
+      batch: z.string().min(1),
+      flows: z.array(z.string().min(1)).min(1),
+      counts: z.strictObject({ files: BatchCountSchema }),
+    }),
+  ),
+  ungrouped: z.array(z.string().min(1)),
+});
+
 /** The run record's queue section. */
 export const QueueRecordSchema = z.strictObject({
   output: z.string().min(1),
@@ -339,6 +400,7 @@ export const RunRecordSchema = z.looseObject({
   baseline: z.strictObject({ tools: z.array(ToolRecordSchema) }).optional(),
   readingDepth: ReadingDepthRecordSchema.optional(),
   coverage: CoverageRecordSchema.optional(),
+  traceInput: TraceInputRecordSchema.optional(),
   merge: MergeRecordSchema.optional(),
   refuterInput: z.strictObject({ output: z.string().min(1) }).optional(),
   challengeInput: ChallengeInputRecordSchema.optional(),
@@ -374,4 +436,6 @@ export type StageNumber = (typeof STAGE_NUMBERS)[number];
 export type StageTimes = z.infer<typeof StageTimesSchema>;
 export type ToolRecord = z.infer<typeof ToolRecordSchema>;
 export type ToolStatus = (typeof TOOL_STATUSES)[number];
+export type TraceInput = z.infer<typeof TraceInputSchema>;
+export type TraceInputRecord = z.infer<typeof TraceInputRecordSchema>;
 export type UntracedFlow = z.infer<typeof UntracedFlowSchema>;

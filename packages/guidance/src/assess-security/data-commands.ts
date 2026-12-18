@@ -1,23 +1,27 @@
 /** The stage 3 and 4 commands, which turn the lens reports into coverage, merged findings, and the refuter's input. */
-import { writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
 import { computeCoverage } from './coverage.ts';
 import { disposeLead } from './dispose.ts';
 import { type ParsedFlags, parseReadingDepth, readRequired } from './flags.ts';
-import { readLensReports } from './lens-reports.ts';
+import { LENS_REPORTS_DIR, readLensReports } from './lens-reports.ts';
 import { mergeFindings, planDismissals } from './merge.ts';
 import { readInput } from './read-input.ts';
 import { buildRefuterInput } from './refuter-input.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
-import { MergedFileSchema } from './schemas.ts';
+import { MergedFileSchema, type RunRecord } from './schemas.ts';
+import { buildTraceGroups, TRACE_INPUT_DIR } from './trace-input.ts';
 
 /** A command's success payload. */
 export type CommandSuccess = { ok: true } & Record<string, unknown>;
 
 /** The file, inside the run directory, into which `merge` writes the merged findings. */
 export const MERGED_FILE = 'merged.json';
+
+/** The directory, inside the run directory, that holds the lens agents' batch lists. */
+const BATCHES_DIR = 'batches';
 
 /** The file, inside the run directory, into which `refuter-input` writes the refuter's input. */
 export const REFUTER_INPUT_FILE = 'refuter-input.json';
@@ -65,11 +69,13 @@ export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
       { groups: coverage.groups.map(({ directory, files }) => ({ directory, count: files.length })) },
     );
   }
+  checkTraceClosure(runDir, record, flags.get('skip-trace') ?? []);
   const merged = mergeFindings(reports, decisions);
   const dismissals = planDismissals(runDir, record, reports);
   for (const { id, reason } of dismissals.dismiss) disposeLead(runDir, record, id, reason);
   writeFileSync(path.join(runDir, MERGED_FILE), `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
-  const counts = { items: merged.items.length, untracedFlows: merged.untraced.length };
+  const closedFlows = new Set(merged.items.flatMap((item) => (item.closedFlows ?? []).map(({ flow }) => flow))).size;
+  const counts = { items: merged.items.length, untracedFlows: merged.untraced.length, closedFlows };
   updateRunRecord(runDir, (current) => ({ ...current, merge: { output: MERGED_FILE, counts, decisions } }));
   return {
     ok: true,
@@ -125,7 +131,63 @@ export function runRefuterInput(runDir: string): CommandSuccess {
   return { ok: true, output: REFUTER_INPUT_FILE, items };
 }
 
+/**
+ * Writes one input and one batch per group of closable untraced flows, records the groups and their expected closing
+ * reports, and prints them. Refuses a second run and a run that has merged.
+ */
+export function runTraceInput(runDir: string): CommandSuccess {
+  const record = readRunRecord(runDir);
+  const exported = requireExport(record);
+  if (record.merge !== undefined) {
+    throw new CommandError('invalid-args', 'the run record already has a merge, which read the untraced flows');
+  }
+  if (record.traceInput !== undefined) {
+    throw new CommandError('invalid-args', 'the run record already has a trace input; use a new run directory');
+  }
+  const { groups, ungrouped } = buildTraceGroups(readLensReports(runDir), exported.files);
+  mkdirSync(path.join(runDir, TRACE_INPUT_DIR), { recursive: true });
+  mkdirSync(path.join(runDir, BATCHES_DIR), { recursive: true });
+  const recorded = groups.map(({ name, input, files }) => {
+    const entry = {
+      name,
+      input: path.join(TRACE_INPUT_DIR, `${name}.json`),
+      batch: path.join(BATCHES_DIR, `trace-${name}.txt`),
+      output: path.join(LENS_REPORTS_DIR, `trace-${name}.json`),
+      flows: input.flows.map(({ flow }) => flow),
+      counts: { files: files.length },
+    };
+    writeFileSync(path.join(runDir, entry.input), `${JSON.stringify(input, null, 2)}\n`, 'utf8');
+    writeFileSync(path.join(runDir, entry.batch), `${files.join('\n')}\n`, 'utf8');
+    return entry;
+  });
+  updateRunRecord(runDir, (current) => ({ ...current, traceInput: { groups: recorded, ungrouped } }));
+  return { ok: true, groups: recorded, ungrouped };
+}
+
 // region | Helpers
+
+/**
+ * Refuses a merge while a recorded trace-closure group lacks its closing report and `--skip-trace` does not name it,
+ * and refuses a `--skip-trace` value that names no recorded group.
+ */
+function checkTraceClosure(runDir: string, record: RunRecord, skipped: readonly string[]): void {
+  const groups = record.traceInput?.groups ?? [];
+  const names = new Set(groups.map(({ name }) => name));
+  const unknown = skipped.filter((name) => !names.has(name));
+  if (unknown.length > 0) {
+    throw new CommandError('invalid-args', `--skip-trace names no recorded trace-closure group: ${unknown.join(', ')}`);
+  }
+  const missing = groups
+    .filter(({ name, output }) => !skipped.includes(name) && !existsSync(path.join(runDir, output)))
+    .map(({ name, output }) => ({ name, output }));
+  if (missing.length > 0) {
+    throw new CommandError(
+      'missing-trace-closure',
+      'a trace-closure group has no closing report; dispatch it, or pass --skip-trace for a group that never reported',
+      { groups: missing },
+    );
+  }
+}
 
 /** Parses each value of a group flag as comma-separated references. */
 function parseGroups(values: readonly string[] | undefined): string[][] {

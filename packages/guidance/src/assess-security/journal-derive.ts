@@ -79,6 +79,13 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
     }),
   ],
   report: deriveReport,
+  'trace-input': (_before, _action, after) => {
+    const traceInput = after.record.traceInput;
+    if (traceInput === undefined) return [];
+    const flowCount = traceInput.groups.reduce((total, group) => total + group.flows.length, 0);
+    const counts = { groups: traceInput.groups.length, flows: flowCount, ungroupedFlows: traceInput.ungrouped.length };
+    return [buildDraft('traces-batched', [], { stage: findStage(after), counts })];
+  },
 };
 
 /** Reads the state of the run from which the journal's entries are derived. */

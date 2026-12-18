@@ -1,4 +1,4 @@
-import type { LensFinding, LensReport } from '../input-schemas.ts';
+import type { Closure, LensFinding, LensReport, NotTracedFlow } from '../input-schemas.ts';
 
 /** Builds a valid lens report for the OWASP Top 10 lens, with any section replaced. */
 export function buildLensReport(overrides: Partial<LensReport> = {}): LensReport {
@@ -13,6 +13,17 @@ export function buildLensReport(overrides: Partial<LensReport> = {}): LensReport
     notTraced: [],
     filesRead: [],
     searchHitsOnly: [],
+    ...overrides,
+  };
+}
+
+/** Builds a closure that closes `owasp-01#1` and restates its finding `owasp-01/F01`, with any field replaced. */
+export function buildClosure(overrides: Partial<Closure> = {}): Closure {
+  return {
+    flow: 'owasp-01#1',
+    closed: true,
+    outcome: 'The queue consumer checks the owner before it acts.',
+    findings: [{ finding: 'owasp-01/F01', likelihood: 1, impact: 3, condition: null }],
     ...overrides,
   };
 }
@@ -44,3 +55,16 @@ export const SUPPLEMENTARY_LENS: LensReport['lens'] = {
   edition: 'ASVS 5.0.0; CWE Top 25 2025',
   label: 'Supplementary',
 };
+
+/** Builds an untraced flow that reading `app/queue.ts` would close, with any field replaced. */
+export function buildFlow(overrides: Partial<NotTracedFlow> = {}): NotTracedFlow {
+  return {
+    file: 'app/server.ts',
+    line: 20,
+    description: 'The account ID goes onto a queue whose consumer is outside the batch.',
+    findings: [],
+    closableByRead: true,
+    closingFiles: ['app/queue.ts'],
+    ...overrides,
+  };
+}

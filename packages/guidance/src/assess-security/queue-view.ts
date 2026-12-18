@@ -87,15 +87,21 @@ export interface SensitiveFile {
 /** Builds the table of every row of one class: its column headings and one row of cells per queue row. */
 export function buildClassTable({ type, rows }: QueueClass): ClassTable {
   switch (type) {
-    case 'finding':
+    case 'finding': {
+      const findings = rows.flatMap((row) => (row.type === 'finding' ? [row] : []));
+      const hasClosures = findings.some(({ item }) => item.closedFlows !== undefined);
       return buildTable(
-        ['Row', 'Label', 'Location', 'Lens severity', 'Recommendation'],
-        rows.flatMap((row) =>
-          row.type === 'finding'
-            ? [[row.id, row.item.label, locateRow(row), formatLensSeverities(row), formatEntry(row.recommendation)]]
-            : [],
-        ),
+        ['Row', 'Label', 'Location', 'Lens severity', ...(hasClosures ? ['Closed traces'] : []), 'Recommendation'],
+        findings.map((row) => [
+          row.id,
+          row.item.label,
+          locateRow(row),
+          formatLensSeverities(row),
+          ...(hasClosures ? [formatClosedFlows(row) || '—'] : []),
+          formatEntry(row.recommendation),
+        ]),
       );
+    }
     case 'dismissed-lead':
       return buildTable(
         ['Row', 'Tool', 'Rule or advisory', 'Location', 'Reason', 'Recommendation'],
@@ -114,24 +120,30 @@ export function buildClassTable({ type, rows }: QueueClass): ClassTable {
             : [],
         ),
       );
-    case 'untraced-flow':
+    case 'untraced-flow': {
+      const flows = rows.flatMap((row) => (row.type === 'untraced-flow' ? [row] : []));
+      const hasClosures = flows.some(({ flow }) => flow.closure !== undefined);
       return buildTable(
-        ['Row', 'Stopped at', 'Where the trace stopped', 'Findings', 'A targeted read closes it', 'Recommendation'],
-        rows.flatMap((row) =>
-          row.type === 'untraced-flow'
-            ? [
-                [
-                  row.id,
-                  locateRow(row),
-                  row.flow.description,
-                  row.flow.items.join(', ') || '—',
-                  row.flow.closableByRead ? 'yes' : 'no',
-                  formatEntry(row.recommendation),
-                ],
-              ]
-            : [],
-        ),
+        [
+          'Row',
+          'Stopped at',
+          'Where the trace stopped',
+          'Findings',
+          'A targeted read closes it',
+          ...(hasClosures ? ['Closing read'] : []),
+          'Recommendation',
+        ],
+        flows.map((row) => [
+          row.id,
+          locateRow(row),
+          row.flow.description,
+          row.flow.items.join(', ') || '—',
+          row.flow.closableByRead ? 'yes' : 'no',
+          ...(hasClosures ? [row.flow.closure?.outcome ?? '—'] : []),
+          formatEntry(row.recommendation),
+        ]),
       );
+    }
     case 'coverage':
       return buildTable(
         ['Row', 'Directory', 'Unread files', 'Reason', 'Recommendation'],
@@ -190,6 +202,11 @@ export function formatClassSummary(queueClass: QueueClass): string {
   return exceptions === '' ? formatTally(queueClass) : `${formatTally(queueClass)}. Exceptions: ${exceptions}`;
 }
 
+/** Formats the closed traces on which a finding depended, each as its flow and what the read found, or nothing. */
+export function formatClosedFlows({ item }: FindingRow): string {
+  return (item.closedFlows ?? []).map(({ flow, outcome }) => `${flow}: ${outcome}`).join('; ');
+}
+
 /** Formats a finding's confidence, noting a finding seen in passing. */
 export function formatConfidence({ item }: FindingRow): string {
   return item.seenInPassing ? `${item.confidence}, seen in passing` : item.confidence;
@@ -227,10 +244,13 @@ export function formatTally({ rows, tally }: QueueClass): string {
 
 /** Lists the fields of a finding that the reviewer rules on, as label and text. */
 export function listFindingFields(row: FindingRow): Array<[string, string]> {
+  const closedTraces: Array<[string, string]> =
+    row.item.closedFlows === undefined ? [] : [['Closed traces', formatClosedFlows(row)]];
   return [
     ['Location', locateRow(row)],
     ['Flaw', row.item.flaw],
     ['Lens severity', formatLensSeverities(row)],
+    ...closedTraces,
     ['Confidence', formatConfidence(row)],
     ['Refuter', formatRefutation(row)],
     ['Recommendation', formatEntry(row.recommendation)],

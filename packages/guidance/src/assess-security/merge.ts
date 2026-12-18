@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
 import { readResults } from './dispose.ts';
-import { type Confidence, type LensFinding, severityOf } from './input-schemas.ts';
+import { type Closure, type Confidence, type LensFinding, type Score, severityOf } from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
 import type { MergedFile, MergedItem, RunRecord, UntracedFlow } from './schemas.ts';
 
@@ -21,10 +21,13 @@ export interface DismissalPlan {
 /**
  * Joins the findings that report one flaw at one location into merged items and numbers the untraced flows. Every pair
  * of findings whose locations overlap must be decided by the groups in `decisions`; any undecided pair fails the merge
- * with `undecided-overlaps`, whose `groups` list the undecided findings by connected group.
+ * with `undecided-overlaps`, whose `groups` list the undecided findings by connected group. A flow that a report's
+ * closure closed is not numbered: Each finding that depends on it takes the closure's restated score in place of its
+ * own, and its merged item records the closure.
  */
 export function mergeFindings(reports: readonly NamedLensReport[], decisions: MergeDecisions): MergedFile {
-  const sources = listSources(reports);
+  const closures = collectClosures(reports);
+  const sources = listSources(reports, closures);
   const byReference = new Map(sources.map((source) => [source.reference, source]));
   checkDecisions(decisions, byReference);
   const joinGroupOf = new Map(decisions.join.flatMap((group, index) => group.map((reference) => [reference, index])));
@@ -49,7 +52,8 @@ export function mergeFindings(reports: readonly NamedLensReport[], decisions: Me
     .toSorted(compareItems)
     .map((item, index) => ({ ...item, id: `M${String(index + 1).padStart(2, '0')}` }));
   const itemOf = new Map(items.flatMap((item) => item.sources.map((reference) => [reference, item.id])));
-  return { items, untraced: numberUntraced(reports, itemOf), decisions };
+  const closedItems = attachClosedFlows(items, closures, byReference, itemOf);
+  return { items: closedItems, untraced: numberUntraced(reports, itemOf, closures), decisions };
 }
 
 /**
@@ -81,31 +85,82 @@ export function planDismissals(runDir: string, record: RunRecord, reports: reado
 
 // region | Helpers
 
-/** One finding of one report, with its reference and its place in reference order. */
+/** One finding of one report, with its reference, its place in reference order, and the scores that it carries. */
 interface Source {
   reference: string;
   order: number;
   label: string;
   supplementary: boolean;
   finding: LensFinding;
+  scores: Scored[];
+}
+
+/** A likelihood and impact with the condition on which they depend. */
+interface Scored {
+  likelihood: Score;
+  impact: Score;
+  condition: string | null;
+}
+
+/** One report's closure of one flow, with the name of the report that wrote it and the flow's dependent findings. */
+interface RecordedClosure {
+  report: string;
+  closure: Closure;
+  dependents: string[];
+}
+
+/** The closures of every report by flow reference, and each restated finding's scores by finding reference. */
+interface Closures {
+  byFlow: Map<string, RecordedClosure>;
+  restated: Map<string, Scored[]>;
 }
 
 const CONFIDENCE_RANK: Readonly<Record<Confidence, number>> = { low: 0, medium: 1, high: 2 };
+
+/**
+ * Adds to the item of each finding that a closed flow names the closed flow, with the original scores of the item's
+ * findings that the closure restated.
+ */
+function attachClosedFlows(
+  items: readonly MergedItem[],
+  closures: Closures,
+  byReference: ReadonlyMap<string, Source>,
+  itemOf: ReadonlyMap<string, string>,
+): MergedItem[] {
+  const closedOf = new Map<string, NonNullable<MergedItem['closedFlows']>>();
+  for (const [flow, { report, closure, dependents }] of closures.byFlow) {
+    if (!closure.closed) continue;
+    const itemIds = new Set(dependents.map((finding) => itemOf.get(finding)).filter(isDefined));
+    for (const itemId of itemIds) {
+      const from = closure.findings
+        .filter(({ finding }) => itemOf.get(finding) === itemId)
+        .map(({ finding }) => {
+          const original = byReference.get(finding)?.finding;
+          if (original === undefined) throw new Error(`a closure restates ${finding}, which no source has`);
+          const { likelihood, impact, condition } = original;
+          return { finding, likelihood, impact, condition };
+        });
+      closedOf.set(itemId, [...(closedOf.get(itemId) ?? []), { flow, report, outcome: closure.outcome, from }]);
+    }
+  }
+  return items.map((item) => {
+    const closedFlows = closedOf.get(item.id);
+    return closedFlows === undefined ? item : { ...item, closedFlows };
+  });
+}
 
 /** Builds a merged item, without its ID, from sources in reference order. */
 function buildItem(group: readonly Source[]): Omit<MergedItem, 'id'> {
   const winner = group.find((source) => !source.supplementary) ?? group[0];
   if (winner === undefined) throw new Error('a merged item needs at least one source');
   const severities: MergedItem['severities'] = [];
-  for (const { reference, finding } of group) {
+  const scores = group.flatMap((source) => source.scores.map((scored) => ({ reference: source.reference, ...scored })));
+  for (const { reference, likelihood, impact, condition } of scores) {
     const same = severities.find(
       (severity) =>
-        severity.likelihood === finding.likelihood &&
-        severity.impact === finding.impact &&
-        severity.condition === finding.condition,
+        severity.likelihood === likelihood && severity.impact === impact && severity.condition === condition,
     );
     if (same === undefined) {
-      const { likelihood, impact, condition } = finding;
       severities.push({
         likelihood,
         impact,
@@ -113,7 +168,7 @@ function buildItem(group: readonly Source[]): Omit<MergedItem, 'id'> {
         condition,
         sources: [reference],
       });
-    } else {
+    } else if (!same.sources.includes(reference)) {
       same.sources.push(reference);
     }
   }
@@ -155,6 +210,47 @@ function checkDecisions(decisions: MergeDecisions, byReference: ReadonlyMap<stri
       throw new CommandError('invalid-args', `${a} and ${b} are both joined and kept apart`);
     }
   }
+}
+
+/**
+ * Collects every report's closures and checks each against the flows: `invalid-input` for a flow closed twice, a flow
+ * that no report has, a flow that a read cannot close, and a restated finding that the flow does not name.
+ */
+function collectClosures(reports: readonly NamedLensReport[]): Closures {
+  const flows = new Map(
+    reports.flatMap(({ name, report }) =>
+      report.notTraced.map((flow, index): [string, { name: string; flow: (typeof report.notTraced)[number] }] => [
+        `${name}#${index + 1}`,
+        { name, flow },
+      ]),
+    ),
+  );
+  const byFlow = new Map<string, RecordedClosure>();
+  const restated = new Map<string, Scored[]>();
+  for (const { name, report } of reports) {
+    const reportClosures = report.closures ?? [];
+    for (const closure of reportClosures) {
+      if (byFlow.has(closure.flow)) {
+        throw new CommandError('invalid-input', `more than one report closes the flow ${closure.flow}`);
+      }
+      const target = flows.get(closure.flow);
+      if (target === undefined) {
+        throw new CommandError('invalid-input', `${name} closes ${closure.flow}, which no report has`);
+      }
+      if (!target.flow.closableByRead) {
+        throw new CommandError('invalid-input', `${name} closes ${closure.flow}, which a read cannot close`);
+      }
+      const dependents = target.flow.findings.map((id) => `${target.name}/${id}`);
+      for (const { finding, likelihood, impact, condition } of closure.findings) {
+        if (!dependents.includes(finding)) {
+          throw new CommandError('invalid-input', `${name} restates ${finding}, which ${closure.flow} does not name`);
+        }
+        restated.set(finding, [...(restated.get(finding) ?? []), { likelihood, impact, condition }]);
+      }
+      byFlow.set(closure.flow, { report: name, closure, dependents });
+    }
+  }
+  return { byFlow, restated };
 }
 
 /** Orders items by file, start line, label, then first source reference. */
@@ -235,25 +331,43 @@ function listPairs<Value>(values: readonly Value[]): Array<[Value, Value]> {
   return values.flatMap((a, index) => values.slice(index + 1).map((b): [Value, Value] => [a, b]));
 }
 
-/** Lists every finding of every report in reference order: reports by name, then each report's findings in order. */
-function listSources(reports: readonly NamedLensReport[]): Source[] {
+/**
+ * Lists every finding of every report in reference order: reports by name, then each report's findings in order. A
+ * finding that a closure restates carries the restated scores in place of its own.
+ */
+function listSources(reports: readonly NamedLensReport[], closures: Closures): Source[] {
   return reports
     .flatMap(({ name, report }) =>
-      report.findings.map((finding) => ({
-        reference: `${name}/${finding.id}`,
-        label: `${report.lens.label} ${finding.entry}`,
-        supplementary: report.lens.standard === 'Supplementary',
-        finding,
-      })),
+      report.findings.map((finding) => {
+        const reference = `${name}/${finding.id}`;
+        const { likelihood, impact, condition } = finding;
+        return {
+          reference,
+          label: `${report.lens.label} ${finding.entry}`,
+          supplementary: report.lens.standard === 'Supplementary',
+          finding,
+          scores: closures.restated.get(reference) ?? [{ likelihood, impact, condition }],
+        };
+      }),
     )
     .map((source, order) => ({ ...source, order }));
 }
 
-/** Numbers the untraced flows of every report, with the merged items of the findings that each one names. */
-function numberUntraced(reports: readonly NamedLensReport[], itemOf: ReadonlyMap<string, string>): UntracedFlow[] {
+/**
+ * Numbers the untraced flows of every report that no closure closed, with the merged items of the findings that each
+ * one names and the closure that did not close it.
+ */
+function numberUntraced(
+  reports: readonly NamedLensReport[],
+  itemOf: ReadonlyMap<string, string>,
+  closures: Closures,
+): UntracedFlow[] {
   return reports
-    .flatMap(({ name, report }) => report.notTraced.map((flow) => ({ name, flow })))
-    .map(({ name, flow }, index) => ({
+    .flatMap(({ name, report }) =>
+      report.notTraced.map((flow, index) => ({ name, flow, closure: closures.byFlow.get(`${name}#${index + 1}`) })),
+    )
+    .filter(({ closure }) => closure?.closure.closed !== true)
+    .map(({ name, flow, closure }, index) => ({
       id: `U${String(index + 1).padStart(2, '0')}`,
       report: name,
       file: flow.file,
@@ -261,6 +375,7 @@ function numberUntraced(reports: readonly NamedLensReport[], itemOf: ReadonlyMap
       description: flow.description,
       items: [...new Set(flow.findings.map((id) => itemOf.get(`${name}/${id}`)).filter(isDefined))],
       closableByRead: flow.closableByRead,
+      ...(closure !== undefined && { closure: { report: closure.report, outcome: closure.closure.outcome } }),
     }));
 }
 

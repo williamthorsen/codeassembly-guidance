@@ -62,6 +62,8 @@ const SENTENCE_RENDERERS: EntryRenderers<JournalEvents> = {
     `Scanner ${data.name}${data.version === null ? '' : ` ${data.version}`} ran: ${pluralizeWithCount(data.counts.results, 'result')}${(data.counts.visible ?? 0) > 0 ? `, ${data.counts.visible} visible in show` : ''}`,
   'stage-ended': ({ data }) => `Stage ${data.stage} ended`,
   'stage-started': ({ data }) => `Stage ${data.stage} started`,
+  'traces-batched': ({ data: { counts } }) =>
+    `Grouped ${pluralizeWithCount(counts.flows, 'closable untraced flow')} into ${pluralizeWithCount(counts.groups, 'trace-closure group')}${counts.ungroupedFlows > 0 ? `; ${pluralizeWithCount(counts.ungroupedFlows, 'flow')} named no closing file` : ''}`,
   'tree-exported': ({ data }) =>
     `Exported ${pluralizeWithCount(data.counts.files, 'file')} of ${data.scopePaths.join(', ')} at ${data.commit} for a ${data.purpose}${data.revealFlagged === true ? ', with flagged lines revealed' : ''}`,
 };

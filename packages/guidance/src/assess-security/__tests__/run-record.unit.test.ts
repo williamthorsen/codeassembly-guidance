@@ -66,15 +66,18 @@ describe('clock', () => {
     });
   });
 
-  it.each([2, 3, 4, 5, 6, 7, 8])('resumes a run begun under brief version %i and keeps its version', (briefVersion) => {
-    const runDir = makeScratchDir('security-clock-');
-    writeFileSync(path.join(runDir, RUN_RECORD_FILE), JSON.stringify({ briefVersion, stages: {} }));
+  it.each([2, 3, 4, 5, 6, 7, 8, 9])(
+    'resumes a run begun under brief version %i and keeps its version',
+    (briefVersion) => {
+      const runDir = makeScratchDir('security-clock-');
+      writeFileSync(path.join(runDir, RUN_RECORD_FILE), JSON.stringify({ briefVersion, stages: {} }));
 
-    const started = runCli(['clock', '--run-dir', runDir, '--stage', '1', '--event', 'start'], atTime(START));
+      const started = runCli(['clock', '--run-dir', runDir, '--stage', '1', '--event', 'start'], atTime(START));
 
-    expect(started).toMatchObject({ ok: true });
-    expect(JSON.parse(readFileSync(path.join(runDir, RUN_RECORD_FILE), 'utf8'))).toMatchObject({ briefVersion });
-  });
+      expect(started).toMatchObject({ ok: true });
+      expect(JSON.parse(readFileSync(path.join(runDir, RUN_RECORD_FILE), 'utf8'))).toMatchObject({ briefVersion });
+    },
+  );
 
   it('reports invalid-run-record for a record that is not JSON or names another brief version', () => {
     const runDir = makeScratchDir('security-clock-');

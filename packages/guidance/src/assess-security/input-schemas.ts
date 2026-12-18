@@ -24,6 +24,29 @@ const FindingSchema = z.strictObject({
   seenInPassing: z.boolean(),
 });
 
+/** A reference to one untraced flow before the merge numbers it: `{report name}#{1-based place in its notTraced}`. */
+export const FlowReferenceSchema = z.string().regex(/^[^#\s]+#[1-9]\d*$/);
+
+/** A reference to one finding of one report: `{report name}/{finding ID}`. */
+const FindingReferenceSchema = z.string().regex(/^[^/\s]+\/[A-Za-z0-9][A-Za-z0-9-]*$/);
+
+/** What a closing read found about one flow, and the score of each finding that depends on it. */
+const ClosureSchema = z.strictObject({
+  flow: FlowReferenceSchema.describe('The flow, as the `flows` input names it.'),
+  closed: z.boolean().describe('Whether the read followed the flow to its end.'),
+  outcome: z.string().min(1).describe('What the read found, in one sentence.'),
+  findings: z
+    .array(
+      z.strictObject({
+        finding: FindingReferenceSchema.describe('A finding that the flow names, as the `flows` input names it.'),
+        likelihood: ScoreSchema,
+        impact: ScoreSchema,
+        condition: z.string().min(1).nullable(),
+      }),
+    )
+    .describe('When `closed` is true: the score of each dependent finding in light of the trace. Otherwise empty.'),
+});
+
 /** One lens agent's report on one batch of files. */
 export const LensReportSchema = z
   .strictObject({
@@ -48,8 +71,18 @@ export const LensReportSchema = z
         closableByRead: z
           .boolean()
           .describe('Whether reading named files that the agent did not read would let the trace continue to its end.'),
+        closingFiles: z
+          .array(z.string().min(1))
+          .default([])
+          .describe(
+            'The tree-relative paths of the files whose reading would close the flow: one or more when `closableByRead` is true, and none otherwise.',
+          ),
       }),
     ),
+    closures: z
+      .array(ClosureSchema)
+      .optional()
+      .describe('In a report whose dispatch named `flows`: the outcome of each flow that the dispatch asked to close.'),
     filesRead: z.array(z.string().min(1)),
     searchHitsOnly: z.array(z.string().min(1)),
   })
@@ -65,12 +98,38 @@ export const LensReportSchema = z
       }
     }
     for (const [index, flow] of report.notTraced.entries()) {
+      if (!flow.closableByRead && flow.closingFiles.length > 0) {
+        context.addIssue({
+          code: 'custom',
+          path: ['notTraced', index, 'closingFiles'],
+          message: 'a flow that a read cannot close has no closing files',
+        });
+      }
       for (const id of flow.findings) {
         if (ids.has(id)) continue;
         context.addIssue({
           code: 'custom',
           path: ['notTraced', index, 'findings'],
           message: `no finding has ID ${id}`,
+        });
+      }
+    }
+    const closedFlows = new Set<string>();
+    const closures = report.closures ?? [];
+    for (const [index, closure] of closures.entries()) {
+      if (closedFlows.has(closure.flow)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['closures', index, 'flow'],
+          message: `duplicate flow ${closure.flow}`,
+        });
+      }
+      closedFlows.add(closure.flow);
+      if (!closure.closed && closure.findings.length > 0) {
+        context.addIssue({
+          code: 'custom',
+          path: ['closures', index, 'findings'],
+          message: 'a flow that the read did not close restates no finding',
         });
       }
     }
@@ -248,11 +307,13 @@ export const INPUT_KINDS = {
 
 export type Challenge = z.infer<typeof ChallengeSchema>;
 export type ChallengeItem = z.infer<typeof ChallengeItemSchema>;
+export type Closure = z.infer<typeof ClosureSchema>;
 export type Confidence = (typeof CONFIDENCES)[number];
 export type Dispositions = z.infer<typeof DispositionsSchema>;
 export type Guide = z.infer<typeof GuideSchema>;
 export type LensFinding = z.infer<typeof FindingSchema>;
 export type LensReport = z.infer<typeof LensReportSchema>;
+export type NotTracedFlow = LensReport['notTraced'][number];
 export type QueueDisposition = (typeof QUEUE_DISPOSITIONS)[number];
 export type QueueEntry = z.infer<typeof QueueEntrySchema>;
 export type ReadingGuide = z.infer<typeof ReadingGuideSchema>;

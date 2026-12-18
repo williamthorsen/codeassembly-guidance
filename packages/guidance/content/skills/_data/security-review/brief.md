@@ -1,5 +1,5 @@
 ---
-version: 9
+version: 10
 ---
 
 # Security review procedure
@@ -103,7 +103,7 @@ Build the map before any lens pass. A pass per category misses a flaw that spans
 
 - **Input**: the map, the baseline results, and one lens with its category limit.
 - **Output**: one report per lens and batch, then the merged findings.
-- **Run record**: each lens's standard, edition, category limit, batches, and reports; the coverage result; and the merge.
+- **Run record**: each lens's standard, edition, category limit, batches, and reports; the coverage result; the trace-closure groups and their reports; and the merge.
 
 **Batches.** Split each lens's pass into batches of files, by directory, each small enough for one agent to read every file in it. Dispatch one read-only subagent per batch. Each one gets the map and the scanner leads, reads its batch against the lens, entry by entry, and may follow a flow into files outside its batch, so that the split does not hide a flaw that spans batches. A lens does not see another lens's reports.
 
@@ -120,7 +120,9 @@ Build the map before any lens pass. A pass per category misses a flaw that spans
 
 **Coverage gate.** In a review at full depth, the stage ends, and the merge runs, only once every file that [Coverage](#coverage) counts appears in some report's `Files read` list. The run dispatches further batches for the files that remain, and when files still remain unread, it stops for the reviewer's choice between reading them and recording a risk-based reading depth. In a rehearsal, and in a review at a risk-based depth, the remaining files go to the queue, per [Coverage](#coverage).
 
-**Merge.** Before stage 4, the run joins the findings that report one flaw at one location, from any lenses or batches, into one item. The item takes the standard's label, per the [finding schema](#finding-schema), lists the findings that it merges, and keeps each severity when they differ. Stage 4 and the queue take the merged items.
+**Trace closure.** Once the coverage gate passes, and before the merge, the run settles each untraced flow that a report marks as closable by a read. A closable flow names the files whose reading would close it. The run groups the closable flows by the lens and category limit of the report that raised them, and by the closing files that they share, and dispatches one read-only subagent per group under that lens. The agent reads the group's files through and writes a lens report that also states, for each flow, whether the read followed it to its end and what it found, and, for a flow that it closed, the score of each finding that depends on the flow in light of the trace. A flaw that the trace reveals is an ordinary finding of that report. The step runs once: A flow that the read leaves open, a flow that a closing report itself cannot trace, and a closable flow that does not name any file go to the queue unread.
+
+**Merge.** Before stage 4, the run joins the findings that report one flaw at one location, from any lenses or batches, into one item. The item takes the standard's label, per the [finding schema](#finding-schema), lists the findings that it merges, and keeps each severity when they differ. A closed flow does not go to the queue: Each finding that depends on it takes the closing read's score in place of its own, and its item records the flow, what the read found, and the score that the read replaced. Stage 4 and the queue take the merged items.
 
 ### 4. Refutation
 
@@ -146,13 +148,13 @@ An agent that does not judge the files writes a reading guide for each sensitive
 
 The queue has one row type per trigger, each with the fields that the reviewer needs to dispose of it:
 
-| Row            | Fields                                                                                                                                                                                      |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Finding        | The flaw in one line, the lens's and the refuter's severities side by side, the refuter's argument in one clause, the recommendation, the challenge, and whether the finding needs a ruling |
-| Dismissed lead | The tool, the rule or advisory, and the reason that it does not apply                                                                                                                       |
-| Untraced flow  | Where the trace stopped, the findings that depend on it, and whether a targeted read would close it                                                                                         |
-| Sensitive code | The files that handle authentication, sessions, authorization, cryptography, or secrets, each with its findings, the agents that read it, and its reading guide, and the run's reading note |
-| Coverage       | In a rehearsal or a review at a risk-based depth, the unread files grouped by directory, the count in each group, and the reason that they went unread                                      |
+| Row            | Fields                                                                                                                                                                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Finding        | The flaw in one line, the lens's and the refuter's severities side by side, the refuter's argument in one clause, the recommendation, the challenge, the traces that a closing read closed, and whether the finding needs a ruling |
+| Dismissed lead | The tool, the rule or advisory, and the reason that it does not apply                                                                                                                                                              |
+| Untraced flow  | Where the trace stopped, the findings that depend on it, whether a targeted read would close it, and what a closing read found when it did not                                                                                     |
+| Sensitive code | The files that handle authentication, sessions, authorization, cryptography, or secrets, each with its findings, the agents that read it, and its reading guide, and the run's reading note                                        |
+| Coverage       | In a rehearsal or a review at a risk-based depth, the unread files grouped by directory, the count in each group, and the reason that they went unread                                                                             |
 
 A severity that depends on a condition states the condition in words, such as which victim makes the impact high, rather than as a bare product.
 
