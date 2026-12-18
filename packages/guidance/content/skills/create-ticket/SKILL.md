@@ -113,6 +113,8 @@ Three relationships are available, each stated from the new ticket's side:
 
 Decide which apply from the reason this ticket is being created, narrowed by `branch_ticket_id` (step 1): Work split out of the current branch's ticket relates to it, and a backlog idea raised in passing does not. An argument supplied by the caller replaces the inference for its own relationship.
 
+On Linear, a purely numeric `branch_ticket_id` names the issue `{team}-{branch_ticket_id}`, with `team` from step 3, because the deriver does not read the team key; reference the branch's ticket in that form.
+
 For a [target repository](#another-repository), do not infer any relationship from `branch_ticket_id`, which identifies a ticket in the session's repository; apply only those that the arguments state. A reference resolves in the target, so pass a ticket in any other repository as its URL.
 
 On Jira, an `--umbrella` ticket does not take a parent that this step infers: An umbrella is an epic by default, and Jira rejects a level-0 work item or another epic as an epic's parent, which would fail the creation itself. Report the inferred parent skipped in the completion output. A parent given through `--parent` is passed through, because the caller may name a higher-level item, such as an initiative.
