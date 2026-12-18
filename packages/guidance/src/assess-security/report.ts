@@ -53,8 +53,8 @@ export interface ReportInputs {
   lenses: ReadonlyMap<string, LensEntries>;
   notes: ReportNotes;
   template: ReportTemplate;
-  /** The default template, against which `omittedBlocks` is computed. */
-  defaultTemplate: ReportTemplate;
+  /** The library template of the template's variant, from which a derived template omits `omittedBlocks`. */
+  baseTemplate: ReportTemplate;
 }
 
 /** The report as `report` prints it, from which a skill can check what the rendered template contains. */
@@ -90,7 +90,7 @@ export interface ReportResult {
   recommendations: ReportNotes['recommendations'];
   /** Each report-notes section, with its text, in the order in which the template places it. */
   sections: Array<{ key: string; term: string; text: string }>;
-  /** The default template's blocks that the rendered template does not place. */
+  /** The blocks of the library template of the template's variant that the rendered template does not place. */
   omittedBlocks: ReportBlock[];
   matrix: Record<MatrixCell, string[]>;
   coverage: {
@@ -146,6 +146,9 @@ export interface ReportFinding {
 /** A cell of the risk matrix, as `{likelihood}x{impact}`. */
 export type MatrixCell = `${Score}x${Score}`;
 
+/** The blocks that cite open questions by ID, which `limitations` states. */
+const QUESTION_CITING_BLOCKS: readonly ReportBlock[] = ['summary-of-findings', 'detailed-findings'];
+
 const SEVERITY_RANK: Readonly<Record<Severity, number>> = { critical: 0, high: 1, medium: 2, low: 3 };
 
 /**
@@ -153,7 +156,7 @@ const SEVERITY_RANK: Readonly<Record<Severity, number>> = { critical: 0, high: 1
  * Each finding takes its lens label and entry from the source that gave the merged item its label, and its attack
  * paths and fixes from every source. A conditional finding that no open question lists, a question that names a row
  * that is not a final finding, a note on a tool that the baseline does not contain, a section that the template and
- * the notes do not both name, and detailed findings that cite questions which the template does not state are
+ * the notes do not both name, and a block that cites open questions in a template that does not state them are
  * `invalid-input`.
  */
 export function buildReport(inputs: ReportInputs): ReportResult {
@@ -214,7 +217,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
       const section = sectionOf.get(key);
       return section === undefined ? [] : [section];
     }),
-    omittedBlocks: listTemplateBlocks(inputs.defaultTemplate).filter((block) => !blocks.has(block)),
+    omittedBlocks: listTemplateBlocks(inputs.baseTemplate).filter((block) => !blocks.has(block)),
     matrix: buildMatrix(findings),
     sensitive: buildSensitive(queue, attestationOf),
     coverage: { counts: coverage.counts, complete: coverage.complete, groups: coverageGroups },
@@ -406,10 +409,11 @@ function checkNotes(
     throw new CommandError('invalid-input', `${template.file} does not place the sections ${unplaced.join(', ')}`);
   }
   const blocks = listTemplateBlocks(template);
-  if (notes.questions.length > 0 && blocks.includes('detailed-findings') && !blocks.includes('limitations')) {
+  const citing = QUESTION_CITING_BLOCKS.filter((block) => blocks.includes(block));
+  if (notes.questions.length > 0 && citing.length > 0 && !blocks.includes('limitations')) {
     throw new CommandError(
       'invalid-input',
-      `${template.file} places the detailed findings, which cite open questions, without "limitations", which states them`,
+      `${template.file} places "${citing.join('", "')}", which cites open questions, without "limitations", which states them`,
     );
   }
 }

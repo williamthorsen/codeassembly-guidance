@@ -72,6 +72,26 @@ function formatSourceField(finding: ReportFinding, field: 'attackPath' | 'fix'):
   return finding.sources.map((source) => `- ${source.reference}: ${source[field]}`).join('\n');
 }
 
+/** Renders limits as a table of subject, reason, and engagement term; condensed, as one line each. */
+function renderLimits(
+  limits: ReadonlyArray<{ subject: string; reason: string; term: string | null }>,
+  header: string,
+  condensed: boolean,
+): string {
+  if (!condensed) {
+    return renderTableOrNone(
+      [header, 'Reason', 'Engagement term'],
+      limits.map(({ subject, reason, term }) => [subject, reason, term ?? '—']),
+    );
+  }
+  return renderList(
+    limits.map(({ subject, reason, term }) => {
+      const cited = term === null ? '' : ` Engagement term: ${endSentence(term)}`;
+      return `${subject}: ${endSentence(reason)}${cited}`;
+    }),
+  );
+}
+
 /** Renders a bullet list, or `None.` for an empty one. */
 function renderList(items: readonly string[], ordered = false): string {
   if (items.length === 0) return NONE;
@@ -174,30 +194,16 @@ function renderHeader({ report }: BlockContext): string {
 }
 
 /**
- * Each tool or test not run, with its reason and the engagement term that excluded it; then each open question once,
- * with its findings and its effect; then the rating rule. The condensed form puts each tool or test on one line.
+ * Each tool not run, then each test not run or other limit, with its reason and engagement term; then each open
+ * question once, with its findings and its effect; then the rating rule. The condensed form puts each limit on a line.
  */
 function renderLimitations({ report }: BlockContext, condensed: boolean): string {
-  const notRun = [
-    ...report.limitations.tools.map((tool) => ({
-      subject: tool.name,
-      status: tool.status,
-      reason: tool.reason ?? 'not recorded',
-      term: tool.term,
-    })),
-    ...report.limitations.other.map((other) => ({ ...other, status: 'not run' })),
-  ];
-  const limits = condensed
-    ? renderList(
-        notRun.map(({ subject, status, reason, term }) => {
-          const excluded = term === null ? '' : ` Excluded by ${endSentence(term)}`;
-          return `${subject} (${status}): ${endSentence(reason)}${excluded}`;
-        }),
-      )
-    : renderTableOrNone(
-        ['Tool or test', 'Status', 'Reason', 'Engagement term'],
-        notRun.map(({ subject, status, reason, term }) => [subject, status, reason, term ?? '—']),
-      );
+  const tools = report.limitations.tools.map(({ name, status, reason, term }) => ({
+    subject: `${name} (${status})`,
+    reason: reason ?? 'not recorded',
+    term,
+  }));
+  const { other } = report.limitations;
   const questions =
     report.questions.length === 0
       ? NONE
@@ -208,8 +214,10 @@ function renderLimitations({ report }: BlockContext, condensed: boolean): string
           )
           .join('\n');
   return [
-    '**Tools and tests not run**:',
-    limits,
+    '**Tools not run**:',
+    renderLimits(tools, 'Tool', condensed),
+    '**Tests not run and other limits**:',
+    renderLimits(other, 'Test or limit', condensed),
     '**Open questions**:',
     questions,
     ...(report.ratingRule === null ? [] : [`**Rating rule**: ${report.ratingRule}`]),

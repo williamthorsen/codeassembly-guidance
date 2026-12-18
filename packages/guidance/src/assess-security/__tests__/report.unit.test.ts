@@ -322,8 +322,8 @@ describe('report', () => {
       },
     });
     const markdown = readReport(runDir);
-    expect(markdown).toContain('| osv-scanner | not-run | The scope has no lockfile. | SOW 3.1 |');
-    expect(markdown).toContain('| Dynamic testing | not run | The engagement covers code only. | SOW 2.4 |');
+    expect(markdown).toContain('| osv-scanner (not-run) | The scope has no lockfile. | SOW 3.1 |');
+    expect(markdown).toContain('| Dynamic testing | The engagement covers code only. | SOW 2.4 |');
   });
 
   it.each([
@@ -371,15 +371,7 @@ describe('report', () => {
     expect(result).toMatchObject({
       ok: true,
       template: { variant: 'interim' },
-      omittedBlocks: [
-        'executive-summary',
-        'recommendations',
-        'risk-matrix',
-        'dismissed-leads',
-        'untraced-flows',
-        'coverage-groups',
-        'other-rows',
-      ],
+      omittedBlocks: [],
     });
     const markdown = readReport(runDir);
     expect(markdown.split('\n').filter((line) => line.startsWith('## '))).toEqual([
@@ -439,13 +431,31 @@ describe('report', () => {
     expect(markdown.indexOf('- **M03**')).toBeLessThan(markdown.indexOf('### M03: A01 Broken Access Control'));
   });
 
+  it('lists as omitted only the blocks that a derived template drops from the template of its variant', () => {
+    const runDir = queueRun();
+    writeDispositions(runDir, DISPOSITIONS);
+    const interim = readFileSync(resolveReportTemplate('interim'), 'utf8');
+    const template = writeTemplate(interim.replace('<!-- report:severity-scale condensed -->\n', ''));
+
+    expect(report(runDir, { template })).toMatchObject({
+      ok: true,
+      template: { variant: 'interim' },
+      omittedBlocks: ['severity-scale'],
+    });
+  });
+
   it.each([
-    ['a section that the notes do not contain', '<!-- report:section cvss-scores -->', 'cvss-scores'],
-    ['the detailed findings without the limitations that state their questions', '', 'limitations'],
-  ])('refuses a template with %s', (_label, directive, named) => {
+    [
+      'a section that the notes do not contain',
+      '<!-- report:section cvss-scores -->\n\n<!-- report:limitations -->',
+      'cvss-scores',
+    ],
+    ['the detailed findings without the limitations', '<!-- report:detailed-findings -->', 'detailed-findings'],
+    ['the summary of findings without the limitations', '<!-- report:summary-of-findings -->', 'summary-of-findings'],
+  ])('refuses a template with %s', (_label, directives, named) => {
     const runDir = queueRun({ notes: buildReportNotes({ questions: [QUESTION], ratingRule: 'Rule.' }) });
     writeDispositions(runDir, [...DISPOSITIONS.slice(0, 2), CONDITIONAL_M03, ...DISPOSITIONS.slice(3)]);
-    const template = writeTemplate(`# Report\n\n${directive}\n\n<!-- report:detailed-findings -->\n`);
+    const template = writeTemplate(`# Report\n\n${directives}\n`);
 
     const result = report(runDir, { template });
 
