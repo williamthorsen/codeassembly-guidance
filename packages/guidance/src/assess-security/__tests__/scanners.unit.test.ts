@@ -1,7 +1,10 @@
+import { writeFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { isRecord } from '../../lib/type-guards.ts';
-import { projectGitleaks } from '../scanners/gitleaks.ts';
+import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import { gitleaksScanner, projectGitleaks } from '../scanners/gitleaks.ts';
 import { projectHadolint } from '../scanners/hadolint.ts';
 import { projectOsv } from '../scanners/osv.ts';
 import { projectSemgrep } from '../scanners/semgrep.ts';
@@ -12,6 +15,12 @@ import {
   readFixture,
   readSemgrepWithLines,
 } from '../test-utils/scanner-fixtures.ts';
+import type { Invocation, ToolRoute } from '../tools.ts';
+
+const LOCAL_ROUTES: ToolRoute[] = [
+  { kind: 'local', command: '/bin/gitleaks', source: 'path' },
+  { kind: 'runner', command: 'mise', prefix: ['x', 'gitleaks@8.30.1', '--', 'gitleaks'], release: '8.30.1' },
+];
 
 describe('projectGitleaks', () => {
   it('keeps the rule and location of a tree hit, relative to the tree', () => {
@@ -59,34 +68,29 @@ describe('projectGitleaks', () => {
     expect(output).not.toContain('REDACTED');
   });
 
-  it('fills an empty commit with the oldest commit that git log lists for the lines', () => {
-    const calls: string[][] = [];
-    const context = buildScanContext({
-      git: (args) => {
-        calls.push([...args]);
-        return `${'b'.repeat(40)}\n${'a'.repeat(40)}\n`;
-      },
-    });
+  it('keeps a null commit with the reason when gitleaks reports none, without asking git', () => {
+    const [finding] = projectGitleaks([buildHistoryHit({ Commit: '' })], 'history', buildScanContext({}));
 
-    const [finding] = projectGitleaks([buildHistoryHit({ Commit: '' })], 'history', context);
+    expect(finding).toMatchObject({ commit: null, detail: 'history; gitleaks reported no commit' });
+  });
+});
 
-    expect(calls).toEqual([['log', '--format=%H', '--no-patch', '-L3,4:app/config.js']]);
-    expect(finding).toMatchObject({ commit: 'a'.repeat(40), detail: 'history' });
+describe('gitleaksScanner', () => {
+  it.each(LOCAL_ROUTES)('runs the history scan on a $kind route without the global and system git config', (route) => {
+    const invocations = runGitleaks(route);
+
+    expect(
+      invocations.map(({ args, env }) => ({ scan: args.find((arg) => arg === 'dir' || arg === 'git'), env })),
+    ).toEqual([
+      { scan: 'dir', env: {} },
+      { scan: 'git', env: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } },
+    ]);
   });
 
-  it('saves a null commit with the reason when git log fails', () => {
-    const context = buildScanContext({
-      git: () => {
-        throw new Error('fatal: There is no path app/config.js in the commit');
-      },
-    });
+  it('keeps the git config of the image on the image route', () => {
+    const invocations = runGitleaks({ kind: 'image', reference: 'gitleaks@sha256:abc', release: '8.30.1', prefix: [] });
 
-    const [finding] = projectGitleaks([buildHistoryHit({ Commit: '' })], 'history', context);
-
-    expect(finding).toMatchObject({
-      commit: null,
-      detail: 'history; commit not found: fatal: There is no path app/config.js in the commit',
-    });
+    expect(invocations.flatMap(({ args }) => args).filter((arg) => arg.startsWith('GIT_CONFIG'))).toEqual([]);
   });
 });
 
@@ -170,6 +174,30 @@ function buildHistoryHit(fields: Record<string, unknown>): Record<string, unknow
     Secret: 'REDACTED',
     ...fields,
   };
+}
+
+/**
+ * Runs the gitleaks scanner through `route` with a tool that writes an empty report, and returns the scans'
+ * invocations, the version read excluded.
+ */
+function runGitleaks(route: ToolRoute): Invocation[] {
+  const invocations: Invocation[] = [];
+  const context = buildScanContext(
+    {
+      git: () => '',
+      runTool(invocation) {
+        const reportIndex = invocation.args.indexOf('--report-path');
+        if (reportIndex === -1) return { exitCode: 0, stdout: 'v8.30.1\n', stderr: '' };
+        invocations.push(invocation);
+        writeFileSync(invocation.args[reportIndex + 1] ?? '', '[]');
+        return { exitCode: 0, stdout: '', stderr: '' };
+      },
+    },
+    { scratch: makeScratchDir('gitleaks-run-') },
+  );
+
+  expect(gitleaksScanner.run(route, context)).toMatchObject({ status: 'ran' });
+  return invocations;
 }
 
 /** Returns a semgrep report whose rule IDs start with `prefix`, as semgrep reports a rule loaded from a path. */
