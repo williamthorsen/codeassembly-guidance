@@ -13,16 +13,16 @@ Create a ticket on the appropriate platform. The remote platform (e.g., GitHub) 
 
 ## Arguments
 
-| Argument              | Effect                                                                                                                                                                                                                                                                             |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--parent <ref>`      | Make the new ticket a child of the referenced ticket. One reference; a ticket has one parent. On Jira, a child of a level-0 parent, such as a `Task`, is created as a subtask, at the issue type that `integrations.jira.subtask_issue_type` sets (`Subtask` by default).          |
-| `--blocked-by <refs>` | Mark the new ticket as blocked by the referenced tickets.                                                                                                                                                                                                                          |
-| `--blocking <refs>`   | Mark the new ticket as blocking the referenced tickets.                                                                                                                                                                                                                            |
-| `--label <labels>`    | Apply these labels with the ones that step 5 resolves. GitHub only.                                                                                                                                                                                                                |
-| `--repo <OWNER/REPO>` | File the ticket in this GitHub repository. See [Another repository](#another-repository).                                                                                                                                                                                          |
-| `--umbrella`          | Create the ticket as an umbrella, whose children do its work. On Jira, it takes the issue type that `integrations.jira.umbrella_issue_type` sets (`Epic` by default) in place of the work type's, so that Jira accepts it as its children's parent. On GitHub, it changes nothing. |
+| Argument              | Effect                                                                                                                                                                                                                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--parent <ref>`      | Make the new ticket a child of the referenced ticket. One reference; a ticket has one parent. On Jira, a child of a level-0 parent, such as a `Task`, is created as a subtask, at the issue type that `integrations.jira.subtask_issue_type` sets (`Subtask` by default).                     |
+| `--blocked-by <refs>` | Mark the new ticket as blocked by the referenced tickets.                                                                                                                                                                                                                                     |
+| `--blocking <refs>`   | Mark the new ticket as blocking the referenced tickets.                                                                                                                                                                                                                                       |
+| `--label <labels>`    | Apply these labels with the ones that step 5 resolves. GitHub and Linear; Jira reports them skipped.                                                                                                                                                                                          |
+| `--repo <OWNER/REPO>` | File the ticket in this GitHub repository. See [Another repository](#another-repository).                                                                                                                                                                                                     |
+| `--umbrella`          | Create the ticket as an umbrella, whose children do its work. On Jira, it takes the issue type that `integrations.jira.umbrella_issue_type` sets (`Epic` by default) in place of the work type's, so that Jira accepts it as its children's parent. On GitHub and Linear, it changes nothing. |
 
-The three relationship arguments take ticket references in the project's own form (`#123`, `ABC-123`), comma-separated when more than one applies. Each is optional, and each overrides the inference in step 4 for its own relationship. `--label` takes label names, comma-separated, exactly as the repository spells them.
+The three relationship arguments take ticket references in the project's own form (`#123`, or `ABC-123` for a Jira key or a Linear identifier), comma-separated when more than one applies. Each is optional, and each overrides the inference in step 4 for its own relationship. `--label` takes label names, comma-separated, exactly as the repository spells them.
 
 ### Another repository
 
@@ -98,7 +98,10 @@ Determine where to create the remote ticket:
 
 3. **Ask**: If platform cannot be determined
 
-When the platform resolves to Linear, by the single enabled integration or by the user's answer, stop and report that this skill cannot create a Linear issue. Do not fall back to another platform.
+When the platform resolves to Linear, by the single enabled integration or by the user's answer, read `integrations.linear.team` from the repository's `.agents/preferences.yaml`. It is the key of the team in which every Linear call below creates or changes the issue, as `docs/preferences.md` in the guidance package states. Never create the issue on another platform. Take the [no-remote fallback](#fallback-no-remote-platform) instead, with the warning that names the cause:
+
+- The key is not set: `integrations.linear.team is not set; remote ticket not created.`
+- The Linear MCP tools are not connected: `Linear tools are not connected; remote ticket not created.` When the harness lists them as deferred, load them first, as [ticket source resolution](../_data/ticket-source-resolution.md#linear) states for reading.
 
 ### 4. Decide relationships
 
@@ -140,7 +143,7 @@ Render one `--label "{label_name}"` flag per label in the combined list, and wri
 
 ### 6. Create remote ticket
 
-The title and the branch association are the same for both platforms; only creation itself differs. Render the title, follow the path resolved in step 3, then finish at [Persist the branch association](#persist-the-branch-association).
+The title and the branch association are the same on every platform; only creation itself differs. Render the title, follow the path resolved in step 3, then finish at [Persist the branch association](#persist-the-branch-association).
 
 #### Render the ticket title
 
