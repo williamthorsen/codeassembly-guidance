@@ -33,6 +33,8 @@ Read every file in `batch` through: open it and read it to its end. A search hit
 node {harness_home_dir}/skills/assess-security/assess-security.mjs show --run-dir {run-dir} --file {path} [--from {line}] [--to {line}]
 ```
 
+<!-- include: ../_partials/security-flagged-lines.md / -->
+
 Follow a flow into files outside your batch when a flaw may span them, and list those files under `filesRead` only when you read them through. A priority that the lens sets decides the order and the depth of your reading, never whether a file is read.
 
 Check each entry of `categories` against what you read. Record a flaw of a `passing` entry only when you meet it while reading, and set `seenInPassing` on it.

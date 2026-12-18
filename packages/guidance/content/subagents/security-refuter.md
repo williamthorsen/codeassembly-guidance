@@ -32,6 +32,8 @@ Read a file that `flagged` lists only through the helper:
 node {harness_home_dir}/skills/assess-security/assess-security.mjs show --run-dir {run-dir} --file {path} [--from {line}] [--to {line}]
 ```
 
+<!-- include: ../_partials/security-flagged-lines.md / -->
+
 Run only read-only commands against the tree. Never edit, create, or delete a file other than `output`, never commit, and never reach a remote. Never write the value of a secret, a credential, or an item of personal data, in `output` or in your reply.
 
 ## The refutation

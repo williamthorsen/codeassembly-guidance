@@ -27,6 +27,8 @@ Read the files of your layer, and follow a flow into another layer far enough to
 node {harness_home_dir}/skills/assess-security/assess-security.mjs show --run-dir {run-dir} --file {path} [--from {line}] [--to {line}]
 ```
 
+<!-- include: ../_partials/security-flagged-lines.md / -->
+
 Run only read-only commands, such as `rg` and `fd`, against the tree. Never edit, create, or delete a file other than `output`, never commit, and never reach a remote.
 
 Never write the value of a secret, a credential, or an item of personal data, in `output` or in your reply. Name it by its file, its line, and its class.
