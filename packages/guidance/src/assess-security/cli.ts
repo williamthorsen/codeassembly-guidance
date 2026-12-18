@@ -14,7 +14,7 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 import { z } from 'zod';
 
 import { isEntryPoint } from '../lib/is-entry-point.ts';
-import { listSecrets, runBaseline, saveResults } from './baseline.ts';
+import { listSecrets, runBaseline } from './baseline.ts';
 import { validateChallenge } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
 import { runCoverage, runMerge, runReadingDepth, runRefuterInput } from './data-commands.ts';
@@ -33,7 +33,7 @@ import {
 } from './flags.ts';
 import { runJournalCommand, runJournaled } from './journal-command.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
-import { parseClasses, scanPersonalData } from './personal-data.ts';
+import { runPiiScan } from './pii-scan-command.ts';
 import { runPreflight } from './preflight.ts';
 import { readInput } from './read-input.ts';
 import { validateReadingGuide } from './reading-guide-input.ts';
@@ -61,7 +61,6 @@ export type CommandResult =
   ({ ok: false; error: string; message: string } & Record<string, unknown>) | ({ ok: true } & Record<string, unknown>);
 
 /** The name under which the personal-data pass is recorded among the baseline's tools. */
-const PERSONAL_DATA_TOOL = 'personal-data';
 
 /** The directory that holds osv-scanner's offline databases when `--cache-dir` is not given. */
 export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'assess-security', 'osv-db');
@@ -76,7 +75,7 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
   export: runExport,
   journal: runJournalCommand,
   merge: (flags, context) => runMerge(resolveRunDir(flags, context), flags),
-  'pii-scan': runPiiScan,
+  'pii-scan': (flags, context) => runPiiScan(resolveRunDir(flags, context), flags.get('class') ?? []),
   preflight: runPreflightCommand,
   queue: (flags, context) => runQueue(resolveRunDir(flags, context), flags),
   'reading-depth': (flags, context) => runReadingDepth(resolveRunDir(flags, context), flags),
@@ -216,43 +215,6 @@ function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
     export: exported,
   }));
   return { ok: true, commit: exported.commit, out, counts: { files: exported.files.length }, purpose, revealFlagged };
-}
-
-/** Scans the exported tree for the `--class` classes of personal data and records the tool in the run record. */
-function runPiiScan(flags: ParsedFlags, context: CommandContext): CommandResult {
-  const runDir = resolveRunDir(flags, context);
-  const classes = parseClasses(flags.get('class') ?? []);
-  const record = readRunRecord(runDir);
-  const exported = requireExport(record);
-  if (record.baseline?.tools.some((tool) => tool.name === PERSONAL_DATA_TOOL) === true) {
-    throw new CommandError('invalid-args', 'the run record already has a personal-data scan; use a new run directory');
-  }
-  const scan = scanPersonalData(exported, classes);
-  const output = saveResults(runDir, PERSONAL_DATA_TOOL, scan.findings);
-  const skipped = `skipped ${scan.skippedBinary} binary, ${scan.skippedLarge} large, and ${scan.skippedLinks} linked files`;
-  updateRunRecord(runDir, (current) => ({
-    ...current,
-    baseline: {
-      tools: [
-        ...(current.baseline?.tools ?? []),
-        {
-          name: PERSONAL_DATA_TOOL,
-          version: null,
-          route: 'assess-security pii-scan',
-          commands: [],
-          status: 'ran',
-          reason: null,
-          detail: `classes: ${classes.join(', ')}; ${skipped}`,
-          counts: { results: scan.findings.length },
-          output,
-        },
-      ],
-    },
-  }));
-  const resultsByClass = Object.fromEntries(
-    classes.map((dataClass) => [dataClass, scan.findings.filter((finding) => finding.rule === dataClass).length]),
-  );
-  return { ok: true, counts: { results: scan.findings.length, resultsByClass }, output };
 }
 
 /** Reports what the machine has for a review and what it lacks, without writing anything. */

@@ -8,6 +8,7 @@ import { runCli } from '../cli.ts';
 import { maskSource } from '../masked-view.ts';
 import { updateRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
+import { saveGitleaksResults } from '../test-utils/save-gitleaks-results.ts';
 
 const SECRET = 'x8f3k2Lm9QzR7tY1wE5uI0pA4sD6fG';
 
@@ -240,44 +241,6 @@ function prepareRun(content: string): string {
     },
   }));
   return runDir;
-}
-
-/** Saves gitleaks results with the given locations and records them in the run record's baseline. */
-function saveGitleaksResults(
-  runDir: string,
-  locations: { file: string; startLine: number; endLine: number; detail: string | null; rule?: string }[],
-): void {
-  const results = locations.map((location, index) => ({
-    id: `gitleaks-${String(index + 1).padStart(2, '0')}`,
-    tool: 'gitleaks',
-    rule: 'generic-api-key',
-    commit: null,
-    reference: null,
-    severity: null,
-    disposition: 'lead',
-    reason: null,
-    ...location,
-  }));
-  mkdirSync(path.join(runDir, 'baseline'), { recursive: true });
-  writeFileSync(path.join(runDir, 'baseline', 'gitleaks.json'), JSON.stringify({ tool: 'gitleaks', results }));
-  updateRunRecord(runDir, (record) => ({
-    ...record,
-    baseline: {
-      tools: [
-        {
-          name: 'gitleaks',
-          version: '8.0.0',
-          route: 'local',
-          commands: ['gitleaks dir'],
-          status: 'ran',
-          reason: null,
-          detail: null,
-          counts: { results: results.length },
-          output: 'baseline/gitleaks.json',
-        },
-      ],
-    },
-  }));
 }
 
 // endregion | Helpers

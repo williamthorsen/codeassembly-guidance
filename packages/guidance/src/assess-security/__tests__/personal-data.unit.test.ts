@@ -10,6 +10,8 @@ import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { ResultsFileSchema } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { readAllFiles } from '../test-utils/read-all-files.ts';
+import { saveGitleaksResults } from '../test-utils/save-gitleaks-results.ts';
+import { isVisibleInRendering } from '../visible-personal-data.ts';
 
 const PLANTED = {
   email: 'jane.doe@example.org',
@@ -51,7 +53,8 @@ describe('pii-scan', () => {
 
     expect(result).toMatchObject({
       ok: true,
-      counts: { results: 5, resultsByClass: { email: 1, 'ip-address': 2, 'payment-card': 1, phone: 1 } },
+      counts: { results: 5, resultsByClass: { email: 1, 'ip-address': 2, 'payment-card': 1, phone: 1 }, visible: 0 },
+      visible: [],
       output: 'baseline/personal-data.json',
     });
     const saved = ResultsFileSchema.parse(readJson(path.join(runDir, 'baseline', 'personal-data.json')));
@@ -75,10 +78,43 @@ describe('pii-scan', () => {
       expect.objectContaining({
         name: 'personal-data',
         status: 'ran',
-        counts: { results: 1 },
+        counts: { results: 1, visible: 0 },
         detail: 'classes: email; skipped 1 binary, 1 large, and 1 linked files',
       }),
     ]);
+  });
+
+  it('does not report a match that `show` masks outside a literal as visible', () => {
+    const runDir = prepareFile(
+      `owner ${PLANTED.email}\nresolver 8.8.8.8\nhost ${PLANTED.ipv6}\ncall ${PLANTED.phone}\n`,
+    );
+
+    const result = runCli(['pii-scan', '--run-dir', runDir], buildContext('/nowhere'));
+
+    expect(result).toMatchObject({ ok: true, counts: { results: 4, visible: 0 }, visible: [] });
+  });
+
+  it('reports a match on a flagged line as visible only when the run reveals flagged lines', () => {
+    const content = `const a = 1;\nconst key = "x"; // ${PLANTED.email}\n`;
+    const masked = prepareFile(content);
+    const revealed = prepareFile(content);
+    for (const runDir of [masked, revealed]) {
+      saveGitleaksResults(runDir, [{ file: 'src/app.ts', startLine: 2, endLine: 2, detail: 'tree' }]);
+    }
+    updateRunRecord(revealed, (record) => ({ ...record, revealFlagged: true }));
+
+    const maskedResult = runCli(['pii-scan', '--run-dir', masked], buildContext('/nowhere'));
+    const revealedResult = runCli(['pii-scan', '--run-dir', revealed], buildContext('/nowhere'));
+
+    expect(maskedResult).toMatchObject({ counts: { visible: 0 }, visible: [] });
+    expect(revealedResult).toMatchObject({
+      counts: { visible: 1 },
+      visible: [{ file: 'src/app.ts', line: 2, class: 'email' }],
+    });
+    const saved = ResultsFileSchema.parse(readJson(path.join(revealed, 'baseline', 'personal-data.json')));
+    expect(saved.results.map(({ detail }) => detail)).toEqual(['visible in show']);
+    expect(readRunRecord(revealed).baseline?.tools[1]).toMatchObject({ counts: { results: 1, visible: 1 } });
+    expect(JSON.stringify(revealedResult)).not.toContain(PLANTED.email);
   });
 
   it.each([
@@ -92,6 +128,16 @@ describe('pii-scan', () => {
       ok: false,
       error,
     });
+  });
+});
+
+describe('isVisibleInRendering', () => {
+  it.each([
+    ['an unmasked address', 'host 8.8.4.4', 'ip-address', true],
+    ['an email whose mask names its domain', 'owner «email@example.org»', 'email', false],
+    ['a masked literal', 'const a = "«str:20»";', 'phone', false],
+  ] as const)('reports %s', (_label, text, dataClass, visible) => {
+    expect(isVisibleInRendering(text, dataClass)).toBe(visible);
   });
 });
 
@@ -161,6 +207,20 @@ function prepareTree(): { runDir: string; tree: string } {
     },
   }));
   return { runDir, tree };
+}
+
+/** Writes an exported tree with `src/app.ts` alone, and records the export in a run directory. */
+function prepareFile(content: string): string {
+  const scratch = makeScratchDir('security-pii-visible-');
+  const tree = path.join(scratch, 'tree');
+  const runDir = path.join(scratch, 'run');
+  mkdirSync(path.join(tree, 'src'), { recursive: true });
+  writeFileSync(path.join(tree, 'src', 'app.ts'), content);
+  updateRunRecord(runDir, (record) => ({
+    ...record,
+    export: { commit: 'f'.repeat(40), root: scratch, scope: ['src'], exclude: [], out: tree, files: ['src/app.ts'] },
+  }));
+  return runDir;
 }
 
 /** Parses a JSON file. */

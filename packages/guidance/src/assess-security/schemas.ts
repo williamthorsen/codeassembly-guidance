@@ -84,7 +84,7 @@ export const ToolRecordSchema = z.strictObject({
   status: z.enum(TOOL_STATUSES),
   reason: z.string().min(1).nullable(),
   detail: z.string().min(1).nullable(),
-  counts: z.strictObject({ results: CountSchema }),
+  counts: z.strictObject({ results: CountSchema, visible: CountSchema.optional() }),
   output: z.string().min(1).nullable(),
 });
 
