@@ -236,7 +236,7 @@ export const DispositionsSchema = z
     checkEntries(file.items, context);
   });
 
-/** The schema of each kind of file that `schema` prints and `validate` checks. */
+/** The schema of each kind of file that the review's agents and the reviewer write. */
 export const INPUT_KINDS = {
   challenge: ChallengeSchema,
   dispositions: DispositionsSchema,
@@ -251,7 +251,6 @@ export type ChallengeItem = z.infer<typeof ChallengeItemSchema>;
 export type Confidence = (typeof CONFIDENCES)[number];
 export type Dispositions = z.infer<typeof DispositionsSchema>;
 export type Guide = z.infer<typeof GuideSchema>;
-export type InputKind = keyof typeof INPUT_KINDS;
 export type LensFinding = z.infer<typeof FindingSchema>;
 export type LensReport = z.infer<typeof LensReportSchema>;
 export type QueueDisposition = (typeof QUEUE_DISPOSITIONS)[number];
@@ -262,11 +261,6 @@ export type Recommendations = z.infer<typeof RecommendationsSchema>;
 export type Refutation = z.infer<typeof RefutationSchema>;
 export type Score = z.infer<typeof ScoreSchema>;
 export type Severity = (typeof SEVERITIES)[number];
-
-/** Returns the input kind that `value` names, or undefined. */
-export function findInputKind(value: string): InputKind | undefined {
-  return Object.keys(INPUT_KINDS).find((kind): kind is InputKind => kind === value);
-}
 
 /** Returns the severity of likelihood × impact on the brief's scale. */
 export function severityOf(likelihood: Score, impact: Score): Severity {

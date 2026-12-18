@@ -3,7 +3,7 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { type FlagSpec, scanFlags } from '../lib/parse-flags.ts';
 import { CommandError } from './command-error.ts';
-import { findInputKind, INPUT_KINDS, type InputKind } from './input-schemas.ts';
+import { FILE_KINDS, type FileKind, findFileKind } from './file-kinds.ts';
 import {
   type Purpose,
   PURPOSES,
@@ -113,11 +113,11 @@ export function parseFlags(argv: readonly string[]): ParsedFlags {
   return flags;
 }
 
-/** Parses `--kind` as one of the kinds of file that the agents write. */
-export function parseKind(value: string): InputKind {
-  const kind = findInputKind(value);
+/** Parses `--kind` as one of the kinds of file whose schema the helper prints. */
+export function parseKind(value: string): FileKind {
+  const kind = findFileKind(value);
   if (kind === undefined) {
-    const kinds = Object.keys(INPUT_KINDS).join(', ');
+    const kinds = Object.keys(FILE_KINDS).join(', ');
     throw new CommandError('invalid-args', `--kind expects one of ${kinds}, got "${value}"`);
   }
   return kind;

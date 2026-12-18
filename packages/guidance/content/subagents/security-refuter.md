@@ -57,6 +57,8 @@ Phase: security-refutation
 
 ## How you write
 
+<!-- include: ../_partials/security-code-spans.md / -->
+
 <!-- include: ../_partials/plain-speech.md / -->
 
 <!-- include: ../_partials/concision.md / -->

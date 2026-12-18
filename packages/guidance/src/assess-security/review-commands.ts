@@ -21,7 +21,9 @@ import {
 } from './input-schemas.ts';
 import { readLensReports } from './lens-reports.ts';
 import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
-import { listSensitiveFiles, renderQueue } from './queue-view.ts';
+import { renderQueueHtml } from './queue-html.ts';
+import { renderQueue } from './queue-markdown.ts';
+import { listSensitiveFiles } from './queue-view.ts';
 import { readInput } from './read-input.ts';
 import { buildReadingGuideBatches, checkGuideCoverage, listGuidedFiles } from './reading-guide-input.ts';
 import { buildReport, renderReport, resolveDispositions } from './report.ts';
@@ -42,6 +44,7 @@ export const REPORT_FILE = 'report.md';
 
 /** The files, inside the run directory, into which `queue` writes the queue. */
 export const QUEUE_FILE = 'queue.json';
+export const QUEUE_HTML_FILE = 'queue.html';
 export const QUEUE_MARKDOWN_FILE = 'queue.md';
 
 /** The directory, inside the run directory, that holds the challengers' inputs and outputs. */
@@ -79,7 +82,7 @@ export function runChallengeInput(runDir: string): CommandSuccess {
   return { ok: true, batches: recorded };
 }
 
-/** Builds the review queue from the run's state and writes `queue.json` and `queue.md`. */
+/** Builds the review queue from the run's state and writes `queue.json`, `queue.md`, and `queue.html`. */
 export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
   const record = readRunRecord(runDir);
   const exported = requireExport(record);
@@ -138,12 +141,14 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
 
   writeFileSync(path.join(runDir, QUEUE_FILE), `${JSON.stringify(queue, null, 2)}\n`, 'utf8');
   writeFileSync(path.join(runDir, QUEUE_MARKDOWN_FILE), renderQueue(queue), 'utf8');
+  writeFileSync(path.join(runDir, QUEUE_HTML_FILE), renderQueueHtml(queue), 'utf8');
   const counts = countRows(queue.rows.map(({ type }) => type));
   updateRunRecord(runDir, (current) => ({
     ...current,
     queue: {
       output: QUEUE_FILE,
       markdown: QUEUE_MARKDOWN_FILE,
+      html: QUEUE_HTML_FILE,
       sensitive,
       unreadReasons: Object.fromEntries(unreadReasons),
       recommendations: hasRecommendations ? RECOMMENDATIONS_FILE : null,
@@ -154,6 +159,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     ok: true,
     output: QUEUE_FILE,
     markdown: QUEUE_MARKDOWN_FILE,
+    html: QUEUE_HTML_FILE,
     counts,
     rows: queue.rows.map(({ id, type }) => ({ id, type })),
     recommended: queue.rows.filter((row) => row.recommendation !== null).length,
