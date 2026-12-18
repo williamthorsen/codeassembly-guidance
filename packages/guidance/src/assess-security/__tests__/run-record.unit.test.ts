@@ -14,6 +14,14 @@ const END = new Date('2026-12-16T12:05:30.000Z');
 const BATCH_FILES = { input: 'batches/batch-01.json', output: 'batches/output-01.json' };
 const COVERAGE = { reports: ['lenses/injection-01.json'], complete: true, groups: [], excluded: [] };
 const MERGE = { output: 'merged.json', decisions: { join: [], keepApart: [] } };
+const QUEUE = {
+  output: 'queue.json',
+  markdown: 'queue.md',
+  sensitive: [],
+  unreadReasons: {},
+  recommendations: null,
+};
+const ROWS_BY_TYPE = { finding: 9, 'dismissed-lead': 1, 'untraced-flow': 7, 'sensitive-code': 0, coverage: 0 };
 
 describe('clock', () => {
   it('writes the start and the end of a stage from the clock, creating the run directory', () => {
@@ -136,6 +144,7 @@ function buildRecordBeforeCounts() {
     merge: { ...MERGE, items: 9, untraced: 7 },
     readingGuideInput: { batches: [{ ...BATCH_FILES, files: 4 }] },
     challengeInput: { batches: [{ ...BATCH_FILES, rows: 9 }] },
+    queue: { ...QUEUE, counts: ROWS_BY_TYPE },
   };
 }
 
@@ -149,6 +158,7 @@ function buildRecordWithCounts() {
     merge: { ...MERGE, counts: { items: 9, untracedFlows: 7 } },
     readingGuideInput: { batches: [{ ...BATCH_FILES, counts: { files: 4 } }] },
     challengeInput: { batches: [{ ...BATCH_FILES, counts: { rows: 9 } }] },
+    queue: { ...QUEUE, counts: { rowsByType: ROWS_BY_TYPE } },
   };
 }
 

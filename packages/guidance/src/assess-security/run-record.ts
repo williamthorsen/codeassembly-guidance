@@ -89,8 +89,9 @@ function upgradeEntries(section: unknown, key: string, names: Readonly<Record<st
 
 /**
  * Returns `json` with each bare count of a record written before counts moved into `counts` objects placed in its
- * section's `counts` under its current name. A section that already has `counts` is left as it is, so that validation
- * rejects one that also has a bare count.
+ * section's `counts` under its current name, and the queue section's map of rows by type in `counts.rowsByType`.
+ * Another section that already has `counts` is left as it is, so that validation rejects one that also has a bare
+ * count.
  */
 function upgradeRunRecord(json: unknown): unknown {
   if (!isRecord(json)) return json;
@@ -103,6 +104,7 @@ function upgradeRunRecord(json: unknown): unknown {
     ...upgradeSection(json, 'baseline', (section) => upgradeEntries(section, 'tools', { results: 'results' })),
     ...upgradeSection(json, 'readingGuideInput', (section) => upgradeEntries(section, 'batches', { files: 'files' })),
     ...upgradeSection(json, 'challengeInput', (section) => upgradeEntries(section, 'batches', { rows: 'rows' })),
+    ...upgradeSection(json, 'queue', wrapRowsByType),
   };
 }
 
@@ -113,6 +115,14 @@ function upgradeSection(
   upgrade: (section: unknown) => unknown,
 ): Record<string, unknown> {
   return Object.hasOwn(record, key) ? { [key]: upgrade(record[key]) } : {};
+}
+
+/** Returns a queue section whose `counts` is the map of rows by type with that map moved to `counts.rowsByType`. */
+function wrapRowsByType(section: unknown): unknown {
+  if (!isRecord(section) || !isRecord(section['counts']) || Object.hasOwn(section['counts'], 'rowsByType')) {
+    return section;
+  }
+  return { ...section, counts: { rowsByType: section['counts'] } };
 }
 
 // endregion | Helpers

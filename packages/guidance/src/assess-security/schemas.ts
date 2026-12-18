@@ -299,7 +299,7 @@ export const QueueRecordSchema = z.strictObject({
   sensitive: z.array(z.string().min(1)),
   unreadReasons: z.record(z.string().min(1), z.string().min(1)),
   recommendations: z.string().min(1).nullable(),
-  counts: z.record(z.enum(QUEUE_ROW_TYPES), CountSchema),
+  counts: z.strictObject({ rowsByType: z.record(z.enum(QUEUE_ROW_TYPES), CountSchema) }),
 });
 
 /** A reviewer's disposition of one queue row, as `report` resolves and records it. */

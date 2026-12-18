@@ -146,7 +146,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
   writeFileSync(path.join(runDir, QUEUE_FILE), `${JSON.stringify(queue, null, 2)}\n`, 'utf8');
   writeFileSync(path.join(runDir, QUEUE_MARKDOWN_FILE), renderQueue(queue), 'utf8');
   writeFileSync(path.join(runDir, QUEUE_HTML_FILE), renderQueueHtml(queue), 'utf8');
-  const counts = countRows(queue.rows.map(({ type }) => type));
+  const rowsByType = countRows(queue.rows.map(({ type }) => type));
   updateRunRecord(runDir, (current) => ({
     ...current,
     queue: {
@@ -156,7 +156,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
       sensitive,
       unreadReasons: Object.fromEntries(unreadReasons),
       recommendations: hasRecommendations ? RECOMMENDATIONS_FILE : null,
-      counts,
+      counts: { rowsByType },
     },
   }));
   return {
@@ -165,7 +165,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     markdown: QUEUE_MARKDOWN_FILE,
     html: QUEUE_HTML_FILE,
     counts: {
-      rowsByType: counts,
+      rowsByType,
       recommendedRows: queue.rows.filter((row) => row.recommendation !== null).length,
     },
     rows: queue.rows.map(({ id, type }) => ({ id, type })),

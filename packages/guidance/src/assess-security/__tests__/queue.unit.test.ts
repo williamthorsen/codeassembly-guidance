@@ -73,7 +73,7 @@ describe('queue', () => {
       sensitive: ['app/auth'],
       unreadReasons: { scripts: 'Build scripts were out of time.' },
       recommendations: null,
-      counts: { finding: 3, 'dismissed-lead': 1, 'untraced-flow': 1, 'sensitive-code': 1, coverage: 1 },
+      counts: { rowsByType: { finding: 3, 'dismissed-lead': 1, 'untraced-flow': 1, 'sensitive-code': 1, coverage: 1 } },
     });
   });
 
