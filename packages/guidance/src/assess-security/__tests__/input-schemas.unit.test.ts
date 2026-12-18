@@ -13,7 +13,7 @@ import {
   severityOf,
 } from '../input-schemas.ts';
 import { readInput } from '../read-input.ts';
-import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
+import { buildClosure, buildFinding, buildFlow, buildLensReport } from '../test-utils/build-lens-report.ts';
 
 describe('severityOf', () => {
   it.each<[Score, Score, string]>([
@@ -36,6 +36,21 @@ describe('LensReportSchema', () => {
     expect(LensReportSchema.safeParse(buildLensReport({ findings: [buildFinding()] })).success).toBe(true);
   });
 
+  it('accepts a closable flow with its closing files and a report with closures', () => {
+    const report = buildLensReport({
+      findings: [buildFinding()],
+      notTraced: [buildFlow({ findings: ['F01'] })],
+      closures: [buildClosure()],
+    });
+    expect(LensReportSchema.safeParse(report).success).toBe(true);
+  });
+
+  it('reads an untraced flow without closing files as having none', () => {
+    const flow = { file: 'a.ts', line: null, description: 'stops at a queue', findings: [], closableByRead: true };
+    const parsed = LensReportSchema.parse({ ...buildLensReport(), notTraced: [flow] });
+    expect(parsed.notTraced[0]?.closingFiles).toEqual([]);
+  });
+
   it.each([
     ['a missing section', omitFilesRead(buildLensReport())],
     ['an unknown field', { ...buildLensReport(), extra: true }],
@@ -53,10 +68,27 @@ describe('LensReportSchema', () => {
       'an untraced flow naming an unknown finding',
       buildLensReport({
         notTraced: [
-          { file: 'a.ts', line: null, description: 'stops at a queue', findings: ['F09'], closableByRead: false },
+          {
+            file: 'a.ts',
+            line: null,
+            description: 'stops at a queue',
+            findings: ['F09'],
+            closableByRead: false,
+            closingFiles: [],
+          },
         ],
       }),
     ],
+    [
+      'closing files on a flow that a read cannot close',
+      buildLensReport({ notTraced: [buildFlow({ closableByRead: false, closingFiles: ['b.ts'] })] }),
+    ],
+    ['a flow closed twice', buildLensReport({ closures: [buildClosure(), buildClosure()] })],
+    [
+      'a restated finding on a flow that the read did not close',
+      buildLensReport({ closures: [buildClosure({ closed: false })] }),
+    ],
+    ['a malformed flow reference', buildLensReport({ closures: [buildClosure({ flow: 'owasp-01/1' })] })],
   ])('rejects %s', (_label, report) => {
     expect(LensReportSchema.safeParse(report).success).toBe(false);
   });

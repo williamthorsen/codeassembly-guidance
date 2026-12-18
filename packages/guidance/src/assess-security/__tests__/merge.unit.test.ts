@@ -29,6 +29,7 @@ const REPORTS = {
         description: 'The job leaves the process.',
         findings: ['F01'],
         closableByRead: true,
+        closingFiles: ['app/worker.ts'],
       },
     ],
   }),

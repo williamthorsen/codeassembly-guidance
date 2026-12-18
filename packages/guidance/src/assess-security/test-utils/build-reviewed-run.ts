@@ -80,6 +80,7 @@ export function buildReviewedRun(
             description: 'The job leaves the process.',
             findings: ['F01'],
             closableByRead: true,
+            closingFiles: ['app/worker.ts'],
           },
         ],
         filesRead: ['app/db.ts', 'app/server.ts'],
