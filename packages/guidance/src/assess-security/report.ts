@@ -13,6 +13,7 @@ import type { NamedLensReport } from './lens-reports.ts';
 import { formatLocation, formatSeverity, renderTable } from './markdown.ts';
 import { checkEntries } from './queue.ts';
 import type {
+  Attestation,
   CoverageRecord,
   Purpose,
   QueueFile,
@@ -195,14 +196,25 @@ export function renderReport(report: ReportResult): string {
     .concat('\n');
 }
 
+/** The reviewer's dispositions and sensitive-code attestations, resolved against the queue. */
+export interface ResolvedReview {
+  dispositions: ResolvedDisposition[];
+  attestations: Attestation[];
+}
+
 /**
- * Resolves the reviewer's dispositions against the queue: An entry for an unknown row or of the wrong kind is
- * `invalid-input`, and a row without an entry is `undisposed-items`, listing the rows.
+ * Resolves the reviewer's dispositions and attestations against the queue. An entry for an unknown row or of the wrong
+ * kind, and an attestation that names neither a sensitive-code row nor a file of one, are `invalid-input`; a row other
+ * than a sensitive-code row without an entry is `undisposed-items`, listing the rows. A sensitive file that no
+ * attestation names is unread. An entry from an earlier helper for a sensitive-code row attests all of its files when
+ * `confirmed`, and none when `rejected`.
  */
-export function resolveDispositions(queue: QueueFile, dispositions: Dispositions): ResolvedDisposition[] {
+export function resolveDispositions(queue: QueueFile, dispositions: Dispositions): ResolvedReview {
   checkEntries(dispositions.items, queue.rows, 'dispositions.json');
   const entryOf = new Map(dispositions.items.map((entry) => [entry.row, entry]));
-  const undisposed = queue.rows.filter((row) => !entryOf.has(row.id)).map((row) => row.id);
+  const undisposed = queue.rows
+    .filter((row) => row.type !== 'sensitive-code' && !entryOf.has(row.id))
+    .map((row) => row.id);
   if (undisposed.length > 0) {
     throw new CommandError('undisposed-items', `${undisposed.length} queue rows lack a disposition`, {
       rows: undisposed,
@@ -211,7 +223,7 @@ export function resolveDispositions(queue: QueueFile, dispositions: Dispositions
   const resolved: ResolvedDisposition[] = [];
   for (const row of queue.rows) {
     const entry = entryOf.get(row.id);
-    if (entry === undefined) continue;
+    if (entry === undefined || row.type === 'sensitive-code') continue;
     resolved.push({
       row: row.id,
       type: row.type,
@@ -222,7 +234,7 @@ export function resolveDispositions(queue: QueueFile, dispositions: Dispositions
       acceptedRecommendation: row.recommendation === null ? null : isSameEntry(entry, row.recommendation),
     });
   }
-  return resolved;
+  return { dispositions: resolved, attestations: resolveAttestations(queue, dispositions, entryOf) };
 }
 
 // region | Helpers
@@ -326,6 +338,38 @@ function isSameEntry(entry: QueueEntry, recommendation: Omit<QueueEntry, 'row'>)
 /** Returns whether a lens report is the supplementary lens's. */
 function isSupplementary(report: LensReport): boolean {
   return report.lens.standard === 'Supplementary';
+}
+
+/** Resolves which files of each sensitive-code row the reviewer read, from the attestations and any earlier entries. */
+function resolveAttestations(
+  queue: QueueFile,
+  dispositions: Dispositions,
+  entryOf: ReadonlyMap<string, Dispositions['items'][number]>,
+): Attestation[] {
+  const rows = queue.rows.filter((row) => row.type === 'sensitive-code');
+  const rowOf = new Map(rows.map((row) => [row.id, row]));
+  const sensitiveFiles = new Set(rows.flatMap(({ files }) => files));
+  const read = new Set<string>();
+  for (const entry of dispositions.read ?? []) {
+    const row = rowOf.get(entry);
+    if (row !== undefined) for (const file of row.files) read.add(file);
+    else if (sensitiveFiles.has(entry)) read.add(entry);
+    else {
+      throw new CommandError(
+        'invalid-input',
+        `dispositions.json: ${entry} in \`read\` names neither a sensitive-code row nor a file of one`,
+      );
+    }
+  }
+  for (const row of rows) {
+    if (entryOf.get(row.id)?.disposition === 'confirmed') for (const file of row.files) read.add(file);
+  }
+  return rows.map((row) => ({
+    row: row.id,
+    files: row.files,
+    filesRead: row.files.filter((file) => read.has(file)),
+    reviewer: entryOf.get(row.id)?.reviewer ?? dispositions.reviewer,
+  }));
 }
 
 /** Returns a finding row's final severity: its one lens severity when confirmed, the new one when changed. */

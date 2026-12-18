@@ -163,6 +163,12 @@ describe('RecommendationsSchema and DispositionsSchema', () => {
     expect(DispositionsSchema.safeParse({ reviewer: 'A', items }).success).toBe(false);
   });
 
+  it('accepts the sensitive files that the reviewer read, and refuses one named twice', () => {
+    const items = [entry('M01')];
+    expect(DispositionsSchema.safeParse({ reviewer: 'A', items, read: ['C01', 'app/a.ts'] }).success).toBe(true);
+    expect(DispositionsSchema.safeParse({ reviewer: 'A', items, read: ['C01', 'C01'] }).success).toBe(false);
+  });
+
   it('requires a reviewer on the dispositions', () => {
     expect(DispositionsSchema.safeParse({ items: [entry('M01')] }).success).toBe(false);
   });

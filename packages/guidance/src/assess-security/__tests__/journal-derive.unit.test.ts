@@ -157,7 +157,8 @@ describe('report', () => {
 
     expect(run('report', runDir)).toMatchObject({ ok: true });
     const entries = readJournal(runDir);
-    expect(listSubjects(entries, 'disposition-recorded')).toEqual(queue.rows.map(({ id }) => id));
+    const disposed = queue.rows.filter(({ type }) => type !== 'sensitive-code').map(({ id }) => id);
+    expect(listSubjects(entries, 'disposition-recorded')).toEqual(disposed);
     expect(entries.at(-1)?.type).toBe('report-rendered');
   });
 });
