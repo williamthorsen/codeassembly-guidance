@@ -114,7 +114,7 @@ export const QueueEntrySchema = z.strictObject({
 /** The ID of a sensitive-code row, the only row type whose IDs start with `C`. */
 export const SENSITIVE_ROW_ID = /^C\d{2,}$/;
 
-/** The run's note on a sensitive-code row: what the lenses found in its files and which parts deserve a look. */
+/** The run's note on a sensitive-code row: what the lenses found in its files. */
 export const ReadingNoteSchema = z.strictObject({
   row: RowIdSchema.regex(SENSITIVE_ROW_ID, 'a reading note names a sensitive-code row'),
   note: z.string().trim().min(1),
