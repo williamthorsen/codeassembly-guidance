@@ -169,6 +169,59 @@ export const ChallengeSchema = z
     }
   });
 
+/** The fields of a guide that list line ranges. */
+const GUIDE_RANGE_KEYS = ['decisions', 'reliedOnBy'] as const;
+
+/** A line range of one file, both ends inclusive. */
+const LineRangeShape = {
+  startLine: z.number().int().positive(),
+  endLine: z.number().int().positive(),
+};
+
+/** What one sensitive file does and where it makes its security decisions, without a judgment of the file. */
+export const GuideSchema = z.strictObject({
+  purpose: z.string().trim().min(1).describe('What the file does, in one sentence.'),
+  decisions: z
+    .array(z.strictObject({ ...LineRangeShape, why: z.string().trim().min(1) }))
+    .describe('Each line range that makes a security decision, with one line on why.'),
+  reliedOnBy: z
+    .array(
+      z.strictObject({
+        ...LineRangeShape,
+        check: z.string().trim().min(1),
+        items: z.array(z.string().regex(/^M\d{2,}$/)).min(1),
+      }),
+    )
+    .describe('Each check in the file on which findings located in other files rely, with those findings.'),
+});
+
+/** One reading-guide agent's guides to its batch's files, `reading-guides/guide-{nn}.json` in the run directory. */
+export const ReadingGuideSchema = z
+  .strictObject({
+    files: z.array(GuideSchema.extend({ file: z.string().min(1) })),
+  })
+  .superRefine((guide, context) => {
+    const files = new Set<string>();
+    for (const [index, entry] of guide.files.entries()) {
+      if (files.has(entry.file)) {
+        context.addIssue({ code: 'custom', path: ['files', index, 'file'], message: `duplicate file ${entry.file}` });
+      }
+      files.add(entry.file);
+      for (const key of GUIDE_RANGE_KEYS) {
+        const ranges = entry[key];
+        for (const [rangeIndex, range] of ranges.entries()) {
+          if (range.endLine < range.startLine) {
+            context.addIssue({
+              code: 'custom',
+              path: ['files', index, key, rangeIndex, 'endLine'],
+              message: 'is below startLine',
+            });
+          }
+        }
+      }
+    }
+  });
+
 /** The reviewer's disposition of each queue row, `dispositions.json` in the run directory. */
 export const DispositionsSchema = z
   .strictObject({
@@ -188,6 +241,7 @@ export const INPUT_KINDS = {
   challenge: ChallengeSchema,
   dispositions: DispositionsSchema,
   'lens-report': LensReportSchema,
+  'reading-guide': ReadingGuideSchema,
   recommendations: RecommendationsSchema,
   refutation: RefutationSchema,
 } as const;
@@ -196,11 +250,13 @@ export type Challenge = z.infer<typeof ChallengeSchema>;
 export type ChallengeItem = z.infer<typeof ChallengeItemSchema>;
 export type Confidence = (typeof CONFIDENCES)[number];
 export type Dispositions = z.infer<typeof DispositionsSchema>;
+export type Guide = z.infer<typeof GuideSchema>;
 export type InputKind = keyof typeof INPUT_KINDS;
 export type LensFinding = z.infer<typeof FindingSchema>;
 export type LensReport = z.infer<typeof LensReportSchema>;
 export type QueueDisposition = (typeof QUEUE_DISPOSITIONS)[number];
 export type QueueEntry = z.infer<typeof QueueEntrySchema>;
+export type ReadingGuide = z.infer<typeof ReadingGuideSchema>;
 export type ReadingNote = z.infer<typeof ReadingNoteSchema>;
 export type Recommendations = z.infer<typeof RecommendationsSchema>;
 export type Refutation = z.infer<typeof RefutationSchema>;
