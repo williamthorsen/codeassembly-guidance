@@ -78,7 +78,7 @@ export const ToolRecordSchema = z.strictObject({
   status: z.enum(TOOL_STATUSES),
   reason: z.string().min(1).nullable(),
   detail: z.string().min(1).nullable(),
-  results: z.number().int().nonnegative(),
+  counts: z.strictObject({ results: z.number().int().nonnegative() }),
   output: z.string().min(1).nullable(),
 });
 
@@ -92,8 +92,10 @@ export const ReadingDepthRecordSchema = z.strictObject({
 /** The run record's coverage section: the last coverage computed over the lens reports. */
 export const CoverageRecordSchema = z.strictObject({
   reports: z.array(z.string().min(1)),
-  readable: z.number().int().nonnegative(),
-  read: z.number().int().nonnegative(),
+  counts: z.strictObject({
+    readableFiles: z.number().int().nonnegative(),
+    filesRead: z.number().int().nonnegative(),
+  }),
   complete: z.boolean(),
   groups: z.array(z.strictObject({ directory: z.string().min(1), files: z.array(z.string().min(1)) })),
   excluded: z.array(z.strictObject({ file: z.string().min(1), reason: z.enum(COVERAGE_EXCLUSIONS) })),
@@ -148,8 +150,10 @@ export const MergedFileSchema = z.strictObject({
 /** The run record's merge section. */
 export const MergeRecordSchema = z.strictObject({
   output: z.string().min(1),
-  items: z.number().int().nonnegative(),
-  untraced: z.number().int().nonnegative(),
+  counts: z.strictObject({
+    items: z.number().int().nonnegative(),
+    untracedFlows: z.number().int().nonnegative(),
+  }),
   decisions: MergeDecisionsSchema,
 });
 
@@ -279,12 +283,16 @@ const BatchFilesShape = { input: z.string().min(1), output: z.string().min(1) };
 
 /** The run record's challenge section: each challenger's input and output file, with the count of its rows. */
 export const ChallengeInputRecordSchema = z.strictObject({
-  batches: z.array(z.strictObject({ ...BatchFilesShape, rows: z.number().int().positive() })),
+  batches: z.array(
+    z.strictObject({ ...BatchFilesShape, counts: z.strictObject({ rows: z.number().int().positive() }) }),
+  ),
 });
 
 /** The run record's reading-guide section: each agent's input and output file, with the count of its files. */
 export const ReadingGuideInputRecordSchema = z.strictObject({
-  batches: z.array(z.strictObject({ ...BatchFilesShape, files: z.number().int().positive() })),
+  batches: z.array(
+    z.strictObject({ ...BatchFilesShape, counts: z.strictObject({ files: z.number().int().positive() }) }),
+  ),
 });
 
 /** The run record's queue section. */
@@ -322,7 +330,8 @@ export const StageTimesSchema = z.strictObject({
 
 /**
  * The run record. It is loose so that a command that rewrites it keeps the sections written by commands that this
- * schema does not describe.
+ * schema does not describe. Every count in a section is a field of the section's `counts` object, named for what it
+ * counts.
  */
 export const RunRecordSchema = z.looseObject({
   briefVersion: BriefVersionSchema,

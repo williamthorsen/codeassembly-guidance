@@ -3,13 +3,17 @@ import path from 'node:path';
 
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
+import { isRecord } from '../lib/type-guards.ts';
 import { CommandError } from './command-error.ts';
 import { BRIEF_VERSION, type ExportRecord, type RunRecord, RunRecordSchema, type StageNumber } from './schemas.ts';
 
 /** The run record's file name inside the run directory. */
 export const RUN_RECORD_FILE = 'run.json';
 
-/** Returns the run record in `runDir`, or a new one when the directory does not contain one. */
+/**
+ * Returns the run record in `runDir`, in the current shape even when an earlier helper wrote it, or a new one when the
+ * directory does not contain one.
+ */
 export function readRunRecord(runDir: string): RunRecord {
   const file = path.join(runDir, RUN_RECORD_FILE);
   if (!existsSync(file)) return { briefVersion: BRIEF_VERSION, stages: {} };
@@ -19,7 +23,7 @@ export function readRunRecord(runDir: string): RunRecord {
   } catch (error) {
     throw new CommandError('invalid-run-record', `${file} is not JSON: ${describeError(error)}`);
   }
-  const parsed = RunRecordSchema.safeParse(json);
+  const parsed = RunRecordSchema.safeParse(upgradeRunRecord(json));
   if (!parsed.success) {
     const issues = parsed.error.issues.map((issue) => `${issue.path.map(String).join('.')}: ${issue.message}`);
     throw new CommandError('invalid-run-record', `${file}: ${issues.join('; ')}`);
@@ -61,3 +65,50 @@ export function updateRunRecord(runDir: string, change: (record: RunRecord) => R
   renameSync(temporary, file);
   return updated;
 }
+
+// region | Helpers
+
+/** Returns `value` with each field that `names` keys moved into a new `counts` object under its mapped name. */
+function moveCounts(value: unknown, names: Readonly<Record<string, string>>): unknown {
+  if (!isRecord(value) || 'counts' in value) return value;
+  const bare = Object.keys(names).filter((name) => name in value);
+  if (bare.length === 0) return value;
+  const rest = Object.fromEntries(Object.entries(value).filter(([key]) => !bare.includes(key)));
+  return { ...rest, counts: Object.fromEntries(bare.map((name) => [names[name], value[name]])) };
+}
+
+/** Returns `section` with `moveCounts` applied to each entry of its `key` array. */
+function upgradeEntries(section: unknown, key: string, names: Readonly<Record<string, string>>): unknown {
+  if (!isRecord(section) || !Array.isArray(section[key])) return section;
+  return { ...section, [key]: section[key].map((entry: unknown) => moveCounts(entry, names)) };
+}
+
+/**
+ * Returns `json` with each bare count of a record written before counts moved into `counts` objects placed in its
+ * section's `counts` under its current name. A section that already has `counts` is left as it is, so that validation
+ * rejects one that also has a bare count.
+ */
+function upgradeRunRecord(json: unknown): unknown {
+  if (!isRecord(json)) return json;
+  return {
+    ...json,
+    ...upgradeSection(json, 'coverage', (section) =>
+      moveCounts(section, { readable: 'readableFiles', read: 'filesRead' }),
+    ),
+    ...upgradeSection(json, 'merge', (section) => moveCounts(section, { items: 'items', untraced: 'untracedFlows' })),
+    ...upgradeSection(json, 'baseline', (section) => upgradeEntries(section, 'tools', { results: 'results' })),
+    ...upgradeSection(json, 'readingGuideInput', (section) => upgradeEntries(section, 'batches', { files: 'files' })),
+    ...upgradeSection(json, 'challengeInput', (section) => upgradeEntries(section, 'batches', { rows: 'rows' })),
+  };
+}
+
+/** Returns `{ [key]: upgraded section }` when `record` has the section, and an empty object otherwise. */
+function upgradeSection(
+  record: Record<string, unknown>,
+  key: string,
+  upgrade: (section: unknown) => unknown,
+): Record<string, unknown> {
+  return key in record ? { [key]: upgrade(record[key]) } : {};
+}
+
+// endregion | Helpers
