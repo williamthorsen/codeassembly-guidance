@@ -37,6 +37,7 @@ const DECLARED_KEYS: ReadonlySet<string> = new Set([
   'files',
   'findings',
   'flagged',
+  'flows',
   'id',
   'idea',
   'input',

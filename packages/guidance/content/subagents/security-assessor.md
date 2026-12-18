@@ -24,6 +24,7 @@ Your dispatch contains these scalars:
 - **`leads`**: The directory of the baseline's saved scanner results, one JSON file per tool. A result whose `disposition` is `lead` is a lead for you to confirm or dismiss; ignore the others.
 - **`libraries`**: The repository's installed-dependency directory, or `none`. Read a library's source there when a finding turns on its behaviour, such as a default cookie flag.
 - **`output`**: The lens report to write. Its directory exists.
+- **`flows`**, in a trace-closure dispatch only: A JSON file listing untraced flows that another report raised under your lens, each with its reference (`flow`), where its trace stopped, its dependent findings, and its `closingFiles`. Your `batch` lists those closing files.
 
 ## How you read
 
@@ -34,6 +35,8 @@ node {harness_home_dir}/skills/assess-security/assess-security.mjs show --run-di
 ```
 
 <!-- include: ../_partials/security-flagged-lines.md / -->
+
+With `flows`, follow each flow from where it stopped through its closing files to its end, and judge each dependent finding again in light of what the trace shows. Read the dependent finding's own file when its flaw turns on it. Report any flaw that the trace reveals as a finding of your own.
 
 Follow a flow into files outside your batch when a flaw may span them, and list those files under `filesRead` only when you read them through. A priority that the lens sets decides the order and the depth of your reading, never whether a file is read.
 
@@ -53,7 +56,8 @@ node {harness_home_dir}/skills/assess-security/assess-security.mjs schema --kind
 - **A finding**: an ID unique in the report, the lens entry ID, `likelihood` and `impact` each scored 1 to 3 per the brief's scale, a `condition` stating in words what a conditional score depends on (such as which victim makes the impact high) or null, the file and lines, the flaw, the attack path from an entry point on the map, the fix, and your confidence that the flaw is real and reachable.
 - **`entriesWithoutFindings`**: each entry of the limit that you checked and found clean.
 - **`dismissedLeads`**: each scanner lead in your batch that does not apply, with the reason.
-- **`notTraced`**: each flow that you could not follow to its end, where it stopped, the findings that depend on it, and whether reading files that you did not read would close it.
+- **`notTraced`**: each flow that you could not follow to its end, where it stopped, the findings that depend on it, and whether reading files that you did not read would close it. When a read would close it, list those files under `closingFiles`.
+- **`closures`**, with `flows` only: one entry per flow of `flows`, stating whether your read closed it, what it found in one sentence, and, for a closed flow, the likelihood, impact, and condition of each dependent finding in light of the trace. Omit the field without `flows`.
 - **`filesRead`** and **`searchHitsOnly`**: tree-relative paths, per the brief's definition of read.
 
 Save the report as `output` with a quoted shell heredoc (`<<'EOF'`), then validate it, and fix and save again until it passes:
