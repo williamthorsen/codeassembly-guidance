@@ -39,6 +39,14 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
   },
   coverage: deriveCoverage,
   'dispose-lead': deriveDismissals,
+  'earlier-run': (_before, _action, after) => {
+    const earlierRun = after.record.earlierRun;
+    if (earlierRun === undefined) return [];
+    const counts = { findings: earlierRun.findings.length };
+    return [
+      buildDraft('earlier-run-recorded', [], { stage: findStage(after), counts, lastNumber: earlierRun.lastNumber }),
+    ];
+  },
   export: (_before, _action, after) => {
     const exportRecord = after.record.export;
     if (exportRecord === undefined) return [];
@@ -156,6 +164,9 @@ function deriveMerge(action: CommandAction, after: RunSnapshot): Draft[] {
   return [
     ...merge.decisions.join.map((group) => buildDraft('overlap-joined', group, { stage })),
     ...merge.decisions.keepApart.map((group) => buildDraft('overlap-kept-apart', group, { stage })),
+    ...(merge.decisions.carry ?? []).map(({ id, reference }) =>
+      buildDraft('finding-carried', [id, reference], { stage }),
+    ),
     ...mergedFile.items.map((item) =>
       buildDraft('item-merged', [item.id, locate(item.file, item.startLine)], {
         stage,

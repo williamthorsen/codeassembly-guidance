@@ -12,7 +12,7 @@ import {
 } from './input-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 12;
+export const BRIEF_VERSION = 13;
 
 /** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */
 const BriefVersionSchema = z.union([
@@ -26,6 +26,7 @@ const BriefVersionSchema = z.union([
   z.literal(9),
   z.literal(10),
   z.literal(11),
+  z.literal(12),
   z.literal(BRIEF_VERSION),
 ]);
 
@@ -99,6 +100,16 @@ export const ReadingDepthRecordSchema = z.strictObject({
   reviewer: z.string().min(1),
 });
 
+/**
+ * The run record's earlier-run section: the finished run whose findings a retest follows up, with the IDs of its final
+ * findings and the highest number among its merged items.
+ */
+export const EarlierRunRecordSchema = z.strictObject({
+  runDir: z.string().min(1),
+  findings: z.array(RowIdSchema),
+  lastNumber: CountSchema,
+});
+
 /** The run record's coverage section: the last coverage computed over the lens reports. */
 export const CoverageRecordSchema = z.strictObject({
   reports: z.array(z.string().min(1)),
@@ -111,6 +122,10 @@ export const CoverageRecordSchema = z.strictObject({
 const MergeDecisionsSchema = z.strictObject({
   join: z.array(z.array(z.string().min(1))),
   keepApart: z.array(z.array(z.string().min(1))),
+  carry: z
+    .array(z.strictObject({ id: RowIdSchema, reference: z.string().min(1) }))
+    .optional()
+    .describe("Each earlier ID that a retest's item carries; absent from a run merged by an earlier helper."),
 });
 
 /** One item of `merged.json`: the findings, from any lens or batch, that report one flaw at one location. */
@@ -425,6 +440,7 @@ export const RunRecordSchema = z.looseObject({
   revealFlagged: z.boolean().optional(),
   baseline: z.strictObject({ tools: z.array(ToolRecordSchema) }).optional(),
   readingDepth: ReadingDepthRecordSchema.optional(),
+  earlierRun: EarlierRunRecordSchema.optional(),
   coverage: CoverageRecordSchema.optional(),
   traceInput: TraceInputRecordSchema.optional(),
   merge: MergeRecordSchema.optional(),
@@ -441,6 +457,7 @@ export type ChallengeInputRecord = z.infer<typeof ChallengeInputRecordSchema>;
 export type CoverageExclusion = (typeof COVERAGE_EXCLUSIONS)[number];
 export type CoverageRecord = z.infer<typeof CoverageRecordSchema>;
 export type Disposition = (typeof DISPOSITIONS)[number];
+export type EarlierRunRecord = z.infer<typeof EarlierRunRecordSchema>;
 export type ExportRecord = z.infer<typeof ExportRecordSchema>;
 export type MergedFile = z.infer<typeof MergedFileSchema>;
 export type MergedItem = z.infer<typeof MergedItemSchema>;

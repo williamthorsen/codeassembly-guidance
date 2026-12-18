@@ -58,6 +58,12 @@ const HELPER_EVENT_DATA = {
     wasRecommendationAccepted: z.boolean().nullable(),
     reasonFile: ReasonFileSchema,
   }),
+  'earlier-run-recorded': z.strictObject({
+    stage: StageSchema,
+    counts: z.strictObject({ findings: CountSchema }),
+    lastNumber: CountSchema,
+  }),
+  'finding-carried': z.strictObject({ stage: StageSchema }),
   'item-merged': z.strictObject({
     stage: StageSchema,
     label: z.string().min(1),
@@ -203,6 +209,8 @@ export const JournalEntrySchema = z.discriminatedUnion('type', [
   buildEntrySchema('correction'),
   buildEntrySchema('coverage-computed'),
   buildEntrySchema('disposition-recorded'),
+  buildEntrySchema('earlier-run-recorded'),
+  buildEntrySchema('finding-carried'),
   buildEntrySchema('item-merged'),
   buildEntrySchema('lead-dismissed'),
   buildEntrySchema('lens-finding'),
