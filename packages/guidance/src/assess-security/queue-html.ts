@@ -1,6 +1,7 @@
 /** The reviewer's page of the stage 5 queue, `queue.html`: a static document without scripts, styled inline. */
 import { escapeHtml } from '../lib/escape-html.ts';
-import { type Guide, type Severity, severityOf } from './input-schemas.ts';
+import type { Guide, Severity } from './input-schemas.ts';
+import { listSeverities } from './queue.ts';
 import {
   buildClassTable,
   buildQueueView,
@@ -184,17 +185,8 @@ ${classes}
 /** Returns the highest severity that a lens or a `changed` recommendation gives a finding. */
 function readTopSeverity(row: FindingRow): Severity {
   const order: Severity[] = ['low', 'medium', 'high', 'critical'];
-  const severities = row.item.severities.map(({ severity }) => severity);
-  const { recommendation } = row;
-  if (
-    recommendation?.disposition === 'changed' &&
-    recommendation.likelihood !== undefined &&
-    recommendation.impact !== undefined
-  ) {
-    severities.push(severityOf(recommendation.likelihood, recommendation.impact));
-  }
   let top: Severity = 'low';
-  for (const severity of severities) {
+  for (const severity of listSeverities(row.item, row.recommendation)) {
     if (order.indexOf(severity) > order.indexOf(top)) top = severity;
   }
   return top;
@@ -240,8 +232,10 @@ function renderGuide(guide: Guide): string {
  * renders each `file:line` reference as code, and each scored severity as a coloured severity with its score as code.
  */
 function renderInline(text: string): string {
-  return text
-    .split('`')
+  const parts = text.split('`');
+  // An even count of parts means an unpaired backtick, which stays literal in the plain text around it.
+  if (parts.length % 2 === 0) parts.splice(-2, 2, `${parts.at(-2) ?? ''}\`${parts.at(-1) ?? ''}`);
+  return parts
     .map((part, index) => (index % 2 === 1 ? `<code>${escapeHtml(part)}</code>` : renderPlain(part)))
     .join('');
 }

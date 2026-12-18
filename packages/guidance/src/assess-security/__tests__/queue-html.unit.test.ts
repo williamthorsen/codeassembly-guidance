@@ -81,6 +81,19 @@ describe('renderQueueHtml', () => {
     expect(flaw?.querySelector('code[title]')?.getAttribute('title')).toBe('likelihood 2 × impact 3');
   });
 
+  it('leaves an unpaired backtick literal and marks the text after it', () => {
+    const queue = readQueue(buildCompleteQueueRun());
+    const row = queue.rows.find((candidate) => candidate.type === 'finding');
+    if (row?.type !== 'finding') throw new Error('The complete queue lacks a finding.');
+    row.item.flaw = 'The shell treats a ` as a substitution, so the handler at app/db.ts:3 runs it.';
+
+    const document = parsePage(renderQueueHtml(queue));
+
+    const flaw = document.querySelector(`#${row.id} dd:nth-of-type(2)`);
+    expect(flaw?.textContent).toBe(row.item.flaw);
+    expect(Array.from(flaw?.querySelectorAll('code') ?? [], (code) => code.textContent)).toEqual(['app/db.ts:3']);
+  });
+
   it('collapses each non-empty class into a summary that names its count and its exceptions', () => {
     const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
 

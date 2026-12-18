@@ -8,6 +8,7 @@ import {
   type ReadingNote,
   type Recommendations,
   type Refutation,
+  type Severity,
   severityOf,
 } from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
@@ -134,16 +135,9 @@ export function decideRuling(
   recommendation: Omit<QueueEntry, 'row'> | null,
   challenge: Omit<ChallengeItem, 'row'> | null,
 ): { needed: boolean; reasons: RulingReason[] } {
-  const severities = item.severities.map((scored) => scored.severity);
-  if (
-    recommendation?.disposition === 'changed' &&
-    recommendation.likelihood !== undefined &&
-    recommendation.impact !== undefined
-  ) {
-    severities.push(severityOf(recommendation.likelihood, recommendation.impact));
-  }
   const reasons: RulingReason[] = [];
-  if (severities.some((severity) => severity === 'critical' || severity === 'high')) reasons.push('severity');
+  if (listSeverities(item, recommendation).some((severity) => severity === 'critical' || severity === 'high'))
+    reasons.push('severity');
   if (recommendation === null) reasons.push('no-recommendation');
   if (challenge?.verdict === 'disagree') reasons.push('challenged');
   return { needed: reasons.length > 0, reasons };
@@ -152,6 +146,19 @@ export function decideRuling(
 /** Returns whether an exported file is the path or lies under it; `.` covers every file. */
 export function isUnder(file: string, sensitivePath: string): boolean {
   return sensitivePath === '.' || file === sensitivePath || file.startsWith(`${sensitivePath}/`);
+}
+
+/** Lists a finding's severities: each lens's, and a `changed` recommendation's. */
+export function listSeverities(item: MergedItem, recommendation: Omit<QueueEntry, 'row'> | null): Severity[] {
+  const severities = item.severities.map((scored) => scored.severity);
+  if (
+    recommendation?.disposition === 'changed' &&
+    recommendation.likelihood !== undefined &&
+    recommendation.impact !== undefined
+  ) {
+    severities.push(severityOf(recommendation.likelihood, recommendation.impact));
+  }
+  return severities;
 }
 
 /**
