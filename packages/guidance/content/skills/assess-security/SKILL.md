@@ -32,7 +32,7 @@ Every helper command prints one JSON result. When a result has `ok: false`, stop
 node {harness_home_dir}/skills/assess-security/assess-security.mjs {command} {flags}
 ```
 
-The helper's commands, flags, results, and file schemas are documented in the guidance package's `docs/assess-security-helper.md`. Every stage opens with `clock --stage {n} --event start` and closes with `clock --stage {n} --event end`.
+The helper's commands, flags, results, and file schemas are documented in the guidance package's `docs/assess-security-helper.md`. Every stage opens with `clock --stage {n} --event start` and closes with `clock --stage {n} --event end`. Each command that changes the run journals what it did; you journal your own actions per [Journal](#journal).
 
 ## Process
 
@@ -126,9 +126,9 @@ After each wave, act on each entry under each reply's **Notifications**, then ru
 1. Read the unread groups: Dispatch another round of batches for them, run `coverage`, and return to this checkpoint while `complete` is false.
 2. Record a risk-based reading depth, with the reviewer's reason: Run `reading-depth --run-dir {run dir} --depth risk-based --reason {reason} --reviewer {git config user.name}`.
 
-Recommend from the terms in `inputs.md` and the unread groups. Never choose the second option without the reviewer's word.
+Recommend from the terms in `inputs.md` and the unread groups. Never choose the second option without the reviewer's word. Journal the reviewer's choice as a `ruling`.
 
-Then run `merge --run-dir {run dir}`. While it reports `undecided-overlaps`, decide each group: `--join` the findings that describe one flaw with one fix, and `--keep-apart` the rest, then run `merge` again. A merged item whose severity is critical is a notification trigger when one of its source findings gives an attack path from an entry point on the map with high confidence; a dependency advisory alone is not. `clock` the end.
+Then run `merge --run-dir {run dir}`. While it reports `undecided-overlaps`, decide each group: `--join` the findings that describe one flaw with one fix, and `--keep-apart` the rest, then run `merge` again, and journal a `ruling` for each group, naming its findings, with the reason for the join or the separation. A merged item whose severity is critical is a notification trigger when one of its source findings gives an attack path from an entry point on the map with high confidence; a dependency advisory alone is not. `clock` the end.
 
 ### Stage 4: Refutation
 
@@ -188,9 +188,21 @@ Take the reviewer's dispositions from the reply: "as recommended" accepts every 
 
 `clock` the start, run `report --run-dir {run dir}`, and `clock` the end. When the engagement defines its own deliverable format, build that deliverable from the result's JSON into the run directory beside `report.md`. Then remove the scratch tree that stage 1 created, because the exported tree can contain the reviewed repository's secrets.
 
-Give the reviewer the run directory, the report's path, one line of counts (findings confirmed or changed, findings rejected, and other rows), each notification trigger of the run from `notifications.md`, and the deletion paths that `inputs.md`'s **Preflight** lists, which the end-of-engagement deletion covers. Do not offer a closing post or a ticket close.
+Give the reviewer the run directory, the report's path, the path of `journal.md`, one line of counts (findings confirmed or changed, findings rejected, and other rows), each notification trigger of the run from `notifications.md`, and the deletion paths that `inputs.md`'s **Preflight** lists, which the end-of-engagement deletion covers. Do not offer a closing post or a ticket close.
 
 Then run {skill:review-skill-run} with `--skill assess-security --exclude "the reviewed codebase: its names, paths, code, and findings"`.
+
+## Journal
+
+The helper journals each command that changes the run, in `journal.jsonl` and `journal.md` in the run directory. Journal each of your own actions as it happens, with `journal --run-dir {run dir} --type {type} --note {note}` and a `--subject` for each item ID, result ID, or `file:line` that it concerns:
+
+- `ruling`: each judgment that decides an output, such as a stage 0 conflict and the side that won, a personal-data result judged inside or outside the protected data, a merge group, and the reviewer's choice at the coverage checkpoint.
+- `notice-sent`: each notice of a notification trigger, as step 2 below sends it.
+- `notice-withdrawn`: a notice that a later stage shows to be mistaken, with the reason.
+- `client-notified`: each notice to the client that the reviewer reports having sent.
+- `correction`: each correction of an output that the run had written, such as `map.md` or `notifications.md`.
+
+Name a secret or an item of personal data by its location in the subjects, and never write its value in the note. `journal` refuses a note that contains one with `sensitive-note`; restate the note by location.
 
 ## Notification triggers
 
@@ -198,12 +210,13 @@ A notification trigger is each case that the brief's "Notification triggers" sec
 
 1. Append it to `notifications.md` in the run directory as `- stage {n}: {secret | credential | personal data | critical finding}, {file}:{line}, {class or item ID}`. For an entry of `secrets`, the ID is its result ID; omit `:{line}` when `startLine` is null. Follow the location of a history hit, one whose `detail` starts with `history`, with ` at {commit}`, or with ` at an unknown commit` when its `commit` is null; a tree hit, whose `detail` is `tree`, takes neither.
 2. Notify the reviewer at once with `PushNotification`, naming the stage, the kind, and the location as the record states it; load the tool with ToolSearch when it is deferred. When the tool is not available, state the trigger in the chat.
-3. Continue the run without waiting for a reply.
+3. Journal the notice as `notice-sent`, with the location and the ID as subjects.
+4. Continue the run without waiting for a reply.
 
 Never write the value, in `notifications.md`, the notice, the chat, or any other output. The run waits for the reviewer only where this skill names a checkpoint: the preflight, stage 0, stage 3's coverage checkpoint, and stage 5.
 
 ## Resume
 
-Parse the YAML block of `inputs.md`, in which a `termsKb` that an older run did not record is null, and read `run.json`, `map.md`, and `notifications.md`, or `stops.md` in a run that began before notification triggers replaced stops. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint; a stage 3 without one, in a review whose `run.json` has neither a `merge` nor a risk-based `readingDepth`, runs `coverage` and returns to the coverage checkpoint while `complete` is false; and a stage 5 without one resumes at its first step whose output does not exist, among the `queue` section of `run.json`, its `readingGuideInput` section, each recorded batch's guide, `recommendations.json`, the `challengeInput` section, and each recorded batch's challenge, then runs `queue` again, gives the reviewer the path of `queue.html` as stage 5 does, and waits for the dispositions. When `run.json` names an export whose directory no longer exists, report that the run cannot resume and that a new run is needed.
+Parse the YAML block of `inputs.md`, in which a `termsKb` that an older run did not record is null, and read `run.json`, `map.md`, and `notifications.md`, or `stops.md` in a run that began before notification triggers replaced stops. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint; a stage 3 without one, in a review whose `run.json` has neither a `merge` nor a risk-based `readingDepth`, runs `coverage` and returns to the coverage checkpoint while `complete` is false; and a stage 5 without one resumes at its first step whose output does not exist, among the `queue` section of `run.json`, its `readingGuideInput` section, each recorded batch's guide, `recommendations.json`, the `challengeInput` section, and each recorded batch's challenge, then runs `queue` again, gives the reviewer the path of `queue.html` as stage 5 does, and waits for the dispositions. When `run.json` names an export whose directory no longer exists, report that the run cannot resume and that a new run is needed. The journal continues from the resumed command; never journal an earlier action that it does not contain.
 
 <!-- include: ../_partials/action-items.md / -->

@@ -1,9 +1,13 @@
 /** The kinds of file whose schema `schema` prints and against which `validate` checks a file. */
 import { INPUT_KINDS } from './input-schemas.ts';
+import { JournalEntrySchema } from './journal-schemas.ts';
 import { QueueFileSchema } from './schemas.ts';
 
-/** The files that the review's agents and the reviewer write, and `queue.json`, which the helper writes. */
-export const FILE_KINDS = { ...INPUT_KINDS, queue: QueueFileSchema } as const;
+/**
+ * The files that the review's agents and the reviewer write, and those that the helper writes: `queue.json`, and one
+ * line of `journal.jsonl`.
+ */
+export const FILE_KINDS = { ...INPUT_KINDS, 'journal-entry': JournalEntrySchema, queue: QueueFileSchema } as const;
 
 export type FileKind = keyof typeof FILE_KINDS;
 

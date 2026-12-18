@@ -28,6 +28,7 @@ export type FlagName =
   | 'join'
   | 'keep-apart'
   | 'kind'
+  | 'note'
   | 'out'
   | 'purpose'
   | 'reason'
@@ -40,8 +41,10 @@ export type FlagName =
   | 'semgrep-config'
   | 'sensitive'
   | 'stage'
+  | 'subject'
   | 'to'
   | 'tool'
+  | 'type'
   | 'unread-reason';
 
 const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set([
@@ -51,6 +54,7 @@ const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set([
   'keep-apart',
   'scope',
   'sensitive',
+  'subject',
   'tool',
   'unread-reason',
 ]);
@@ -70,6 +74,7 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'join', takesValue: true },
   { name: 'keep-apart', takesValue: true },
   { name: 'kind', takesValue: true },
+  { name: 'note', takesValue: true },
   { name: 'out', takesValue: true },
   { name: 'purpose', takesValue: true },
   { name: 'reason', takesValue: true },
@@ -82,8 +87,10 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'semgrep-config', takesValue: true },
   { name: 'sensitive', takesValue: true },
   { name: 'stage', takesValue: true },
+  { name: 'subject', takesValue: true },
   { name: 'to', takesValue: true },
   { name: 'tool', takesValue: true },
+  { name: 'type', takesValue: true },
   { name: 'unread-reason', takesValue: true },
 ];
 

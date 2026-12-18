@@ -326,9 +326,15 @@ importers:
       '@williamthorsen/nmr':
         specifier: 'catalog:'
         version: 2.7.0(typescript@6.0.3)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(vitest@5.1.2)
+      '@williamthorsen/readout-journal':
+        specifier: 0.2.0
+        version: 0.2.0
       '@williamthorsen/toolbelt.errors':
         specifier: 'catalog:'
         version: 0.12.0
+      '@williamthorsen/toolbelt.strings':
+        specifier: 11.0.0
+        version: 11.0.0
       '@williamthorsen/toolbelt.terminal':
         specifier: 'catalog:'
         version: 0.4.0
