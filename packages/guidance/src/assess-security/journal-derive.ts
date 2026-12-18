@@ -50,13 +50,13 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
   'challenge-input': (_before, _action, after) => {
     const batches = after.record.challengeInput?.batches ?? [];
     const rows = batches.reduce((total, batch) => total + batch.rows, 0);
-    return [draft('challenges-batched', [], { stage: stageOf(after), batches: batches.length, rows })];
+    return [buildDraft('challenges-batched', [], { stage: findStage(after), batches: batches.length, rows })];
   },
   clock: (_before, action) => {
     const stage = STAGE_NUMBERS.find((value) => value === action.flags.get('stage')?.[0]);
     if (stage === undefined) return [];
     const type = action.flags.get('event')?.[0] === 'end' ? 'stage-ended' : 'stage-started';
-    return [draft(type, [], { stage })];
+    return [buildDraft(type, [], { stage })];
   },
   coverage: deriveCoverage,
   'dispose-lead': deriveDismissal,
@@ -64,8 +64,8 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
     const exported = after.record.export;
     if (exported === undefined) return [];
     return [
-      draft('tree-exported', [], {
-        stage: stageOf(after),
+      buildDraft('tree-exported', [], {
+        stage: findStage(after),
         commit: exported.commit,
         purpose: after.record.purpose ?? 'review',
         files: exported.files.length,
@@ -80,15 +80,15 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
   'reading-depth': (_before, _action, after) => {
     const depth = after.record.readingDepth?.depth;
     if (depth === undefined) return [];
-    return [draft('reading-depth-set', [], { stage: stageOf(after), depth, reasonIn: 'run.json' })];
+    return [buildDraft('reading-depth-set', [], { stage: findStage(after), depth, reasonIn: 'run.json' })];
   },
   'reading-guide-input': (_before, _action, after) => {
     const batches = after.record.readingGuideInput?.batches ?? [];
     const files = batches.reduce((total, batch) => total + batch.files, 0);
-    return [draft('reading-guides-batched', [], { stage: stageOf(after), batches: batches.length, files })];
+    return [buildDraft('reading-guides-batched', [], { stage: findStage(after), batches: batches.length, files })];
   },
   'refuter-input': (_before, _action, after) => [
-    draft('refuter-input-written', [], { stage: stageOf(after), items: after.record.merge?.items ?? 0 }),
+    buildDraft('refuter-input-written', [], { stage: findStage(after), items: after.record.merge?.items ?? 0 }),
   ],
   report: deriveReport,
 };
@@ -104,13 +104,22 @@ export function takeSnapshot(runDir: string): RunSnapshot {
 
 // region | Helpers
 
+/** Builds a draft of one event type. */
+function buildDraft<K extends keyof JournalEvents>(
+  type: K,
+  subjects: readonly string[],
+  data: JournalEvents[K],
+): EntryDraftOf<JournalEvents, K> {
+  return { type, subjects, data };
+}
+
 /** Derives the coverage that `coverage` or `merge` computed, and each lens report that no earlier coverage counted. */
 function deriveCoverage(before: RunSnapshot, action: CommandAction, after: RunSnapshot): Draft[] {
   const coverage = after.record.coverage;
   if (coverage === undefined) return [];
-  const stage = stageOf(after);
+  const stage = findStage(after);
   const drafts: Draft[] = [
-    draft('coverage-computed', [], {
+    buildDraft('coverage-computed', [], {
       stage,
       reports: coverage.reports.length,
       readable: coverage.readable,
@@ -124,7 +133,7 @@ function deriveCoverage(before: RunSnapshot, action: CommandAction, after: RunSn
     const file = path.join(action.runDir, LENS_REPORTS_DIR, `${name}.json`);
     const report = readInput(file, LensReportSchema);
     drafts.push(
-      draft('lens-report-received', [name], {
+      buildDraft('lens-report-received', [name], {
         stage,
         label: report.lens.label,
         filesRead: report.filesRead.length,
@@ -134,7 +143,7 @@ function deriveCoverage(before: RunSnapshot, action: CommandAction, after: RunSn
     );
     for (const finding of report.findings) {
       drafts.push(
-        draft('lens-finding', [`${name}/${finding.id}`, locate(finding.file, finding.startLine)], {
+        buildDraft('lens-finding', [`${name}/${finding.id}`, locate(finding.file, finding.startLine)], {
           stage,
           report: name,
           finding: finding.id,
@@ -162,8 +171,8 @@ function deriveDismissal(_before: RunSnapshot, action: CommandAction, after: Run
     const result = readResults(path.join(action.runDir, tool.output)).results.find((entry) => entry.id === id);
     if (result === undefined) continue;
     return [
-      draft('lead-dismissed', [result.id, ...locations(result)], {
-        stage: stageOf(after),
+      buildDraft('lead-dismissed', [result.id, ...listLocations(result)], {
+        stage: findStage(after),
         tool: result.tool,
         rule: result.rule,
         file: result.file,
@@ -179,13 +188,13 @@ function deriveDismissal(_before: RunSnapshot, action: CommandAction, after: Run
 function deriveMerge(action: CommandAction, after: RunSnapshot): Draft[] {
   const merge = after.record.merge;
   if (merge === undefined) return [];
-  const stage = stageOf(after);
+  const stage = findStage(after);
   const merged = readInput(path.join(action.runDir, merge.output), MergedFileSchema);
   return [
-    ...merge.decisions.join.map((group) => draft('overlap-joined', group, { stage })),
-    ...merge.decisions.keepApart.map((group) => draft('overlap-kept-apart', group, { stage })),
+    ...merge.decisions.join.map((group) => buildDraft('overlap-joined', group, { stage })),
+    ...merge.decisions.keepApart.map((group) => buildDraft('overlap-kept-apart', group, { stage })),
     ...merged.items.map((item) =>
-      draft('item-merged', [item.id, locate(item.file, item.startLine)], {
+      buildDraft('item-merged', [item.id, locate(item.file, item.startLine)], {
         stage,
         label: item.label,
         sources: item.sources,
@@ -206,14 +215,14 @@ function deriveMerge(action: CommandAction, after: RunSnapshot): Draft[] {
 function deriveQueue(before: RunSnapshot, _action: CommandAction, after: RunSnapshot): Draft[] {
   const queue = after.queue;
   if (queue === undefined) return [];
-  const stage = stageOf(after);
+  const stage = findStage(after);
   const earlier = new Map((before.queue?.rows ?? []).map((row) => [row.id, row]));
   const drafts: Draft[] = [];
   for (const row of queue.rows) {
     const previous = earlier.get(row.id);
     if (row.type === 'finding' && before.queue === undefined) {
       drafts.push(
-        draft('refutation-received', [row.id], {
+        buildDraft('refutation-received', [row.id], {
           stage,
           verdict: row.refutation.verdict,
           severity: row.refutation.severity.severity,
@@ -221,13 +230,13 @@ function deriveQueue(before: RunSnapshot, _action: CommandAction, after: RunSnap
       );
     }
     if (row.type === 'sensitive-code') {
-      const guided = new Set(guidedFiles(previous));
-      const received = guidedFiles(row).filter((entry) => !guided.has(entry));
-      drafts.push(...received.map((file) => draft('reading-guide-received', [file], { stage })));
+      const guided = new Set(listGuidedFiles(previous));
+      const received = listGuidedFiles(row).filter((entry) => !guided.has(entry));
+      drafts.push(...received.map((file) => buildDraft('reading-guide-received', [file], { stage })));
     }
     if (row.recommendation !== null && (previous === undefined || previous.recommendation === null)) {
       drafts.push(
-        draft('recommendation-recorded', [row.id], {
+        buildDraft('recommendation-recorded', [row.id], {
           stage,
           rowType: row.type,
           disposition: row.recommendation.disposition,
@@ -239,7 +248,7 @@ function deriveQueue(before: RunSnapshot, _action: CommandAction, after: RunSnap
     const challenged = previous?.type === 'finding' && previous.challenge !== null && previous.challenge !== undefined;
     if (challenge !== null && challenge !== undefined && !challenged) {
       drafts.push(
-        draft('challenge-received', [row.id], {
+        buildDraft('challenge-received', [row.id], {
           stage,
           verdict: challenge.verdict,
           disposition: challenge.disposition ?? null,
@@ -248,7 +257,7 @@ function deriveQueue(before: RunSnapshot, _action: CommandAction, after: RunSnap
     }
   }
   const recommended = queue.rows.filter((row) => row.recommendation !== null).length;
-  drafts.push(draft('queue-built', [], { stage, rows: queue.rows.length, recommended }));
+  drafts.push(buildDraft('queue-built', [], { stage, rows: queue.rows.length, recommended }));
   return drafts;
 }
 
@@ -256,10 +265,10 @@ function deriveQueue(before: RunSnapshot, _action: CommandAction, after: RunSnap
 function deriveReport(_before: RunSnapshot, _action: CommandAction, after: RunSnapshot): Draft[] {
   const report = after.record.report;
   if (report === undefined) return [];
-  const stage = stageOf(after);
+  const stage = findStage(after);
   return [
     ...report.dispositions.map((disposition) =>
-      draft('disposition-recorded', [disposition.row], {
+      buildDraft('disposition-recorded', [disposition.row], {
         stage,
         rowType: disposition.type,
         disposition: disposition.disposition,
@@ -268,13 +277,13 @@ function deriveReport(_before: RunSnapshot, _action: CommandAction, after: RunSn
         reasonIn: 'dispositions.json',
       }),
     ),
-    draft('report-rendered', [], { stage, output: report.output, dispositions: report.dispositions.length }),
+    buildDraft('report-rendered', [], { stage, output: report.output, dispositions: report.dispositions.length }),
   ];
 }
 
 /** Derives each tool that `baseline` or `pii-scan` added to the run record, and each result that it saved. */
 function deriveScans(before: RunSnapshot, action: CommandAction, after: RunSnapshot): Draft[] {
-  const stage = stageOf(after);
+  const stage = findStage(after);
   const tools = (after.record.baseline?.tools ?? []).slice(before.record.baseline?.tools.length ?? 0);
   return tools.flatMap((tool) => {
     const results = tool.output === null ? [] : readResults(path.join(action.runDir, tool.output)).results;
@@ -282,20 +291,11 @@ function deriveScans(before: RunSnapshot, action: CommandAction, after: RunSnaps
   });
 }
 
-/** Builds a draft of one event type. */
-function draft<K extends keyof JournalEvents>(
-  type: K,
-  subjects: readonly string[],
-  data: JournalEvents[K],
-): EntryDraftOf<JournalEvents, K> {
-  return { type, subjects, data };
-}
-
 /** Builds the entry of one saved result, by its location only. */
 function draftResult(result: ScanResult, stage: StageNumber | null): Draft {
-  const subjects = [result.id, ...locations(result)];
+  const subjects = [result.id, ...listLocations(result)];
   if (result.tool === 'personal-data') {
-    return draft('personal-data-result', subjects, {
+    return buildDraft('personal-data-result', subjects, {
       stage,
       class: result.rule,
       file: result.file,
@@ -303,7 +303,7 @@ function draftResult(result: ScanResult, stage: StageNumber | null): Draft {
     });
   }
   const place = result.detail === 'tree' ? 'tree' : result.detail?.startsWith('history') === true ? 'history' : null;
-  return draft('scan-result', subjects, {
+  return buildDraft('scan-result', subjects, {
     stage,
     tool: result.tool,
     rule: result.rule,
@@ -318,29 +318,29 @@ function draftResult(result: ScanResult, stage: StageNumber | null): Draft {
 /** Builds the entry of one scanner by its status. */
 function draftScanner(tool: ToolRecord, stage: StageNumber | null): Draft {
   const data = { stage, name: tool.name, version: tool.version, results: tool.results };
-  if (tool.status === 'ran') return draft('scanner-ran', [tool.name], data);
-  return draft(tool.status === 'failed' ? 'scanner-failed' : 'scanner-not-run', [tool.name], data);
+  if (tool.status === 'ran') return buildDraft('scanner-ran', [tool.name], data);
+  return buildDraft(tool.status === 'failed' ? 'scanner-failed' : 'scanner-not-run', [tool.name], data);
+}
+
+/** Returns the stage that is open after the command. */
+function findStage(snapshot: RunSnapshot): StageNumber | null {
+  return findOpenStage(snapshot.record);
 }
 
 /** Returns the files of a sensitive-code row that have a reading guide. */
-function guidedFiles(row: QueueRow | undefined): string[] {
+function listGuidedFiles(row: QueueRow | undefined): string[] {
   if (row?.type !== 'sensitive-code') return [];
   return (row.byFile ?? []).filter(({ guide }) => guide !== null && guide !== undefined).map(({ file }) => file);
+}
+
+/** Returns a saved result's location as a subject, or none when the result does not name a file. */
+function listLocations(result: ScanResult): string[] {
+  return result.file === null ? [] : [locate(result.file, result.startLine)];
 }
 
 /** Returns a location as `file:line`, or the file alone without a line. */
 function locate(file: string, line: number | null): string {
   return line === null ? file : `${file}:${line}`;
-}
-
-/** Returns a saved result's location as a subject, or none when the result does not name a file. */
-function locations(result: ScanResult): string[] {
-  return result.file === null ? [] : [locate(result.file, result.startLine)];
-}
-
-/** Returns the stage that is open after the command. */
-function stageOf(snapshot: RunSnapshot): StageNumber | null {
-  return findOpenStage(snapshot.record);
 }
 
 // endregion | Helpers
