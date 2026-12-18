@@ -59,8 +59,26 @@ describe('renderQueueHtml', () => {
     const m02Tags =
       cards[1] === undefined ? [] : Array.from(cards[1].querySelectorAll('.tag'), (tag) => tag.textContent);
     expect(m02Tags).toEqual(['medium', 'challenged']);
-    expect(cards[2]?.querySelector('.tag-warning')?.textContent).toBe('critical');
+    expect(cards[2]?.querySelector('.tag.severity-critical')?.textContent).toBe('critical');
     expect(document.querySelector('#C01')?.textContent).toContain('Relied on by M03, L1: The session lookup.');
+  });
+
+  it('marks the locations and the scored severities in run text, leaving backticked spans as they are', () => {
+    const queue = readQueue(buildCompleteQueueRun());
+    const row = queue.rows.find((candidate) => candidate.type === 'finding');
+    if (row?.type !== 'finding') throw new Error('The complete queue lacks a finding.');
+    row.item.flaw = 'At app/db.ts:3-5 the lookup is high (L2×I3), and `low (L1×I1) at a.ts:1` is quoted.';
+
+    const document = parsePage(renderQueueHtml(queue));
+
+    const flaw = document.querySelector(`#${row.id} dd:nth-of-type(2)`);
+    expect(Array.from(flaw?.querySelectorAll('code') ?? [], (code) => code.textContent)).toEqual([
+      'app/db.ts:3-5',
+      'L2×I3',
+      'low (L1×I1) at a.ts:1',
+    ]);
+    expect(flaw?.querySelector('.severity-high')?.textContent).toBe('high');
+    expect(flaw?.querySelector('code[title]')?.getAttribute('title')).toBe('likelihood 2 × impact 3');
   });
 
   it('collapses each non-empty class into a summary that names its count and its exceptions', () => {
