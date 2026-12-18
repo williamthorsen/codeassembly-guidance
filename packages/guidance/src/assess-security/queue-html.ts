@@ -25,7 +25,7 @@ const PAGE_TITLE = 'Security review queue';
 
 /**
  * The page's styles. Each text token meets 4.5:1 against every surface on which it is set, in both themes, and the
- * focus ring meets 3:1 against the page.
+ * focus ring and the border of each collapsible class meet 3:1 against their surfaces.
  */
 const STYLES = `
 :root {
@@ -35,6 +35,7 @@ const STYLES = `
   --text: #1f2328;
   --text-secondary: #57606a;
   --border: #c9ced4;
+  --control-border: #7d8590;
   --warning-text: #7a3e00;
   --warning-surface: #fff1db;
   --warning-border: #b86e00;
@@ -48,6 +49,7 @@ const STYLES = `
     --text: #e6eaee;
     --text-secondary: #a7b0ba;
     --border: #46505b;
+    --control-border: #6e7681;
     --warning-text: #f4c27a;
     --warning-surface: #3a2b14;
     --warning-border: #c98a2e;
@@ -79,12 +81,13 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margi
 dt { color: var(--text-secondary); font-size: 13px; padding-top: 1px; }
 dd { margin: 0; overflow-wrap: anywhere; }
 ul.guide-list { margin: 4px 0 0; padding-left: 20px; }
-details { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin: 0 0 12px; }
+details { background: var(--surface); border: 1px solid var(--control-border); border-radius: 8px; margin: 0 0 12px; }
 summary { cursor: pointer; padding: 12px 16px; border-radius: 8px; }
 summary:hover { background: var(--code-surface); }
 summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-summary .title { font-weight: 600; }
-details[open] summary { border-bottom: 1px solid var(--border); border-radius: 8px 8px 0 0; }
+.title { font-weight: 600; }
+.card > .guide:last-child { margin-bottom: 0; }
+details[open] summary { border-bottom: 1px solid var(--control-border); border-radius: 8px 8px 0 0; }
 .details-body { padding: 12px 16px 16px; }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
@@ -94,8 +97,13 @@ td.number { text-align: end; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) {
   dl { grid-template-columns: 1fr; gap: 2px; }
   dd { margin-bottom: 8px; }
+  table { min-width: 40rem; }
 }
 `;
+
+/** The page's icon, a shield, inline so that the page stays one file. */
+const FAVICON =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1 2 3.5V8c0 3.3 2.6 6 6 7 3.4-1 6-3.7 6-7V3.5Z' fill='%23b86e00'/%3E%3C/svg%3E";
 
 /** The severities that the page marks. */
 const MARKED_SEVERITIES: ReadonlySet<Severity> = new Set(['critical', 'high']);
@@ -123,6 +131,7 @@ export function renderQueueHtml(queue: QueueFile): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${PAGE_TITLE}</title>
+<link rel="icon" href="${FAVICON}">
 <style>${STYLES}</style>
 </head>
 <body>
@@ -185,7 +194,7 @@ function renderClass(queueClass: QueueClass): string {
     .map((cells) => {
       const tds = cells.map((cell, index) => {
         const numeric = NUMBER_COLUMNS.has(header[index] ?? '') ? ' class="number"' : '';
-        return `<td${numeric}>${escapeHtml(cell)}</td>`;
+        return `<td${numeric}>${renderInline(cell)}</td>`;
       });
       return `<tr>${tds.join('')}</tr>`;
     })
@@ -197,18 +206,18 @@ function renderClass(queueClass: QueueClass): string {
 /** Renders one file's reading guide: its purpose, then its decisions and the checks on which other files rely. */
 function renderGuide(guide: Guide): string {
   const decisions = guide.decisions.map(
-    ({ startLine, endLine, why }) => `<li>Decision, ${formatRange(startLine, endLine)}: ${escapeHtml(why)}</li>`,
+    ({ startLine, endLine, why }) => `<li>Decision, ${formatRange(startLine, endLine)}: ${renderInline(why)}</li>`,
   );
   const reliedOn = guide.reliedOnBy.map(
     ({ startLine, endLine, check, items }) =>
-      `<li>Relied on by ${escapeHtml(items.join(', '))}, ${formatRange(startLine, endLine)}: ${escapeHtml(check)}</li>`,
+      `<li>Relied on by ${escapeHtml(items.join(', '))}, ${formatRange(startLine, endLine)}: ${renderInline(check)}</li>`,
   );
   const list = [...decisions, ...reliedOn];
   const listHtml = list.length === 0 ? '' : `<ul class="guide-list">${list.join('')}</ul>`;
-  return `<p>${escapeHtml(guide.purpose)}</p>${listHtml}`;
+  return `<p>${renderInline(guide.purpose)}</p>${listHtml}`;
 }
 
-/** Escapes text and renders each backticked span in it as code. */
+/** Escapes text and renders each backticked span in it as code, as `queue.md` shows it. */
 function renderInline(text: string): string {
   return text
     .split('`')
@@ -225,10 +234,10 @@ function renderRulingCard(row: FindingRow, reasons: readonly RulingReason[]): st
     ...reasons.map((reason) => `<li class="tag">${escapeHtml(reason)}</li>`),
   ].join('');
   const fields = listFindingFields(row)
-    .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`)
+    .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${renderInline(value)}</dd>`)
     .join('');
   return `<article class="card" id="${escapeHtml(row.id)}">
-<h3>${escapeHtml(row.id)}: ${escapeHtml(row.item.label)}</h3>
+<h3>${escapeHtml(row.id)}: ${renderInline(row.item.label)}</h3>
 <ul class="tags" aria-label="Severity and why a ruling is needed">${tags}</ul>
 <dl>${fields}</dl>
 </article>`;
@@ -248,7 +257,7 @@ ${guideHtml}`;
     .join('\n');
   return `<article class="card" id="${escapeHtml(row.id)}">
 <h3>${escapeHtml(row.id)}: ${escapeHtml(row.path)}</h3>
-<p>Reading note: ${escapeHtml(row.reading ?? '—')}</p>
+<p>Reading note: ${renderInline(row.reading ?? '—')}</p>
 ${files}
 </article>`;
 }
