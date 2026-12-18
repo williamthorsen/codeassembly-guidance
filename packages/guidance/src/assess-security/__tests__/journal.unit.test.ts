@@ -76,6 +76,29 @@ describe('renderJournal', () => {
     expect(lines).toHaveLength(EVENT_TYPES.length);
     expect(lines.every((line) => !line.includes('undefined'))).toBe(true);
   });
+
+  it('states a visible count and flagged lines revealed only when they apply', () => {
+    const at = AT.toISOString();
+    const entries = [
+      {
+        type: 'scanner-ran',
+        data: { stage: '1', name: 'personal-data', version: null, counts: { results: 3, visible: 2 } },
+      },
+      {
+        type: 'scanner-ran',
+        data: { stage: '1', name: 'personal-data', version: null, counts: { results: 3, visible: 0 } },
+      },
+      { type: 'tree-exported', data: { ...SAMPLE_EVENT_DATA['tree-exported'], revealFlagged: true } },
+      { type: 'tree-exported', data: { ...SAMPLE_EVENT_DATA['tree-exported'], revealFlagged: false } },
+    ].map((entry, index) => JournalEntrySchema.parse({ id: `entry-${index + 1}`, at, subjects: [], ...entry }));
+
+    const lines = renderJournal(entries)
+      .split('\n')
+      .filter((line) => line.startsWith('- '));
+
+    expect(lines.map((line) => line.includes('2 visible in show'))).toEqual([true, false, false, false]);
+    expect(lines.map((line) => line.includes('with flagged lines revealed'))).toEqual([false, false, true, false]);
+  });
 });
 
 // region | Helpers

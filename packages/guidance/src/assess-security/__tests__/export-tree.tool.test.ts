@@ -67,8 +67,16 @@ describe('export', () => {
     );
 
     const head = git('rev-parse', 'HEAD').trim();
-    expect(result).toEqual({ ok: true, commit: head, out, counts: { files: 1 }, purpose: 'rehearsal' });
+    expect(result).toEqual({
+      ok: true,
+      commit: head,
+      out,
+      counts: { files: 1 },
+      purpose: 'rehearsal',
+      revealFlagged: false,
+    });
     expect(readRunRecord(runDir).purpose).toBe('rehearsal');
+    expect(readRunRecord(runDir).revealFlagged).toBeUndefined();
     expect(readRunRecord(runDir).export).toEqual({
       commit: head,
       root: repo,
@@ -77,6 +85,29 @@ describe('export', () => {
       out,
       files: ['app/src/main.ts'],
     });
+  });
+
+  it('records that flagged lines are revealed only when `--reveal-flagged` is given', () => {
+    const runDir = path.join(scratch, 'run');
+    const argv = [
+      'export',
+      '--run-dir',
+      runDir,
+      '--root',
+      repo,
+      '--commit',
+      'HEAD',
+      '--out',
+      path.join(scratch, 'tree'),
+    ];
+
+    const result = runCli(
+      [...argv, '--scope', 'app', '--purpose', 'review', '--reveal-flagged'],
+      buildContext(scratch),
+    );
+
+    expect(result).toMatchObject({ ok: true, revealFlagged: true });
+    expect(readRunRecord(runDir).revealFlagged).toBe(true);
   });
 
   it('refuses a non-empty --out and an unknown commit', () => {

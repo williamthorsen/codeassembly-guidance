@@ -57,11 +57,11 @@ Continue on the reviewer's go-ahead, and keep the preflight result for stage 0.
 
 ### Stage 0: Reconcile the inputs
 
-`clock` the start, which creates `run.json`. Read the engagement's terms with {skill:kb-retrieve} and `--kb {name}`, querying scope, exclusions, category limits, data egress, and the protected data, and read each note that it ranks as relevant. Then query the terms KB the same way for each term that the engagement's notes do not state; a term that both state comes from the engagement's KB. Reuse the AI-tool notes that the preflight read. When the engagement's notes do not state the agreement's terms and the invocation does not name a terms KB, ask once for one. Compare each term with the request, as the brief's stage 0 states. Include among the egress terms the agents' own reading of source code, which sends it to the model provider, and the fetching of a missing scanner. Without an engagement, the protected data is every item of personal data in the scope.
+`clock` the start, which creates `run.json`. Read the engagement's terms with {skill:kb-retrieve} and `--kb {name}`, querying scope, exclusions, category limits, data egress, and the protected data, and read each note that it ranks as relevant. Then query the terms KB the same way for each term that the engagement's notes do not state; a term that both state comes from the engagement's KB. Reuse the AI-tool notes that the preflight read. When the engagement's notes do not state the agreement's terms and the invocation does not name a terms KB, ask once for one. Compare each term with the request, as the brief's stage 0 states. Include among the egress terms the agents' own reading of source code, which sends it to the model provider, the reading of the lines that the secret scan flags, which may hold a live secret, and the fetching of a missing scanner. Without an engagement, the protected data is every item of personal data in the scope.
 
 Write `inputs.md` in the run directory:
 
-- A fenced `yaml` block with `purpose`, `scope`, `exclude`, `commit`, `lenses`, `kb` (or null), `termsKb` (or null), `allowFetch` (true only when the engagement allows fetching a scanner), `semgrepConfig` (the invocation's, else the ruleset's path when the preflight found one, else null), and `protectedClasses` (the `pii-scan` classes that the protected data covers). [Resume](#resume) parses this block.
+- A fenced `yaml` block with `purpose`, `scope`, `exclude`, `commit`, `lenses`, `kb` (or null), `termsKb` (or null), `allowFetch` (true only when the engagement allows fetching a scanner), `revealFlagged` (true only when the engagement's egress terms allow source code, flagged lines included, to reach the model provider; false without an engagement), `semgrepConfig` (the invocation's, else the ruleset's path when the preflight found one, else null), and `protectedClasses` (the `pii-scan` classes that the protected data covers). [Resume](#resume) parses this block.
 - **Conflicts**: each conflict, with the side that won and its source.
 - **Notes read**: each note of either KB, by path.
 - **Preflight**: each scanner's status and route or reason, docker's state, the ruleset's path and commit, and each deletion path with its purpose.
@@ -73,13 +73,23 @@ Halt at a checkpoint: Show the reconciled inputs and the conflicts. When `allowF
 
 `clock` the start. Create the scratch tree with `mktemp -d "${TMPDIR:-/tmp}/assess-security.XXXXXX"`, outside the run directory, the KB, and the artifact directory, and pass the path that it prints:
 
-1. `export --run-dir {run dir} --root {repository root} --commit {commit} --out {tree}/tree --purpose {purpose}`, with a `--scope` per scope path and an `--exclude` per glob.
+1. `export --run-dir {run dir} --root {repository root} --commit {commit} --out {tree}/tree --purpose {purpose}`, with a `--scope` per scope path, an `--exclude` per glob, and `--reveal-flagged` only when `revealFlagged` is true.
    When `inputs.md`'s **Reading depth** records the reviewer's choice of a risk-based depth, then run `reading-depth --run-dir {run dir} --depth risk-based --reason {reason} --reviewer {git config user.name}`.
 2. `baseline --run-dir {run dir}`, with `--allow-fetch` only when `allowFetch` is true and `--semgrep-config` when one is set.
 3. `pii-scan --run-dir {run dir}`, with a `--class` per protected class.
 4. Write `flagged.txt` in the run directory: the tree-relative path of every gitleaks result inside the tree and every personal-data result, one per line, without duplicates.
 
-Read the saved results under `baseline/`. Each entry of `baseline`'s `secrets` is a [notification trigger](#notification-triggers), whatever its disposition: An `out-of-scope` hit stays out of `flagged.txt` and stage 3, and is still reported; a personal-data result in a protected class is a trigger, and one outside the protected data stays a lead. Dismiss a lead only with `dispose-lead` and its reason. `clock` the end.
+Read the saved results under `baseline/`. Each entry of `baseline`'s `secrets` is a [notification trigger](#notification-triggers), whatever its disposition: An `out-of-scope` hit stays out of `flagged.txt` and stage 3, and is still reported; a personal-data result in a protected class is a trigger, and one outside the protected data stays a lead. Dismiss a lead only with `dispose-lead` and its reason.
+
+**Visibility checkpoint.** When `pii-scan` reports `counts.visible` above 0, halt before `clock`ing the end: `show` would leave those matches visible to the agents, which would send them to the model provider. Name each entry of its `visible` by file, line, and class, never by value, and offer the choice in the action-items block:
+
+1. Start a new run whose `--exclude` covers the files named.
+2. Continue, which sends the matches to the model provider.
+3. Stop the run.
+
+Recommend the first. Never choose the second without the reviewer's word. Journal the reviewer's choice as a `ruling`. On the first or the third, this run ends here, with stage 1 open.
+
+`clock` the end.
 
 ### Stage 2: Map
 
@@ -196,7 +206,7 @@ Then run {skill:review-skill-run} with `--skill assess-security --exclude "the r
 
 The helper journals each command that changes the run, in `journal.jsonl` and `journal.md` in the run directory. Journal each of your own actions as it happens, with `journal --run-dir {run dir} --type {type} --note {note}` and a `--subject` for each item ID, result ID, or `file:line` that it concerns:
 
-- `ruling`: each judgment that decides an output, such as a stage 0 conflict and the side that won, a personal-data result judged inside or outside the protected data, a merge group, and the reviewer's choice at the coverage checkpoint.
+- `ruling`: each judgment that decides an output, such as a stage 0 conflict and the side that won, a personal-data result judged inside or outside the protected data, a merge group, the reviewer's choice at the visibility checkpoint, and the reviewer's choice at the coverage checkpoint.
 - `notice-sent`: each notice of a notification trigger, as step 2 below sends it.
 - `notice-withdrawn`: a notice that a later stage shows to be mistaken, with the reason.
 - `client-notified`: each notice to the client that the reviewer reports having sent.
@@ -213,10 +223,10 @@ A notification trigger is each case that the brief's "Notification triggers" sec
 3. Journal the notice as `notice-sent`, with the location and the ID as subjects.
 4. Continue the run without waiting for a reply.
 
-Never write the value, in `notifications.md`, the notice, the chat, or any other output. The run waits for the reviewer only where this skill names a checkpoint: the preflight, stage 0, stage 3's coverage checkpoint, and stage 5.
+Never write the value, in `notifications.md`, the notice, the chat, or any other output. The run waits for the reviewer only where this skill names a checkpoint: the preflight, stage 0, stage 1's visibility checkpoint, stage 3's coverage checkpoint, and stage 5.
 
 ## Resume
 
-Parse the YAML block of `inputs.md`, in which a `termsKb` that an older run did not record is null, and read `run.json`, `map.md`, and `notifications.md`, or `stops.md` in a run that began before notification triggers replaced stops. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint; a stage 3 without one, in a review whose `run.json` has neither a `merge` nor a risk-based `readingDepth`, runs `coverage` and returns to the coverage checkpoint while `complete` is false; and a stage 5 without one resumes at its first step whose output does not exist, among the `queue` section of `run.json`, its `readingGuideInput` section, each recorded batch's guide, `recommendations.json`, the `challengeInput` section, and each recorded batch's challenge, then runs `queue` again, gives the reviewer the path of `queue.html` as stage 5 does, and waits for the dispositions. When `run.json` names an export whose directory no longer exists, report that the run cannot resume and that a new run is needed. The journal continues from the resumed command; never journal an earlier action that it does not contain.
+Parse the YAML block of `inputs.md`, in which a `termsKb` that an older run did not record is null and a `revealFlagged` that it did not record is false, and read `run.json`, `map.md`, and `notifications.md`, or `stops.md` in a run that began before notification triggers replaced stops. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint; a stage 1 without one, whose personal-data tool in `run.json` records `counts.visible` above 0, returns to the visibility checkpoint without running any stage 1 step again, reading the locations from the results in `baseline/personal-data.json` whose `detail` is `visible in show`; a stage 3 without one, in a review whose `run.json` has neither a `merge` nor a risk-based `readingDepth`, runs `coverage` and returns to the coverage checkpoint while `complete` is false; and a stage 5 without one resumes at its first step whose output does not exist, among the `queue` section of `run.json`, its `readingGuideInput` section, each recorded batch's guide, `recommendations.json`, the `challengeInput` section, and each recorded batch's challenge, then runs `queue` again, gives the reviewer the path of `queue.html` as stage 5 does, and waits for the dispositions. When `run.json` names an export whose directory no longer exists, report that the run cannot resume and that a new run is needed. The journal continues from the resumed command; never journal an earlier action that it does not contain.
 
 <!-- include: ../_partials/action-items.md / -->

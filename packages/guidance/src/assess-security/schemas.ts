@@ -12,7 +12,7 @@ import {
 } from './input-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 8;
+export const BRIEF_VERSION = 9;
 
 /** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */
 const BriefVersionSchema = z.union([
@@ -22,6 +22,7 @@ const BriefVersionSchema = z.union([
   z.literal(5),
   z.literal(6),
   z.literal(7),
+  z.literal(8),
   z.literal(BRIEF_VERSION),
 ]);
 
@@ -84,7 +85,7 @@ export const ToolRecordSchema = z.strictObject({
   status: z.enum(TOOL_STATUSES),
   reason: z.string().min(1).nullable(),
   detail: z.string().min(1).nullable(),
-  counts: z.strictObject({ results: CountSchema }),
+  counts: z.strictObject({ results: CountSchema, visible: CountSchema.optional() }),
   output: z.string().min(1).nullable(),
 });
 
@@ -334,6 +335,7 @@ export const RunRecordSchema = z.looseObject({
   stages: z.partialRecord(z.enum(STAGE_NUMBERS), StageTimesSchema),
   export: ExportRecordSchema.optional(),
   purpose: z.enum(PURPOSES).optional(),
+  revealFlagged: z.boolean().optional(),
   baseline: z.strictObject({ tools: z.array(ToolRecordSchema) }).optional(),
   readingDepth: ReadingDepthRecordSchema.optional(),
   coverage: CoverageRecordSchema.optional(),

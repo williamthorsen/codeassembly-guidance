@@ -3,17 +3,34 @@ import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
 import { readResults } from './dispose.ts';
-import { DIGIT_RUN, EMAIL } from './personal-data.ts';
+import { describeFlaggedValue, type FlaggedValueFacts } from './flagged-value.ts';
+import { DIGIT_RUN, EMAIL, IPV4_CANDIDATE, IPV6_CANDIDATE, isPublicAddress } from './personal-data.ts';
 import type { ExportRecord, RunRecord } from './schemas.ts';
 
 /** The number of lines that `show` prints when `--to` is not given. */
 export const DEFAULT_LINE_COUNT = 200;
 
+/** What a masked view states about a line that the gitleaks tree scan flags, without its values. */
+export interface FlaggedLineFacts {
+  rules: string[];
+  values: FlaggedValueFacts[];
+}
+
 /** One line of a masked view. */
 export interface MaskedLine {
   number: number;
   text: string;
+  flagged?: FlaggedLineFacts;
 }
+
+/** One line of a rendered source, before it is numbered. */
+export interface RenderedLine {
+  text: string;
+  flagged?: FlaggedLineFacts;
+}
+
+/** Per exported file, the gitleaks rule IDs that name each flagged line, sorted and without duplicates. */
+export type FlaggedLines = Map<string, Map<number, string[]>>;
 
 /** A range of lines of an exported file, masked by `maskSource`. */
 export interface MaskedView {
@@ -23,33 +40,37 @@ export interface MaskedView {
 }
 
 /**
- * Returns, per exported file, the lines that the saved gitleaks tree scan flags, whether or not a result was dismissed.
- * The map is empty when the run record does not contain any gitleaks results.
+ * Returns, per exported file, the lines that the saved gitleaks tree scan flags, whether or not a result was dismissed,
+ * with the rules that flag each. The map is empty when the run record does not contain any gitleaks results.
  */
-export function findFlaggedLines(runDir: string, record: RunRecord): Map<string, Set<number>> {
-  const flagged = new Map<string, Set<number>>();
+export function findFlaggedLines(runDir: string, record: RunRecord): FlaggedLines {
+  const flagged: FlaggedLines = new Map();
   const output = record.baseline?.tools.find((tool) => tool.name === 'gitleaks')?.output;
   if (output === undefined || output === null) return flagged;
   const { results } = readResults(path.join(runDir, output));
   for (const result of results) {
     if (result.detail !== 'tree' || result.file === null || result.startLine === null) continue;
-    const lines = flagged.get(result.file) ?? new Set<number>();
-    for (let line = result.startLine; line <= (result.endLine ?? result.startLine); line += 1) lines.add(line);
+    const lines = flagged.get(result.file) ?? new Map<number, string[]>();
+    for (let line = result.startLine; line <= (result.endLine ?? result.startLine); line += 1) {
+      lines.set(line, [...new Set([...(lines.get(line) ?? []), result.rule])].toSorted());
+    }
     flagged.set(result.file, lines);
   }
   return flagged;
 }
 
 /**
- * Reads lines `from` to `to` of an exported file and masks them, each flagged line whole. The file must be one of the
- * exported files, and not a symbolic link or a binary file. A range past the end of the file is clamped to it.
+ * Reads lines `from` to `to` of an exported file and masks them, each flagged line whole unless `revealFlagged` is set.
+ * The file must be one of the exported files, and not a symbolic link or a binary file. A range past the end of the
+ * file is clamped to it.
  */
 export function showMasked(
   exported: ExportRecord,
   file: string,
   from: number,
   to: number | undefined,
-  flagged: ReadonlyMap<string, ReadonlySet<number>> = new Map(),
+  flagged: FlaggedLines = new Map(),
+  revealFlagged = false,
 ): MaskedView {
   const relative = path.normalize(file);
   if (path.isAbsolute(relative) || relative.split(path.sep).includes('..')) {
@@ -66,29 +87,47 @@ export function showMasked(
   const content = readFileSync(absolute, 'utf8');
   if (content.includes('\0')) throw new CommandError('invalid-args', `--file names a binary file: ${relative}`);
 
-  const masked = maskSource(content, flagged.get(relative.split(path.sep).join('/')));
-  const last = Math.min(to ?? from + DEFAULT_LINE_COUNT - 1, masked.length);
-  const lines = masked.slice(from - 1, last).map((text, index) => ({ number: from + index, text }));
-  return { file: relative, totalLines: masked.length, lines };
+  const rendered = renderSource(content, flagged.get(relative.split(path.sep).join('/')), revealFlagged);
+  const last = Math.min(to ?? from + DEFAULT_LINE_COUNT - 1, rendered.length);
+  const lines = rendered.slice(from - 1, last).map((line, index) => ({ number: from + index, ...line }));
+  return { file: relative, totalLines: rendered.length, lines };
 }
 
 /**
  * Masks a source text line by line. Each line numbered in `flagged` becomes `«flagged:{length}»`. On the other lines,
  * each string literal's content becomes `«str:{length}»`. Outside a literal, the unquoted value assigned to a key whose
  * name suggests a secret becomes `«value:{length}»`, a URL's credentials and the credentials of a `-u` or `--user`
- * option `«userinfo»`, each token that looks generated `«token:{length}»`, each email `«email@{domain}»`, and each run
- * of seven or more digits `«digits:{count}»`. A literal opened by a backtick or a triple quote continues onto later
- * lines; a literal opened by a single or double quote ends at its line's end, so an apostrophe in prose masks the rest
- * of its line only.
+ * option `«userinfo»`, each token that looks generated `«token:{length}»`, each email `«email@{domain}»`, each public
+ * IP address `«ip»`, and each run of seven or more digits `«digits:{count}»`. A literal opened by a backtick or a
+ * triple quote continues onto later lines; a literal opened by a single or double quote ends at its line's end, so an
+ * apostrophe in prose masks the rest of its line only.
  */
 export function maskSource(content: string, flagged: ReadonlySet<number> = new Set()): string[] {
+  const rules = new Map([...flagged].map((line) => [line, []]));
+  return renderSource(content, rules).map(({ text }) => text);
+}
+
+/**
+ * Renders a source text as `maskSource` masks it, adding to each line that `flagged` names the rules that flag it and
+ * the facts of each value that the line's masking finds, or of the trimmed line when it finds none. With
+ * `revealFlagged`, a flagged line's text is its raw text.
+ */
+export function renderSource(
+  content: string,
+  flagged: ReadonlyMap<number, readonly string[]> = new Map(),
+  revealFlagged = false,
+): RenderedLine[] {
   const lines = content.split('\n');
   if (content.endsWith('\n')) lines.pop();
   let open: string | undefined;
   return lines.map((line, index) => {
-    const result = maskLine(line, open);
+    const rules = flagged.get(index + 1);
+    const fragments: string[] = [];
+    const result = maskLine(line, open, rules === undefined ? undefined : fragments);
     open = result.open;
-    return flagged.has(index + 1) ? `«flagged:${line.length}»` : result.text;
+    if (rules === undefined) return { text: result.text };
+    const values = (fragments.length > 0 ? fragments : [line.trim()]).map((value) => describeFlaggedValue(value));
+    return { text: revealFlagged ? line : `«flagged:${line.length}»`, flagged: { rules: [...rules], values } };
   });
 }
 
@@ -198,14 +237,23 @@ function maskLine(
   return { text: text + maskPlain(line.slice(plainStart), foundFragments), open: carried };
 }
 
+/**
+ * Returns `«ip»` for a public IP address, adding it to `foundFragments` when given, and any other candidate as it is.
+ */
+function maskAddress(candidate: string, foundFragments?: string[]): string {
+  if (!isPublicAddress(candidate)) return candidate;
+  foundFragments?.push(candidate);
+  return '«ip»';
+}
+
 /** Returns the mask of a literal's content, or nothing when the content is empty. */
 function maskLiteral(length: number): string {
   return length === 0 ? '' : `«str:${length}»`;
 }
 
 /**
- * Masks the secret-like values, emails, and long digit runs in text outside a literal, adding each masked fragment to
- * `foundFragments` when it is given.
+ * Masks the secret-like values, emails, public IP addresses, and long digit runs in text outside a literal, adding
+ * each masked fragment to `foundFragments` when it is given.
  */
 function maskPlain(text: string, foundFragments?: string[]): string {
   return text
@@ -230,6 +278,8 @@ function maskPlain(text: string, foundFragments?: string[]): string {
       foundFragments?.push(match);
       return `«email@${domain}»`;
     })
+    .replaceAll(IPV4_CANDIDATE, (candidate) => maskAddress(candidate, foundFragments))
+    .replaceAll(IPV6_CANDIDATE, (candidate) => maskAddress(candidate, foundFragments))
     .replaceAll(DIGIT_RUN, (run) => {
       const digits = run.replaceAll(/\D/g, '').length;
       if (digits < 7) return run;

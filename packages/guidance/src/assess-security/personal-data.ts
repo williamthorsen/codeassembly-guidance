@@ -13,6 +13,12 @@ export const DIGIT_RUN = /(?<![\w+])\+?(?:\(\d+\)|\d)(?:[\s.-]?(?:\(\d+\)|\d))*(
 /** An email address, whose first group is the domain. */
 export const EMAIL = /[\w.%+-]+@([a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,})/gi;
 
+/** A run that may be an IPv4 address, which `isPublicAddress` validates. */
+export const IPV4_CANDIDATE = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/g;
+
+/** A run that may be an IPv6 address, which `isPublicAddress` validates. */
+export const IPV6_CANDIDATE = /(?<![\w:])(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4}(?![\w:])/gi;
+
 export const PERSONAL_DATA_CLASSES = ['email', 'ip-address', 'payment-card', 'phone'] as const;
 
 export type PersonalDataClass = (typeof PERSONAL_DATA_CLASSES)[number];
@@ -80,6 +86,11 @@ export function parseClasses(values: readonly string[]): PersonalDataClass[] {
   });
 }
 
+/** Returns whether a candidate is a valid IP address outside the ranges that do not identify a person. */
+export function isPublicAddress(candidate: string): boolean {
+  return (isIPv4(candidate) || isIPv6(candidate)) && !isReservedAddress(candidate);
+}
+
 /** Returns the classes of personal data that `line` contains, in the order given. */
 export function findClasses(line: string, classes: readonly PersonalDataClass[]): PersonalDataClass[] {
   return classes.filter((dataClass) => DETECTORS[dataClass](line));
@@ -92,7 +103,10 @@ const PHONE_SHAPE = /^(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\d{2,4}[\s.-])\
 
 const DETECTORS: Readonly<Record<PersonalDataClass, (line: string) => boolean>> = {
   email: (line) => new RegExp(EMAIL.source, 'i').test(line),
-  'ip-address': (line) => [...findIpv4(line), ...findIpv6(line)].some((address) => !isReservedAddress(address)),
+  'ip-address': (line) =>
+    [...line.matchAll(IPV4_CANDIDATE), ...line.matchAll(IPV6_CANDIDATE)].some(([candidate]) =>
+      isPublicAddress(candidate),
+    ),
   'payment-card': (line) =>
     line.matchAll(/(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g).some((match) => {
       const digits = match[0].replaceAll(/\D/g, '');
@@ -104,24 +118,6 @@ const DETECTORS: Readonly<Record<PersonalDataClass, (line: string) => boolean>> 
       return digits >= 10 && digits <= 15 && PHONE_SHAPE.test(match[0]);
     }),
 };
-
-/** Returns the IPv4 addresses in `line`. */
-function findIpv4(line: string): string[] {
-  return line
-    .matchAll(/(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/g)
-    .map((match) => match[0])
-    .filter((candidate) => isIPv4(candidate))
-    .toArray();
-}
-
-/** Returns the IPv6 addresses in `line`. */
-function findIpv6(line: string): string[] {
-  return line
-    .matchAll(/(?<![\w:])(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4}(?![\w:])/gi)
-    .map((match) => match[0])
-    .filter((candidate) => isIPv6(candidate))
-    .toArray();
-}
 
 /**
  * Returns whether an address is in a range that does not identify a person: private, loopback, link-local,

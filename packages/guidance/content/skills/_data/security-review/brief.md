@@ -1,5 +1,5 @@
 ---
-version: 8
+version: 9
 ---
 
 # Security review procedure
@@ -16,6 +16,7 @@ A run records the version of this brief that it followed, from the frontmatter a
 - **Commit**: the commit that the review reads. The run records its SHA in the run record and in every finding.
 - **Tree**: the commit's tree, limited to the scope and exported with `git archive <sha> -- <scope paths>` into a directory of the run's own. Every stage reads this tree, never the working directory, which can contain uncommitted changes and ignored files such as env files.
 - **Engagement constraints**: the limits that the engagement's terms set on the review, from the agreement or from the notes that cite it: scope exclusions, category limits, data-egress rules (what may leave the machine, and to where), and the definition of the protected data (whose data, and which classes of it). A run without an engagement records that it has none, and its protected data is every item of personal data in the scope.
+- **Flagged lines**: whether a line that the secret scan flags reaches the agents in full. By default the agents see it masked, with facts that describe each value on it (its type prefix, its length, its entropy, and whether it matches a dummy pattern) and never the value. Only the engagement's data-egress rules allow the full line, because a live secret on it would then reach the model provider.
 - **Lenses**: a list of lens files, each named by its path relative to this brief. An entry may contain a `categories:` list of entry IDs that limits the pass to those entries; without one, the pass covers every entry of the lens. An entry that has a limit may add a `passing:` list of entry IDs that the lens records only when it sees a flaw of that entry while it reads for the limited ones, without searching for it.
 
   ```yaml
@@ -63,6 +64,8 @@ Run deterministic scanners locally, over the tree. Use the repository's own copy
 | Personal data       | A pattern pass for the classes of the protected data, reporting file and line |
 
 **Redaction.** Saved output never contains a matched secret, credential, or item of personal data. A tool that can print a matched value runs with its redaction option, such as gitleaks's `--redact`; for a tool that has none, such as semgrep with its matched lines, the run removes the matched text before saving the output. The personal-data pass records file, line, and class, and never the match.
+
+**Visible personal data.** The agents read the tree through a view that masks literals, secrets, and personal data. When an item of the protected data would stay visible in that view, the run halts before stage 2, names each item by file, line, and class, and the reviewer decides whether to start a new run that excludes those files, to continue, or to stop. Continuing sends the items to the model provider, so the run records the reviewer's choice.
 
 **Dependency audit.** The default audit runs offline in two steps: Fetch osv-scanner's offline database, then scan the lockfiles with networking off, so that the scan does not send any package name off the machine. The package manager's own audit, which sends the lockfile's package names and versions to the registry, is an option only where the engagement allows that egress.
 

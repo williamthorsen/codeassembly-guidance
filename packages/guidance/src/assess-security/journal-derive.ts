@@ -50,6 +50,7 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
         counts: { files: exportRecord.files.length },
         scopePaths: exportRecord.scope,
         excludedPaths: exportRecord.exclude,
+        revealFlagged: after.record.revealFlagged === true,
       }),
     ];
   },

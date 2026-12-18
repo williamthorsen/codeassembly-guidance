@@ -23,7 +23,7 @@ const ScannerDataSchema = z.strictObject({
   stage: StageSchema,
   name: z.string().min(1),
   version: z.string().min(1).nullable(),
-  counts: z.strictObject({ results: CountSchema }),
+  counts: z.strictObject({ results: CountSchema, visible: CountSchema.optional() }),
 });
 
 /** The note of an agent's entry, which `journal` checks for values before it appends the entry. */
@@ -151,6 +151,7 @@ const HELPER_EVENT_DATA = {
     counts: z.strictObject({ files: CountSchema }),
     scopePaths: z.array(z.string().min(1)),
     excludedPaths: z.array(z.string().min(1)),
+    revealFlagged: z.boolean().optional(),
   }),
 } as const;
 

@@ -8,6 +8,7 @@ import { runCli } from '../cli.ts';
 import { maskSource } from '../masked-view.ts';
 import { updateRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
+import { saveGitleaksResults } from '../test-utils/save-gitleaks-results.ts';
 
 const SECRET = 'x8f3k2Lm9QzR7tY1wE5uI0pA4sD6fG';
 
@@ -36,6 +37,8 @@ describe('maskSource', () => {
     ['a single-case token with digits', 'seed q7vn2kd9w3mx8pzr5tl1yb4hc6fj0sa2', 'seed «token:32»'],
     ['the credentials of a `-u` option', 'curl -u admin:hunter2 https://x.test', 'curl -u «userinfo» https://x.test'],
     ['the credentials of a `--user` option', 'curl --user=admin:hunter2 x.test', 'curl --user=«userinfo» x.test'],
+    ['a short public IPv4 address', 'resolver 8.8.8.8 port 53', 'resolver «ip» port 53'],
+    ['a public IPv6 address', 'host 2a00:1450:4001:82a::200e;', 'host «ip»;'],
   ])('masks %s', (_label, line, expected) => {
     expect(maskSource(line)).toEqual([expected]);
   });
@@ -45,6 +48,9 @@ describe('maskSource', () => {
     ['a long identifier without digits', 'const context = buildScanContextFromOptions(options);'],
     ['a lowercase path with digits', '// see packages/guidance/src/v2/assess-security-scanners'],
     ['a name that ends in `key` without a separator', 'monkey: banana'],
+    ['a loopback address', 'listen 127.0.0.1:8080'],
+    ['a private address', 'gateway 10.0.0.1'],
+    ['a time of day', 'at 12:30:45'],
   ])('leaves %s readable', (_label, line) => {
     expect(maskSource(line)).toEqual([line]);
   });
@@ -107,6 +113,54 @@ describe('show', () => {
     });
   });
 
+  it('describes each value of a flagged line by its facts, with the rules that flag it', () => {
+    const runDir = prepareRun(['plain = 1', `const key = "${SECRET}"; const other = "changeme";`].join('\n'));
+    saveGitleaksResults(runDir, [
+      { file: 'src/app.ts', startLine: 2, endLine: 2, detail: 'tree', rule: 'generic-api-key' },
+      { file: 'src/app.ts', startLine: 2, endLine: 2, detail: 'tree', rule: 'aws-access-token' },
+      { file: 'src/app.ts', startLine: 2, endLine: 2, detail: 'tree', rule: 'generic-api-key' },
+    ]);
+
+    const result = runCli(['show', '--run-dir', runDir, '--file', 'src/app.ts'], buildContext('/nowhere'));
+
+    expect(result).toMatchObject({
+      lines: [
+        { number: 1, text: 'plain = 1' },
+        {
+          number: 2,
+          text: expect.stringMatching(/^«flagged:\d+»$/),
+          flagged: {
+            rules: ['aws-access-token', 'generic-api-key'],
+            values: [
+              { length: SECRET.length, prefix: null, dummy: null },
+              { length: 8, prefix: null, dummy: 'changeme' },
+            ],
+          },
+        },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toContain(SECRET);
+  });
+
+  it('prints a flagged line raw when the run record reveals flagged lines, and renders the lines after it the same', () => {
+    const content = ['const t = `', SECRET, '`; const after = "masked";'].join('\n');
+    const masked = prepareRun(content);
+    const revealed = prepareRun(content);
+    for (const runDir of [masked, revealed]) {
+      saveGitleaksResults(runDir, [{ file: 'src/app.ts', startLine: 2, endLine: 2, detail: 'tree' }]);
+    }
+    updateRunRecord(revealed, (record) => ({ ...record, revealFlagged: true }));
+
+    const show = (runDir: string): unknown =>
+      runCli(['show', '--run-dir', runDir, '--file', 'src/app.ts'], buildContext('/nowhere'));
+
+    expect(show(revealed)).toMatchObject({
+      lines: [{ text: 'const t = `' }, { text: SECRET, flagged: { values: [{ length: SECRET.length }] } }, {}],
+    });
+    expect(show(masked)).toMatchObject({ lines: [{}, { text: `«flagged:${SECRET.length}»` }, {}] });
+    expect(readLine(show(revealed), 2)).toEqual(readLine(show(masked), 2));
+  });
+
   it('masks a literal opened above the requested range', () => {
     const runDir = prepareRun(['const t = `', SECRET, '`;'].join('\n'));
 
@@ -151,6 +205,13 @@ describe('show', () => {
 
 // region | Helpers
 
+/** Returns the text of the line at `index` of a `show` result. */
+function readLine(result: unknown, index: number): unknown {
+  const lines = typeof result === 'object' && result !== null && 'lines' in result ? result.lines : undefined;
+  if (!Array.isArray(lines)) throw new TypeError('the result has no lines');
+  return lines[index];
+}
+
 /** Returns the first and last line numbers of a `show` result and its line count. */
 function readLineNumbers(result: unknown): number[] {
   const lines = typeof result === 'object' && result !== null && 'lines' in result ? result.lines : undefined;
@@ -180,44 +241,6 @@ function prepareRun(content: string): string {
     },
   }));
   return runDir;
-}
-
-/** Saves gitleaks results with the given locations and records them in the run record's baseline. */
-function saveGitleaksResults(
-  runDir: string,
-  locations: { file: string; startLine: number; endLine: number; detail: string | null }[],
-): void {
-  const results = locations.map((location, index) => ({
-    id: `gitleaks-${String(index + 1).padStart(2, '0')}`,
-    tool: 'gitleaks',
-    rule: 'generic-api-key',
-    commit: null,
-    reference: null,
-    severity: null,
-    disposition: 'lead',
-    reason: null,
-    ...location,
-  }));
-  mkdirSync(path.join(runDir, 'baseline'), { recursive: true });
-  writeFileSync(path.join(runDir, 'baseline', 'gitleaks.json'), JSON.stringify({ tool: 'gitleaks', results }));
-  updateRunRecord(runDir, (record) => ({
-    ...record,
-    baseline: {
-      tools: [
-        {
-          name: 'gitleaks',
-          version: '8.0.0',
-          route: 'local',
-          commands: ['gitleaks dir'],
-          status: 'ran',
-          reason: null,
-          detail: null,
-          counts: { results: results.length },
-          output: 'baseline/gitleaks.json',
-        },
-      ],
-    },
-  }));
 }
 
 // endregion | Helpers
