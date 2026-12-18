@@ -20,6 +20,7 @@ import { CommandError } from './command-error.ts';
 import { runCoverage, runMerge, runReadingDepth, runRefuterInput } from './data-commands.ts';
 import { disposeLead } from './dispose.ts';
 import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
+import { FILE_KINDS } from './file-kinds.ts';
 import {
   type ParsedFlags,
   parseFlags,
@@ -30,7 +31,6 @@ import {
   readRequired,
   readSingle,
 } from './flags.ts';
-import { INPUT_KINDS } from './input-schemas.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
 import { runPreflight } from './preflight.ts';
@@ -254,7 +254,7 @@ function runPreflightCommand(flags: ParsedFlags, context: CommandContext): Comma
 /** Prints the JSON Schema of the `--kind` file. */
 function runSchema(flags: ParsedFlags): CommandResult {
   const kind = parseKind(readRequired(flags, 'kind'));
-  return { ok: true, kind, schema: z.toJSONSchema(INPUT_KINDS[kind]) };
+  return { ok: true, kind, schema: z.toJSONSchema(FILE_KINDS[kind]) };
 }
 
 /** Prints a range of lines of an exported file with its literals, secrets, and personal data masked. */
@@ -298,7 +298,7 @@ function runValidate(flags: ParsedFlags, context: CommandContext): CommandResult
   if (batch !== undefined) {
     throw new CommandError('invalid-args', '--batch applies to --kind challenge and --kind reading-guide only');
   }
-  readInput(file, INPUT_KINDS[kind]);
+  readInput(file, FILE_KINDS[kind]);
   return { ok: true, kind, file };
 }
 
