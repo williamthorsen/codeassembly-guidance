@@ -1,46 +1,161 @@
-/** The reviewer's view of the stage 5 queue: `queue.md`, and the sensitive files that the skill's halt names. */
+/**
+ * The reviewer's view of the stage 5 queue: the model that `queue.md` and `queue.html` share, its Markdown rendering,
+ * and the sensitive files that the skill's halt names.
+ */
 import type { ChallengeItem, Guide } from './input-schemas.ts';
 import { formatEntry, formatLocation, formatSeverity, renderTable } from './markdown.ts';
-import { queuesUnreadFiles } from './queue.ts';
-import type { QueueFile, QueueRow, QueueRowType, RulingReason } from './schemas.ts';
+import { decideRuling, queuesUnreadFiles } from './queue.ts';
+import type { QueueFile, QueueRow, RulingReason } from './schemas.ts';
 
-/** The order of the sections of `queue.md`: the findings, then the code to read, then the bookkeeping rows. */
-const SECTION_ORDER: readonly QueueRowType[] = [
-  'finding',
-  'sensitive-code',
-  'dismissed-lead',
-  'untraced-flow',
-  'coverage',
-];
+/** The row types that the view collapses into one line each: the findings without a ruling and the bookkeeping. */
+export type ClassType = 'finding' | 'dismissed-lead' | 'untraced-flow' | 'coverage';
 
-/** The heading of each row type's section of `queue.md`. */
-const SECTION_TITLES: Readonly<Record<QueueRowType, string>> = {
-  finding: 'Findings',
+export type FindingRow = Extract<QueueRow, { type: 'finding' }>;
+export type SensitiveRow = Extract<QueueRow, { type: 'sensitive-code' }>;
+
+/** The name of each collapsed class. */
+export const CLASS_TITLES: Readonly<Record<ClassType, string>> = {
+  finding: 'Other findings',
   'dismissed-lead': 'Dismissed leads',
   'untraced-flow': 'Untraced flows',
-  'sensitive-code': 'Sensitive code',
-  coverage: 'Coverage',
+  coverage: 'Unread files',
 };
 
-/** The paragraph that opens each section of `queue.md`: why its rows are queued and what each disposition attests. */
-const SECTION_GUIDES: Readonly<Record<QueueRowType, string>> = {
+/** The line under each collapsed class: what its rows are, and what `confirmed` and `rejected` record for one. */
+export const CLASS_GUIDES: Readonly<Record<ClassType, string>> = {
   finding:
-    'Each finding is queued because no finding is final before a person confirms it. The findings that need a ruling come first: Each has a lens or recommended severity of high or critical, no recommendation, or a challenger who disagrees with the recommendation. `confirmed` makes a finding final at its one lens severity, `changed` makes it final at the severity that the disposition states, and `rejected` drops it from the findings.',
-  'sensitive-code':
-    "Each file below handles authentication, sessions, authorization, cryptography, or secrets. It is queued so that a person reads the code on which the review's all-clear rests, whether or not a lens reported anything in it; the files without findings come first. The run does not recommend a disposition for this code, and accepting the queue as recommended does not dispose of it: Each row takes a disposition by its ID. `confirmed` attests that the reviewer read the row's files, and `rejected` records that they still need a review.",
+    'Findings that do not need a ruling. `confirmed` keeps one at its lens severity, `changed` sets the stated severity, and `rejected` drops it.',
   'dismissed-lead':
-    'Each scanner result that the run dismissed is queued so that a person checks the reason. `confirmed` keeps it dismissed, and `rejected` reinstates it as a lead.',
+    'Scanner results that the run dismissed. `confirmed` keeps one dismissed, and `rejected` reinstates it as a lead.',
   'untraced-flow':
-    "Each flow is queued because a lens's trace stopped there, and a finding or an all-clear may rest on what lies beyond it. `confirmed` accepts it untraced, and `rejected` records that it needs a trace.",
+    "Flows at which a lens's trace stopped. `confirmed` accepts one untraced, and `rejected` records that it needs a trace.",
   coverage:
-    'Each group of files is queued because the run did not read it. `confirmed` accepts the files unread, and `rejected` records that they need reading.',
+    'Groups of files that the run did not read. `confirmed` accepts a group unread, and `rejected` records that it needs reading.',
 };
+
+/** The line under the findings that need a ruling. */
+export const RULING_GUIDE =
+  '`confirmed` keeps a finding at its one lens severity, `changed` sets the stated severity, and `rejected` drops it.';
+
+/** The line under the sensitive code. */
+export const SENSITIVE_GUIDE =
+  'Code on which the all-clear rests. "As recommended" does not dispose of it: `confirmed` attests that the row\'s files were read, and `rejected` records that they still need a review.';
+
+/** How the reviewer replies, stated once under the header. */
+export const REPLY_GUIDE =
+  'Reply with each override by row ID, such as `M03 rejected: {reason}` or `M04 changed to L2×I3: {reason}`. Every row not named takes its recommendation, and each sensitive-code row takes its own, such as `C01 confirmed`.';
+
+/** The disposition that a row's recommendation sets, or `none` for a row without one. */
+export type TallyKey = 'confirmed' | 'changed' | 'rejected' | 'none';
+
+/** One class of rows that the view collapses: every row, the count per recommended disposition, and the exceptions. */
+export interface QueueClass {
+  type: ClassType;
+  rows: QueueRow[];
+  tally: Array<{ disposition: TallyKey; count: number }>;
+  /** The rows whose recommendation is not `confirmed`, or which lack one. */
+  exceptions: QueueRow[];
+}
+
+/** The queue in the order in which the reviewer reads it. */
+export interface QueueView {
+  commit: string;
+  briefVersion: number;
+  purpose: QueueFile['purpose'];
+  readingDepth: QueueFile['readingDepth'];
+  rowCount: number;
+  /** The findings that need a ruling, in row order, each with the reasons. */
+  rulings: Array<{ row: FindingRow; reasons: RulingReason[] }>;
+  sensitive: SensitiveRow[];
+  /** The collapsed classes, in the order other findings, dismissed leads, untraced flows, unread files. */
+  classes: QueueClass[];
+}
 
 /** One file of the sensitive-code rows, with the rows whose paths cover it and the items located in it. */
 export interface SensitiveFile {
   file: string;
   rows: string[];
   items: string[];
+}
+
+/**
+ * Builds the reviewer's view of a queue: the findings that need a ruling, then the sensitive code, then one class per
+ * remaining kind of row. A queue written before rulings were recorded takes each finding's ruling from `decideRuling`.
+ */
+export function buildQueueView(queue: QueueFile): QueueView {
+  const findings = queue.rows.filter((row) => row.type === 'finding');
+  const withReasons = findings.map((row) => ({ row, ...readRuling(row) }));
+  const classTypes: ClassType[] = ['finding', 'dismissed-lead', 'untraced-flow'];
+  if (queuesUnreadFiles(queue.purpose, queue.readingDepth?.depth)) classTypes.push('coverage');
+  return {
+    commit: queue.commit,
+    briefVersion: queue.briefVersion,
+    purpose: queue.purpose,
+    readingDepth: queue.readingDepth,
+    rowCount: queue.rows.length,
+    rulings: withReasons.filter(({ needed }) => needed).map(({ row, reasons }) => ({ row, reasons })),
+    sensitive: queue.rows.filter((row) => row.type === 'sensitive-code'),
+    classes: classTypes.map((type) =>
+      buildClass(
+        type,
+        type === 'finding'
+          ? withReasons.filter(({ needed }) => !needed).map(({ row }) => row)
+          : queue.rows.filter((row) => row.type === type),
+      ),
+    ),
+  };
+}
+
+/**
+ * Formats a challenge as `agree: {argument}`, or as `disagrees, would be {disposition}: {argument}`, followed by the
+ * evidence that the challenger read, or `—` before the challenge step.
+ */
+export function formatChallenge(challenge: Omit<ChallengeItem, 'row'> | null | undefined): string {
+  if (challenge === null || challenge === undefined) return '—';
+  const { verdict, disposition, likelihood, impact, condition, argument, evidence } = challenge;
+  const evidenceList = ` (${evidence.join(', ')})`;
+  if (verdict === 'agree' || disposition === undefined) return `agrees: ${argument}${evidenceList}`;
+  return `disagrees, would be ${formatEntry({ disposition, likelihood, impact, condition, reason: argument })}${evidenceList}`;
+}
+
+/** Formats a finding's confidence, noting a finding seen in passing. */
+export function formatConfidence({ item }: FindingRow): string {
+  return item.seenInPassing ? `${item.confidence}, seen in passing` : item.confidence;
+}
+
+/** Formats a recorded reading depth for the queue's header, as `, reading depth: {depth} ({reason})`. */
+export function formatDepth(readingDepth: QueueFile['readingDepth']): string {
+  return readingDepth === undefined ? '' : `, reading depth: ${readingDepth.depth} (${readingDepth.reason})`;
+}
+
+/** Formats a finding's lens severities, separated by semicolons. */
+export function formatLensSeverities({ item }: FindingRow): string {
+  return item.severities.map((severity) => formatSeverity(severity)).join('; ');
+}
+
+/** Formats a line range as `L{start}–{end}`, or `L{start}` for a single line. */
+export function formatRange(startLine: number, endLine: number): string {
+  return startLine === endLine ? `L${startLine}` : `L${startLine}–${endLine}`;
+}
+
+/** Formats the refuter's verdict as `{verdict} at {severity}: {argument}`, marking an argument made from memory. */
+export function formatRefutation({ refutation }: FindingRow): string {
+  const memory = refutation.fromMemory ? ' (from memory)' : '';
+  return `${refutation.verdict} at ${formatSeverity(refutation.severity)}: ${refutation.argument}${memory}`;
+}
+
+/** Formats a class's collapsed line as `{count}: {n} {disposition}, …`, or `none` for an empty class. */
+export function formatTally({ rows, tally }: QueueClass): string {
+  if (rows.length === 0) return 'none';
+  const parts = tally.map(({ disposition, count }) =>
+    disposition === 'none' ? `${count} without a recommendation` : `${count} ${disposition}`,
+  );
+  return `${rows.length}: ${parts.join(', ')}`;
+}
+
+/** Returns a sensitive-code row's files with their items, reports, and guides, those without findings first. */
+export function listRowFiles(row: SensitiveRow): NonNullable<SensitiveRow['byFile']> {
+  return orderWithoutFindingsFirst(readByFile(row));
 }
 
 /**
@@ -60,57 +175,74 @@ export function listSensitiveFiles(rows: readonly QueueRow[]): SensitiveFile[] {
   return orderWithoutFindingsFirst(byPath.values().toArray());
 }
 
-/** Renders the queue as Markdown: a header, then one section per row type with the fields that the brief lists. */
+/** Returns a row's location as `file:line`, or `—` for a row without one. */
+export function locateRow(row: QueueRow): string {
+  switch (row.type) {
+    case 'finding':
+      return formatLocation(row.item.file, row.item.startLine, row.item.endLine);
+    case 'dismissed-lead':
+      return formatLocation(row.file, row.startLine);
+    case 'untraced-flow':
+      return formatLocation(row.flow.file, row.flow.line);
+    case 'sensitive-code':
+      return row.path;
+    case 'coverage':
+      return row.directory;
+  }
+}
+
+/** Renders the queue as Markdown, in the view's order, with every collapsed row listed at the end. */
 export function renderQueue(queue: QueueFile): string {
-  const queuesUnread = queuesUnreadFiles(queue.purpose, queue.readingDepth?.depth);
-  const types = SECTION_ORDER.filter((type) => type !== 'coverage' || queuesUnread);
-  const sections = types.map((type) => {
-    const rows = queue.rows.filter((row) => row.type === type);
-    return `## ${SECTION_TITLES[type]}\n\n${SECTION_GUIDES[type]}\n\n${renderSection(rows)}`;
-  });
-  const depth = queue.readingDepth === undefined ? '' : formatDepth(queue.readingDepth);
-  const header = `Commit \`${queue.commit}\`, brief version ${queue.briefVersion}, purpose: ${queue.purpose}${depth}. ${queue.rows.length} rows, each awaiting a person's disposition.`;
-  return `# Review queue\n\n${header}\n\n${sections.join('\n\n')}\n`;
+  const view = buildQueueView(queue);
+  const header = `Commit \`${view.commit}\`, brief version ${view.briefVersion}, purpose: ${view.purpose}${formatDepth(view.readingDepth)}. ${view.rowCount} rows.`;
+  const rulings =
+    view.rulings.length === 0
+      ? 'None.'
+      : view.rulings.map(({ row, reasons }) => renderRulingFinding(row, reasons)).join('\n\n');
+  const sensitive =
+    view.sensitive.length === 0 ? 'None.' : view.sensitive.map((row) => renderSensitiveRow(row)).join('\n\n');
+  const collapsed = view.classes.map((queueClass) => renderClassLine(queueClass)).join('\n');
+  const appendix = view.classes
+    .filter(({ rows }) => rows.length > 0)
+    .map((queueClass) => `### ${CLASS_TITLES[queueClass.type]}\n\n${renderClassTable(queueClass)}`);
+  return [
+    '# Review queue',
+    header,
+    REPLY_GUIDE,
+    '## Findings that need a ruling',
+    RULING_GUIDE,
+    rulings,
+    '## Sensitive code to read',
+    SENSITIVE_GUIDE,
+    sensitive,
+    '## Other rows',
+    collapsed,
+    ...(appendix.length === 0 ? [] : ['## All other rows', ...appendix]),
+  ]
+    .join('\n\n')
+    .concat('\n');
 }
 
 // region | Helpers
 
-/**
- * Formats a challenge as `agree: {argument}`, or as `disagree, would be {disposition}: {argument}`, followed by the
- * evidence that the challenger read.
- */
-function formatChallenge(challenge: Omit<ChallengeItem, 'row'> | null | undefined): string {
-  if (challenge === null || challenge === undefined) return '—';
-  const { verdict, disposition, likelihood, impact, condition, argument, evidence } = challenge;
-  const evidenceList = ` (${evidence.join(', ')})`;
-  if (verdict === 'agree' || disposition === undefined) return `agree: ${argument}${evidenceList}`;
-  return `disagree, would be ${formatEntry({ disposition, likelihood, impact, condition, reason: argument })}${evidenceList}`;
+/** Groups a class's rows by recommended disposition, the most frequent first, and picks out its exceptions. */
+function buildClass(type: ClassType, rows: QueueRow[]): QueueClass {
+  const counts = new Map<TallyKey, number>();
+  for (const row of rows) {
+    const key = readTallyKey(row);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const tally = counts
+    .entries()
+    .map(([disposition, count]) => ({ disposition, count }))
+    .toArray()
+    .toSorted((left, right) => right.count - left.count);
+  return { type, rows, tally, exceptions: rows.filter((row) => readTallyKey(row) !== 'confirmed') };
 }
 
-/** Formats a recorded reading depth for the queue's header, as `, reading depth: {depth} ({reason})`. */
-function formatDepth({ depth, reason }: NonNullable<QueueFile['readingDepth']>): string {
-  return `, reading depth: ${depth} (${reason})`;
-}
-
-/** Formats a line range as `L{start}–{end}`, or `L{start}` for a single line. */
-function formatRange(startLine: number, endLine: number): string {
-  return startLine === endLine ? `L${startLine}` : `L${startLine}–${endLine}`;
-}
-
-/** Formats whether a finding needs a ruling as `yes: {reasons}` or `no`, or `—` for a queue without the record. */
-function formatRuling(ruling: { needed: boolean; reasons: readonly RulingReason[] } | undefined): string {
-  if (ruling === undefined) return '—';
-  return ruling.needed ? `yes: ${ruling.reasons.join(', ')}` : 'no';
-}
-
-/** Returns whether a row is a finding that needs the reviewer's ruling. */
-function isRulingNeeded(row: QueueRow): boolean {
-  return row.type === 'finding' && row.ruling?.needed === true;
-}
-
-/** Orders the findings that need a ruling ahead of the rest, keeping the order within each group. */
-function orderByRuling(rows: readonly QueueRow[]): QueueRow[] {
-  return [...rows.filter((row) => isRulingNeeded(row)), ...rows.filter((row) => !isRulingNeeded(row))];
+/** Folds a value's line breaks into spaces, so that it stays on its list item. */
+function foldLines(text: string): string {
+  return text.replaceAll(/\s*\n\s*/g, ' ');
 }
 
 /** Orders files without findings ahead of those with findings, keeping the order within each group. */
@@ -119,60 +251,38 @@ function orderWithoutFindingsFirst<T extends { items: readonly string[] }>(files
 }
 
 /** Returns a sensitive-code row's files with their items and reports; a queue from an earlier helper lacks them. */
-function readByFile(row: Extract<QueueRow, { type: 'sensitive-code' }>): NonNullable<typeof row.byFile> {
+function readByFile(row: SensitiveRow): NonNullable<SensitiveRow['byFile']> {
   return row.byFile ?? row.files.map((file) => ({ file, items: [], reports: [] }));
 }
 
-/** Renders one file's reading guide: its purpose, then its decisions and the checks on which other files rely. */
-function renderGuide(file: string, guide: Guide): string {
-  const decisions = guide.decisions.map(
-    ({ startLine, endLine, why }) => `- Decision, ${formatRange(startLine, endLine)}: ${why}`,
-  );
-  const reliedOn = guide.reliedOnBy.map(
-    ({ startLine, endLine, check, items }) =>
-      `- Relied on by ${items.join(', ')}, ${formatRange(startLine, endLine)}: ${check}`,
-  );
-  return [`**\`${file}\`**: ${guide.purpose}`, ...decisions, ...reliedOn].join('\n');
+/** Returns a finding's recorded ruling, or decides it for a queue written before rulings were recorded. */
+function readRuling(row: FindingRow): { needed: boolean; reasons: RulingReason[] } {
+  return row.ruling ?? decideRuling(row.item, row.recommendation, row.challenge ?? null);
 }
 
-/** Renders the table of one section, whose rows all have one type. */
-function renderSection(rows: readonly QueueRow[]): string {
-  const [first] = rows;
-  switch (first?.type) {
+/** Returns the disposition that a row's recommendation sets, or `none`. */
+function readTallyKey(row: QueueRow): TallyKey {
+  return row.recommendation?.disposition ?? 'none';
+}
+
+/** Renders a class as one list line: its title, its tally, and its exceptions. */
+function renderClassLine(queueClass: QueueClass): string {
+  const exceptions = queueClass.exceptions.map((row) => `${row.id} (${readTallyKey(row)})`).join(', ');
+  const exceptionText = exceptions === '' ? '' : `. Exceptions: ${exceptions}`;
+  return `- **${CLASS_TITLES[queueClass.type]}**: ${formatTally(queueClass)}${exceptionText}. ${CLASS_GUIDES[queueClass.type]}`;
+}
+
+/** Renders the table of every row of one class. */
+function renderClassTable({ type, rows }: QueueClass): string {
+  switch (type) {
     case 'finding':
       return renderTable(
-        [
-          'Row',
-          'Needs a ruling',
-          'Label',
-          'Location',
-          'Flaw',
-          'Lens severity',
-          'Confidence',
-          'Refuter',
-          "Refuter's argument",
-          'Recommendation',
-          'Challenge',
-        ],
-        orderByRuling(rows).flatMap((row) => {
-          if (row.type !== 'finding') return [];
-          const { item, refutation } = row;
-          return [
-            [
-              row.id,
-              formatRuling(row.ruling),
-              item.label,
-              formatLocation(item.file, item.startLine, item.endLine),
-              item.flaw,
-              item.severities.map((severity) => formatSeverity(severity)).join('; '),
-              item.seenInPassing ? `${item.confidence}, seen in passing` : item.confidence,
-              `${refutation.verdict}: ${formatSeverity(refutation.severity)}`,
-              refutation.fromMemory ? `${refutation.argument} (from memory)` : refutation.argument,
-              formatEntry(row.recommendation),
-              formatChallenge(row.challenge),
-            ],
-          ];
-        }),
+        ['Row', 'Label', 'Location', 'Lens severity', 'Recommendation'],
+        rows.flatMap((row) =>
+          row.type === 'finding'
+            ? [[row.id, row.item.label, locateRow(row), formatLensSeverities(row), formatEntry(row.recommendation)]]
+            : [],
+        ),
       );
     case 'dismissed-lead':
       return renderTable(
@@ -184,7 +294,7 @@ function renderSection(rows: readonly QueueRow[]): string {
                   row.id,
                   row.tool,
                   row.reference === null ? row.rule : `${row.rule} (${row.reference})`,
-                  formatLocation(row.file, row.startLine),
+                  locateRow(row),
                   row.reason,
                   formatEntry(row.recommendation),
                 ],
@@ -200,7 +310,7 @@ function renderSection(rows: readonly QueueRow[]): string {
             ? [
                 [
                   row.id,
-                  formatLocation(row.flow.file, row.flow.line),
+                  locateRow(row),
                   row.flow.description,
                   row.flow.items.join(', ') || '—',
                   row.flow.closableByRead ? 'yes' : 'no',
@@ -210,8 +320,6 @@ function renderSection(rows: readonly QueueRow[]): string {
             : [],
         ),
       );
-    case 'sensitive-code':
-      return rows.flatMap((row) => (row.type === 'sensitive-code' ? renderSensitiveRow(row) : [])).join('\n\n');
     case 'coverage':
       return renderTable(
         ['Row', 'Directory', 'Unread files', 'Reason', 'Recommendation'],
@@ -221,18 +329,44 @@ function renderSection(rows: readonly QueueRow[]): string {
             : [],
         ),
       );
-    case undefined:
-      return 'None.';
   }
+}
+
+/** Renders one file's reading guide: its purpose, then its decisions and the checks on which other files rely. */
+function renderGuide(file: string, guide: Guide): string {
+  const decisions = guide.decisions.map(
+    ({ startLine, endLine, why }) => `- Decision, ${formatRange(startLine, endLine)}: ${why}`,
+  );
+  const reliedOn = guide.reliedOnBy.map(
+    ({ startLine, endLine, check, items }) =>
+      `- Relied on by ${items.join(', ')}, ${formatRange(startLine, endLine)}: ${check}`,
+  );
+  return [`**\`${file}\`**: ${guide.purpose}`, ...decisions, ...reliedOn].join('\n');
+}
+
+/** Renders one finding that needs a ruling as a heading and a list of its fields. */
+function renderRulingFinding(row: FindingRow, reasons: readonly RulingReason[]): string {
+  const fields = [
+    ['Needs a ruling', reasons.join(', ')],
+    ['Location', locateRow(row)],
+    ['Flaw', row.item.flaw],
+    ['Lens severity', formatLensSeverities(row)],
+    ['Confidence', formatConfidence(row)],
+    ['Refuter', formatRefutation(row)],
+    ['Recommendation', formatEntry(row.recommendation)],
+    ['Challenge', formatChallenge(row.challenge)],
+  ];
+  const list = fields.map(([label, value]) => `- ${label}: ${foldLines(value ?? '')}`).join('\n');
+  return `### ${row.id}: ${foldLines(row.item.label)}\n\n${list}`;
 }
 
 /**
  * Renders one sensitive-code row: a heading, its reading note, its files, and each file's reading guide, the files
  * without findings first.
  */
-function renderSensitiveRow(row: Extract<QueueRow, { type: 'sensitive-code' }>): string {
+function renderSensitiveRow(row: SensitiveRow): string {
   const note = row.reading ?? '—';
-  const files = orderWithoutFindingsFirst(readByFile(row));
+  const files = listRowFiles(row);
   const table = renderTable(
     ['File', 'Findings', 'Read by'],
     files.map(({ file, items, reports }) => [file, items.join(', ') || '—', reports.join(', ') || 'no lens report']),

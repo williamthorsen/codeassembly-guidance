@@ -84,10 +84,16 @@ describe('queue', () => {
 
     const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
     expect(markdown).toContain(
-      '| M02 | no | OWASP Top 10:2025 A05 | app/db.ts:3 | The handler returns any account without checking its owner. | medium (L1×I3) | high | disputed: low (L1×I2) | The query is parameterized \\| escaped. (from memory) | rejected: The refuter is right. | — |',
+      [
+        '- Lens severity: critical (L3×I3); high (L2×I3), when the victim is an admin',
+        '- Confidence: medium',
+        '- Refuter: upheld at high (L2×I3), when the victim is an admin: No owner check.',
+        '- Recommendation: changed to critical (L3×I3): Any user.',
+        '- Challenge: —',
+      ].join('\n'),
     );
     expect(markdown).toContain(
-      '| critical (L3×I3); high (L2×I3), when the victim is an admin | medium | upheld: high (L2×I3), when the victim is an admin | No owner check. | changed to critical (L3×I3): Any user. |',
+      '| M02 | OWASP Top 10:2025 A05 | app/db.ts:3 | medium (L1×I3) | rejected: The refuter is right. |',
     );
     expect(markdown).toContain(
       '| semgrep-01 | semgrep | rule | app/server.ts:1 | top10: The input is a constant. | — |',
@@ -100,22 +106,32 @@ describe('queue', () => {
     expect(readRunRecord(runDir).queue?.recommendations).toBe('recommendations.json');
   });
 
-  it('puts the sensitive code after the findings, and opens every section with why its rows are queued', () => {
-    const runDir = buildReviewedRun();
-
-    runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+  it('leads with the findings that need a ruling, then the sensitive code, then one line per other class', () => {
+    const runDir = buildRecommendedRun();
 
     const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
+
     const headings = markdown
-      .matchAll(/^## (.+)$/gm)
+      .matchAll(/^#{2,3} (.+)$/gm)
       .map(([, heading]) => heading)
       .toArray();
-    expect(headings).toEqual(['Findings', 'Sensitive code', 'Dismissed leads', 'Untraced flows', 'Coverage']);
-    for (const section of markdown.split(/^## /m).slice(1)) {
-      expect(section.split('\n\n', 2)[1]).toMatch(/^Each .+ is queued .+`confirmed` .+`rejected` /);
-    }
-    expect(markdown).toContain('accepting the queue as recommended does not dispose of it');
-    expect(markdown).toContain("`confirmed` attests that the reviewer read the row's files");
+    expect(headings).toEqual([
+      'Findings that need a ruling',
+      'M01: Supplementary S07',
+      'M03: OWASP Top 10:2025 A01',
+      'Sensitive code to read',
+      'C01: app/auth',
+      'Other rows',
+      'All other rows',
+      'Other findings',
+      'Dismissed leads',
+      'Untraced flows',
+      'Unread files',
+    ]);
+    expect(markdown).toContain('Every row not named takes its recommendation');
+    expect(markdown).toContain('"As recommended" does not dispose of it');
+    expect(markdown).toContain('- **Other findings**: 1: 1 rejected. Exceptions: M02 (rejected). Findings that');
+    expect(markdown).toContain('- **Dismissed leads**: 1: 1 without a recommendation. Exceptions: semgrep-01 (none).');
   });
 
   it('lists each sensitive file once, those without findings first, in queue.md and the result', () => {
@@ -156,7 +172,7 @@ describe('queue', () => {
       error: 'invalid-args',
     });
     expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true, counts: { coverage: 0 } });
-    expect(readFileSync(path.join(runDir, 'queue.md'), 'utf8')).not.toContain('## Coverage');
+    expect(readFileSync(path.join(runDir, 'queue.md'), 'utf8')).not.toContain('Unread files');
   });
 
   it('refuses a review at full depth whose recorded coverage is incomplete', () => {
@@ -187,7 +203,7 @@ describe('queue', () => {
       });
       const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
       expect(markdown).toContain('purpose: review, reading depth: risk-based (Out of time.).');
-      expect(markdown).toContain('## Coverage\n');
+      expect(markdown).toContain('### Unread files\n');
     });
 
     it('queues no coverage rows when coverage is complete, and still states the depth', () => {
@@ -331,8 +347,10 @@ describe('queue with challenges', () => {
       ruling: { needed: true, reasons: ['challenged'] },
     });
     const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
-    expect(markdown).toContain('| M02 | yes: challenged |');
-    expect(markdown).toContain('| disagree, would be confirmed: The query is concatenated. (app/db.ts:3) |');
+    expect(markdown).toContain('### M02: OWASP Top 10:2025 A05\n\n- Needs a ruling: challenged\n');
+    expect(markdown).toContain(
+      '- Challenge: disagrees, would be confirmed: The query is concatenated. (app/db.ts:3)\n',
+    );
   });
 
   it('refuses a recorded batch without its challenge', () => {
@@ -368,7 +386,9 @@ describe('queue with challenges', () => {
 
     const parsed = QueueFileSchema.parse(earlier);
 
-    expect(renderQueue(parsed)).toContain('| M02 | — | OWASP Top 10:2025 A05 |');
+    const markdown = renderQueue(parsed);
+    expect(markdown).toContain('### M01: Supplementary S07\n\n- Needs a ruling: severity\n');
+    expect(markdown).toContain('| M02 | OWASP Top 10:2025 A05 | app/db.ts:3 |');
   });
 });
 
