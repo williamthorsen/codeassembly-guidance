@@ -35,6 +35,14 @@ const GitleaksFindingSchema = z.object({
 
 const GitleaksReportSchema = z.array(GitleaksFindingSchema);
 
+/**
+ * Keeps the user's global and system git config away from the history scan on a host route. gitleaks parses the
+ * output of its own `git log -p`, which a global `format.pretty` reformats so that every hit loses its commit. The
+ * image route does not take it, because the image's global config supplies the `safe.directory` that a mounted
+ * repository needs.
+ */
+const HERMETIC_GIT_ENV: Readonly<Record<string, string>> = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+
 /** The secret scan: gitleaks over the exported tree and over the repository's history, with `--redact`. */
 export const gitleaksScanner: Scanner = {
   checkApplies: () => {},
@@ -57,7 +65,7 @@ export const gitleaksScanner: Scanner = {
 /**
  * Projects a gitleaks report into findings. A tree finding's path, in its location and its reference, is made
  * relative to the tree; a history finding outside the scope is marked out of scope, and one whose commit gitleaks left
- * empty takes the commit that introduced its lines.
+ * empty keeps a null commit with the reason.
  */
 export function projectGitleaks(report: unknown, scan: 'history' | 'tree', context: ScanContext): ScanFinding[] {
   const parsed = GitleaksReportSchema.parse(report);
@@ -73,12 +81,11 @@ export function projectGitleaks(report: unknown, scan: 'history' | 'tree', conte
     });
     if (scan === 'tree') return { ...base, detail: 'tree' };
 
-    const commit = hit.Commit === '' ? findIntroducingCommit(hit, context) : { commit: hit.Commit };
     const outOfScope = !isInScope(file, context.scope, context.exclude);
     return {
       ...base,
-      commit: commit.commit,
-      detail: 'detail' in commit ? `history; ${commit.detail}` : 'history',
+      commit: hit.Commit === '' ? null : hit.Commit,
+      detail: hit.Commit === '' ? 'history; gitleaks reported no commit' : 'history',
       disposition: outOfScope ? 'out-of-scope' : 'lead',
       reason: outOfScope ? 'history hit outside the review scope' : null,
     };
@@ -102,25 +109,6 @@ function findGitPaths(context: ScanContext): string[] {
     return isInside ? [context.root] : [context.root, common];
   } catch {
     return [context.root];
-  }
-}
-
-/** Returns the oldest commit that `git log -L` lists for the hit's lines, or null with the reason that it failed. */
-function findIntroducingCommit(
-  hit: z.infer<typeof GitleaksFindingSchema>,
-  context: ScanContext,
-): { commit: string } | { commit: null; detail: string } {
-  try {
-    const end = Math.max(hit.EndLine, hit.StartLine);
-    const log = context.dependencies.git(
-      ['log', '--format=%H', '--no-patch', `-L${hit.StartLine},${end}:${hit.File}`],
-      context.root,
-    );
-    const oldest = log.trim().split('\n').at(-1);
-    if (oldest !== undefined && /^[0-9a-f]{40,64}$/.test(oldest)) return { commit: oldest };
-    return { commit: null, detail: 'commit not found: git log listed none' };
-  } catch (error) {
-    return { commit: null, detail: `commit not found: ${describeError(error).split('\n', 1)[0] ?? ''}` };
   }
 }
 
@@ -154,7 +142,10 @@ function runScan(
       '--log-level',
       'error',
     ],
-    { mounts: buildMounts(context, scan === 'history' && route.kind === 'image' ? findGitPaths(context) : [target]) },
+    {
+      env: scan === 'history' && route.kind !== 'image' ? HERMETIC_GIT_ENV : {},
+      mounts: buildMounts(context, scan === 'history' && route.kind === 'image' ? findGitPaths(context) : [target]),
+    },
   );
   const { outcome } = runInvocation(invocation, context, commands);
   if (!('exitCode' in outcome) || outcome.exitCode !== 0) return { failure: describeOutcome(outcome) };
