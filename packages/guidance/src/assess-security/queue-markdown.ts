@@ -10,6 +10,7 @@ import {
   formatClassSummary,
   formatDepth,
   formatRange,
+  formatReaders,
   listFindingFields,
   listRowFiles,
   type QueueClass,
@@ -95,7 +96,7 @@ function renderSensitiveRow(row: SensitiveRow): string {
   const files = listRowFiles(row);
   const table = renderTable(
     ['File', 'Findings', 'Read by'],
-    files.map(({ file, items, reports }) => [file, items.join(', ') || '—', reports.join(', ') || 'no lens report']),
+    files.map((entry) => [entry.file, entry.items.join(', ') || 'none', formatReaders(entry)]),
   );
   const guides: string[] = [];
   for (const { file, guide } of files) {

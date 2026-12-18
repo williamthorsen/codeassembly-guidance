@@ -2,6 +2,7 @@ import type { JournalEvents } from '../journal-schemas.ts';
 
 /** Sample data of every journal event type, which the type map requires to be complete. */
 export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] } = {
+  'attestation-recorded': { stage: '6', counts: { files: 3, filesRead: 2 }, reasonFile: 'dispositions.json' },
   'challenge-received': { stage: '5', verdict: 'disagree', disposition: 'rejected' },
   'challenges-batched': { stage: '5', counts: { batches: 1, rows: 2 } },
   'client-notified': { stage: '1', note: 'the reviewer reported the notice' },

@@ -11,6 +11,7 @@ import {
   formatClassSummary,
   formatDepth,
   formatRange,
+  formatReaders,
   listFindingFields,
   listRowFiles,
   type QueueClass,
@@ -82,6 +83,9 @@ h3 { font-size: 16px; line-height: 1.4; margin: 0 0 8px; }
 h4 { font-size: 15px; margin: 16px 0 4px; }
 p { margin: 0 0 8px; }
 code { font: 13px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; background: var(--code-surface); padding: 1px 4px; border-radius: 4px; overflow-wrap: break-word; }
+h4 code { font-size: 15px; font-weight: 600; padding: 2px 6px; }
+.file-facts { margin: 0 0 8px; }
+.file-facts > p { margin: 0; }
 .secondary { color: var(--text-secondary); font-size: 13px; }
 .guide { color: var(--text-secondary); font-size: 13px; margin-bottom: 16px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin: 0 0 24px; }
@@ -272,12 +276,15 @@ function renderRulingCard(row: FindingRow, reasons: readonly RulingReason[]): st
 /** Renders one sensitive-code row as a card: its path and reading note, then each file with its guide. */
 function renderSensitiveCard(row: SensitiveRow): string {
   const files = listRowFiles(row)
-    .map(({ file, items, reports, guide }) => {
-      const findings = items.length === 0 ? '—' : items.join(', ');
-      const readBy = reports.length === 0 ? 'no lens report' : reports.join(', ');
+    .map((entry) => {
+      const { file, items, guide } = entry;
+      const findings = items.length === 0 ? 'none' : items.join(', ');
       const guideHtml = guide === undefined || guide === null ? '' : renderGuide(guide);
       return `<h4><code>${escapeHtml(file)}</code></h4>
-<p class="secondary">Findings: ${escapeHtml(findings)}. Read by: ${escapeHtml(readBy)}.</p>
+<div class="file-facts">
+<p class="secondary">Findings in this file: ${escapeHtml(findings)}</p>
+<p class="secondary">Read by: ${escapeHtml(formatReaders(entry))}</p>
+</div>
 ${guideHtml}`;
     })
     .join('\n');

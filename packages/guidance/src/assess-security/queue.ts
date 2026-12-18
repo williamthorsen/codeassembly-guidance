@@ -169,6 +169,16 @@ export function queuesUnreadFiles(purpose: Purpose, depth: ReadingDepth | undefi
   return purpose === 'rehearsal' || depth === 'risk-based';
 }
 
+/**
+ * Splits a lens report's name into its stem and the batch number that ends it, as `{lens slug}-{nn}` names a report;
+ * a name without one has a null batch.
+ */
+export function splitReportName(name: string): { stem: string; batch: number | null } {
+  const match = /^(?<stem>.+)-(?<batch>\d+)$/.exec(name);
+  if (match?.groups?.['stem'] === undefined || match.groups['batch'] === undefined) return { stem: name, batch: null };
+  return { stem: match.groups['stem'], batch: Number(match.groups['batch']) };
+}
+
 // region | Helpers
 
 /** Builds a coverage row per group of unread files, numbered `G01`… in the coverage record's order. */
@@ -235,6 +245,9 @@ function buildSensitiveRow(sensitivePath: string, index: number, inputs: QueueIn
       file,
       items: inputs.merged.items.filter((item) => item.file === file).map((item) => item.id),
       reports: inputs.reports.filter(({ report }) => report.filesRead.includes(file)).map(({ name }) => name),
+      readers: inputs.reports
+        .filter(({ report }) => report.filesRead.includes(file))
+        .map(({ name, report }) => ({ label: report.lens.label, batch: splitReportName(name).batch })),
     })),
     reading: null,
     recommendation: null,

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { runCli } from '../cli.ts';
 import type { ChallengeItem, QueueEntry } from '../input-schemas.ts';
-import { decideRuling } from '../queue.ts';
+import { decideRuling, splitReportName } from '../queue.ts';
 import { renderQueue } from '../queue-markdown.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { MergedFileSchema, type MergedItem, QueueFileSchema, type RulingReason } from '../schemas.ts';
@@ -58,7 +58,15 @@ describe('queue', () => {
       files: ['app/auth/session.ts'],
       items: ['M01'],
       reports: ['supplementary'],
-      byFile: [{ file: 'app/auth/session.ts', items: ['M01'], reports: ['supplementary'], guide: null }],
+      byFile: [
+        {
+          file: 'app/auth/session.ts',
+          items: ['M01'],
+          reports: ['supplementary'],
+          readers: [{ label: 'Supplementary', batch: null }],
+          guide: null,
+        },
+      ],
       reading: null,
     });
     expect(queue.rows.find((row) => row.id === 'G01')).toMatchObject({
@@ -104,7 +112,7 @@ describe('queue', () => {
     );
     expect(markdown).toContain('| U01 | app/queue.ts:8 | The job leaves the process. | M03 | yes | — |');
     expect(markdown).toContain(
-      '### C01: app/auth\n\nReading note: —\n\n| File | Findings | Read by |\n| --- | --- | --- |\n| app/auth/session.ts | M01 | supplementary |',
+      '### C01: app/auth\n\nReading note: —\n\n| File | Findings | Read by |\n| --- | --- | --- |\n| app/auth/session.ts | M01 | Supplementary |',
     );
     expect(markdown).toContain('| G01 | scripts | 1 | Build scripts were out of time. | — |');
     expect(readRunRecord(runDir).queue?.recommendations).toBe('recommendations.json');
@@ -133,7 +141,9 @@ describe('queue', () => {
       'Unread files',
     ]);
     expect(markdown).toContain('Every row not named takes its recommendation');
-    expect(markdown).toContain('"As recommended" does not dispose of it');
+    expect(markdown).toContain('A reply of "as recommended" does not cover these files');
+    const sensitive = markdown.slice(markdown.indexOf('## Sensitive code'), markdown.indexOf('## Other rows'));
+    for (const term of ['dispose', 'all-clear', 'confirmed', 'rejected']) expect(sensitive).not.toContain(term);
     expect(markdown).toContain('- **Other findings**: 1: 1 rejected. Exceptions: M02 (rejected). Findings that');
     expect(markdown).toContain('- **Dismissed leads**: 1: 1 without a recommendation. Exceptions: semgrep-01 (none).');
   });
@@ -160,7 +170,7 @@ describe('queue', () => {
       .map(([, file]) => file)
       .toArray();
     expect(files).toEqual(['scripts/build.ts', 'app/auth/session.ts', 'app/db.ts', 'app/server.ts']);
-    expect(c02).toContain('| scripts/build.ts | — | no lens report |');
+    expect(c02).toContain('| scripts/build.ts | none | no lens |');
   });
 
   it('leaves the coverage section out of a review at full depth, whose coverage is complete', () => {
@@ -449,18 +459,27 @@ describe('queue with reading guides', () => {
     });
   });
 
-  it('reads and renders a queue written before reading guides', () => {
+  it('reads and renders a queue written before reading guides and readers, naming each report by its stem', () => {
     const queue = readQueue(buildRecommendedRun());
     const earlier = {
       ...queue,
       rows: queue.rows.map((row) =>
         row.type === 'sensitive-code'
-          ? { ...row, byFile: row.byFile?.map(({ guide: _guide, ...entry }) => entry) }
+          ? { ...row, byFile: row.byFile?.map(({ guide: _guide, readers: _readers, ...entry }) => entry) }
           : row,
       ),
     };
 
     expect(renderQueue(QueueFileSchema.parse(earlier))).toContain('| app/auth/session.ts | M01 | supplementary |');
+  });
+});
+
+describe('splitReportName', () => {
+  it.each([
+    ['owasp-top-10-17', { stem: 'owasp-top-10', batch: 17 }],
+    ['supplementary', { stem: 'supplementary', batch: null }],
+  ])('splits %s into its stem and batch', (name, expected) => {
+    expect(splitReportName(name)).toEqual(expected);
   });
 });
 

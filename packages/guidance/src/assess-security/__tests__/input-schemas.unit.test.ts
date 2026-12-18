@@ -134,7 +134,7 @@ describe('RecommendationsSchema and DispositionsSchema', () => {
     const parsed = RecommendationsSchema.safeParse({ items: [{ row: 'C01', disposition, reason: 'r' }] });
 
     expect(parsed.error?.issues.map(({ message }) => message)).toEqual([
-      'C01 is sensitive code, which only the reviewer disposes of; give it a reading note instead',
+      'C01 is sensitive code, whose reading only the reviewer attests; give it a reading note instead',
     ]);
   });
 
@@ -161,6 +161,12 @@ describe('RecommendationsSchema and DispositionsSchema', () => {
   ])('reject %s', (_label, items) => {
     expect(RecommendationsSchema.safeParse({ items }).success).toBe(false);
     expect(DispositionsSchema.safeParse({ reviewer: 'A', items }).success).toBe(false);
+  });
+
+  it('accepts the sensitive files that the reviewer read, and refuses one named twice', () => {
+    const items = [entry('M01')];
+    expect(DispositionsSchema.safeParse({ reviewer: 'A', items, read: ['C01', 'app/a.ts'] }).success).toBe(true);
+    expect(DispositionsSchema.safeParse({ reviewer: 'A', items, read: ['C01', 'C01'] }).success).toBe(false);
   });
 
   it('requires a reviewer on the dispositions', () => {

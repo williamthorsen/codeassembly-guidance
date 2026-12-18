@@ -31,6 +31,11 @@ const AgentDataSchema = z.strictObject({ stage: StageSchema, note: z.string().mi
 
 /** The data of each event type that the helper derives from a command's change to the run. */
 const HELPER_EVENT_DATA = {
+  'attestation-recorded': z.strictObject({
+    stage: StageSchema,
+    counts: z.strictObject({ files: CountSchema, filesRead: CountSchema }),
+    reasonFile: ReasonFileSchema,
+  }),
   'challenge-received': z.strictObject({
     stage: StageSchema,
     verdict: z.enum(['agree', 'disagree']),
@@ -191,6 +196,7 @@ export const EVENT_TYPES = Object.keys(EVENT_DATA).toSorted();
 
 /** One line of `journal.jsonl`: an event with its id, its time, and the ids of the things that it changed. */
 export const JournalEntrySchema = z.discriminatedUnion('type', [
+  buildEntrySchema('attestation-recorded'),
   buildEntrySchema('challenge-received'),
   buildEntrySchema('challenges-batched'),
   buildEntrySchema('client-notified'),

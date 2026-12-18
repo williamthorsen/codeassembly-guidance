@@ -1,4 +1,11 @@
 /** The stage 6 report: the disposed queue resolved into final findings, a risk matrix, coverage, and the other rows. */
+import {
+  buildSensitive,
+  formatFilesRead,
+  resolveAttestations,
+  type ResolvedReview,
+  type SensitiveReportRow,
+} from './attestation.ts';
 import { CommandError } from './command-error.ts';
 import {
   type Dispositions,
@@ -38,6 +45,8 @@ export interface ReportResult {
     complete: boolean;
     groups: Array<{ id: string; directory: string; count: number; disposition: string; reason: string }>;
   };
+  /** Each sensitive-code row with the files that the reviewer read and those not yet reviewed by a person. */
+  sensitive: SensitiveReportRow[];
   others: Array<{
     id: string;
     type: QueueRowType;
@@ -72,22 +81,23 @@ const SCORES: readonly Score[] = [1, 2, 3];
 const SCORE_NAMES: Readonly<Record<Score, string>> = { 1: 'Low', 2: 'Medium', 3: 'High' };
 
 /**
- * Builds the report from the queue and its resolved dispositions. Each finding takes its lens label and entry from the
- * source that gave the merged item its label, and its attack paths and fixes from every source.
+ * Builds the report from the queue and its resolved dispositions and attestations. Each finding takes its lens label
+ * and entry from the source that gave the merged item its label, and its attack paths and fixes from every source.
  */
 export function buildReport(
   queue: QueueFile,
-  resolved: readonly ResolvedDisposition[],
+  { dispositions: resolved, attestations }: ResolvedReview,
   reports: readonly NamedLensReport[],
   coverage: CoverageRecord,
 ): ReportResult {
   const dispositionOf = new Map(resolved.map((disposition) => [disposition.row, disposition]));
+  const attestationOf = new Map(attestations.map((attestation) => [attestation.row, attestation]));
   const groups = new Map<string, { supplementary: boolean; items: ReportFinding[] }>();
   const others: ReportResult['others'] = [];
   const coverageGroups: ReportResult['coverage']['groups'] = [];
   for (const row of queue.rows) {
     const disposition = dispositionOf.get(row.id);
-    if (disposition === undefined) continue;
+    if (disposition === undefined || row.type === 'sensitive-code') continue;
     if (row.type === 'finding' && disposition.severity !== null) {
       const { severity } = disposition;
       const sources = row.item.sources.map((reference) => findSource(reference, reports));
@@ -120,6 +130,7 @@ export function buildReport(
     readingDepth: queue.readingDepth ?? { depth: 'full', reason: null },
     findings,
     matrix: buildMatrix(findings.flatMap(({ items }) => items)),
+    sensitive: buildSensitive(queue, attestationOf),
     coverage: {
       counts: coverage.counts,
       complete: coverage.complete,
@@ -172,6 +183,13 @@ export function renderReport(report: ReportResult): string {
           ['Row', 'Directory', 'Unread files', 'Disposition', 'Reason'],
           groups.map((group) => [group.id, group.directory, String(group.count), group.disposition, group.reason]),
         )}`;
+  const sensitive =
+    report.sensitive.length === 0
+      ? 'None.'
+      : renderTable(
+          ['Row', 'Path', 'Read by the reviewer', 'Not yet reviewed by a person'],
+          report.sensitive.map((row) => [row.id, row.path, formatFilesRead(row), row.filesNotRead.join(', ') || '—']),
+        );
   const others =
     report.others.length === 0
       ? 'None.'
@@ -188,6 +206,8 @@ export function renderReport(report: ReportResult): string {
     matrix,
     '## Coverage',
     coverage,
+    '## Sensitive code, as read',
+    sensitive,
     '## Other queue items, as disposed',
     others,
   ]
@@ -196,13 +216,18 @@ export function renderReport(report: ReportResult): string {
 }
 
 /**
- * Resolves the reviewer's dispositions against the queue: An entry for an unknown row or of the wrong kind is
- * `invalid-input`, and a row without an entry is `undisposed-items`, listing the rows.
+ * Resolves the reviewer's dispositions and attestations against the queue. An entry for an unknown row or of the wrong
+ * kind, and an attestation that names neither a sensitive-code row nor a file of one, are `invalid-input`; a row other
+ * than a sensitive-code row without an entry is `undisposed-items`, listing the rows. A sensitive file that no
+ * attestation names is unread. An entry from an earlier helper for a sensitive-code row attests all of its files when
+ * `confirmed`, and none when `rejected`.
  */
-export function resolveDispositions(queue: QueueFile, dispositions: Dispositions): ResolvedDisposition[] {
+export function resolveDispositions(queue: QueueFile, dispositions: Dispositions): ResolvedReview {
   checkEntries(dispositions.items, queue.rows, 'dispositions.json');
   const entryOf = new Map(dispositions.items.map((entry) => [entry.row, entry]));
-  const undisposed = queue.rows.filter((row) => !entryOf.has(row.id)).map((row) => row.id);
+  const undisposed = queue.rows
+    .filter((row) => row.type !== 'sensitive-code' && !entryOf.has(row.id))
+    .map((row) => row.id);
   if (undisposed.length > 0) {
     throw new CommandError('undisposed-items', `${undisposed.length} queue rows lack a disposition`, {
       rows: undisposed,
@@ -211,7 +236,7 @@ export function resolveDispositions(queue: QueueFile, dispositions: Dispositions
   const resolved: ResolvedDisposition[] = [];
   for (const row of queue.rows) {
     const entry = entryOf.get(row.id);
-    if (entry === undefined) continue;
+    if (entry === undefined || row.type === 'sensitive-code') continue;
     resolved.push({
       row: row.id,
       type: row.type,
@@ -222,7 +247,7 @@ export function resolveDispositions(queue: QueueFile, dispositions: Dispositions
       acceptedRecommendation: row.recommendation === null ? null : isSameEntry(entry, row.recommendation),
     });
   }
-  return resolved;
+  return { dispositions: resolved, attestations: resolveAttestations(queue, dispositions, entryOf) };
 }
 
 // region | Helpers

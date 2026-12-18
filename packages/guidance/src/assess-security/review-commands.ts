@@ -211,8 +211,9 @@ export function runReadingGuideInput(runDir: string): CommandSuccess {
 }
 
 /**
- * Records the reviewer's dispositions of the queue in the run record and renders the stage 6 report, refusing with
- * `undisposed-items` while any row lacks a disposition. A second run replaces the dispositions and the report.
+ * Records the reviewer's dispositions and attestations of the queue in the run record and renders the stage 6 report,
+ * refusing with `undisposed-items` while any row other than a sensitive-code row lacks a disposition. A second run
+ * replaces the dispositions and the report.
  */
 export function runReport(runDir: string, out: string | undefined): CommandSuccess {
   const record = readRunRecord(runDir);
@@ -220,11 +221,14 @@ export function runReport(runDir: string, out: string | undefined): CommandSucce
     throw new CommandError('missing-queue', 'the run record has no queue; run `queue` first');
   const { coverage } = requireQueueInputs(record);
   const queue = readInput(path.join(runDir, record.queue.output), QueueFileSchema);
-  const resolved = resolveDispositions(queue, readInput(path.join(runDir, DISPOSITIONS_FILE), DispositionsSchema));
-  const report = buildReport(queue, resolved, readLensReports(runDir), coverage);
+  const { dispositions, attestations } = resolveDispositions(
+    queue,
+    readInput(path.join(runDir, DISPOSITIONS_FILE), DispositionsSchema),
+  );
+  const report = buildReport(queue, { dispositions, attestations }, readLensReports(runDir), coverage);
   const output = out ?? REPORT_FILE;
   writeFileSync(path.resolve(runDir, output), renderReport(report), 'utf8');
-  updateRunRecord(runDir, (current) => ({ ...current, report: { output, dispositions: resolved } }));
+  updateRunRecord(runDir, (current) => ({ ...current, report: { output, dispositions, attestations } }));
   return { ok: true, output, ...report };
 }
 

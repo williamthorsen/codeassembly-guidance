@@ -281,7 +281,10 @@ export const ReadingGuideSchema = z
     }
   });
 
-/** The reviewer's disposition of each queue row, `dispositions.json` in the run directory. */
+/**
+ * The reviewer's disposition of each queue row other than a sensitive-code row, and the sensitive files that the
+ * reviewer read, `dispositions.json` in the run directory.
+ */
 export const DispositionsSchema = z
   .strictObject({
     reviewer: z.string().trim().min(1),
@@ -290,9 +293,16 @@ export const DispositionsSchema = z
         reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this row."),
       }),
     ),
+    read: z
+      .array(z.string().trim().min(1))
+      .optional()
+      .describe(
+        'Each sensitive-code row ID, standing for all of its files, or exported file of one that the reviewer read.',
+      ),
   })
   .superRefine((file, context) => {
     checkEntries(file.items, context);
+    checkReadEntries(file.read ?? [], context);
   });
 
 /** The schema of each kind of file that the review's agents and the reviewer write. */
@@ -373,6 +383,15 @@ function checkEntries(entries: readonly QueueEntry[], context: z.RefinementCtx):
   }
 }
 
+/** Refuses an attestation named twice. */
+function checkReadEntries(entries: readonly string[], context: z.RefinementCtx): void {
+  const seen = new Set<string>();
+  for (const [index, entry] of entries.entries()) {
+    if (seen.has(entry)) context.addIssue({ code: 'custom', path: ['read', index], message: `duplicate ${entry}` });
+    seen.add(entry);
+  }
+}
+
 /** Refuses a reading note for a row named twice. */
 function checkReadingNotes(notes: readonly ReadingNote[], context: z.RefinementCtx): void {
   const rows = new Set<string>();
@@ -384,14 +403,14 @@ function checkReadingNotes(notes: readonly ReadingNote[], context: z.RefinementC
   }
 }
 
-/** Refuses a recommended disposition of a sensitive-code row, which only the reviewer disposes of. */
+/** Refuses a recommended disposition of a sensitive-code row, whose reading only the reviewer attests. */
 function checkSensitiveEntries(entries: readonly QueueEntry[], context: z.RefinementCtx): void {
   for (const [index, entry] of entries.entries()) {
     if (SENSITIVE_ROW_ID.test(entry.row)) {
       context.addIssue({
         code: 'custom',
         path: ['items', index, 'row'],
-        message: `${entry.row} is sensitive code, which only the reviewer disposes of; give it a reading note instead`,
+        message: `${entry.row} is sensitive code, whose reading only the reviewer attests; give it a reading note instead`,
       });
     }
   }

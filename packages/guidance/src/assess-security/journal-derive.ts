@@ -226,7 +226,7 @@ function deriveQueue(before: RunSnapshot, _action: CommandAction, after: RunSnap
   return drafts;
 }
 
-/** Derives each disposition that `report` recorded, and the report. */
+/** Derives each disposition and attestation that `report` recorded, and the report. */
 function deriveReport(_before: RunSnapshot, _action: CommandAction, after: RunSnapshot): Draft[] {
   const report = after.record.report;
   if (report === undefined) return [];
@@ -239,6 +239,13 @@ function deriveReport(_before: RunSnapshot, _action: CommandAction, after: RunSn
         disposition: disposition.disposition,
         severity: disposition.severity?.severity ?? null,
         wasRecommendationAccepted: disposition.acceptedRecommendation,
+        reasonFile: 'dispositions.json',
+      }),
+    ),
+    ...(report.attestations ?? []).map((attestation) =>
+      buildDraft('attestation-recorded', [attestation.row], {
+        stage,
+        counts: { files: attestation.files.length, filesRead: attestation.filesRead.length },
         reasonFile: 'dispositions.json',
       }),
     ),

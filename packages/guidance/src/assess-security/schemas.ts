@@ -12,7 +12,7 @@ import {
 } from './input-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 10;
+export const BRIEF_VERSION = 11;
 
 /** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */
 const BriefVersionSchema = z.union([
@@ -24,6 +24,7 @@ const BriefVersionSchema = z.union([
   z.literal(7),
   z.literal(8),
   z.literal(9),
+  z.literal(10),
   z.literal(BRIEF_VERSION),
 ]);
 
@@ -258,6 +259,12 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
           file: z.string().min(1),
           items: z.array(z.string().min(1)),
           reports: z.array(z.string().min(1)),
+          readers: z
+            .array(z.strictObject({ label: z.string().min(1), batch: z.number().int().positive().nullable() }))
+            .optional()
+            .describe(
+              "Each lens report that read the file, by its lens's label and its batch; absent from an earlier queue.",
+            ),
           guide: GuideSchema.nullable()
             .optional()
             .describe('The reading guide; null before the reading-guide step, absent from an earlier queue.'),
@@ -375,10 +382,22 @@ export const ResolvedDispositionSchema = z.strictObject({
   acceptedRecommendation: z.boolean().nullable(),
 });
 
+/** Which files of one sensitive-code row the reviewer read, as `report` resolves and records it. */
+export const AttestationSchema = z.strictObject({
+  row: RowIdSchema,
+  files: z.array(z.string().min(1)).min(1),
+  filesRead: z.array(z.string().min(1)),
+  reviewer: z.string().min(1),
+});
+
 /** The run record's report section. */
 export const ReportRecordSchema = z.strictObject({
   output: z.string().min(1),
   dispositions: z.array(ResolvedDispositionSchema),
+  attestations: z
+    .array(AttestationSchema)
+    .optional()
+    .describe('Each sensitive-code row with the files that the reviewer read; absent from an earlier run record.'),
 });
 
 export const StageTimesSchema = z.strictObject({
@@ -409,6 +428,7 @@ export const RunRecordSchema = z.looseObject({
   report: ReportRecordSchema.optional(),
 });
 
+export type Attestation = z.infer<typeof AttestationSchema>;
 export type ChallengeInput = z.infer<typeof ChallengeInputSchema>;
 export type ChallengeInputRecord = z.infer<typeof ChallengeInputRecordSchema>;
 export type CoverageExclusion = (typeof COVERAGE_EXCLUSIONS)[number];
