@@ -102,10 +102,11 @@ interface Scored {
   condition: string | null;
 }
 
-/** One report's closure of one flow, with the name of the report that wrote it. */
+/** One report's closure of one flow, with the name of the report that wrote it and the flow's dependent findings. */
 interface RecordedClosure {
   report: string;
   closure: Closure;
+  dependents: string[];
 }
 
 /** The closures of every report by flow reference, and each restated finding's scores by finding reference. */
@@ -117,7 +118,7 @@ interface Closures {
 const CONFIDENCE_RANK: Readonly<Record<Confidence, number>> = { low: 0, medium: 1, high: 2 };
 
 /**
- * Adds to each item the closed flows on which its findings depended, each with the original scores of the item's
+ * Adds to the item of each finding that a closed flow names the closed flow, with the original scores of the item's
  * findings that the closure restated.
  */
 function attachClosedFlows(
@@ -127,9 +128,9 @@ function attachClosedFlows(
   itemOf: ReadonlyMap<string, string>,
 ): MergedItem[] {
   const closedOf = new Map<string, NonNullable<MergedItem['closedFlows']>>();
-  for (const [flow, { report, closure }] of closures.byFlow) {
+  for (const [flow, { report, closure, dependents }] of closures.byFlow) {
     if (!closure.closed) continue;
-    const itemIds = new Set(closure.findings.map(({ finding }) => itemOf.get(finding)).filter(isDefined));
+    const itemIds = new Set(dependents.map((finding) => itemOf.get(finding)).filter(isDefined));
     for (const itemId of itemIds) {
       const from = closure.findings
         .filter(({ finding }) => itemOf.get(finding) === itemId)
@@ -239,14 +240,14 @@ function collectClosures(reports: readonly NamedLensReport[]): Closures {
       if (!target.flow.closableByRead) {
         throw new CommandError('invalid-input', `${name} closes ${closure.flow}, which a read cannot close`);
       }
-      const dependents = new Set(target.flow.findings.map((id) => `${target.name}/${id}`));
+      const dependents = target.flow.findings.map((id) => `${target.name}/${id}`);
       for (const { finding, likelihood, impact, condition } of closure.findings) {
-        if (!dependents.has(finding)) {
+        if (!dependents.includes(finding)) {
           throw new CommandError('invalid-input', `${name} restates ${finding}, which ${closure.flow} does not name`);
         }
         restated.set(finding, [...(restated.get(finding) ?? []), { likelihood, impact, condition }]);
       }
-      byFlow.set(closure.flow, { report: name, closure });
+      byFlow.set(closure.flow, { report: name, closure, dependents });
     }
   }
   return { byFlow, restated };

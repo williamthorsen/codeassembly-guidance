@@ -355,6 +355,24 @@ describe('merge with trace closures', () => {
     expect(merged.items[0]?.closedFlows).toBeUndefined();
   });
 
+  it('records a closed flow on its dependent item when the closure restates no finding', () => {
+    const runDir = buildRun({
+      reports: {
+        top10: CLOSURE_REPORTS.top10,
+        'trace-top10': buildLensReport({
+          closures: [buildClosure({ flow: 'top10#1', outcome: 'The condition holds.', findings: [] })],
+        }),
+      },
+    });
+
+    runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+
+    expect(readMerged(runDir).items[0]).toMatchObject({
+      severities: [{ likelihood: 2, impact: 3, condition: 'when the consumer skips the check' }],
+      closedFlows: [{ flow: 'top10#1', report: 'trace-top10', outcome: 'The condition holds.', from: [] }],
+    });
+  });
+
   it('keeps each restated score when two closures restate one finding differently', () => {
     const top10 = buildLensReport({
       findings: [buildFinding({ id: 'F01' })],
