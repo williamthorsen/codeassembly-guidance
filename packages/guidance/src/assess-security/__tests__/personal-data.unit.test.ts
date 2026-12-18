@@ -51,8 +51,7 @@ describe('pii-scan', () => {
 
     expect(result).toMatchObject({
       ok: true,
-      results: 5,
-      counts: { email: 1, 'ip-address': 2, 'payment-card': 1, phone: 1 },
+      counts: { results: 5, resultsByClass: { email: 1, 'ip-address': 2, 'payment-card': 1, phone: 1 } },
       output: 'baseline/personal-data.json',
     });
     const saved = ResultsFileSchema.parse(readJson(path.join(runDir, 'baseline', 'personal-data.json')));

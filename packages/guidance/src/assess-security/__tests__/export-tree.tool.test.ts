@@ -67,7 +67,7 @@ describe('export', () => {
     );
 
     const head = git('rev-parse', 'HEAD').trim();
-    expect(result).toEqual({ ok: true, commit: head, out, files: 1, purpose: 'rehearsal' });
+    expect(result).toEqual({ ok: true, commit: head, out, counts: { files: 1 }, purpose: 'rehearsal' });
     expect(readRunRecord(runDir).purpose).toBe('rehearsal');
     expect(readRunRecord(runDir).export).toEqual({
       commit: head,

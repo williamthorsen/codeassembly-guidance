@@ -164,9 +164,11 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     output: QUEUE_FILE,
     markdown: QUEUE_MARKDOWN_FILE,
     html: QUEUE_HTML_FILE,
-    counts,
+    counts: {
+      rowsByType: counts,
+      recommendedRows: queue.rows.filter((row) => row.recommendation !== null).length,
+    },
     rows: queue.rows.map(({ id, type }) => ({ id, type })),
-    recommended: queue.rows.filter((row) => row.recommendation !== null).length,
     sensitiveFiles: listSensitiveFiles(queue.rows),
   };
 }

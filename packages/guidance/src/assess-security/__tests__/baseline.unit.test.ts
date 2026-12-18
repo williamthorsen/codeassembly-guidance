@@ -29,10 +29,10 @@ describe('baseline', () => {
     expect(result).toEqual({
       ok: true,
       tools: [
-        { name: 'gitleaks', status: 'ran', reason: null, results: 3 },
-        { name: 'hadolint', status: 'ran', reason: null, results: 4 },
-        { name: 'osv-scanner', status: 'ran', reason: null, results: 4 },
-        { name: 'semgrep', status: 'ran', reason: null, results: 2 },
+        { name: 'gitleaks', status: 'ran', reason: null, counts: { results: 3 } },
+        { name: 'hadolint', status: 'ran', reason: null, counts: { results: 4 } },
+        { name: 'osv-scanner', status: 'ran', reason: null, counts: { results: 4 } },
+        { name: 'semgrep', status: 'ran', reason: null, counts: { results: 2 } },
       ],
       secrets: expect.any(Array),
     });

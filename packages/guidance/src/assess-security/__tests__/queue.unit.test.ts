@@ -37,7 +37,10 @@ describe('queue', () => {
       output: 'queue.json',
       markdown: 'queue.md',
       html: 'queue.html',
-      counts: { finding: 3, 'dismissed-lead': 1, 'untraced-flow': 1, 'sensitive-code': 1, coverage: 1 },
+      counts: {
+        rowsByType: { finding: 3, 'dismissed-lead': 1, 'untraced-flow': 1, 'sensitive-code': 1, coverage: 1 },
+        recommendedRows: 0,
+      },
       rows: [
         { id: 'M01', type: 'finding' },
         { id: 'M02', type: 'finding' },
@@ -47,7 +50,6 @@ describe('queue', () => {
         { id: 'C01', type: 'sensitive-code' },
         { id: 'G01', type: 'coverage' },
       ],
-      recommended: 0,
       sensitiveFiles: [{ file: 'app/auth/session.ts', rows: ['C01'], items: ['M01'] }],
     });
     const queue = readQueue(runDir);
@@ -173,7 +175,10 @@ describe('queue', () => {
       ok: false,
       error: 'invalid-args',
     });
-    expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true, counts: { coverage: 0 } });
+    expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({
+      ok: true,
+      counts: { rowsByType: { coverage: 0 } },
+    });
     expect(readFileSync(path.join(runDir, 'queue.md'), 'utf8')).not.toContain('Unread files');
   });
 
@@ -195,7 +200,7 @@ describe('queue', () => {
       });
       expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
         ok: true,
-        counts: { coverage: 1 },
+        counts: { rowsByType: { coverage: 1 } },
       });
       const queue = readQueue(runDir);
       expect(queue.readingDepth).toEqual({ depth: 'risk-based', reason: 'Out of time.' });
@@ -216,7 +221,10 @@ describe('queue', () => {
           : { ...record, coverage: { ...record.coverage, complete: true, groups: [] } },
       );
 
-      expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true, counts: { coverage: 0 } });
+      expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({
+        ok: true,
+        counts: { rowsByType: { coverage: 0 } },
+      });
       expect(readFileSync(path.join(runDir, 'queue.md'), 'utf8')).toContain('reading depth: risk-based (Out of time.)');
     });
   });
@@ -228,7 +236,7 @@ describe('queue', () => {
 
     expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
       ok: true,
-      recommended: 1,
+      counts: { recommendedRows: 1 },
     });
     expect(readQueue(runDir).rows.find((row) => row.id === 'U01')?.recommendation).toEqual({
       disposition: 'rejected',
@@ -243,7 +251,7 @@ describe('queue', () => {
 
     expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
       ok: true,
-      recommended: 0,
+      counts: { recommendedRows: 0 },
     });
     expect(readQueue(runDir).rows.find((row) => row.id === 'C01')).toMatchObject({
       reading: 'M01 is in the session cookie; read its flags.',
