@@ -1,4 +1,11 @@
 /** The stage 6 report: the disposed queue resolved into final findings, a risk matrix, coverage, and the other rows. */
+import {
+  buildSensitive,
+  formatFilesRead,
+  resolveAttestations,
+  type ResolvedReview,
+  type SensitiveReportRow,
+} from './attestation.ts';
 import { CommandError } from './command-error.ts';
 import {
   type Dispositions,
@@ -13,7 +20,6 @@ import type { NamedLensReport } from './lens-reports.ts';
 import { formatLocation, formatSeverity, renderTable } from './markdown.ts';
 import { checkEntries } from './queue.ts';
 import type {
-  Attestation,
   CoverageRecord,
   Purpose,
   QueueFile,
@@ -40,7 +46,7 @@ export interface ReportResult {
     groups: Array<{ id: string; directory: string; count: number; disposition: string; reason: string }>;
   };
   /** Each sensitive-code row with the files that the reviewer read and those not yet reviewed by a person. */
-  sensitive: Array<{ id: string; path: string; filesRead: string[]; filesNotRead: string[]; reviewer: string }>;
+  sensitive: SensitiveReportRow[];
   others: Array<{
     id: string;
     type: QueueRowType;
@@ -209,12 +215,6 @@ export function renderReport(report: ReportResult): string {
     .concat('\n');
 }
 
-/** The reviewer's dispositions and sensitive-code attestations, resolved against the queue. */
-export interface ResolvedReview {
-  dispositions: ResolvedDisposition[];
-  attestations: Attestation[];
-}
-
 /**
  * Resolves the reviewer's dispositions and attestations against the queue. An entry for an unknown row or of the wrong
  * kind, and an attestation that names neither a sensitive-code row nor a file of one, are `invalid-input`; a row other
@@ -294,25 +294,6 @@ function buildMatrix(findings: readonly ReportFinding[]): Record<MatrixCell, str
   return matrix;
 }
 
-/** Lists each attested sensitive-code row with the files that the reviewer read and those not yet reviewed. */
-function buildSensitive(queue: QueueFile, attestationOf: ReadonlyMap<string, Attestation>): ReportResult['sensitive'] {
-  const sensitive: ReportResult['sensitive'] = [];
-  for (const row of queue.rows) {
-    const attestation = attestationOf.get(row.id);
-    if (row.type !== 'sensitive-code' || attestation === undefined) continue;
-    const read = new Set(attestation.filesRead);
-    const filesNotRead = row.files.filter((file) => !read.has(file));
-    sensitive.push({
-      id: row.id,
-      path: row.path,
-      filesRead: attestation.filesRead,
-      filesNotRead,
-      reviewer: attestation.reviewer,
-    });
-  }
-  return sensitive;
-}
-
 /** Compares two strings by JavaScript's default string order. */
 function compare(a: string, b: string): number {
   if (a === b) return 0;
@@ -356,13 +337,6 @@ function findSource(
   return { reference, report, finding };
 }
 
-/** Formats the files of a row that the reviewer read: `all files ({n})` when none is unread, with the reviewer. */
-function formatFilesRead({ filesRead, filesNotRead, reviewer }: ReportResult['sensitive'][number]): string {
-  if (filesRead.length === 0) return '—';
-  const files = filesNotRead.length === 0 ? `all files (${filesRead.length})` : filesRead.join(', ');
-  return `${files}, by ${reviewer}`;
-}
-
 /** Returns whether a recommendation and a disposition agree, including a changed severity. */
 function isSameEntry(entry: QueueEntry, recommendation: Omit<QueueEntry, 'row'>): boolean {
   if (entry.disposition !== recommendation.disposition) return false;
@@ -377,39 +351,6 @@ function isSameEntry(entry: QueueEntry, recommendation: Omit<QueueEntry, 'row'>)
 /** Returns whether a lens report is the supplementary lens's. */
 function isSupplementary(report: LensReport): boolean {
   return report.lens.standard === 'Supplementary';
-}
-
-/** Resolves which files of each sensitive-code row the reviewer read, from the attestations and any earlier entries. */
-function resolveAttestations(
-  queue: QueueFile,
-  dispositions: Dispositions,
-  entryOf: ReadonlyMap<string, Dispositions['items'][number]>,
-): Attestation[] {
-  const rows = queue.rows.filter((row) => row.type === 'sensitive-code');
-  const rowOf = new Map(rows.map((row) => [row.id, row]));
-  const sensitiveFiles = new Set(rows.flatMap(({ files }) => files));
-  const read = new Set<string>();
-  const entries = dispositions.read ?? [];
-  for (const entry of entries) {
-    const row = rowOf.get(entry);
-    if (row !== undefined) for (const file of row.files) read.add(file);
-    else if (sensitiveFiles.has(entry)) read.add(entry);
-    else {
-      throw new CommandError(
-        'invalid-input',
-        `dispositions.json: ${entry} in \`read\` names neither a sensitive-code row nor a file of one`,
-      );
-    }
-  }
-  for (const row of rows) {
-    if (entryOf.get(row.id)?.disposition === 'confirmed') for (const file of row.files) read.add(file);
-  }
-  return rows.map((row) => ({
-    row: row.id,
-    files: row.files,
-    filesRead: row.files.filter((file) => read.has(file)),
-    reviewer: entryOf.get(row.id)?.reviewer ?? dispositions.reviewer,
-  }));
 }
 
 /** Returns a finding row's final severity: its one lens severity when confirmed, the new one when changed. */
