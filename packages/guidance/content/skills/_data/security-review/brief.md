@@ -142,7 +142,7 @@ A person disposes of the queue. A finding is not final before that person confir
 
 An agent that did not write the recommendations challenges each finding's recommendation from the finding, the refutation, the recommendation's reason, and the code, and sees nothing else of the run. It agrees, or disagrees with the disposition and the severity that it would set, with its argument and the locations that it read. A finding needs a ruling when a lens or its recommendation scores it high or critical, when it has no recommendation, or when its challenger disagrees, and the queue presents those findings first.
 
-A sensitive-code item is the exception: It is a reading task for the reviewer, queued so that a person reads the code on which an all-clear rests. The run does not recommend a disposition for it, and notes instead what the lenses found in its files. Only the reviewer confirms it, which attests that the reviewer read its files, and accepting a batch as recommended does not dispose of it. The queue presents the sensitive code directly after the findings, the files without findings first, and states for each row type why its items are queued and what each disposition attests.
+A sensitive-code item is the exception: It is a reading task for the reviewer, queued so that a person reads the code on which an all-clear rests. It does not take a disposition. The run notes what the lenses found in its files, and the reviewer attests which of its files the reviewer read, by file or by the whole item. Accepting a batch as recommended attests nothing, and the report states every file that the reviewer did not attest as not yet reviewed by a person. The queue presents the sensitive code directly after the findings, the files without findings first, and states for each row type why its items are queued and what each disposition attests.
 
 An agent that does not judge the files writes a reading guide for each sensitive file, from the file, the code that it calls, and the findings' locations and flaws, and sees nothing else of the run. The guide states what the file does in one sentence, the line ranges that make its security decisions with one line each on why, and the checks in it on which findings located in other files rely, naming those findings. It says where to read, not whether the code is sound.
 
@@ -170,7 +170,8 @@ The report has these headings, in this order:
 - **Findings, by label**: one table per label, with the columns `Item | Entry | Severity | Location`, the OWASP labels first, then the supplementary label.
 - **Risk matrix**: the severity grid below, with item IDs in its cells.
 - **Coverage**: the coverage result, and in a rehearsal or a review at a risk-based depth the disposition of each group of unread files.
-- **Other queue items, as disposed**: each item that is not a finding, with its disposition.
+- **Sensitive code, as read**: each sensitive-code item, with the files that the reviewer read and those not yet reviewed by a person.
+- **Other queue items, as disposed**: each item that is neither a finding nor sensitive code, with its disposition.
 
 When the engagement defines its own deliverable format, that format overrides these headings and this order.
 

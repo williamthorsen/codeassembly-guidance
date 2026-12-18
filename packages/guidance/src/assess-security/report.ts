@@ -124,20 +124,7 @@ export function buildReport(
     readingDepth: queue.readingDepth ?? { depth: 'full', reason: null },
     findings,
     matrix: buildMatrix(findings.flatMap(({ items }) => items)),
-    sensitive: queue.rows.flatMap((row) => {
-      const attestation = attestationOf.get(row.id);
-      if (row.type !== 'sensitive-code' || attestation === undefined) return [];
-      const read = new Set(attestation.filesRead);
-      return [
-        {
-          id: row.id,
-          path: row.path,
-          filesRead: attestation.filesRead,
-          filesNotRead: row.files.filter((file) => !read.has(file)),
-          reviewer: attestation.reviewer,
-        },
-      ];
-    }),
+    sensitive: buildSensitive(queue, attestationOf),
     coverage: {
       counts: coverage.counts,
       complete: coverage.complete,
@@ -307,6 +294,25 @@ function buildMatrix(findings: readonly ReportFinding[]): Record<MatrixCell, str
   return matrix;
 }
 
+/** Lists each attested sensitive-code row with the files that the reviewer read and those not yet reviewed. */
+function buildSensitive(queue: QueueFile, attestationOf: ReadonlyMap<string, Attestation>): ReportResult['sensitive'] {
+  const sensitive: ReportResult['sensitive'] = [];
+  for (const row of queue.rows) {
+    const attestation = attestationOf.get(row.id);
+    if (row.type !== 'sensitive-code' || attestation === undefined) continue;
+    const read = new Set(attestation.filesRead);
+    const filesNotRead = row.files.filter((file) => !read.has(file));
+    sensitive.push({
+      id: row.id,
+      path: row.path,
+      filesRead: attestation.filesRead,
+      filesNotRead,
+      reviewer: attestation.reviewer,
+    });
+  }
+  return sensitive;
+}
+
 /** Compares two strings by JavaScript's default string order. */
 function compare(a: string, b: string): number {
   if (a === b) return 0;
@@ -383,7 +389,8 @@ function resolveAttestations(
   const rowOf = new Map(rows.map((row) => [row.id, row]));
   const sensitiveFiles = new Set(rows.flatMap(({ files }) => files));
   const read = new Set<string>();
-  for (const entry of dispositions.read ?? []) {
+  const entries = dispositions.read ?? [];
+  for (const entry of entries) {
     const row = rowOf.get(entry);
     if (row !== undefined) for (const file of row.files) read.add(file);
     else if (sensitiveFiles.has(entry)) read.add(entry);

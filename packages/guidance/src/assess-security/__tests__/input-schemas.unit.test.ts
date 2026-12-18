@@ -134,7 +134,7 @@ describe('RecommendationsSchema and DispositionsSchema', () => {
     const parsed = RecommendationsSchema.safeParse({ items: [{ row: 'C01', disposition, reason: 'r' }] });
 
     expect(parsed.error?.issues.map(({ message }) => message)).toEqual([
-      'C01 is sensitive code, which only the reviewer disposes of; give it a reading note instead',
+      'C01 is sensitive code, whose reading only the reviewer attests; give it a reading note instead',
     ]);
   });
 

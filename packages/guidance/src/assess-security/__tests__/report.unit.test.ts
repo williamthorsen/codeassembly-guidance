@@ -262,7 +262,8 @@ function queueRun(
   }
   const flags = [
     ...['app/auth', ...sensitive].flatMap((sensitivePath) => ['--sensitive', sensitivePath]),
-    ...['--unread-reason', 'scripts=Out of time.'],
+    '--unread-reason',
+    'scripts=Out of time.',
   ];
   const result = runCli(['queue', '--run-dir', runDir, ...flags], CONTEXT);
   if (!result.ok) throw new Error(`queue failed: ${result.message}`);

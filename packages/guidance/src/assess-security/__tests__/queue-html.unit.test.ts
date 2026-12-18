@@ -84,7 +84,7 @@ describe('renderQueueHtml', () => {
     const lines = Array.from(card?.querySelectorAll('p.secondary') ?? [], (line) => line.textContent);
     expect(lines).toEqual(['Findings in this file: M01', 'Read by: OWASP Top 10:2025, batch 17; Supplementary']);
     expect(card?.textContent).not.toContain('owasp-top-10-17');
-    expect(card?.querySelector('h4 > code')?.textContent).toBe('app/auth/session.ts');
+    expect(card?.querySelector(':scope h4 > code')?.textContent).toBe('app/auth/session.ts');
   });
 
   it('marks the locations and the scored severities in run text, leaving backticked spans as they are', () => {

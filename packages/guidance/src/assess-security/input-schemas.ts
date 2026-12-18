@@ -403,14 +403,14 @@ function checkReadingNotes(notes: readonly ReadingNote[], context: z.RefinementC
   }
 }
 
-/** Refuses a recommended disposition of a sensitive-code row, which only the reviewer disposes of. */
+/** Refuses a recommended disposition of a sensitive-code row, whose reading only the reviewer attests. */
 function checkSensitiveEntries(entries: readonly QueueEntry[], context: z.RefinementCtx): void {
   for (const [index, entry] of entries.entries()) {
     if (SENSITIVE_ROW_ID.test(entry.row)) {
       context.addIssue({
         code: 'custom',
         path: ['items', index, 'row'],
-        message: `${entry.row} is sensitive code, which only the reviewer disposes of; give it a reading note instead`,
+        message: `${entry.row} is sensitive code, whose reading only the reviewer attests; give it a reading note instead`,
       });
     }
   }
