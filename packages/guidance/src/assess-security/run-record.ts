@@ -71,16 +71,20 @@ export function updateRunRecord(runDir: string, change: (record: RunRecord) => R
 /** Returns `value` with each field that `names` keys moved into a new `counts` object under its mapped name. */
 function moveCounts(value: unknown, names: Readonly<Record<string, string>>): unknown {
   if (!isRecord(value) || 'counts' in value) return value;
-  const bare = Object.keys(names).filter((name) => name in value);
+  const bare = Object.keys(names).filter((name) => Object.hasOwn(value, name));
   if (bare.length === 0) return value;
   const rest = Object.fromEntries(Object.entries(value).filter(([key]) => !bare.includes(key)));
-  return { ...rest, counts: Object.fromEntries(bare.map((name) => [names[name], value[name]])) };
+  const counts = bare.map((name): [string, unknown] => [names[name] ?? name, value[name]]);
+  return { ...rest, counts: Object.fromEntries(counts) };
 }
 
 /** Returns `section` with `moveCounts` applied to each entry of its `key` array. */
 function upgradeEntries(section: unknown, key: string, names: Readonly<Record<string, string>>): unknown {
-  if (!isRecord(section) || !Array.isArray(section[key])) return section;
-  return { ...section, [key]: section[key].map((entry: unknown) => moveCounts(entry, names)) };
+  if (!isRecord(section)) return section;
+  const entries: unknown = section[key];
+  if (!Array.isArray(entries)) return section;
+  const items: readonly unknown[] = entries;
+  return { ...section, [key]: items.map((entry) => moveCounts(entry, names)) };
 }
 
 /**
@@ -108,7 +112,7 @@ function upgradeSection(
   key: string,
   upgrade: (section: unknown) => unknown,
 ): Record<string, unknown> {
-  return key in record ? { [key]: upgrade(record[key]) } : {};
+  return Object.hasOwn(record, key) ? { [key]: upgrade(record[key]) } : {};
 }
 
 // endregion | Helpers

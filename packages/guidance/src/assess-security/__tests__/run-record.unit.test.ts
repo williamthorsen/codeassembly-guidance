@@ -126,7 +126,7 @@ function atTime(time: Date) {
   return buildContext('/nowhere', { now: () => time });
 }
 
-/** Builds the sections of a finished run, with each count as a bare field, as a helper before counts moved wrote them. */
+/** Builds a finished run's sections as a helper wrote them before counts moved into `counts` objects. */
 function buildRecordBeforeCounts() {
   return {
     briefVersion: 7,
