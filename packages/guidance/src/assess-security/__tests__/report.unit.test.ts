@@ -184,6 +184,20 @@ describe('report', () => {
     expect(runCli(['report', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: false, error: 'invalid-input' });
   });
 
+  it('lists the traces that a closing read closed beside the findings that depended on them', () => {
+    const runDir = queueRun({ run: { closeFlow: true } });
+    writeDispositions(
+      runDir,
+      DISPOSITIONS.filter(({ row }) => row !== 'U01'),
+    );
+
+    expect(runCli(['report', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true });
+
+    const markdown = readFileSync(path.join(runDir, 'report.md'), 'utf8');
+    expect(markdown).toContain('| Traces closed in review |');
+    expect(markdown).toContain('The worker checks the owner.');
+  });
+
   it('reports missing-queue before a queue', () => {
     expect(runCli(['report', '--run-dir', buildReviewedRun()], CONTEXT)).toMatchObject({
       ok: false,

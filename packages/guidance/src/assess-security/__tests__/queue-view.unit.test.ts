@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { buildQueueView, formatTally } from '../queue-view.ts';
+import { buildClassTable, buildQueueView, formatTally, listFindingFields } from '../queue-view.ts';
 import { QueueFileSchema } from '../schemas.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 
@@ -51,6 +51,46 @@ describe('buildQueueView', () => {
 
     expect(leads === undefined ? undefined : formatTally(leads)).toBe('3: 2 confirmed, 1 rejected');
     expect(leads?.exceptions.map(({ id }) => id)).toEqual(['a-01']);
+  });
+});
+
+describe('closed and attempted traces', () => {
+  it("shows a finding row's closed traces and an untraced row's closing read", () => {
+    const queue = readQueue(buildCompleteQueueRun());
+    const rows = queue.rows.map((row) => {
+      if (row.type === 'finding' && row.id === 'M01') {
+        const closedFlows = [{ flow: 'top10#1', report: 'trace-top10', outcome: 'The consumer checks.', from: [] }];
+        return { ...row, item: { ...row.item, closedFlows } };
+      }
+      if (row.type === 'untraced-flow') {
+        return {
+          ...row,
+          flow: { ...row.flow, closure: { report: 'trace-top10', outcome: 'The consumer is generated.' } },
+        };
+      }
+      return row;
+    });
+    const findings = rows.filter((row) => row.type === 'finding');
+    const flows = rows.filter((row) => row.type === 'untraced-flow');
+
+    const findingTable = buildClassTable({ type: 'finding', rows: findings, tally: [], exceptions: [] });
+    const flowTable = buildClassTable({ type: 'untraced-flow', rows: flows, tally: [], exceptions: [] });
+
+    const closedColumn = findingTable.header.indexOf('Closed traces');
+    expect(findingTable.rows.map((cells) => cells[closedColumn])).toEqual(['top10#1: The consumer checks.', '—', '—']);
+    expect(flowTable.rows[0]?.[flowTable.header.indexOf('Closing read')]).toBe('The consumer is generated.');
+    const [m01] = findings;
+    if (m01?.type !== 'finding') throw new Error('the fixture has no finding');
+    expect(listFindingFields(m01)).toContainEqual(['Closed traces', 'top10#1: The consumer checks.']);
+  });
+
+  it('leaves the closure columns out of tables whose rows have none', () => {
+    const queue = readQueue(buildCompleteQueueRun());
+    const findings = queue.rows.filter((row) => row.type === 'finding');
+
+    expect(buildClassTable({ type: 'finding', rows: findings, tally: [], exceptions: [] }).header).not.toContain(
+      'Closed traces',
+    );
   });
 });
 

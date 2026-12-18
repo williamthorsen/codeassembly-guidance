@@ -62,6 +62,7 @@ export interface ReportFinding {
   flaw: string;
   disposition: 'changed' | 'confirmed';
   sources: Array<{ reference: string; attackPath: string; fix: string }>;
+  closedTraces: string[];
 }
 
 /** A cell of the risk matrix, as `{likelihood}x{impact}`. */
@@ -141,18 +142,19 @@ export function renderReport(report: ReportResult): string {
     report.findings.length === 0
       ? 'None.'
       : report.findings
-          .map(
-            ({ label, items }) =>
-              `### ${label}\n\n${renderTable(
-                ['Item', 'Entry', 'Severity', 'Location'],
-                items.map((item) => [
-                  item.id,
-                  item.entry,
-                  formatSeverity(item),
-                  formatLocation(item.file, item.startLine, item.endLine),
-                ]),
-              )}`,
-          )
+          .map(({ label, items }) => {
+            const hasClosures = items.some(({ closedTraces }) => closedTraces.length > 0);
+            return `### ${label}\n\n${renderTable(
+              ['Item', 'Entry', 'Severity', 'Location', ...(hasClosures ? ['Traces closed in review'] : [])],
+              items.map((item) => [
+                item.id,
+                item.entry,
+                formatSeverity(item),
+                formatLocation(item.file, item.startLine, item.endLine),
+                ...(hasClosures ? [item.closedTraces.join('; ') || '—'] : []),
+              ]),
+            )}`;
+          })
           .join('\n\n');
   const matrix = renderTable(
     [String.raw`Likelihood \ Impact`, ...SCORES.map((impact) => `${SCORE_NAMES[impact]} (${impact})`)],
@@ -246,6 +248,7 @@ function buildFinding(
     flaw: item.flaw,
     disposition: disposition.disposition === 'changed' ? 'changed' : 'confirmed',
     sources: sources.map(({ reference, finding }) => ({ reference, attackPath: finding.attackPath, fix: finding.fix })),
+    closedTraces: (item.closedFlows ?? []).map(({ outcome }) => outcome),
   };
 }
 
