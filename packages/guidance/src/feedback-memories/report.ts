@@ -1,3 +1,4 @@
+import { pluralize, pluralizeWithCount } from '@williamthorsen/toolbelt.strings';
 import { STATUS_GLYPHS } from '@williamthorsen/toolbelt.terminal/candidate';
 
 import type { FeedbackMemorySummary, ProjectSummary, SkippedMemory } from './types.ts';
@@ -51,7 +52,7 @@ function verboseBody(projects: readonly ProjectSummary[], width: number): string
       const lines = project.memories.map((memory) =>
         `${INDENT}${memory.slug.padEnd(slugWidth)}${GAP}${truncate(memory.description ?? '', room)}`.trimEnd(),
       );
-      const heading = `${EMOJI} ${project.label}: ${project.count} ${pluralize(project.count, 'memory', 'memories')}`;
+      const heading = `${EMOJI} ${project.label}: ${pluralizeWithCount(project.count, 'memory', 'memories')}`;
       return [heading, ...lines].join('\n');
     })
     .join('\n\n');
@@ -60,7 +61,7 @@ function verboseBody(projects: readonly ProjectSummary[], width: number): string
 /** Renders the closing total: the memory count across the listed projects. */
 function totalLine(summary: FeedbackMemorySummary): string {
   const memories = `${summary.total} feedback ${pluralize(summary.total, 'memory', 'memories')}`;
-  const projects = `${summary.projects.length} ${pluralize(summary.projects.length, 'project', 'projects')}`;
+  const projects = pluralizeWithCount(summary.projects.length, 'project');
   return `${memories} across ${projects}`;
 }
 
@@ -69,7 +70,7 @@ function skippedFooter(skipped: readonly SkippedMemory[], verbose: boolean): str
   if (skipped.length === 0) {
     return '';
   }
-  const heading = `${STATUS_GLYPHS.plain.warning.text} ${skipped.length} ${pluralize(skipped.length, 'file', 'files')} skipped (unreadable)`;
+  const heading = `${STATUS_GLYPHS.plain.warning.text} ${pluralizeWithCount(skipped.length, 'file')} skipped (unreadable)`;
   if (!verbose) {
     return heading;
   }
@@ -100,11 +101,6 @@ function truncate(text: string, max: number): string {
   }
   const clusters = Array.from(GRAPHEME_SEGMENTER.segment(text), (segment) => segment.segment);
   return clusters.length <= max ? text : `${clusters.slice(0, max - 1).join('')}…`;
-}
-
-/** Returns the singular or plural word for a count. */
-function pluralize(count: number, singular: string, plural: string): string {
-  return count === 1 ? singular : plural;
 }
 
 // endregion | Helpers

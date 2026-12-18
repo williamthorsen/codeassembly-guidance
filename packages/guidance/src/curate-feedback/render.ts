@@ -1,3 +1,5 @@
+import { pluralizeWithCount } from '@williamthorsen/toolbelt.strings';
+
 import type { CurationRecord } from './schemas.ts';
 import { BINS } from './types.ts';
 
@@ -30,12 +32,12 @@ export function renderArtifact(record: CurationRecord): string {
   const marks = [
     ...record.marks.addressedBy.map(
       (group) =>
-        `- addressed-by ${group.references.map((reference) => `<${reference}>`).join(', ')}: ${group.eventIds.length} ${pluralize(group.eventIds.length)} (${describeResult(group.result)})`,
+        `- addressed-by ${group.references.map((reference) => `<${reference}>`).join(', ')}: ${pluralizeWithCount(group.eventIds.length, 'event')} (${describeResult(group.result)})`,
     ),
     ...(record.marks.obsolete.eventIds.length === 0
       ? []
       : [
-          `- tag \`obsolete\`: ${record.marks.obsolete.eventIds.length} ${pluralize(record.marks.obsolete.eventIds.length)} (${describeResult(record.marks.obsolete.result)})`,
+          `- tag \`obsolete\`: ${pluralizeWithCount(record.marks.obsolete.eventIds.length, 'event')} (${describeResult(record.marks.obsolete.result)})`,
         ]),
   ];
   const rows = record.events.map((event) => {
@@ -65,11 +67,6 @@ function describeResult(result: CurationRecord['marks']['obsolete']['result']): 
 /** Escapes the characters that would break a Markdown table cell. */
 function escapeCell(text: string): string {
   return text.replaceAll('|', String.raw`\|`).replaceAll(/\s*\n\s*/g, ' ');
-}
-
-/** Returns "event" or "events" for a count. */
-function pluralize(count: number): string {
-  return count === 1 ? 'event' : 'events';
 }
 
 // endregion | Helpers

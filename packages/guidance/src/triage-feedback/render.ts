@@ -1,4 +1,6 @@
 /** Renders the triage artifact's body from a triage record. */
+import { pluralize, pluralizeWithCount } from '@williamthorsen/toolbelt.strings';
+
 import { type Cluster, orderClusters, type Suggestion, type TriageRecord } from './record-schema.ts';
 
 const IMPACT_ORDER = ['critical', 'high', 'medium', 'low', 'unrated'] as const;
@@ -30,7 +32,7 @@ export function renderArtifact(record: TriageRecord): string {
 /** Renders the one line that accounts for the clusters that the run did not surface. */
 export function renderRemainder(record: TriageRecord): string {
   const { clusters, events, excluded } = record.remainder;
-  return `${clusters} more ${plural(clusters, 'cluster')}, ${events} ${plural(events, 'event')}, remain in the pool; ${excluded} deferred ${plural(excluded, 'cluster')} ${excluded === 1 ? 'is' : 'are'} excluded.`;
+  return `${clusters} more ${pluralize(clusters, 'cluster')}, ${pluralizeWithCount(events, 'event')}, remain in the pool; ${excluded} deferred ${pluralize(excluded, 'cluster')} ${excluded === 1 ? 'is' : 'are'} excluded.`;
 }
 
 /** Describes a disposition in a few words. */
@@ -88,11 +90,6 @@ function escapeCell(text: string): string {
     .replaceAll('|', String.raw`\|`)
     .replaceAll(/\r?\n/g, ' ')
     .trim();
-}
-
-/** Returns `noun`, pluralized for a count other than one. */
-function plural(count: number, noun: string): string {
-  return count === 1 ? noun : `${noun}s`;
 }
 
 /** Renders one table row. */
