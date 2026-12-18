@@ -14,6 +14,8 @@ import {
   type ChallengeItem,
   ChallengeSchema,
   DispositionsSchema,
+  type ReadingGuide,
+  ReadingGuideSchema,
   RecommendationsSchema,
   RefutationSchema,
 } from './input-schemas.ts';
@@ -21,7 +23,7 @@ import { readLensReports } from './lens-reports.ts';
 import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
 import { listSensitiveFiles, renderQueue } from './queue-view.ts';
 import { readInput } from './read-input.ts';
-import { buildReadingGuideBatches, listGuidedFiles } from './reading-guide-input.ts';
+import { buildReadingGuideBatches, checkGuideCoverage, listGuidedFiles } from './reading-guide-input.ts';
 import { buildReport, renderReport, resolveDispositions } from './report.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import { MergedFileSchema, QueueFileSchema, type QueueRowType, type RunRecord } from './schemas.ts';
@@ -109,6 +111,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
   if (!existsSync(refutationFile)) {
     throw new CommandError('missing-refutation', `${refutationFile} does not exist; the refuter writes it`);
   }
+  const guides = readReadingGuides(runDir, record);
   const recommendationsFile = path.join(runDir, RECOMMENDATIONS_FILE);
   const hasRecommendations = existsSync(recommendationsFile);
   const queue = buildQueue({
@@ -127,7 +130,11 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     unreadReasons,
     recommendations: hasRecommendations ? readInput(recommendationsFile, RecommendationsSchema) : undefined,
     challenges: readChallenges(runDir, record),
+    guides: guides === undefined ? undefined : new Map(guides.map(({ file, ...guide }) => [file, guide])),
   });
+  if (guides !== undefined) {
+    checkGuideCoverage(guides, listGuidedFiles(queue.rows, excludedFiles(record)), `${READING_GUIDES_DIR}/`);
+  }
 
   writeFileSync(path.join(runDir, QUEUE_FILE), `${JSON.stringify(queue, null, 2)}\n`, 'utf8');
   writeFileSync(path.join(runDir, QUEUE_MARKDOWN_FILE), renderQueue(queue), 'utf8');
@@ -306,6 +313,21 @@ function readChallenges(runDir: string, record: RunRecord): ChallengeItem[] | un
       throw new CommandError('missing-challenge', `${file} does not exist; its challenger writes it`);
     }
     return readInput(file, ChallengeSchema).items;
+  });
+}
+
+/**
+ * Reads every reading guide that the run record's reading-guide section names, refusing a batch whose output does not
+ * exist, or returns undefined before the reading-guide step.
+ */
+function readReadingGuides(runDir: string, record: RunRecord): ReadingGuide['files'] | undefined {
+  if (record.readingGuideInput === undefined) return undefined;
+  return record.readingGuideInput.batches.flatMap(({ output }) => {
+    const file = path.join(runDir, output);
+    if (!existsSync(file)) {
+      throw new CommandError('missing-reading-guide', `${file} does not exist; its reading-guide agent writes it`);
+    }
+    return readInput(file, ReadingGuideSchema).files;
   });
 }
 

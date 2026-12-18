@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   ChallengeItemSchema,
   CONFIDENCES,
+  GuideSchema,
   QueueEntrySchema,
   RowIdSchema,
   ScoreSchema,
@@ -226,6 +227,9 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
           file: z.string().min(1),
           items: z.array(z.string().min(1)),
           reports: z.array(z.string().min(1)),
+          guide: GuideSchema.nullable()
+            .optional()
+            .describe('The reading guide; null before the reading-guide step, absent from an earlier queue.'),
         }),
       )
       .optional()

@@ -18,6 +18,12 @@ import {
 import { buildReviewedRun, REFUTATION } from '../test-utils/build-reviewed-run.ts';
 
 const CONTEXT = buildContext('/nowhere');
+const SESSION_GUIDE = {
+  file: 'app/auth/session.ts',
+  purpose: 'Issues the session cookie.',
+  decisions: [{ startLine: 1, endLine: 1, why: 'Sets the cookie flags.' }],
+  reliedOnBy: [{ startLine: 1, endLine: 1, check: 'The session lookup.', items: ['M03'] }],
+};
 const REHEARSAL_FLAGS = ['--sensitive', 'app/auth/', '--unread-reason', 'scripts=Build scripts were out of time.'];
 
 describe('queue', () => {
@@ -49,7 +55,7 @@ describe('queue', () => {
       files: ['app/auth/session.ts'],
       items: ['M01'],
       reports: ['supplementary'],
-      byFile: [{ file: 'app/auth/session.ts', items: ['M01'], reports: ['supplementary'] }],
+      byFile: [{ file: 'app/auth/session.ts', items: ['M01'], reports: ['supplementary'], guide: null }],
       reading: null,
     });
     expect(queue.rows.find((row) => row.id === 'G01')).toMatchObject({
@@ -366,6 +372,67 @@ describe('queue with challenges', () => {
   });
 });
 
+describe('queue with reading guides', () => {
+  it("attaches each file's guide to its sensitive-code row and renders it under the row's files", () => {
+    const runDir = buildRecommendedRun();
+    runCli(['reading-guide-input', '--run-dir', runDir], CONTEXT);
+    writeGuide(runDir, [SESSION_GUIDE]);
+
+    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+
+    expect(result).toMatchObject({ ok: true });
+    const { file: _file, ...guide } = SESSION_GUIDE;
+    expect(readQueue(runDir).rows.find((row) => row.id === 'C01')).toMatchObject({
+      byFile: [{ file: 'app/auth/session.ts', guide }],
+    });
+    const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
+    expect(markdown).toContain(
+      [
+        '**`app/auth/session.ts`**: Issues the session cookie.',
+        '- Decision, L1: Sets the cookie flags.',
+        '- Relied on by M03, L1: The session lookup.',
+      ].join('\n'),
+    );
+  });
+
+  it('refuses a recorded batch without its guide', () => {
+    const runDir = buildRecommendedRun();
+    runCli(['reading-guide-input', '--run-dir', runDir], CONTEXT);
+
+    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+
+    expect(result).toMatchObject({ ok: false, error: 'missing-reading-guide' });
+  });
+
+  it('refuses guides that leave a sensitive file without a guide', () => {
+    const runDir = buildRecommendedRun();
+    runCli(['reading-guide-input', '--run-dir', runDir], CONTEXT);
+    writeGuide(runDir, []);
+
+    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining('app/auth/session.ts'),
+    });
+  });
+
+  it('reads and renders a queue written before reading guides', () => {
+    const queue = readQueue(buildRecommendedRun());
+    const earlier = {
+      ...queue,
+      rows: queue.rows.map((row) =>
+        row.type === 'sensitive-code'
+          ? { ...row, byFile: row.byFile?.map(({ guide: _guide, ...entry }) => entry) }
+          : row,
+      ),
+    };
+
+    expect(renderQueue(QueueFileSchema.parse(earlier))).toContain('| app/auth/session.ts | M01 | supplementary |');
+  });
+});
+
 describe('decideRuling', () => {
   it.each<[string, Omit<QueueEntry, 'row'> | null, Omit<ChallengeItem, 'row'> | null, RulingReason[]]>([
     ['a rejected high finding', { disposition: 'rejected', reason: 'r' }, null, ['severity']],
@@ -425,6 +492,11 @@ function readQueue(runDir: string): ReturnType<typeof QueueFileSchema.parse> {
 /** Writes the run's first challenge with the given items. */
 function writeChallenge(runDir: string, items: ReadonlyArray<Record<string, unknown>>): void {
   writeFileSync(path.join(runDir, 'challenges', 'challenge-01.json'), JSON.stringify({ items }));
+}
+
+/** Writes the run's first reading guide with the given files. */
+function writeGuide(runDir: string, files: ReadonlyArray<Record<string, unknown>>): void {
+  writeFileSync(path.join(runDir, 'reading-guides', 'guide-01.json'), JSON.stringify({ files }));
 }
 
 // endregion | Helpers
