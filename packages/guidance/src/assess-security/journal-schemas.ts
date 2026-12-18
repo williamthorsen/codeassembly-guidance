@@ -1,4 +1,6 @@
-/** The entries of a run's journal, `journal.jsonl` in the run directory: one schema of canonical data per event type. */
+/**
+ * The entries of a run's journal, `journal.jsonl` in the run directory: one schema of canonical data per event type.
+ */
 import type { JournalEntry } from '@williamthorsen/readout-journal';
 import { z } from 'zod';
 
