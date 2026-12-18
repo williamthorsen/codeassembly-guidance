@@ -66,7 +66,7 @@ describe('entry points', () => {
         'location input: Stop, and report the repository, the prompt that the ticket gives',
     );
     expect(content).toContain(
-      'A ticket that names another repository only as context, a source, or a blocker does not match.',
+      'A ticket that names another repository only as context, a source, or a blocker does not match',
     );
     expect(content).toContain('whether the ticket is ready in route 12c');
     expect(content).toContain('Once the artifact exists, report it, with the step that the ticket states for after it');
@@ -139,6 +139,25 @@ describe('entry points', () => {
     expect(content).toContain(
       '   - Otherwise: the directed skill, or without a directive the skill that saved the brief',
     );
+  });
+
+  it('routes a security review through locate-run, whether its run is local or behind a pointer', async () => {
+    const content = await readContentFile(ENTRY_POINTS);
+    const input = content.split('\n').find((line) => line.startsWith('- **The ticket directory**'));
+    const branch = content.split('\n').find((line) => line.startsWith('   - A `security/` run directory'));
+
+    expect(input).toContain('assess-security.mjs locate-run --ticket-dir {ticket_dir}');
+    expect(branch).toContain('run pointer');
+    expect(branch).toMatch(/When `exists` is true and `finished` is false, \S*assess-security with `runDir`/);
+    expect(branch).toContain('When `finished` is true, stop, and report `{runDir}/report.md`');
+    expect(branch).toContain('When `exists` is false, stop');
+  });
+
+  it('does not read a security review whose run is in an engagement KB as work in another repository', async () => {
+    const content = await readContentFile(ENTRY_POINTS);
+    const input = content.split('\n').find((line) => line.startsWith("- **The work's location**"));
+
+    expect(input).toContain("a security review whose run is kept in an engagement's knowledge base");
   });
 
   it('reads the directive from the work and excludes the other ways in which a ticket names a skill', async () => {

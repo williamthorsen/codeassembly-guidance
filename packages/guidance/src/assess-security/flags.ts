@@ -26,10 +26,13 @@ export type FlagName =
   | 'from'
   | 'id'
   | 'join'
+  | 'kb'
+  | 'kb-path'
   | 'keep-apart'
   | 'kind'
   | 'note'
   | 'out'
+  | 'probe-write'
   | 'purpose'
   | 'reason'
   | 'replace'
@@ -44,6 +47,7 @@ export type FlagName =
   | 'stage'
   | 'subject'
   | 'to'
+  | 'ticket-dir'
   | 'tool'
   | 'type'
   | 'unread-reason';
@@ -73,10 +77,13 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'from', takesValue: true },
   { name: 'id', takesValue: true },
   { name: 'join', takesValue: true },
+  { name: 'kb', takesValue: true },
+  { name: 'kb-path', takesValue: true },
   { name: 'keep-apart', takesValue: true },
   { name: 'kind', takesValue: true },
   { name: 'note', takesValue: true },
   { name: 'out', takesValue: true },
+  { name: 'probe-write', takesValue: false },
   { name: 'purpose', takesValue: true },
   { name: 'reason', takesValue: true },
   { name: 'replace', takesValue: false },
@@ -90,6 +97,7 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'sensitive', takesValue: true },
   { name: 'stage', takesValue: true },
   { name: 'subject', takesValue: true },
+  { name: 'ticket-dir', takesValue: true },
   { name: 'to', takesValue: true },
   { name: 'tool', takesValue: true },
   { name: 'type', takesValue: true },

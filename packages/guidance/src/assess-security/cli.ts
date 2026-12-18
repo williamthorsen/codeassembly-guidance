@@ -39,6 +39,7 @@ import { readInput } from './read-input.ts';
 import { validateReadingGuide } from './reading-guide-input.ts';
 import { runChallengeInput, runQueue, runReadingGuideInput, runReport } from './review-commands.ts';
 import { DEFAULT_RULES_DIR_SEGMENTS } from './rules-manifest.ts';
+import { initRun, locateRun, realRunFiles, type RunFiles } from './run-location.ts';
 import { readRunRecord, requireExport, stampStage, updateRunRecord } from './run-record.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
 import { stageSemgrepRules } from './stage-rules.ts';
@@ -53,6 +54,8 @@ export interface CommandContext {
   tmpdir: string;
   scan: ScanDependencies;
   tree: ExportDependencies;
+  /** The filesystem calls that create a run directory and probe it for writes. */
+  files: RunFiles;
   now(): Date;
 }
 
@@ -71,7 +74,9 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
   coverage: (flags, context) => runCoverage(resolveRunDir(flags, context)),
   'dispose-lead': runDisposeLead,
   export: runExport,
+  'init-run': runInitRun,
   journal: runJournalCommand,
+  'locate-run': runLocateRun,
   merge: (flags, context) => runMerge(resolveRunDir(flags, context), flags),
   'pii-scan': (flags, context) => runPiiScan(resolveRunDir(flags, context), flags.get('class') ?? []),
   preflight: runPreflightCommand,
@@ -98,6 +103,7 @@ function main(): void {
       tmpdir: os.tmpdir(),
       scan: { ...realToolDependencies, git: (args, root) => realExportDependencies.git(args, root) },
       tree: realExportDependencies,
+      files: realRunFiles,
       now: () => new Date(),
     });
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
@@ -213,6 +219,39 @@ function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
     export: exported,
   }));
   return { ok: true, commit: exported.commit, out, counts: { files: exported.files.length }, purpose, revealFlagged };
+}
+
+/** Creates a run directory and, for a run in a knowledge base, the ticket's pointer to it. */
+function runInitRun(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const ticketDir = readSingle(flags, 'ticket-dir');
+  const kb = readSingle(flags, 'kb');
+  const kbPath = readSingle(flags, 'kb-path');
+  const result = initRun(
+    {
+      runDir: resolveRunDir(flags, context),
+      ...(ticketDir !== undefined && { ticketDir: path.resolve(context.root, ticketDir) }),
+      ...(kb !== undefined && { kb }),
+      ...(kbPath !== undefined && { kbPath: path.resolve(context.root, kbPath) }),
+    },
+    context.files,
+  );
+  return { ok: true, ...result };
+}
+
+/** Reports a ticket directory's newest run, local or through a pointer, or a named run, and whether it can resume. */
+function runLocateRun(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const ticketDir = readSingle(flags, 'ticket-dir');
+  const runDir = readSingle(flags, 'run-dir');
+  const source =
+    runDir !== undefined && ticketDir === undefined
+      ? { runDir: path.resolve(context.root, runDir) }
+      : ticketDir !== undefined && runDir === undefined
+        ? { ticketDir: path.resolve(context.root, ticketDir) }
+        : undefined;
+  if (source === undefined) {
+    throw new CommandError('invalid-args', 'locate-run expects exactly one of --ticket-dir and --run-dir');
+  }
+  return { ok: true, ...locateRun(source, { probeWrite: flags.has('probe-write') }, context.files) };
 }
 
 /** Reports what the machine has for a review and what it lacks, without writing anything. */

@@ -19,7 +19,16 @@ import { buildRun } from '../test-utils/build-run.ts';
 const CONTEXT = buildContext('/nowhere');
 
 /** The commands that do not change a run, and `journal`, which appends its own entry. */
-const UNJOURNALED_COMMANDS = ['journal', 'preflight', 'schema', 'show', 'stage-semgrep-rules', 'validate'];
+const UNJOURNALED_COMMANDS = [
+  'init-run',
+  'journal',
+  'locate-run',
+  'preflight',
+  'schema',
+  'show',
+  'stage-semgrep-rules',
+  'validate',
+];
 
 describe('the journaled commands', () => {
   it('cover every command except the ones that do not change a run', () => {
