@@ -17,7 +17,7 @@ import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { listSecrets, runBaseline } from './baseline.ts';
 import { validateChallenge } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
-import { runCoverage, runMerge, runReadingDepth, runRefuterInput } from './data-commands.ts';
+import { runCoverage, runMerge, runReadingDepth, runRefuterInput, runTraceInput } from './data-commands.ts';
 import { disposeLead } from './dispose.ts';
 import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
 import { FILE_KINDS } from './file-kinds.ts';
@@ -88,6 +88,7 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
   schema: (flags) => runSchema(flags),
   show: runShow,
   'stage-semgrep-rules': runStageRules,
+  'trace-input': (flags, context) => runTraceInput(resolveRunDir(flags, context)),
   validate: runValidate,
 };
 

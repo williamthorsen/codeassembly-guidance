@@ -292,6 +292,42 @@ export const ReadingGuideInputRecordSchema = z.strictObject({
   batches: z.array(z.strictObject({ ...BatchFilesShape, counts: z.strictObject({ files: BatchCountSchema }) })),
 });
 
+/** A closure group's input, `trace/{lens slug}-{nn}.json`: the originating lens and the flows that its read closes. */
+export const TraceInputSchema = z.strictObject({
+  lens: z.strictObject({
+    path: z.string().min(1),
+    standard: z.string().min(1),
+    edition: z.string().min(1),
+    label: z.string().min(1),
+  }),
+  categories: z.array(z.string().min(1)).nullable(),
+  passing: z.array(z.string().min(1)),
+  flows: z.array(
+    z.strictObject({
+      flow: z.string().min(1).describe('The flow reference that a closure names: `{report name}#{n}`.'),
+      file: z.string().min(1),
+      line: z.number().int().positive().nullable(),
+      description: z.string().min(1),
+      findings: z.array(z.string().min(1)).describe('Each dependent finding: `{report name}/{finding ID}`.'),
+      closingFiles: z.array(z.string().min(1)).min(1),
+    }),
+  ),
+});
+
+/** The run record's trace-closure section: each group's input, batch, and closing report, and the ungrouped flows. */
+export const TraceInputRecordSchema = z.strictObject({
+  groups: z.array(
+    z.strictObject({
+      name: z.string().min(1),
+      ...BatchFilesShape,
+      batch: z.string().min(1),
+      flows: z.array(z.string().min(1)).min(1),
+      counts: z.strictObject({ files: BatchCountSchema }),
+    }),
+  ),
+  ungrouped: z.array(z.string().min(1)),
+});
+
 /** The run record's queue section. */
 export const QueueRecordSchema = z.strictObject({
   output: z.string().min(1),
@@ -339,6 +375,7 @@ export const RunRecordSchema = z.looseObject({
   baseline: z.strictObject({ tools: z.array(ToolRecordSchema) }).optional(),
   readingDepth: ReadingDepthRecordSchema.optional(),
   coverage: CoverageRecordSchema.optional(),
+  traceInput: TraceInputRecordSchema.optional(),
   merge: MergeRecordSchema.optional(),
   refuterInput: z.strictObject({ output: z.string().min(1) }).optional(),
   challengeInput: ChallengeInputRecordSchema.optional(),
@@ -374,4 +411,6 @@ export type StageNumber = (typeof STAGE_NUMBERS)[number];
 export type StageTimes = z.infer<typeof StageTimesSchema>;
 export type ToolRecord = z.infer<typeof ToolRecordSchema>;
 export type ToolStatus = (typeof TOOL_STATUSES)[number];
+export type TraceInput = z.infer<typeof TraceInputSchema>;
+export type TraceInputRecord = z.infer<typeof TraceInputRecordSchema>;
 export type UntracedFlow = z.infer<typeof UntracedFlowSchema>;

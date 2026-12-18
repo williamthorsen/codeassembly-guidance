@@ -1,23 +1,27 @@
 /** The stage 3 and 4 commands, which turn the lens reports into coverage, merged findings, and the refuter's input. */
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
 import { computeCoverage } from './coverage.ts';
 import { disposeLead } from './dispose.ts';
 import { type ParsedFlags, parseReadingDepth, readRequired } from './flags.ts';
-import { readLensReports } from './lens-reports.ts';
+import { LENS_REPORTS_DIR, readLensReports } from './lens-reports.ts';
 import { mergeFindings, planDismissals } from './merge.ts';
 import { readInput } from './read-input.ts';
 import { buildRefuterInput } from './refuter-input.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import { MergedFileSchema } from './schemas.ts';
+import { buildTraceGroups, TRACE_INPUT_DIR } from './trace-input.ts';
 
 /** A command's success payload. */
 export type CommandSuccess = { ok: true } & Record<string, unknown>;
 
 /** The file, inside the run directory, into which `merge` writes the merged findings. */
 export const MERGED_FILE = 'merged.json';
+
+/** The directory, inside the run directory, that holds the lens agents' batch lists. */
+const BATCHES_DIR = 'batches';
 
 /** The file, inside the run directory, into which `refuter-input` writes the refuter's input. */
 export const REFUTER_INPUT_FILE = 'refuter-input.json';
@@ -123,6 +127,39 @@ export function runRefuterInput(runDir: string): CommandSuccess {
   writeFileSync(path.join(runDir, REFUTER_INPUT_FILE), `${JSON.stringify(items, null, 2)}\n`, 'utf8');
   updateRunRecord(runDir, (current) => ({ ...current, refuterInput: { output: REFUTER_INPUT_FILE } }));
   return { ok: true, output: REFUTER_INPUT_FILE, items };
+}
+
+/**
+ * Writes one input and one batch per group of closable untraced flows, records the groups and their expected closing
+ * reports, and prints them. Refuses a second run and a run that has merged.
+ */
+export function runTraceInput(runDir: string): CommandSuccess {
+  const record = readRunRecord(runDir);
+  const exported = requireExport(record);
+  if (record.merge !== undefined) {
+    throw new CommandError('invalid-args', 'the run record already has a merge, which read the untraced flows');
+  }
+  if (record.traceInput !== undefined) {
+    throw new CommandError('invalid-args', 'the run record already has a trace input; use a new run directory');
+  }
+  const { groups, ungrouped } = buildTraceGroups(readLensReports(runDir), exported.files);
+  mkdirSync(path.join(runDir, TRACE_INPUT_DIR), { recursive: true });
+  mkdirSync(path.join(runDir, BATCHES_DIR), { recursive: true });
+  const recorded = groups.map(({ name, input, files }) => {
+    const entry = {
+      name,
+      input: path.join(TRACE_INPUT_DIR, `${name}.json`),
+      batch: path.join(BATCHES_DIR, `trace-${name}.txt`),
+      output: path.join(LENS_REPORTS_DIR, `trace-${name}.json`),
+      flows: input.flows.map(({ flow }) => flow),
+      counts: { files: files.length },
+    };
+    writeFileSync(path.join(runDir, entry.input), `${JSON.stringify(input, null, 2)}\n`, 'utf8');
+    writeFileSync(path.join(runDir, entry.batch), `${files.join('\n')}\n`, 'utf8');
+    return entry;
+  });
+  updateRunRecord(runDir, (current) => ({ ...current, traceInput: { groups: recorded, ungrouped } }));
+  return { ok: true, groups: recorded, ungrouped };
 }
 
 // region | Helpers

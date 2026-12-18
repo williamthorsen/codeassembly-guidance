@@ -144,6 +144,10 @@ const HELPER_EVENT_DATA = {
   'scanner-ran': ScannerDataSchema,
   'stage-ended': z.strictObject({ stage: z.enum(STAGE_NUMBERS) }),
   'stage-started': z.strictObject({ stage: z.enum(STAGE_NUMBERS) }),
+  'traces-batched': z.strictObject({
+    stage: StageSchema,
+    counts: z.strictObject({ groups: CountSchema, flows: CountSchema, ungroupedFlows: CountSchema }),
+  }),
   'tree-exported': z.strictObject({
     stage: StageSchema,
     commit: z.string().min(1),
@@ -217,6 +221,7 @@ export const JournalEntrySchema = z.discriminatedUnion('type', [
   buildEntrySchema('scanner-ran'),
   buildEntrySchema('stage-ended'),
   buildEntrySchema('stage-started'),
+  buildEntrySchema('traces-batched'),
   buildEntrySchema('tree-exported'),
 ]);
 

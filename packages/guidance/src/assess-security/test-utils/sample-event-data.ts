@@ -90,6 +90,7 @@ export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] }
   'scanner-ran': { stage: '1', name: 'semgrep', version: '1.189.0', counts: { results: 2 } },
   'stage-ended': { stage: '1' },
   'stage-started': { stage: '1' },
+  'traces-batched': { stage: '3', counts: { groups: 1, flows: 2, ungroupedFlows: 0 } },
   'tree-exported': {
     stage: '1',
     commit: 'a'.repeat(40),
