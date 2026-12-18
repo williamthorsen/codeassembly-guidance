@@ -442,7 +442,7 @@ Plan saved: {plan artifact path}           <- only if plan existed
 Plan comment skipped: {reason}             <- only if a plan was saved but not attached
 Relationships: {list}                      <- only if any were created
 Relationships skipped: {list with reasons} <- only if any were skipped
-Labels skipped: {labels with reasons}     <- when `--label` was given on the Jira path, or the Linear path skipped a label
+Labels skipped: {labels with reasons}      <- when `--label` was given on the Jira path, or the Linear path skipped a label
 Repo recorded: {repo}                      <- Jira path, when `record-repo` recorded the repo
 Repo record skipped: {reason}              <- Jira path, when `record-repo` skipped the record
 Repo record failed: {error}                <- Jira path, when `thor-jira` failed
