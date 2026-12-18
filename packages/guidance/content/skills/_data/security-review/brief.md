@@ -1,5 +1,5 @@
 ---
-version: 12
+version: 13
 ---
 
 # Security review procedure
@@ -12,6 +12,7 @@ A run records the version of this brief that it followed, from the frontmatter a
 
 - **Purpose**: `review`, a review whose findings are delivered, or `rehearsal`, a run that gathers data about the procedure and does not deliver its findings. The purpose decides whether the report is deliverable (stage 6).
 - **Reading depth**: `full`, the default, at which a lens reads every file that [Coverage](#coverage) counts, or `risk-based`, at which some of those files are scanned and searched but not read by any lens. Only the reviewer chooses `risk-based`, such as when the engagement asks for a best-effort review or its deadline does not allow a full read, and the run records the choice with its reason and the reviewer's name. The purpose and the reading depth together decide whether coverage is a gate (stage 3) and how the queue disposes of unread files (stage 5).
+- **Earlier run**: in a retest, the finished run whose findings the retest follows up, such as the run that delivered an interim report. The run records the earlier run's final findings, so that its report refers to each one by the ID that the client already holds (stage 3).
 - **Scope**: the paths that the review covers, relative to the repository root, and the paths that it excludes, such as generated code, vendored code, and fixtures.
 - **Commit**: the commit that the review reads. The run records its SHA in the run record and in every finding.
 - **Tree**: the commit's tree, limited to the scope and exported with `git archive <sha> -- <scope paths>` into a directory of the run's own. Every stage reads this tree, never the working directory, which can contain uncommitted changes and ignored files such as env files.
@@ -122,7 +123,7 @@ Build the map before any lens pass. A pass per category misses a flaw that spans
 
 **Trace closure.** Once the coverage gate passes, and before the merge, the run settles each untraced flow that a report marks as closable by a read. A closable flow names the files whose reading would close it. The run groups the closable flows by the lens and category limit of the report that raised them, and by the closing files that they share, and dispatches one read-only subagent per group under that lens. The agent reads the group's files through and writes a lens report that also states, for each flow, whether the read followed it to its end and what it found, and, for a flow that it closed, the score of each finding that depends on the flow in light of the trace. A flaw that the trace reveals is an ordinary finding of that report. The step runs once: A flow that the read leaves open, a flow that a closing report itself cannot trace, and a closable flow that does not name any file go to the queue unread.
 
-**Merge.** Before stage 4, the run joins the findings that report one flaw at one location, from any lenses or batches, into one item. The item takes the standard's label, per the [finding schema](#finding-schema), lists the findings that it merges, and keeps each severity when they differ. A closed flow does not go to the queue: Each finding that depends on it takes the closing read's score in place of its own, and its item records the flow, what the read found, and the score that the read replaced. Stage 4 and the queue take the merged items.
+**Merge.** Before stage 4, the run joins the findings that report one flaw at one location, from any lenses or batches, into one item. The item takes the standard's label, per the [finding schema](#finding-schema), lists the findings that it merges, and keeps each severity when they differ. A closed flow does not go to the queue: Each finding that depends on it takes the closing read's score in place of its own, and its item records the flow, what the read found, and the score that the read replaced. In a retest, each item that reports the flaw of an earlier final finding keeps that finding's ID, judged by the flaw and the code rather than by the location, because a fix changes the code and moves its lines. Every other item is numbered after the earlier run's items, so that a new ID never repeats an earlier one. Stage 4 and the queue take the merged items.
 
 ### 4. Refutation
 

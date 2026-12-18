@@ -226,14 +226,14 @@ function checkTraceClosure(runDir: string, record: RunRecord, skipped: readonly 
   }
 }
 
-/** Parses each `--carry` value as one `{id}={reference}` pair, split at its first `=`. */
+/** Parses each `--carry` value as one `<id>=<reference>` pair, split at its first `=`. */
 function parseCarries(values: readonly string[] | undefined): Array<{ id: string; reference: string }> {
   return (values ?? []).map((value) => {
     const separator = value.indexOf('=');
     const id = value.slice(0, separator).trim();
     const reference = value.slice(separator + 1).trim();
     if (separator === -1 || id === '' || reference === '') {
-      throw new CommandError('invalid-args', `--carry expects {id}={reference}, got "${value}"`);
+      throw new CommandError('invalid-args', `--carry expects <id>=<reference>, got "${value}"`);
     }
     return { id, reference };
   });
