@@ -23,8 +23,7 @@ export function computeCoverage(exported: ExportRecord, reports: readonly NamedL
   const unread = readable.filter((file) => !read.has(file));
   return {
     reports: reports.map(({ name }) => name),
-    readable: readable.length,
-    read: readable.length - unread.length,
+    counts: { readableFiles: readable.length, filesRead: readable.length - unread.length },
     complete: unread.length === 0,
     groups: groupByDirectory(unread),
     excluded,

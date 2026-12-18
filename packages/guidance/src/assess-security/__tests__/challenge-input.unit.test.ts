@@ -20,7 +20,7 @@ describe('challenge-input', () => {
 
     const result = runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
 
-    const batch = { input: 'challenges/batch-01.json', output: 'challenges/challenge-01.json', rows: 3 };
+    const batch = { input: 'challenges/batch-01.json', output: 'challenges/challenge-01.json', counts: { rows: 3 } };
     expect(result).toEqual({ ok: true, batches: [batch] });
     expect(readRunRecord(runDir).challengeInput).toEqual({ batches: [batch] });
     const input = ChallengeInputSchema.parse(readJson(path.join(runDir, batch.input)));

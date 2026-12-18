@@ -165,7 +165,7 @@ function runBaselineCommand(flags: ParsedFlags, context: CommandContext): Comman
   }));
   return {
     ok: true,
-    tools: tools.map(({ name, status, reason, results }) => ({ name, status, reason, results })),
+    tools: tools.map(({ name, status, reason, counts }) => ({ name, status, reason, counts })),
     secrets: listSecrets(runDir, tools),
   };
 }
@@ -209,7 +209,7 @@ function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
     context.tree,
   );
   updateRunRecord(runDir, (record) => ({ ...record, purpose, export: exported }));
-  return { ok: true, commit: exported.commit, out, files: exported.files.length, purpose };
+  return { ok: true, commit: exported.commit, out, counts: { files: exported.files.length }, purpose };
 }
 
 /** Scans the exported tree for the `--class` classes of personal data and records the tool in the run record. */
@@ -237,16 +237,16 @@ function runPiiScan(flags: ParsedFlags, context: CommandContext): CommandResult 
           status: 'ran',
           reason: null,
           detail: `classes: ${classes.join(', ')}; ${skipped}`,
-          results: scan.findings.length,
+          counts: { results: scan.findings.length },
           output,
         },
       ],
     },
   }));
-  const counts = Object.fromEntries(
+  const resultsByClass = Object.fromEntries(
     classes.map((dataClass) => [dataClass, scan.findings.filter((finding) => finding.rule === dataClass).length]),
   );
-  return { ok: true, results: scan.findings.length, counts, output };
+  return { ok: true, counts: { results: scan.findings.length, resultsByClass }, output };
 }
 
 /** Reports what the machine has for a review and what it lacks, without writing anything. */

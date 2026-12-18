@@ -77,7 +77,11 @@ export function runChallengeInput(runDir: string): CommandSuccess {
   for (const { input, file } of batches) {
     writeFileSync(path.join(runDir, file), `${JSON.stringify(input, null, 2)}\n`, 'utf8');
   }
-  const recorded = batches.map(({ input, file, output }) => ({ input: file, output, rows: input.rows.length }));
+  const recorded = batches.map(({ input, file, output }) => ({
+    input: file,
+    output,
+    counts: { rows: input.rows.length },
+  }));
   updateRunRecord(runDir, (current) => ({ ...current, challengeInput: { batches: recorded } }));
   return { ok: true, batches: recorded };
 }
@@ -142,7 +146,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
   writeFileSync(path.join(runDir, QUEUE_FILE), `${JSON.stringify(queue, null, 2)}\n`, 'utf8');
   writeFileSync(path.join(runDir, QUEUE_MARKDOWN_FILE), renderQueue(queue), 'utf8');
   writeFileSync(path.join(runDir, QUEUE_HTML_FILE), renderQueueHtml(queue), 'utf8');
-  const counts = countRows(queue.rows.map(({ type }) => type));
+  const rowsByType = countRows(queue.rows.map(({ type }) => type));
   updateRunRecord(runDir, (current) => ({
     ...current,
     queue: {
@@ -152,7 +156,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
       sensitive,
       unreadReasons: Object.fromEntries(unreadReasons),
       recommendations: hasRecommendations ? RECOMMENDATIONS_FILE : null,
-      counts,
+      counts: { rowsByType },
     },
   }));
   return {
@@ -160,9 +164,11 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     output: QUEUE_FILE,
     markdown: QUEUE_MARKDOWN_FILE,
     html: QUEUE_HTML_FILE,
-    counts,
+    counts: {
+      rowsByType,
+      recommendedRows: queue.rows.filter((row) => row.recommendation !== null).length,
+    },
     rows: queue.rows.map(({ id, type }) => ({ id, type })),
-    recommended: queue.rows.filter((row) => row.recommendation !== null).length,
     sensitiveFiles: listSensitiveFiles(queue.rows),
   };
 }
@@ -195,7 +201,11 @@ export function runReadingGuideInput(runDir: string): CommandSuccess {
   for (const { input, file } of batches) {
     writeFileSync(path.join(runDir, file), `${JSON.stringify(input, null, 2)}\n`, 'utf8');
   }
-  const recorded = batches.map(({ input, file, output }) => ({ input: file, output, files: input.files.length }));
+  const recorded = batches.map(({ input, file, output }) => ({
+    input: file,
+    output,
+    counts: { files: input.files.length },
+  }));
   updateRunRecord(runDir, (current) => ({ ...current, readingGuideInput: { batches: recorded } }));
   return { ok: true, batches: recorded };
 }

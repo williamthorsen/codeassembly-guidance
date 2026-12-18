@@ -82,7 +82,7 @@ function draftResult(result: ScanResult, stage: StageNumber | null): Draft {
 
 /** Builds the entry of one scanner by its status. */
 function draftScanner(tool: ToolRecord, stage: StageNumber | null): Draft {
-  const data = { stage, name: tool.name, version: tool.version, counts: { results: tool.results } };
+  const data = { stage, name: tool.name, version: tool.version, counts: tool.counts };
   if (tool.status === 'ran') return buildDraft('scanner-ran', [tool.name], data);
   return buildDraft(tool.status === 'failed' ? 'scanner-failed' : 'scanner-not-run', [tool.name], data);
 }

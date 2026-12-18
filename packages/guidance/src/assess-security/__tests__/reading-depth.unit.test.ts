@@ -24,7 +24,7 @@ describe('reading-depth', () => {
       depth: 'risk-based',
       reason: 'The agreement asks for a best-effort review.',
       reviewer: 'Ada',
-      coverage: { complete: false, unread: 1 },
+      coverage: { complete: false, counts: { unreadFiles: 1 } },
     });
     expect(readRunRecord(runDir).readingDepth).toEqual({
       depth: 'risk-based',

@@ -117,7 +117,7 @@ function buildRecord(
     status: outcome.status,
     reason: outcome.reason,
     detail: outcome.detail,
-    results,
+    counts: { results },
     output,
   };
 }

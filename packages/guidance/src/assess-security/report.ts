@@ -34,8 +34,7 @@ export interface ReportResult {
   findings: Array<{ label: string; items: ReportFinding[] }>;
   matrix: Record<MatrixCell, string[]>;
   coverage: {
-    readable: number;
-    read: number;
+    counts: { readableFiles: number; filesRead: number };
     complete: boolean;
     groups: Array<{ id: string; directory: string; count: number; disposition: string; reason: string }>;
   };
@@ -120,7 +119,11 @@ export function buildReport(
     readingDepth: queue.readingDepth ?? { depth: 'full', reason: null },
     findings,
     matrix: buildMatrix(findings.flatMap(({ items }) => items)),
-    coverage: { readable: coverage.readable, read: coverage.read, complete: coverage.complete, groups: coverageGroups },
+    coverage: {
+      counts: coverage.counts,
+      complete: coverage.complete,
+      groups: coverageGroups,
+    },
     others,
   };
 }
@@ -158,8 +161,8 @@ export function renderReport(report: ReportResult): string {
       ...SCORES.map((impact) => report.matrix[`${likelihood}x${impact}`].join(', ')),
     ]),
   );
-  const { readable, read, complete, groups } = report.coverage;
-  const coverageLine = `${read} of ${readable} readable files read; coverage is ${complete ? 'complete' : 'incomplete'}.`;
+  const { counts, complete, groups } = report.coverage;
+  const coverageLine = `${counts.filesRead} of ${counts.readableFiles} readable files read; coverage is ${complete ? 'complete' : 'incomplete'}.`;
   const coverage =
     groups.length === 0
       ? coverageLine

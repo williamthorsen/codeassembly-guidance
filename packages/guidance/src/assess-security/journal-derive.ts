@@ -27,7 +27,7 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
   baseline: deriveScans,
   'challenge-input': (_before, _action, after) => {
     const batches = after.record.challengeInput?.batches ?? [];
-    const rowCount = batches.reduce((total, batch) => total + batch.rows, 0);
+    const rowCount = batches.reduce((total, batch) => total + batch.counts.rows, 0);
     const counts = { batches: batches.length, rows: rowCount };
     return [buildDraft('challenges-batched', [], { stage: findStage(after), counts })];
   },
@@ -67,14 +67,14 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
   },
   'reading-guide-input': (_before, _action, after) => {
     const batches = after.record.readingGuideInput?.batches ?? [];
-    const fileCount = batches.reduce((total, batch) => total + batch.files, 0);
+    const fileCount = batches.reduce((total, batch) => total + batch.counts.files, 0);
     const counts = { batches: batches.length, files: fileCount };
     return [buildDraft('reading-guides-batched', [], { stage: findStage(after), counts })];
   },
   'refuter-input': (_before, _action, after) => [
     buildDraft('refuter-input-written', [], {
       stage: findStage(after),
-      counts: { items: after.record.merge?.items ?? 0 },
+      counts: { items: after.record.merge?.counts.items ?? 0 },
     }),
   ],
   report: deriveReport,
@@ -101,7 +101,7 @@ function deriveCoverage(before: RunSnapshot, action: CommandAction, after: RunSn
   const drafts: Draft[] = [
     buildDraft('coverage-computed', [], {
       stage,
-      counts: { reports: coverage.reports.length, readableFiles: coverage.readable, filesRead: coverage.read },
+      counts: { reports: coverage.reports.length, ...coverage.counts },
       complete: coverage.complete,
     }),
   ];

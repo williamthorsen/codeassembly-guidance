@@ -35,10 +35,13 @@ describe('coverage', () => {
     expect(result).toEqual({
       ok: true,
       purpose: 'rehearsal',
-      reports: 1,
-      readable: 4,
-      read: 1,
-      unread: 3,
+      counts: {
+        reports: 1,
+        readableFiles: 4,
+        filesRead: 1,
+        unreadFiles: 3,
+        excludedFilesByReason: { link: 1, lockfile: 1, binary: 1 },
+      },
       complete: false,
       readingDepth: 'full',
       groups: [
@@ -46,7 +49,6 @@ describe('coverage', () => {
         { directory: 'app', count: 1 },
         { directory: 'lib', count: 1 },
       ],
-      excluded: { link: 1, lockfile: 1, binary: 1 },
     });
     expect(readRunRecord(runDir).coverage).toMatchObject({
       reports: ['top10-app'],
@@ -73,7 +75,13 @@ describe('coverage', () => {
 
     const result = runCli(['coverage', '--run-dir', runDir], buildContext('/nowhere'));
 
-    expect(result).toMatchObject({ ok: true, purpose: null, reports: 2, unread: 0, complete: true, groups: [] });
+    expect(result).toMatchObject({
+      ok: true,
+      purpose: null,
+      counts: { reports: 2, unreadFiles: 0 },
+      complete: true,
+      groups: [],
+    });
     expect(readRunRecord(runDir).coverage?.reports).toEqual(['top10-app', 'top10-rest']);
   });
 

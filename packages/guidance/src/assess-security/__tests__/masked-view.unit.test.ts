@@ -212,7 +212,7 @@ function saveGitleaksResults(
           status: 'ran',
           reason: null,
           detail: null,
-          results: results.length,
+          counts: { results: results.length },
           output: 'baseline/gitleaks.json',
         },
       ],

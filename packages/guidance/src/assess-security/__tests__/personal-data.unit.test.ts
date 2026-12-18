@@ -51,8 +51,7 @@ describe('pii-scan', () => {
 
     expect(result).toMatchObject({
       ok: true,
-      results: 5,
-      counts: { email: 1, 'ip-address': 2, 'payment-card': 1, phone: 1 },
+      counts: { results: 5, resultsByClass: { email: 1, 'ip-address': 2, 'payment-card': 1, phone: 1 } },
       output: 'baseline/personal-data.json',
     });
     const saved = ResultsFileSchema.parse(readJson(path.join(runDir, 'baseline', 'personal-data.json')));
@@ -76,7 +75,7 @@ describe('pii-scan', () => {
       expect.objectContaining({
         name: 'personal-data',
         status: 'ran',
-        results: 1,
+        counts: { results: 1 },
         detail: 'classes: email; skipped 1 binary, 1 large, and 1 linked files',
       }),
     ]);

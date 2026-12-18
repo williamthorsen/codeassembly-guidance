@@ -112,7 +112,11 @@ describe('report', () => {
         { label: 'Supplementary', items: [{ id: 'M01', entry: 'S07', severity: 'high', disposition: 'confirmed' }] },
       ],
       matrix: { '2x3': ['M01'], '3x3': ['M03'], '1x3': [] },
-      coverage: { readable: 4, read: 3, complete: false, groups: [{ id: 'G01', directory: 'scripts', count: 1 }] },
+      coverage: {
+        counts: { readableFiles: 4, filesRead: 3 },
+        complete: false,
+        groups: [{ id: 'G01', directory: 'scripts', count: 1 }],
+      },
     });
     expect(result).toMatchObject({
       findings: [{ items: [{ sources: [{ reference: 'supplementary/F01' }, { reference: 'top10/F01' }] }] }, {}],

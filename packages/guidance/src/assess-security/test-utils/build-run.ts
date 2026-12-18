@@ -52,7 +52,7 @@ export function buildRun(fixture: RunFixture): string {
       status: 'ran' as const,
       reason: null,
       detail: null,
-      results: results.length,
+      counts: { results: results.length },
       output,
     };
   });

@@ -65,8 +65,7 @@ describe('merge', () => {
     expect(result).toEqual({
       ok: true,
       output: 'merged.json',
-      items: 2,
-      untraced: 1,
+      counts: { items: 2, untracedFlows: 1 },
       joined: [{ id: 'M02', sources: ['supplementary/F01', 'top10/F01'] }],
       leads: { dismissed: [], skipped: [] },
     });
@@ -107,8 +106,7 @@ describe('merge', () => {
     ]);
     expect(readRunRecord(runDir).merge).toEqual({
       output: 'merged.json',
-      items: 2,
-      untraced: 1,
+      counts: { items: 2, untracedFlows: 1 },
       decisions: { join: [['top10/F01', 'supplementary/F01']], keepApart: [] },
     });
   });
@@ -121,7 +119,7 @@ describe('merge', () => {
       buildContext('/nowhere'),
     );
 
-    expect(result).toMatchObject({ ok: true, items: 3, joined: [] });
+    expect(result).toMatchObject({ ok: true, counts: { items: 3 }, joined: [] });
     expect(readMerged(runDir).items.map((item) => item.label)).toEqual([
       'OWASP Top 10:2025 A05',
       'OWASP Top 10:2025 A01',
@@ -154,7 +152,7 @@ describe('merge', () => {
         ['merge', '--run-dir', runDir, '--keep-apart', 'top10/A,top10/B', '--keep-apart', 'top10/B,top10/C'],
         buildContext('/nowhere'),
       ),
-    ).toMatchObject({ ok: true, items: 3 });
+    ).toMatchObject({ ok: true, counts: { items: 3 } });
   });
 
   it.each([
