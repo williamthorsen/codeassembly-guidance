@@ -84,6 +84,8 @@ h4 { font-size: 15px; margin: 16px 0 4px; }
 p { margin: 0 0 8px; }
 code { font: 13px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; background: var(--code-surface); padding: 1px 4px; border-radius: 4px; overflow-wrap: break-word; }
 h4 code { font-size: 15px; font-weight: 600; padding: 2px 6px; }
+.file-facts { margin: 0 0 8px; }
+.file-facts > p { margin: 0; }
 .secondary { color: var(--text-secondary); font-size: 13px; }
 .guide { color: var(--text-secondary); font-size: 13px; margin-bottom: 16px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin: 0 0 24px; }
@@ -279,8 +281,10 @@ function renderSensitiveCard(row: SensitiveRow): string {
       const findings = items.length === 0 ? 'none' : items.join(', ');
       const guideHtml = guide === undefined || guide === null ? '' : renderGuide(guide);
       return `<h4><code>${escapeHtml(file)}</code></h4>
+<div class="file-facts">
 <p class="secondary">Findings in this file: ${escapeHtml(findings)}</p>
 <p class="secondary">Read by: ${escapeHtml(formatReaders(entry))}</p>
+</div>
 ${guideHtml}`;
     })
     .join('\n');

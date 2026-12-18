@@ -272,6 +272,8 @@ h4 { font-size: 15px; margin: 16px 0 4px; }
 p { margin: 0 0 8px; }
 code { font: 13px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; background: var(--code-surface); padding: 1px 4px; border-radius: 4px; overflow-wrap: break-word; }
 h4 code { font-size: 15px; font-weight: 600; padding: 2px 6px; }
+.file-facts { margin: 0 0 8px; }
+.file-facts > p { margin: 0; }
 .secondary { color: var(--text-secondary); font-size: 13px; }
 .guide { color: var(--text-secondary); font-size: 13px; margin-bottom: 16px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin: 0 0 24px; }
@@ -352,8 +354,10 @@ ${c}
 <ul class="tags" aria-label="Severity and why a ruling is needed">${i}</ul>
 <dl>${n}</dl>
 </article>`}s(UA,"renderRulingCard");function FA(e){let t=xc(e).map(r=>{let{file:i,items:n,guide:o}=r,a=n.length===0?"none":n.join(", "),c=o==null?"":TA(o);return`<h4><code>${pe(i)}</code></h4>
+<div class="file-facts">
 <p class="secondary">Findings in this file: ${pe(a)}</p>
 <p class="secondary">Read by: ${pe(Sc(r))}</p>
+</div>
 ${c}`}).join(`
 `);return`<article class="card" id="${pe(e.id)}">
 <h3>${pe(e.id)}: ${pe(e.path)}</h3>
