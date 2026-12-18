@@ -259,6 +259,12 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
           file: z.string().min(1),
           items: z.array(z.string().min(1)),
           reports: z.array(z.string().min(1)),
+          readers: z
+            .array(z.strictObject({ label: z.string().min(1), batch: z.number().int().positive().nullable() }))
+            .optional()
+            .describe(
+              "Each lens report that read the file, by its lens's label and its batch; absent from an earlier queue.",
+            ),
           guide: GuideSchema.nullable()
             .optional()
             .describe('The reading guide; null before the reading-guide step, absent from an earlier queue.'),

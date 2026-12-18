@@ -4,7 +4,7 @@
  */
 import type { ChallengeItem } from './input-schemas.ts';
 import { formatEntry, formatLocation, formatSeverity } from './markdown.ts';
-import { decideRuling, queuesUnreadFiles } from './queue.ts';
+import { decideRuling, queuesUnreadFiles, splitReportName } from './queue.ts';
 import type { QueueFile, QueueRow, RulingReason } from './schemas.ts';
 
 /** The row types that the view collapses into one line each: the findings without a ruling and the bookkeeping. */
@@ -39,11 +39,11 @@ export const RULING_GUIDE =
 
 /** The line under the sensitive code. */
 export const SENSITIVE_GUIDE =
-  'Code on which the all-clear rests. "As recommended" does not dispose of it: `confirmed` attests that the row\'s files were read, and `rejected` records that they still need a review.';
+  'These files handle sign-in, sessions, permissions, cryptography, or secrets, so a conclusion that nothing serious was found rests on a person reading them. Read each file below, starting with its reading guide, then name each file or row read in the reply, one per line, such as `read C01` or `read app/auth/session.ts`. A reply of "as recommended" does not cover these files, and the report lists every file that the reply does not name as not yet reviewed by a person.';
 
 /** How the reviewer replies, stated once under the header. */
 export const REPLY_GUIDE =
-  'Reply with each override by row ID, such as `M03 rejected: {reason}` or `M04 changed to L2×I3: {reason}`. Every row not named takes its recommendation, and each sensitive-code row takes its own, such as `C01 confirmed`.';
+  'Reply with each override by row ID, such as `M03 rejected: {reason}` or `M04 changed to L2×I3: {reason}`. Every row not named takes its recommendation. The sensitive code takes the lines that its section describes.';
 
 /** The disposition that a row's recommendation sets, or `none` for a row without one. */
 export type TallyKey = 'confirmed' | 'changed' | 'rejected' | 'none';
@@ -225,6 +225,21 @@ export function formatLensSeverities({ item }: FindingRow): string {
 /** Formats a line range as `L{start}–{end}`, or `L{start}` for a single line. */
 export function formatRange(startLine: number, endLine: number): string {
   return startLine === endLine ? `L${startLine}` : `L${startLine}–${endLine}`;
+}
+
+/**
+ * Formats the lens reports that read a sensitive file as `{label}, batch {n}`, separated by semicolons, or `no lens`.
+ * A queue from an earlier helper names each report by the stem of its name.
+ */
+export function formatReaders({ readers, reports }: NonNullable<SensitiveRow['byFile']>[number]): string {
+  const listed =
+    readers ??
+    reports.map((name) => {
+      const { stem, batch } = splitReportName(name);
+      return { label: stem, batch };
+    });
+  if (listed.length === 0) return 'no lens';
+  return listed.map(({ label, batch }) => (batch === null ? label : `${label}, batch ${batch}`)).join('; ');
 }
 
 /** Formats the refuter's verdict as `{verdict} at {severity}: {argument}`, marking an argument made from memory. */

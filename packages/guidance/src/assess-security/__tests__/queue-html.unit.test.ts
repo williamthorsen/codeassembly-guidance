@@ -63,6 +63,30 @@ describe('renderQueueHtml', () => {
     expect(document.querySelector('#C01')?.textContent).toContain('Relied on by M03, L1: The session lookup.');
   });
 
+  it("states a sensitive file's findings and its lenses on separate lines, each lens by its label and batch", () => {
+    const queue = readQueue(buildCompleteQueueRun());
+    const reports = ['owasp-top-10-17', 'supplementary'];
+    const readers = [
+      { label: 'OWASP Top 10:2025', batch: 17 },
+      { label: 'Supplementary', batch: null },
+    ];
+    const withReaders: QueueFile = {
+      ...queue,
+      rows: queue.rows.map((row) =>
+        row.type === 'sensitive-code'
+          ? { ...row, byFile: row.byFile?.map((entry) => ({ ...entry, reports, readers })) }
+          : row,
+      ),
+    };
+
+    const card = parsePage(renderQueueHtml(withReaders)).querySelector('#C01');
+
+    const lines = Array.from(card?.querySelectorAll('p.secondary') ?? [], (line) => line.textContent);
+    expect(lines).toEqual(['Findings in this file: M01', 'Read by: OWASP Top 10:2025, batch 17; Supplementary']);
+    expect(card?.textContent).not.toContain('owasp-top-10-17');
+    expect(card?.querySelector('h4 > code')?.textContent).toBe('app/auth/session.ts');
+  });
+
   it('marks the locations and the scored severities in run text, leaving backticked spans as they are', () => {
     const queue = readQueue(buildCompleteQueueRun());
     const row = queue.rows.find((candidate) => candidate.type === 'finding');
