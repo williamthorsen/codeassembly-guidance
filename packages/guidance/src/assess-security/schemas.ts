@@ -394,6 +394,12 @@ export const AttestationSchema = z.strictObject({
 /** The run record's report section. */
 export const ReportRecordSchema = z.strictObject({
   output: z.string().min(1),
+  template: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('The template that rendered the report; absent from an earlier run record.'),
+  notes: z.string().min(1).optional().describe('The report notes; absent from an earlier run record.'),
   dispositions: z.array(ResolvedDispositionSchema),
   attestations: z
     .array(AttestationSchema)

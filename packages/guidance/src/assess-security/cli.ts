@@ -22,6 +22,7 @@ import { disposeLead } from './dispose.ts';
 import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
 import { FILE_KINDS } from './file-kinds.ts';
 import {
+  type FlagName,
   type ParsedFlags,
   parseFlags,
   parseKind,
@@ -84,7 +85,12 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
   'reading-depth': (flags, context) => runReadingDepth(resolveRunDir(flags, context), flags),
   'reading-guide-input': (flags, context) => runReadingGuideInput(resolveRunDir(flags, context)),
   'refuter-input': (flags, context) => runRefuterInput(resolveRunDir(flags, context)),
-  report: (flags, context) => runReport(resolveRunDir(flags, context), resolveOut(flags, context)),
+  report: (flags, context) =>
+    runReport(resolveRunDir(flags, context), {
+      out: resolveOut(flags, context),
+      template: resolveRequiredPath(flags, 'template', context),
+      brief: resolveRequiredPath(flags, 'brief', context),
+    }),
   schema: (flags) => runSchema(flags),
   show: runShow,
   'stage-semgrep-rules': runStageRules,
@@ -339,6 +345,11 @@ function resolveOut(flags: ParsedFlags, context: CommandContext): string | undef
   const out = readSingle(flags, 'out');
   if (out === '') throw new CommandError('invalid-args', '--out may not be empty');
   return out === undefined ? undefined : path.resolve(context.root, out);
+}
+
+/** Resolves a required path flag against the context's root. */
+function resolveRequiredPath(flags: ParsedFlags, name: FlagName, context: CommandContext): string {
+  return path.resolve(context.root, readRequired(flags, name));
 }
 
 /** Resolves `--rules-dir` against the context's root, or returns the standing ruleset's directory. */
