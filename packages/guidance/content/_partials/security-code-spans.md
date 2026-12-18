@@ -1,0 +1,1 @@
+Put each piece of code in the text that you write for the run in backticks: an identifier, a function, a command, a flag, a path, a `file:line` reference, and a literal value, such as `spawnSync`, `--commit`, `export-tree.ts:64`, and `^0`. The reviewer's queue page renders a backticked span as code and the rest as prose, so code left unmarked reads as words.

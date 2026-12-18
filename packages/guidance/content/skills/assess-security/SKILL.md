@@ -166,6 +166,8 @@ Treat a reply that lacks its `Phase:` line as at stage 3: Resume it once, and wh
 
 Write `recommendations.json` with a recommendation for each row of `queue.json` other than a sensitive-code row, each with its reason, and a reading note in its `reading` list for each sensitive-code row: what the lenses found in the row's files. The reading guide says which parts to read, so the note does not repeat it. Never recommend a disposition for a sensitive-code row, because only the reviewer can attest that its files were read. `validate --kind recommendations --file {run dir}/recommendations.json`. A recommendation that changes a severity states, in its `condition`, what the severity depends on in words, such as which victim makes the impact high. Run `queue` again with the same flags, so that `queue.json` contains the recommendations, then run `challenge-input --run-dir {run dir}`. For each batch that its result lists, where `{nn}` is the batch's number, dispatch one {subagent:security-challenger}, in waves of up to five, with this block and nothing else composed into it:
 
+<!-- include: ../../_partials/security-code-spans.md / -->
+
 ```dispatch
 brief: {absolute path of the brief}
 run-dir: {run dir}

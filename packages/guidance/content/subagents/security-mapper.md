@@ -59,6 +59,8 @@ Write `- none` under **Notifications** when you met none. Before you return, sav
 
 ## How you write
 
+<!-- include: ../_partials/security-code-spans.md / -->
+
 <!-- include: ../_partials/plain-speech.md / -->
 
 <!-- include: ../_partials/concision.md / -->
