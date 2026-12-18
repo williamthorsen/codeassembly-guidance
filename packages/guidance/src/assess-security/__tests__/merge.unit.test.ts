@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { runCli } from '../cli.ts';
 import { readResults } from '../dispose.ts';
-import { readRunRecord } from '../run-record.ts';
+import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { MergedFileSchema, type Purpose, type ScanResult } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import {
@@ -98,6 +98,7 @@ describe('merge', () => {
       output: 'merged.json',
       counts: { items: 2, untracedFlows: 1, closedFlows: 0 },
       joined: [{ id: 'M02', sources: ['supplementary/F01', 'top10/F01'] }],
+      carried: [],
       leads: { dismissed: [], skipped: [] },
     });
     const merged = readMerged(runDir);
@@ -138,7 +139,7 @@ describe('merge', () => {
     expect(readRunRecord(runDir).merge).toEqual({
       output: 'merged.json',
       counts: { items: 2, untracedFlows: 1, closedFlows: 0 },
-      decisions: { join: [['top10/F01', 'supplementary/F01']], keepApart: [] },
+      decisions: { join: [['top10/F01', 'supplementary/F01']], keepApart: [], carry: [] },
     });
   });
 
@@ -304,6 +305,70 @@ describe('merge', () => {
       expect(readResults(path.join(runDir, 'baseline/semgrep.json')).results[0]?.disposition).toBe('lead');
       expect(existsSync(path.join(runDir, 'merged.json'))).toBe(false);
     });
+  });
+});
+
+describe('merge in a retest', () => {
+  it('gives each carried item its earlier ID and numbers the others after the earlier run', () => {
+    const runDir = buildRetestRun();
+
+    const result = runCli(
+      ['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01', '--carry', 'M04 = top10/F01'],
+      buildContext('/nowhere'),
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      joined: [{ id: 'M04', sources: ['supplementary/F01', 'top10/F01'] }],
+      carried: [{ id: 'M04', sources: ['supplementary/F01', 'top10/F01'] }],
+    });
+    const merged = readMerged(runDir);
+    expect(merged.items.map(({ id, file }) => [id, file])).toEqual([
+      ['M06', 'app/db.ts'],
+      ['M04', 'app/server.ts'],
+    ]);
+    expect(merged.untraced[0]?.items).toEqual(['M04']);
+    expect(merged.decisions.carry).toEqual([{ id: 'M04', reference: 'top10/F01' }]);
+  });
+
+  it('numbers every item after the earlier run when nothing is carried', () => {
+    const runDir = buildRetestRun();
+
+    runCli(['merge', '--run-dir', runDir, '--keep-apart', 'top10/F01,supplementary/F01'], buildContext('/nowhere'));
+
+    expect(readMerged(runDir).items.map(({ id }) => id)).toEqual(['M06', 'M07', 'M08']);
+  });
+
+  it.each([
+    ['an ID that the earlier report does not list', ['--carry', 'M02=top10/F02']],
+    ['a reference that no report contains', ['--carry', 'M01=top10/F09']],
+    ['a value without an ID', ['--carry', '=top10/F02']],
+    ['a value without a separator', ['--carry', 'M01']],
+    ['one ID on two items', ['--carry', 'M01=top10/F01', '--carry', 'M01=supplementary/F01']],
+    [
+      'two IDs on one item',
+      ['--join', 'top10/F01,supplementary/F01', '--carry', 'M01=top10/F01', '--carry', 'M04=supplementary/F01'],
+    ],
+  ])('refuses %s and writes nothing', (_label, flags) => {
+    const runDir = buildRetestRun();
+    const decisions = flags.includes('--join') ? [] : ['--keep-apart', 'top10/F01,supplementary/F01'];
+
+    expect(runCli(['merge', '--run-dir', runDir, ...decisions, ...flags], buildContext('/nowhere'))).toMatchObject({
+      ok: false,
+      error: 'invalid-args',
+    });
+    expect(existsSync(path.join(runDir, 'merged.json'))).toBe(false);
+  });
+
+  it('refuses --carry in a run without an earlier run', () => {
+    const runDir = buildRun({ reports: REPORTS });
+
+    expect(
+      runCli(
+        ['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01', '--carry', 'M01=top10/F01'],
+        buildContext('/nowhere'),
+      ),
+    ).toMatchObject({ ok: false, error: 'invalid-args' });
   });
 });
 
@@ -478,6 +543,16 @@ function buildResult(id: string, disposition: ScanResult['disposition']): ScanRe
     disposition,
     reason: disposition === 'lead' ? null : 'set earlier',
   };
+}
+
+/** Builds a run of `REPORTS` whose earlier run reported M01 and M04 and merged items up to M05. */
+function buildRetestRun(): string {
+  const runDir = buildRun({ reports: REPORTS });
+  updateRunRecord(runDir, (current) => ({
+    ...current,
+    earlierRun: { runDir: '/earlier', findings: ['M01', 'M04'], lastNumber: 5 },
+  }));
+  return runDir;
 }
 
 /** Reads and validates the run directory's `merged.json`. */

@@ -88,7 +88,11 @@ export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
   if (record.merge !== undefined) {
     throw new CommandError('invalid-args', 'the run record already has a merge; use a new run directory');
   }
-  const decisions = { join: parseGroups(flags.get('join')), keepApart: parseGroups(flags.get('keep-apart')) };
+  const decisions = {
+    join: parseGroups(flags.get('join')),
+    keepApart: parseGroups(flags.get('keep-apart')),
+    carry: parseCarries(flags.get('carry')),
+  };
   const reports = readLensReports(runDir);
   const coverage = computeCoverage(requireExport(record), reports);
   updateRunRecord(runDir, (current) => ({ ...current, coverage }));
@@ -100,7 +104,7 @@ export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
     );
   }
   checkTraceClosure(runDir, record, flags.get('skip-trace') ?? []);
-  const merged = mergeFindings(reports, decisions);
+  const merged = mergeFindings(reports, decisions, record.earlierRun);
   const dismissals = planDismissals(runDir, record, reports);
   for (const { id, reason } of dismissals.dismiss) disposeLead(runDir, record, id, reason);
   writeFileSync(path.join(runDir, MERGED_FILE), `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
@@ -112,6 +116,9 @@ export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
     output: MERGED_FILE,
     counts,
     joined: merged.items.filter((item) => item.sources.length > 1).map(({ id, sources }) => ({ id, sources })),
+    carried: merged.items
+      .filter((item) => decisions.carry.some((entry) => entry.id === item.id))
+      .map(({ id, sources }) => ({ id, sources })),
     leads: { dismissed: dismissals.dismiss.map(({ id }) => id), skipped: dismissals.skipped },
   };
 }
@@ -217,6 +224,19 @@ function checkTraceClosure(runDir: string, record: RunRecord, skipped: readonly 
       { groups: missing },
     );
   }
+}
+
+/** Parses each `--carry` value as one `{id}={reference}` pair, split at its first `=`. */
+function parseCarries(values: readonly string[] | undefined): Array<{ id: string; reference: string }> {
+  return (values ?? []).map((value) => {
+    const separator = value.indexOf('=');
+    const id = value.slice(0, separator).trim();
+    const reference = value.slice(separator + 1).trim();
+    if (separator === -1 || id === '' || reference === '') {
+      throw new CommandError('invalid-args', `--carry expects {id}={reference}, got "${value}"`);
+    }
+    return { id, reference };
+  });
 }
 
 /** Parses each value of a group flag as comma-separated references. */

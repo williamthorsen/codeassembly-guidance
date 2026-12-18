@@ -18,6 +18,7 @@ export type FlagName =
   | 'batch'
   | 'brief'
   | 'cache-dir'
+  | 'carry'
   | 'class'
   | 'commit'
   | 'depth'
@@ -57,6 +58,7 @@ export type FlagName =
   | 'unread-reason';
 
 const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set([
+  'carry',
   'class',
   'exclude',
   'join',
@@ -74,6 +76,7 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'batch', takesValue: true },
   { name: 'brief', takesValue: true },
   { name: 'cache-dir', takesValue: true },
+  { name: 'carry', takesValue: true },
   { name: 'class', takesValue: true },
   { name: 'commit', takesValue: true },
   { name: 'depth', takesValue: true },

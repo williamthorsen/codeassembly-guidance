@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
-import { readRunRecord, updateRunRecord } from '../run-record.ts';
-import type { ResolvedDisposition, ScoredSeverity } from '../schemas.ts';
+import { readRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
+import { buildReportedRun } from '../test-utils/build-reported-run.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
 
 const CONTEXT = buildContext('/nowhere');
@@ -59,35 +59,3 @@ describe('earlier-run', () => {
     expect(runCli(['earlier-run', ...buildFlags()], CONTEXT)).toMatchObject({ ok: false, error: 'invalid-args' });
   });
 });
-
-// region | Helpers
-
-/** Writes `buildReviewedRun`'s run with a report section that confirms M01, rejects M02, and changes M03. */
-function buildReportedRun(): string {
-  const runDir = buildReviewedRun();
-  const severity: ScoredSeverity = { likelihood: 2, impact: 2, severity: 'medium', condition: null };
-  const dispositions: ResolvedDisposition[] = [
-    buildDisposition({ row: 'M01', disposition: 'confirmed', severity }),
-    buildDisposition({ row: 'M02', disposition: 'rejected', severity: null }),
-    buildDisposition({ row: 'M03', disposition: 'changed', severity }),
-    buildDisposition({ row: 'U01', type: 'untraced-flow', disposition: 'confirmed', severity: null }),
-  ];
-  updateRunRecord(runDir, (current) => ({ ...current, report: { output: 'report.md', dispositions } }));
-  return runDir;
-}
-
-/** Builds a resolved disposition of a finding row. */
-function buildDisposition(overrides: Partial<ResolvedDisposition>): ResolvedDisposition {
-  return {
-    row: 'M01',
-    type: 'finding',
-    disposition: 'confirmed',
-    severity: null,
-    reason: 'Reviewed.',
-    reviewer: 'Ada',
-    acceptedRecommendation: null,
-    ...overrides,
-  };
-}
-
-// endregion | Helpers

@@ -6,10 +6,20 @@ import { type Closure, type Confidence, type LensFinding, type Score, severityOf
 import type { NamedLensReport } from './lens-reports.ts';
 import type { MergedFile, MergedItem, RunRecord, UntracedFlow } from './schemas.ts';
 
-/** The groups of finding references that `--join` and `--keep-apart` name. */
+/**
+ * The groups of finding references that `--join` and `--keep-apart` name, and the earlier IDs that `--carry` gives to
+ * the items that contain the named findings.
+ */
 export interface MergeDecisions {
   join: string[][];
   keepApart: string[][];
+  carry: Array<{ id: string; reference: string }>;
+}
+
+/** The earlier run's final finding IDs, which `--carry` may give, and the number after which new items are numbered. */
+export interface EarlierNumbering {
+  findings: readonly string[];
+  lastNumber: number;
 }
 
 /** The leads that the lens reports dismiss: those to mark as dismissed, and those that already had a disposition. */
@@ -23,9 +33,15 @@ export interface DismissalPlan {
  * of findings whose locations overlap must be decided by the groups in `decisions`; any undecided pair fails the merge
  * with `undecided-overlaps`, whose `groups` list the undecided findings by connected group. A flow that a report's
  * closure closed is not numbered: Each finding that depends on it takes the closure's restated score in place of its
- * own, and its merged item records the closure.
+ * own, and its merged item records the closure. In a retest, which passes the earlier run's numbering, each item that
+ * contains a carried finding takes the earlier ID, and the other items are numbered after the earlier run's last
+ * number.
  */
-export function mergeFindings(reports: readonly NamedLensReport[], decisions: MergeDecisions): MergedFile {
+export function mergeFindings(
+  reports: readonly NamedLensReport[],
+  decisions: MergeDecisions,
+  earlier?: EarlierNumbering,
+): MergedFile {
   const closures = collectClosures(reports);
   const sources = listSources(reports, closures);
   const byReference = new Map(sources.map((source) => [source.reference, source]));
@@ -47,10 +63,17 @@ export function mergeFindings(reports: readonly NamedLensReport[], decisions: Me
   }
   const joined = decisions.join.map((group) => group.map((reference) => byReference.get(reference)).filter(isDefined));
   const singles = sources.filter((source) => !joinGroupOf.has(source.reference)).map((source) => [source]);
-  const items = [...joined, ...singles]
+  const ordered = [...joined, ...singles]
     .map((group) => buildItem(group.toSorted((a, b) => a.order - b.order)))
-    .toSorted(compareItems)
-    .map((item, index) => ({ ...item, id: `M${String(index + 1).padStart(2, '0')}` }));
+    .toSorted(compareItems);
+  const carriedIdOf = assignCarriedIds(ordered, decisions.carry, earlier);
+  let lastNumber = earlier?.lastNumber ?? 0;
+  const items = ordered.map((item, index) => {
+    const carried = carriedIdOf.get(index);
+    if (carried !== undefined) return { ...item, id: carried };
+    lastNumber += 1;
+    return { ...item, id: `M${String(lastNumber).padStart(2, '0')}` };
+  });
   const itemOf = new Map(items.flatMap((item) => item.sources.map((reference) => [reference, item.id])));
   const closedItems = attachClosedFlows(items, closures, byReference, itemOf);
   return { items: closedItems, untraced: numberUntraced(reports, itemOf, closures), decisions };
@@ -149,6 +172,42 @@ function attachClosedFlows(
   });
 }
 
+/**
+ * Maps the index of each ordered item that contains a carried finding to the earlier ID that it takes. A carry without
+ * an earlier run, an ID that is not an earlier final finding, one ID on two items, and two IDs on one item are
+ * `invalid-args`.
+ */
+function assignCarriedIds(
+  items: ReadonlyArray<Omit<MergedItem, 'id'>>,
+  carry: MergeDecisions['carry'],
+  earlier: EarlierNumbering | undefined,
+): Map<number, string> {
+  if (carry.length === 0) return new Map();
+  if (earlier === undefined) {
+    throw new CommandError('invalid-args', '--carry needs an earlier run; run `earlier-run` first');
+  }
+  const finalIds = new Set(earlier.findings);
+  const idOf = new Map<number, string>();
+  const indexOf = new Map<string, number>();
+  for (const { id, reference } of carry) {
+    if (!finalIds.has(id)) {
+      throw new CommandError('invalid-args', `the earlier run's report does not list the finding ${id}`);
+    }
+    const index = items.findIndex((item) => item.sources.includes(reference));
+    const assigned = idOf.get(index);
+    if (assigned !== undefined && assigned !== id) {
+      throw new CommandError('invalid-args', `the item of ${reference} would carry both ${assigned} and ${id}`);
+    }
+    const carrier = indexOf.get(id);
+    if (carrier !== undefined && carrier !== index) {
+      throw new CommandError('invalid-args', `${id} would be carried by two items`);
+    }
+    idOf.set(index, id);
+    indexOf.set(id, index);
+  }
+  return idOf;
+}
+
 /** Builds a merged item, without its ID, from sources in reference order. */
 function buildItem(group: readonly Source[]): Omit<MergedItem, 'id'> {
   const winner = group.find((source) => !source.supplementary) ?? group[0];
@@ -187,12 +246,12 @@ function buildItem(group: readonly Source[]): Omit<MergedItem, 'id'> {
 }
 
 /**
- * Refuses an unknown reference, a group of fewer than two, overlapping join groups, and a pair both joined and kept
- * apart.
+ * Refuses an unknown reference, whether grouped or carried, a group of fewer than two, overlapping join groups, and a
+ * pair both joined and kept apart.
  */
 function checkDecisions(decisions: MergeDecisions, byReference: ReadonlyMap<string, Source>): void {
   const groups = [...decisions.join, ...decisions.keepApart];
-  for (const reference of groups.flat()) {
+  for (const reference of [...groups.flat(), ...decisions.carry.map((entry) => entry.reference)]) {
     if (!byReference.has(reference))
       throw new CommandError('invalid-args', `no finding has the reference ${reference}`);
   }

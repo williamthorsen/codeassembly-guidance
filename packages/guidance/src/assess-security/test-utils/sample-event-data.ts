@@ -20,6 +20,8 @@ export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] }
     wasRecommendationAccepted: false,
     reasonFile: 'dispositions.json',
   },
+  'earlier-run-recorded': { stage: '3', counts: { findings: 2 }, lastNumber: 3 },
+  'finding-carried': { stage: '3' },
   'item-merged': {
     stage: '3',
     label: 'OWASP Top 10:2025 A01',

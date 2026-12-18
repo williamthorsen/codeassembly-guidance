@@ -121,6 +121,10 @@ export const CoverageRecordSchema = z.strictObject({
 const MergeDecisionsSchema = z.strictObject({
   join: z.array(z.array(z.string().min(1))),
   keepApart: z.array(z.array(z.string().min(1))),
+  carry: z
+    .array(z.strictObject({ id: RowIdSchema, reference: z.string().min(1) }))
+    .optional()
+    .describe("Each earlier ID that a retest's item carries; absent from a run merged by an earlier helper."),
 });
 
 /** One item of `merged.json`: the findings, from any lens or batch, that report one flaw at one location. */
