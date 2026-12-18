@@ -55,7 +55,7 @@ describe('clock', () => {
     });
   });
 
-  it.each([2, 3, 4, 5, 6])('resumes a run begun under brief version %i and keeps its version', (briefVersion) => {
+  it.each([2, 3, 4, 5, 6, 7])('resumes a run begun under brief version %i and keeps its version', (briefVersion) => {
     const runDir = makeScratchDir('security-clock-');
     writeFileSync(path.join(runDir, RUN_RECORD_FILE), JSON.stringify({ briefVersion, stages: {} }));
 

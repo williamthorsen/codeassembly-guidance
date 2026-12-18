@@ -1,5 +1,5 @@
 ---
-version: 7
+version: 8
 ---
 
 # Security review procedure
@@ -131,13 +131,15 @@ An agent that did not produce the finding argues against it from the code. Refut
 
 - **Input**: the review queue, which contains every item that a trigger below names.
 - **Output**: the reviewer's disposition of each item: confirmed, rejected, or changed in severity, with a reason.
-- **Run record**: each challenge, each disposition and its reviewer, and whether the reviewer accepted the run's recommendation.
+- **Run record**: each reading guide, each challenge, each disposition and its reviewer, and whether the reviewer accepted the run's recommendation.
 
 A person disposes of the queue. A finding is not final before that person confirms it. The run may recommend a disposition for each item, so that the reviewer can accept a batch as recommended.
 
 An agent that did not write the recommendations challenges each finding's recommendation from the finding, the refutation, the recommendation's reason, and the code, and sees nothing else of the run. It agrees, or disagrees with the disposition and the severity that it would set, with its argument and the locations that it read. A finding needs a ruling when a lens or its recommendation scores it high or critical, when it has no recommendation, or when its challenger disagrees, and the queue presents those findings first.
 
-A sensitive-code item is the exception: It is a reading task for the reviewer, queued so that a person reads the code on which an all-clear rests. The run does not recommend a disposition for it, and notes instead what the lenses found in its files and which parts deserve a look. Only the reviewer confirms it, which attests that the reviewer read its files, and accepting a batch as recommended does not dispose of it. The queue presents the sensitive code directly after the findings, the files without findings first, and states for each row type why its items are queued and what each disposition attests.
+A sensitive-code item is the exception: It is a reading task for the reviewer, queued so that a person reads the code on which an all-clear rests. The run does not recommend a disposition for it, and notes instead what the lenses found in its files. Only the reviewer confirms it, which attests that the reviewer read its files, and accepting a batch as recommended does not dispose of it. The queue presents the sensitive code directly after the findings, the files without findings first, and states for each row type why its items are queued and what each disposition attests.
+
+An agent that does not judge the files writes a reading guide for each sensitive file, from the file, the code that it calls, and the findings' locations and flaws, and sees nothing else of the run. The guide states what the file does in one sentence, the line ranges that make its security decisions with one line each on why, and the checks in it on which findings located in other files rely, naming those findings. It says where to read, not whether the code is sound.
 
 The queue has one row type per trigger, each with the fields that the reviewer needs to dispose of it:
 
@@ -146,7 +148,7 @@ The queue has one row type per trigger, each with the fields that the reviewer n
 | Finding        | The flaw in one line, the lens's and the refuter's severities side by side, the refuter's argument in one clause, the recommendation, the challenge, and whether the finding needs a ruling |
 | Dismissed lead | The tool, the rule or advisory, and the reason that it does not apply                                                                                                                       |
 | Untraced flow  | Where the trace stopped, the findings that depend on it, and whether a targeted read would close it                                                                                         |
-| Sensitive code | The files that handle authentication, sessions, authorization, cryptography, or secrets, each with its findings and the agents that read it, and the run's reading note                     |
+| Sensitive code | The files that handle authentication, sessions, authorization, cryptography, or secrets, each with its findings, the agents that read it, and its reading guide, and the run's reading note |
 | Coverage       | In a rehearsal or a review at a risk-based depth, the unread files grouped by directory, the count in each group, and the reason that they went unread                                      |
 
 A severity that depends on a condition states the condition in words, such as which victim makes the impact high, rather than as a bare product.

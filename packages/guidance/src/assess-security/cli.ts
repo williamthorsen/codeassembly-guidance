@@ -35,7 +35,8 @@ import { findFlaggedLines, showMasked } from './masked-view.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
 import { runPreflight } from './preflight.ts';
 import { readInput } from './read-input.ts';
-import { runChallengeInput, runQueue, runReport } from './review-commands.ts';
+import { validateReadingGuide } from './reading-guide-input.ts';
+import { runChallengeInput, runQueue, runReadingGuideInput, runReport } from './review-commands.ts';
 import { DEFAULT_RULES_DIR_SEGMENTS } from './rules-manifest.ts';
 import { readRunRecord, requireExport, stampStage, updateRunRecord } from './run-record.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
@@ -77,6 +78,7 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
   preflight: runPreflightCommand,
   queue: (flags, context) => runQueue(resolveRunDir(flags, context), flags),
   'reading-depth': (flags, context) => runReadingDepth(resolveRunDir(flags, context), flags),
+  'reading-guide-input': (flags, context) => runReadingGuideInput(resolveRunDir(flags, context)),
   'refuter-input': (flags, context) => runRefuterInput(resolveRunDir(flags, context)),
   report: (flags, context) => runReport(resolveRunDir(flags, context), resolveOut(flags, context)),
   schema: (flags) => runSchema(flags),
@@ -280,17 +282,22 @@ function runStageRules(flags: ParsedFlags, context: CommandContext): CommandResu
   return { ok: true, ...staged };
 }
 
-/** Checks `--file` against the schema of the `--kind` file, and a challenge against the rows of its `--batch`. */
+/**
+ * Checks `--file` against the schema of the `--kind` file, and a challenge or a reading guide against its `--batch`.
+ */
 function runValidate(flags: ParsedFlags, context: CommandContext): CommandResult {
   const kind = parseKind(readRequired(flags, 'kind'));
   const file = path.resolve(context.root, readRequired(flags, 'file'));
   const batch = readSingle(flags, 'batch');
-  if (kind === 'challenge') {
-    if (batch === undefined) throw new CommandError('invalid-args', '--kind challenge needs --batch');
-    validateChallenge(file, path.resolve(context.root, batch));
+  if (kind === 'challenge' || kind === 'reading-guide') {
+    if (batch === undefined) throw new CommandError('invalid-args', `--kind ${kind} needs --batch`);
+    const validate = kind === 'challenge' ? validateChallenge : validateReadingGuide;
+    validate(file, path.resolve(context.root, batch));
     return { ok: true, kind, file };
   }
-  if (batch !== undefined) throw new CommandError('invalid-args', '--batch applies to --kind challenge only');
+  if (batch !== undefined) {
+    throw new CommandError('invalid-args', '--batch applies to --kind challenge and --kind reading-guide only');
+  }
   readInput(file, INPUT_KINDS[kind]);
   return { ok: true, kind, file };
 }

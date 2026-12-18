@@ -1,5 +1,5 @@
 /** The reviewer's view of the stage 5 queue: `queue.md`, and the sensitive files that the skill's halt names. */
-import type { ChallengeItem } from './input-schemas.ts';
+import type { ChallengeItem, Guide } from './input-schemas.ts';
 import { formatEntry, formatLocation, formatSeverity, renderTable } from './markdown.ts';
 import { queuesUnreadFiles } from './queue.ts';
 import type { QueueFile, QueueRow, QueueRowType, RulingReason } from './schemas.ts';
@@ -92,6 +92,11 @@ function formatDepth({ depth, reason }: NonNullable<QueueFile['readingDepth']>):
   return `, reading depth: ${depth} (${reason})`;
 }
 
+/** Formats a line range as `L{start}–{end}`, or `L{start}` for a single line. */
+function formatRange(startLine: number, endLine: number): string {
+  return startLine === endLine ? `L${startLine}` : `L${startLine}–${endLine}`;
+}
+
 /** Formats whether a finding needs a ruling as `yes: {reasons}` or `no`, or `—` for a queue without the record. */
 function formatRuling(ruling: { needed: boolean; reasons: readonly RulingReason[] } | undefined): string {
   if (ruling === undefined) return '—';
@@ -116,6 +121,18 @@ function orderWithoutFindingsFirst<T extends { items: readonly string[] }>(files
 /** Returns a sensitive-code row's files with their items and reports; a queue from an earlier helper lacks them. */
 function readByFile(row: Extract<QueueRow, { type: 'sensitive-code' }>): NonNullable<typeof row.byFile> {
   return row.byFile ?? row.files.map((file) => ({ file, items: [], reports: [] }));
+}
+
+/** Renders one file's reading guide: its purpose, then its decisions and the checks on which other files rely. */
+function renderGuide(file: string, guide: Guide): string {
+  const decisions = guide.decisions.map(
+    ({ startLine, endLine, why }) => `- Decision, ${formatRange(startLine, endLine)}: ${why}`,
+  );
+  const reliedOn = guide.reliedOnBy.map(
+    ({ startLine, endLine, check, items }) =>
+      `- Relied on by ${items.join(', ')}, ${formatRange(startLine, endLine)}: ${check}`,
+  );
+  return [`**\`${file}\`**: ${guide.purpose}`, ...decisions, ...reliedOn].join('\n');
 }
 
 /** Renders the table of one section, whose rows all have one type. */
@@ -209,18 +226,22 @@ function renderSection(rows: readonly QueueRow[]): string {
   }
 }
 
-/** Renders one sensitive-code row: a heading, its reading note, and its files, those without findings first. */
+/**
+ * Renders one sensitive-code row: a heading, its reading note, its files, and each file's reading guide, the files
+ * without findings first.
+ */
 function renderSensitiveRow(row: Extract<QueueRow, { type: 'sensitive-code' }>): string {
   const note = row.reading ?? '—';
+  const files = orderWithoutFindingsFirst(readByFile(row));
   const table = renderTable(
     ['File', 'Findings', 'Read by'],
-    orderWithoutFindingsFirst(readByFile(row)).map(({ file, items, reports }) => [
-      file,
-      items.join(', ') || '—',
-      reports.join(', ') || 'no lens report',
-    ]),
+    files.map(({ file, items, reports }) => [file, items.join(', ') || '—', reports.join(', ') || 'no lens report']),
   );
-  return `### ${row.id}: ${row.path}\n\nReading note: ${note}\n\n${table}`;
+  const guides: string[] = [];
+  for (const { file, guide } of files) {
+    if (guide !== undefined && guide !== null) guides.push(renderGuide(file, guide));
+  }
+  return [`### ${row.id}: ${row.path}`, `Reading note: ${note}`, table, ...guides].join('\n\n');
 }
 
 // endregion | Helpers

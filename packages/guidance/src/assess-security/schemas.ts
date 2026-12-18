@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   ChallengeItemSchema,
   CONFIDENCES,
+  GuideSchema,
   QueueEntrySchema,
   RowIdSchema,
   ScoreSchema,
@@ -11,7 +12,7 @@ import {
 } from './input-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 7;
+export const BRIEF_VERSION = 8;
 
 /** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */
 const BriefVersionSchema = z.union([
@@ -20,6 +21,7 @@ const BriefVersionSchema = z.union([
   z.literal(4),
   z.literal(5),
   z.literal(6),
+  z.literal(7),
   z.literal(BRIEF_VERSION),
 ]);
 
@@ -226,6 +228,9 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
           file: z.string().min(1),
           items: z.array(z.string().min(1)),
           reports: z.array(z.string().min(1)),
+          guide: GuideSchema.nullable()
+            .optional()
+            .describe('The reading guide; null before the reading-guide step, absent from an earlier queue.'),
         }),
       )
       .optional()
@@ -269,15 +274,17 @@ export const ChallengeInputSchema = z.strictObject({
   ),
 });
 
+/** The input and output file of one agent of a batched stage 5 step. */
+const BatchFilesShape = { input: z.string().min(1), output: z.string().min(1) };
+
 /** The run record's challenge section: each challenger's input and output file, with the count of its rows. */
 export const ChallengeInputRecordSchema = z.strictObject({
-  batches: z.array(
-    z.strictObject({
-      input: z.string().min(1),
-      output: z.string().min(1),
-      rows: z.number().int().positive(),
-    }),
-  ),
+  batches: z.array(z.strictObject({ ...BatchFilesShape, rows: z.number().int().positive() })),
+});
+
+/** The run record's reading-guide section: each agent's input and output file, with the count of its files. */
+export const ReadingGuideInputRecordSchema = z.strictObject({
+  batches: z.array(z.strictObject({ ...BatchFilesShape, files: z.number().int().positive() })),
 });
 
 /** The run record's queue section. */
@@ -327,6 +334,7 @@ export const RunRecordSchema = z.looseObject({
   merge: MergeRecordSchema.optional(),
   refuterInput: z.strictObject({ output: z.string().min(1) }).optional(),
   challengeInput: ChallengeInputRecordSchema.optional(),
+  readingGuideInput: ReadingGuideInputRecordSchema.optional(),
   queue: QueueRecordSchema.optional(),
   report: ReportRecordSchema.optional(),
 });

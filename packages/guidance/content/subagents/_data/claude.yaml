@@ -36,6 +36,9 @@ security-challenger:
 security-mapper:
   model: sonnet
 
+security-reading-guide:
+  model: sonnet
+
 security-refuter:
   model: inherit
 

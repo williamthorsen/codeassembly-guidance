@@ -2,7 +2,7 @@
  * The stage 5 and 6 commands: the review queue and the challengers' inputs from the run's state, and the report from
  * the disposed queue.
  */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { buildChallengeBatches } from './challenge-input.ts';
@@ -14,6 +14,8 @@ import {
   type ChallengeItem,
   ChallengeSchema,
   DispositionsSchema,
+  type ReadingGuide,
+  ReadingGuideSchema,
   RecommendationsSchema,
   RefutationSchema,
 } from './input-schemas.ts';
@@ -21,6 +23,7 @@ import { readLensReports } from './lens-reports.ts';
 import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
 import { listSensitiveFiles, renderQueue } from './queue-view.ts';
 import { readInput } from './read-input.ts';
+import { buildReadingGuideBatches, checkGuideCoverage, listGuidedFiles } from './reading-guide-input.ts';
 import { buildReport, renderReport, resolveDispositions } from './report.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import { MergedFileSchema, QueueFileSchema, type QueueRowType, type RunRecord } from './schemas.ts';
@@ -43,6 +46,9 @@ export const QUEUE_MARKDOWN_FILE = 'queue.md';
 
 /** The directory, inside the run directory, that holds the challengers' inputs and outputs. */
 export const CHALLENGES_DIR = 'challenges';
+
+/** The directory, inside the run directory, that holds the reading-guide agents' inputs and outputs. */
+export const READING_GUIDES_DIR = 'reading-guides';
 
 /**
  * Writes one challenger's input per batch of the queue's finding rows into `challenges/` and records the batches,
@@ -105,6 +111,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
   if (!existsSync(refutationFile)) {
     throw new CommandError('missing-refutation', `${refutationFile} does not exist; the refuter writes it`);
   }
+  const guides = readReadingGuides(runDir, record);
   const recommendationsFile = path.join(runDir, RECOMMENDATIONS_FILE);
   const hasRecommendations = existsSync(recommendationsFile);
   const queue = buildQueue({
@@ -123,7 +130,11 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     unreadReasons,
     recommendations: hasRecommendations ? readInput(recommendationsFile, RecommendationsSchema) : undefined,
     challenges: readChallenges(runDir, record),
+    guides: guides === undefined ? undefined : new Map(guides.map(({ file, ...guide }) => [file, guide])),
   });
+  if (guides !== undefined) {
+    checkGuideCoverage(guides, listGuidedFiles(queue.rows, excludedFiles(record)), `${READING_GUIDES_DIR}/`);
+  }
 
   writeFileSync(path.join(runDir, QUEUE_FILE), `${JSON.stringify(queue, null, 2)}\n`, 'utf8');
   writeFileSync(path.join(runDir, QUEUE_MARKDOWN_FILE), renderQueue(queue), 'utf8');
@@ -148,6 +159,39 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     recommended: queue.rows.filter((row) => row.recommendation !== null).length,
     sensitiveFiles: listSensitiveFiles(queue.rows),
   };
+}
+
+/**
+ * Writes one reading-guide agent's input per batch of the queue's sensitive files into `reading-guides/` and records
+ * the batches, refusing a second run.
+ */
+export function runReadingGuideInput(runDir: string): CommandSuccess {
+  const record = readRunRecord(runDir);
+  const exported = requireExport(record);
+  if (record.queue === undefined)
+    throw new CommandError('missing-queue', 'the run record has no queue; run `queue` first');
+  if (record.readingGuideInput !== undefined) {
+    throw new CommandError('invalid-args', 'the run record already has a reading-guide input; use a new run directory');
+  }
+  const queue = readInput(path.join(runDir, record.queue.output), QueueFileSchema);
+  const files = listGuidedFiles(queue.rows, excludedFiles(record));
+  const batches = buildReadingGuideBatches(queue.rows, files, (file) =>
+    countLines(readFileSync(path.join(exported.out, file), 'utf8')),
+  ).map((input, index) => {
+    const number = String(index + 1).padStart(2, '0');
+    return {
+      input,
+      file: path.join(READING_GUIDES_DIR, `batch-${number}.json`),
+      output: path.join(READING_GUIDES_DIR, `guide-${number}.json`),
+    };
+  });
+  mkdirSync(path.join(runDir, READING_GUIDES_DIR), { recursive: true });
+  for (const { input, file } of batches) {
+    writeFileSync(path.join(runDir, file), `${JSON.stringify(input, null, 2)}\n`, 'utf8');
+  }
+  const recorded = batches.map(({ input, file, output }) => ({ input: file, output, files: input.files.length }));
+  updateRunRecord(runDir, (current) => ({ ...current, readingGuideInput: { batches: recorded } }));
+  return { ok: true, batches: recorded };
 }
 
 /**
@@ -200,6 +244,12 @@ function checkUnreadReasons(
   }
 }
 
+/** Counts a text's lines, a last line without a trailing newline included. */
+function countLines(content: string): number {
+  if (content === '') return 0;
+  return content.split('\n').length - (content.endsWith('\n') ? 1 : 0);
+}
+
 /** Counts the rows of each type, every type included. */
 function countRows(types: readonly QueueRowType[]): Record<QueueRowType, number> {
   const counts: Record<QueueRowType, number> = {
@@ -211,6 +261,11 @@ function countRows(types: readonly QueueRowType[]): Record<QueueRowType, number>
   };
   for (const type of types) counts[type] += 1;
   return counts;
+}
+
+/** Returns the exported files that the run record's coverage excludes, such as links, lockfiles, and binaries. */
+function excludedFiles(record: RunRecord): string[] {
+  return (record.coverage?.excluded ?? []).map(({ file }) => file);
 }
 
 /** Normalizes each `--sensitive` path and refuses a duplicate and a path that covers no exported file. */
@@ -258,6 +313,21 @@ function readChallenges(runDir: string, record: RunRecord): ChallengeItem[] | un
       throw new CommandError('missing-challenge', `${file} does not exist; its challenger writes it`);
     }
     return readInput(file, ChallengeSchema).items;
+  });
+}
+
+/**
+ * Reads every reading guide that the run record's reading-guide section names, refusing a batch whose output does not
+ * exist, or returns undefined before the reading-guide step.
+ */
+function readReadingGuides(runDir: string, record: RunRecord): ReadingGuide['files'] | undefined {
+  if (record.readingGuideInput === undefined) return undefined;
+  return record.readingGuideInput.batches.flatMap(({ output }) => {
+    const file = path.join(runDir, output);
+    if (!existsSync(file)) {
+      throw new CommandError('missing-reading-guide', `${file} does not exist; its reading-guide agent writes it`);
+    }
+    return readInput(file, ReadingGuideSchema).files;
   });
 }
 

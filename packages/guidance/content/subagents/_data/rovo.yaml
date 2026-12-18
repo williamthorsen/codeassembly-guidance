@@ -47,6 +47,11 @@ security-mapper:
 
 # Rovo does not read a denylist, so the read-only grant is named here. The subagent is dispatched only by the
 # Claude-only `assess-security`, so it never runs under this grant.
+security-reading-guide:
+  tools: [bash, expand_code_chunks, expand_folder, grep, open_files]
+
+# Rovo does not read a denylist, so the read-only grant is named here. The subagent is dispatched only by the
+# Claude-only `assess-security`, so it never runs under this grant.
 security-refuter:
   tools: [bash, expand_code_chunks, expand_folder, grep, open_files]
 

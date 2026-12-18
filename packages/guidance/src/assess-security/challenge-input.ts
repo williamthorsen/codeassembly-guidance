@@ -1,4 +1,5 @@
 /** The stage 5 challenge: the challengers' batches of finding rows, and the check that a challenge covers its rows. */
+import { checkBatchCoverage } from './batch-coverage.ts';
 import { CommandError } from './command-error.ts';
 import { type ChallengeItem, ChallengeSchema } from './input-schemas.ts';
 import { readInput } from './read-input.ts';
@@ -35,22 +36,12 @@ export function buildChallengeBatches(rows: readonly QueueRow[]): ChallengeInput
  * Refuses challenge items that do not name each of `rows` exactly once, naming each missing, extra, and repeated row.
  */
 export function checkChallengeCoverage(items: readonly ChallengeItem[], rows: readonly string[], file: string): void {
-  const expected = new Set(rows);
-  const seen = new Set<string>();
-  const duplicate: string[] = [];
-  const extra: string[] = [];
-  for (const { row } of items) {
-    if (seen.has(row)) duplicate.push(row);
-    else if (!expected.has(row)) extra.push(row);
-    seen.add(row);
-  }
-  const missing = rows.filter((row) => !seen.has(row));
-  const problems = [
-    ...(missing.length > 0 ? [`does not cover ${missing.join(', ')}`] : []),
-    ...(extra.length > 0 ? [`names rows outside its batch: ${extra.join(', ')}`] : []),
-    ...(duplicate.length > 0 ? [`names more than once: ${duplicate.join(', ')}`] : []),
-  ];
-  if (problems.length > 0) throw new CommandError('invalid-input', `${file} ${problems.join('; ')}`);
+  checkBatchCoverage(
+    items.map(({ row }) => row),
+    rows,
+    'rows',
+    file,
+  );
 }
 
 /** Validates the challenge `file` and refuses one that does not cover each row of the challenger's input `batch`. */

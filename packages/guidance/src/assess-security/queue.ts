@@ -3,6 +3,7 @@ import { checkChallengeCoverage } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
 import {
   type ChallengeItem,
+  type Guide,
   type QueueEntry,
   type ReadingNote,
   type Recommendations,
@@ -40,12 +41,15 @@ export interface QueueInputs {
   recommendations: Recommendations | undefined;
   /** Every challenger's items once the run has reached the challenge step, and undefined before it. */
   challenges: readonly ChallengeItem[] | undefined;
+  /** Each sensitive file's reading guide once the run has reached the reading-guide step, and undefined before it. */
+  guides: ReadonlyMap<string, Guide> | undefined;
 }
 
 /**
  * Builds the queue: every merged item, with its challenge and whether it needs a ruling, every dismissed scanner
- * result, every untraced flow, each `--sensitive` path, and, in a run that queues unread files, each group of them,
- * with the run's recommendation for each row, or its reading note for a sensitive-code row.
+ * result, every untraced flow, each `--sensitive` path with each of its files' reading guide, and, in a run that
+ * queues unread files, each group of them, with the run's recommendation for each row, or its reading note for a
+ * sensitive-code row.
  */
 export function buildQueue(inputs: QueueInputs): QueueFile {
   const rows: QueueRow[] = [
@@ -87,7 +91,10 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
     purpose: inputs.purpose,
     ...(inputs.readingDepth !== undefined && { readingDepth: inputs.readingDepth }),
     rows: rows.map((row): QueueRow => {
-      if (row.type === 'sensitive-code') return { ...row, reading: noteOf.get(row.id) ?? null };
+      if (row.type === 'sensitive-code') {
+        const byFile = row.byFile?.map((entry) => ({ ...entry, guide: inputs.guides?.get(entry.file) ?? null }));
+        return { ...row, byFile, reading: noteOf.get(row.id) ?? null };
+      }
       const recommendation = recommendationOf.get(row.id) ?? null;
       if (row.type !== 'finding') return { ...row, recommendation };
       const challenge = challengeOf?.get(row.id) ?? null;
