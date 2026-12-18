@@ -31,6 +31,7 @@ import {
   readRequired,
   readSingle,
 } from './flags.ts';
+import { runJournaled } from './journal-command.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
 import { parseClasses, scanPersonalData } from './personal-data.ts';
 import { runPreflight } from './preflight.ts';
@@ -87,6 +88,9 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
   validate: runValidate,
 };
 
+/** The helper's commands, by name. */
+export const COMMAND_NAMES: readonly string[] = Object.keys(COMMAND_HANDLERS);
+
 /** Executes the helper from `process.argv`, writing the JSON result to stdout and exiting non-zero on a failure. */
 function main(): void {
   try {
@@ -117,11 +121,11 @@ export function runCli(argv: readonly string[], context: CommandContext): Comman
     const flags = parseFlags(rest);
     const handler =
       command !== undefined && Object.hasOwn(COMMAND_HANDLERS, command) ? COMMAND_HANDLERS[command] : undefined;
-    if (handler === undefined) {
+    if (command === undefined || handler === undefined) {
       const commands = Object.keys(COMMAND_HANDLERS).join(', ');
       throw new CommandError('invalid-args', `expected a command (${commands}), got "${command ?? ''}"`);
     }
-    return handler(flags, context);
+    return runJournaled(command, handler, flags, context);
   } catch (error) {
     if (error instanceof CommandError) {
       return { ok: false, error: error.code, message: error.message, ...error.details };
