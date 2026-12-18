@@ -161,8 +161,36 @@ describe('locate-run', () => {
     });
   });
 
-  it('requires --ticket-dir', () => {
-    expect(runCli(['locate-run'], buildContext('/nowhere'))).toMatchObject({ ok: false, error: 'invalid-args' });
+  it('probes a named run directory and names that directory as the grant', () => {
+    const root = makeScratchDir('security-locate-');
+    const runDir = path.join(root, 'kb', 'content', 'security-reviews', NEWER_RUN);
+    mkdirSync(runDir, { recursive: true });
+    const files: RunFiles = { ...realRunFiles, writeFile: () => throwCode('EACCES') };
+
+    const result = runCli(['locate-run', '--run-dir', runDir, '--probe-write'], buildContext(root, { files }));
+
+    expect(result).toEqual({
+      ok: true,
+      found: true,
+      runId: NEWER_RUN,
+      runDir,
+      via: 'named',
+      kb: null,
+      exists: true,
+      finished: false,
+      writable: false,
+      grant: runDir,
+    });
+  });
+
+  it.each([
+    ['neither --ticket-dir nor --run-dir', []],
+    ['both --ticket-dir and --run-dir', ['--ticket-dir', 't', '--run-dir', 'r']],
+  ])('refuses %s', (_label, flags) => {
+    expect(runCli(['locate-run', ...flags], buildContext('/nowhere'))).toMatchObject({
+      ok: false,
+      error: 'invalid-args',
+    });
   });
 });
 

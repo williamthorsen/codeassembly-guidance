@@ -238,10 +238,20 @@ function runInitRun(flags: ParsedFlags, context: CommandContext): CommandResult 
   return { ok: true, ...result };
 }
 
-/** Reports a ticket directory's newest run, local or through a pointer, and whether it can resume. */
+/** Reports a ticket directory's newest run, local or through a pointer, or a named run, and whether it can resume. */
 function runLocateRun(flags: ParsedFlags, context: CommandContext): CommandResult {
-  const ticketDir = path.resolve(context.root, readRequired(flags, 'ticket-dir'));
-  return { ok: true, ...locateRun(ticketDir, { probeWrite: flags.has('probe-write') }, context.files) };
+  const ticketDir = readSingle(flags, 'ticket-dir');
+  const runDir = readSingle(flags, 'run-dir');
+  const source =
+    runDir !== undefined && ticketDir === undefined
+      ? { runDir: path.resolve(context.root, runDir) }
+      : ticketDir !== undefined && runDir === undefined
+        ? { ticketDir: path.resolve(context.root, ticketDir) }
+        : undefined;
+  if (source === undefined) {
+    throw new CommandError('invalid-args', 'locate-run expects exactly one of --ticket-dir and --run-dir');
+  }
+  return { ok: true, ...locateRun(source, { probeWrite: flags.has('probe-write') }, context.files) };
 }
 
 /** Reports what the machine has for a review and what it lacks, without writing anything. */

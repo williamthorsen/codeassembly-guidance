@@ -60,7 +60,7 @@ export type LocateRunResult =
       found: true;
       runId: string;
       runDir: string;
-      via: 'local' | 'pointer';
+      via: 'local' | 'named' | 'pointer';
       kb: string | null;
       exists: boolean;
       /** Whether the run record contains a report; null when the run directory does not exist. */
@@ -100,27 +100,59 @@ export function initRun(input: InitRunInput, files: RunFiles): InitRunResult {
 }
 
 /**
- * Finds the newest run of a ticket directory, by run ID, among its run directories and its pointers, and reports
- * whether it exists and has finished. With `probeWrite`, it also reports whether the run directory accepts a write.
+ * Finds a run, the newest of a ticket directory by run ID among its run directories and its pointers or a named run
+ * directory, and reports whether it exists and has finished. With `probeWrite`, it also reports whether the run
+ * directory accepts a write.
  */
-export function locateRun(ticketDir: string, options: { probeWrite: boolean }, files: RunFiles): LocateRunResult {
-  const securityDir = path.join(ticketDir, TICKET_SECURITY_DIR);
+export function locateRun(
+  source: { ticketDir: string } | { runDir: string },
+  options: { probeWrite: boolean },
+  files: RunFiles,
+): LocateRunResult {
+  if ('runDir' in source) {
+    const location: RunLocation = { runDir: source.runDir, via: 'named', kb: null, grant: source.runDir };
+    return describeRun(path.basename(source.runDir), location, options, files);
+  }
+  const securityDir = path.join(source.ticketDir, TICKET_SECURITY_DIR);
   const entry = findNewestEntry(securityDir);
   if (entry === undefined) return { found: false };
-  const location =
+  const entryPath = path.join(securityDir, entry.name);
+  const location: RunLocation =
     entry.kind === 'directory'
-      ? {
-          runDir: path.join(securityDir, entry.name),
-          via: 'local' as const,
-          kb: null,
-          grant: path.join(securityDir, entry.name),
-        }
-      : readPointerLocation(path.join(securityDir, entry.name));
+      ? { runDir: entryPath, via: 'local', kb: null, grant: entryPath }
+      : readPointerLocation(entryPath);
+  return describeRun(entry.runId, location, options, files);
+}
+
+// region | Helpers
+
+/** Where a run is, how it was found, and the path that a sandbox write grant names for it. */
+interface RunLocation {
+  runDir: string;
+  via: 'local' | 'named' | 'pointer';
+  kb: string | null;
+  grant: string;
+}
+
+/** One run entry of a ticket's `security/` directory. */
+interface RunEntry {
+  name: string;
+  runId: string;
+  kind: 'directory' | 'pointer';
+}
+
+/** Reports whether a located run exists and has finished, and, with `probeWrite`, whether it accepts a write. */
+function describeRun(
+  runId: string,
+  location: RunLocation,
+  options: { probeWrite: boolean },
+  files: RunFiles,
+): LocateRunResult {
   const exists = existsSync(location.runDir);
   const finished = exists ? readRunRecord(location.runDir).report !== undefined : null;
   const result: LocateRunResult = {
     found: true,
-    runId: entry.runId,
+    runId,
     runDir: location.runDir,
     via: location.via,
     kb: location.kb,
@@ -129,15 +161,6 @@ export function locateRun(ticketDir: string, options: { probeWrite: boolean }, f
   };
   if (!options.probeWrite || !exists) return result;
   return { ...result, writable: probeWrite(location.runDir, files), grant: location.grant };
-}
-
-// region | Helpers
-
-/** One run entry of a ticket's `security/` directory. */
-interface RunEntry {
-  name: string;
-  runId: string;
-  kind: 'directory' | 'pointer';
 }
 
 /** Returns the nearest ancestor of `dir`, or `dir` itself, that exists. */
@@ -179,12 +202,7 @@ function probeWrite(dir: string, files: RunFiles): boolean {
 }
 
 /** Reads a pointer file, refusing one that does not match the pointer's shape. */
-function readPointerLocation(file: string): {
-  runDir: string;
-  via: 'pointer';
-  kb: string;
-  grant: string;
-} {
+function readPointerLocation(file: string): RunLocation {
   let json: unknown;
   try {
     json = JSON.parse(readFileSync(file, 'utf8'));
