@@ -59,6 +59,7 @@ export function runPiiScan(runDir: string, classValues: readonly string[]): Comm
 
 // region | Helpers
 
+/** The name under which the personal-data pass is recorded among the baseline's tools. */
 const PERSONAL_DATA_TOOL = 'personal-data';
 
 // endregion | Helpers

@@ -60,8 +60,6 @@ export interface CommandContext {
 export type CommandResult =
   ({ ok: false; error: string; message: string } & Record<string, unknown>) | ({ ok: true } & Record<string, unknown>);
 
-/** The name under which the personal-data pass is recorded among the baseline's tools. */
-
 /** The directory that holds osv-scanner's offline databases when `--cache-dir` is not given. */
 export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'assess-security', 'osv-db');
 
