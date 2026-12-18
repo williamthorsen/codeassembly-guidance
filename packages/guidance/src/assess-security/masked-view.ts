@@ -237,7 +237,9 @@ function maskLine(
   return { text: text + maskPlain(line.slice(plainStart), foundFragments), open: carried };
 }
 
-/** Returns `«ip»` for a public IP address, adding it to `foundFragments` when given, and any other candidate as it is. */
+/**
+ * Returns `«ip»` for a public IP address, adding it to `foundFragments` when given, and any other candidate as it is.
+ */
 function maskAddress(candidate: string, foundFragments?: string[]): string {
   if (!isPublicAddress(candidate)) return candidate;
   foundFragments?.push(candidate);

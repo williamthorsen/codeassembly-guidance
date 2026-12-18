@@ -1,4 +1,6 @@
-/** The `pii-scan` command, which scans the exported tree for personal data and marks what `show` would leave visible. */
+/**
+ * The `pii-scan` command, which scans the exported tree for personal data and marks what `show` would leave visible.
+ */
 import { saveResults } from './baseline.ts';
 import { CommandError } from './command-error.ts';
 import type { CommandSuccess } from './data-commands.ts';
