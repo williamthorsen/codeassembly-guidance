@@ -19,6 +19,8 @@ export function renderSentence(entry: RunJournalEntry): string {
 
 /** The renderer of each event type's sentence. */
 const SENTENCE_RENDERERS: EntryRenderers<JournalEvents> = {
+  'attestation-recorded': ({ subjects, data: { counts } }) =>
+    `Reviewer read ${counts.filesRead} of ${pluralizeWithCount(counts.files, 'file')} of ${renderList(subjects)}`,
   'challenge-received': ({ subjects, data }) =>
     `Challenge of ${renderList(subjects)}: ${data.verdict}${data.disposition === null ? '' : `, ${data.disposition}`}`,
   'challenges-batched': ({ data: { counts } }) =>

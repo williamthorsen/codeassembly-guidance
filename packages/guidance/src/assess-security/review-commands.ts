@@ -225,7 +225,7 @@ export function runReport(runDir: string, out: string | undefined): CommandSucce
     queue,
     readInput(path.join(runDir, DISPOSITIONS_FILE), DispositionsSchema),
   );
-  const report = buildReport(queue, dispositions, readLensReports(runDir), coverage);
+  const report = buildReport(queue, { dispositions, attestations }, readLensReports(runDir), coverage);
   const output = out ?? REPORT_FILE;
   writeFileSync(path.resolve(runDir, output), renderReport(report), 'utf8');
   updateRunRecord(runDir, (current) => ({ ...current, report: { output, dispositions, attestations } }));

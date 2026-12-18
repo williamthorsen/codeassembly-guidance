@@ -159,6 +159,9 @@ describe('report', () => {
     const entries = readJournal(runDir);
     const disposed = queue.rows.filter(({ type }) => type !== 'sensitive-code').map(({ id }) => id);
     expect(listSubjects(entries, 'disposition-recorded')).toEqual(disposed);
+    const sensitive = queue.rows.filter(({ type }) => type === 'sensitive-code').map(({ id }) => id);
+    expect(sensitive).not.toEqual([]);
+    expect(listSubjects(entries, 'attestation-recorded')).toEqual(sensitive);
     expect(entries.at(-1)?.type).toBe('report-rendered');
   });
 });

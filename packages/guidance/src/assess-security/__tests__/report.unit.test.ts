@@ -52,6 +52,8 @@ describe('report', () => {
       { row: 'C01', files: ['app/auth/session.ts'], filesRead: [], reviewer: 'Ada' },
       { row: 'C02', files: ['app/auth/session.ts', 'app/db.ts', 'app/server.ts'], filesRead: [], reviewer: 'Ada' },
     ]);
+    const markdown = readFileSync(path.join(runDir, 'report.md'), 'utf8');
+    expect(markdown).toContain('| C01 | app/auth | — | app/auth/session.ts |');
   });
 
   it('attests every file of a row named by its ID, and a file named by its path in each row that covers it', () => {
@@ -65,6 +67,10 @@ describe('report', () => {
       ['C02', ['app/auth/session.ts', 'app/db.ts']],
     ]);
     expect(readRunRecord(runDir).report?.dispositions.map(({ row }) => row)).not.toContain('C01');
+    const markdown = readFileSync(path.join(runDir, 'report.md'), 'utf8');
+    expect(markdown).toContain('| C01 | app/auth | all files (1), by Ada | — |');
+    expect(markdown).toContain('| C02 | app | app/auth/session.ts, app/db.ts, by Ada | app/server.ts |');
+    expect(markdown.slice(markdown.indexOf('## Other queue items'))).not.toContain('C0');
   });
 
   it.each([
@@ -158,6 +164,7 @@ describe('report', () => {
       '### Supplementary',
       '## Risk matrix',
       '## Coverage',
+      '## Sensitive code, as read',
       '## Other queue items, as disposed',
     ]);
     expect(markdown).toContain('for a rehearsal. It records data about the procedure and is not deliverable.');
