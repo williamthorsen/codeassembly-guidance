@@ -125,9 +125,9 @@ When one or more apply, state each relationship and its target in the project's 
 
 <!-- include: ../_partials/action-items.md / -->
 
-### 5. Resolve labels (GitHub only)
+### 5. Resolve labels (GitHub and Linear)
 
-If the platform resolved in step 3 is GitHub, resolve the labels from the scope and type decided in step 2:
+If the platform resolved in step 3 is GitHub or Linear, resolve the labels from the scope and type decided in step 2:
 
 ```bash
 node {harness_home_dir}/scripts/describe-change.mjs resolve-labels --scope "{scope}" --type "{type}"
@@ -137,9 +137,11 @@ For a [target repository](#another-repository), add `--project-root "{projectRoo
 
 Read `labels` from the output, `{"labels":["feature","breaking","scope:agents"]}`; [`resolve-labels`](../_data/title-templates.md#resolve-labels) states what it contains. When the list is empty, the create call does not apply any labels. Relay any warning that the run writes to stderr.
 
-Append the labels given through `--label` to the returned list; they add to the resolved scope and type labels and never replace them. `gh issue create` fails on a label that the repository does not have, so the caller of `--label` checks that each label exists before invoking this skill. On the Jira path, `--label` is not applied: Report it skipped in the completion output.
+Append the labels given through `--label` to the returned list; they add to the resolved scope and type labels and never replace them. On the Jira path, `--label` is not applied: Report it skipped in the completion output.
 
-Render one `--label "{label_name}"` flag per label in the combined list, and write them into the create call in step 6 as literal text. Because a shell variable does not survive the Bash invocation that assigns it, a call that reads one from an earlier call does not apply any labels at all.
+On the GitHub path, `gh issue create` fails on a label that the repository does not have, so the caller of `--label` checks that each label exists before invoking this skill. Render one `--label "{label_name}"` flag per label in the combined list, and write them into the create call in step 6 as literal text. Because a shell variable does not survive the Bash invocation that assigns it, a call that reads one from an earlier call does not apply any labels at all.
+
+On the Linear path, the label names are those that the project's label map declares, so a Linear project spells its team's labels there. Do not render flags: Step 6 applies each label after the issue exists, and reports a label that the team does not have as skipped, so the caller of `--label` need not check the labels first.
 
 ### 6. Create remote ticket
 
