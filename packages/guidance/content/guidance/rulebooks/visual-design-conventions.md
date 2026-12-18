@@ -1,8 +1,8 @@
 ---
 slug: visual-design-conventions
-description: 'Visual design of interfaces: marks for the exception, explained where they are drawn, colour as an encoding channel with fixed severities, padding inside bounded containers, proximity, alignment, SVG icons, group headings set apart from their labels, an appearance that follows each element''s role, matching controls side by side, tags, product identity, and the browser check of a visible change. Consult before writing an artifact page, a prototype, or a mockup, before writing CSS or a UI component, and before finishing or reviewing a change to a visible component.'
+description: 'Visual design of interfaces: marks for the exception, explained where they are drawn, colour as an encoding channel with fixed severities, padding inside bounded containers, proximity, alignment, SVG icons, the use of the width of a wide screen, group headings set apart from their labels, an appearance that follows each element''s role, matching controls side by side, tags, product identity, and the browser check of a visible change. Consult before writing an artifact page, a prototype, or a mockup, before writing CSS or a UI component, and before finishing or reviewing a change to a visible component.'
 delivery: [skill]
-version: '4'
+version: '5'
 ---
 
 # Visual design conventions
@@ -37,6 +37,10 @@ Within a block, text and elements are start-aligned, so that each one shares an 
 
 An icon control draws an SVG icon, centred on both axes of the control, never a text character, whose glyph metrics set it off centre. Example: ❌ A close button draws "×" and sits low in its square. ✅ It draws an SVG cross, centred in the square.
 
+## Width
+
+A surface that a person scans and operates, such as a queue, a table, a list of records, or a dashboard, uses the available width of a wide screen: It widens its columns, shows more of them, or places panes side by side. It does not cap the page at a fixed width and make the reader scroll for content that the screen could show at once. A cap on line length governs running text, such as a paragraph or a description, and applies to that text's block, not to the page. Example: ❌ A review queue is capped at 1,120px on a 2560px screen, the rest of the screen is empty, and the reader scrolls to reach the tenth item. ✅ The queue fills the width, and only each item's description keeps a line-length cap.
+
 ## Hierarchy
 
 A group's heading differs visibly from the labels that it groups, by size, weight, or both. Example: ❌ A fieldset's legend has the typography of its field labels. ✅ The legend is larger and bolder than the labels beneath it.
@@ -68,6 +72,7 @@ Check every change to a visible component in a browser before reporting it finis
 - Each block aligns with another block, and each block that does not fill its region starts where the region's content starts.
 - Text and the elements within each block are start-aligned, a column of numbers is end-aligned, and centred text appears only in a button's or a tag's single-line label.
 - Each icon control draws a centred SVG icon.
+- On a wide screen, each surface that is scanned and operated uses the available width, and a line-length cap applies only to running text.
 - Each group's heading differs visibly from the labels that it groups.
 - Marks fall on exceptions only, each is explained where it is drawn, and each value drawn as a graphic is also shown as text.
 - Each severity style matches its meaning.
