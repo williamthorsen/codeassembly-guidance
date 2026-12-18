@@ -63,7 +63,7 @@ const SENTENCE_RENDERERS: EntryRenderers<JournalEvents> = {
   'stage-ended': ({ data }) => `Stage ${data.stage} ended`,
   'stage-started': ({ data }) => `Stage ${data.stage} started`,
   'tree-exported': ({ data }) =>
-    `Exported ${pluralizeWithCount(data.counts.files, 'file')} of ${data.scopePaths.join(', ')} at ${data.commit} for a ${data.purpose}`,
+    `Exported ${pluralizeWithCount(data.counts.files, 'file')} of ${data.scopePaths.join(', ')} at ${data.commit} for a ${data.purpose}${data.revealFlagged === true ? ', with flagged lines revealed' : ''}`,
 };
 
 /** Renders the subjects of an agent's entry as a clause, or nothing when it has none. */

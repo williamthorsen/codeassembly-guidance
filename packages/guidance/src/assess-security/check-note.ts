@@ -24,10 +24,10 @@ export function checkNote(note: string, runDir: string, record: RunRecord): Note
   if (findGeneratedTokens(note).length > 0) refuse('it contains a token that looks generated');
   const exportRecord = record.export;
   if (exportRecord === undefined || !existsSync(exportRecord.out)) return ['personal-data', 'generated-token'];
-  for (const [file, flaggedLineNumbers] of findFlaggedLines(runDir, record)) {
+  for (const [file, flaggedLines] of findFlaggedLines(runDir, record)) {
     const absolutePath = path.join(exportRecord.out, file);
     if (!existsSync(absolutePath)) continue;
-    const fragments = listMaskedFragments(readFileSync(absolutePath, 'utf8'), flaggedLineNumbers);
+    const fragments = listMaskedFragments(readFileSync(absolutePath, 'utf8'), new Set(flaggedLines.keys()));
     if (fragments.some((fragment) => countCharacters(fragment) >= MIN_FRAGMENT_CHARACTERS && note.includes(fragment))) {
       refuse(`it repeats a value from a flagged line of ${file}; cite the line as file:line instead`);
     }

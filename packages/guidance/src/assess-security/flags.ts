@@ -33,6 +33,7 @@ export type FlagName =
   | 'purpose'
   | 'reason'
   | 'replace'
+  | 'reveal-flagged'
   | 'reviewer'
   | 'root'
   | 'rules-dir'
@@ -79,6 +80,7 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'purpose', takesValue: true },
   { name: 'reason', takesValue: true },
   { name: 'replace', takesValue: false },
+  { name: 'reveal-flagged', takesValue: false },
   { name: 'reviewer', takesValue: true },
   { name: 'root', takesValue: true },
   { name: 'rules-dir', takesValue: true },

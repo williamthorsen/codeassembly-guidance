@@ -151,6 +151,7 @@ const HELPER_EVENT_DATA = {
     counts: z.strictObject({ files: CountSchema }),
     scopePaths: z.array(z.string().min(1)),
     excludedPaths: z.array(z.string().min(1)),
+    revealFlagged: z.boolean().optional(),
   }),
 } as const;
 

@@ -334,6 +334,7 @@ export const RunRecordSchema = z.looseObject({
   stages: z.partialRecord(z.enum(STAGE_NUMBERS), StageTimesSchema),
   export: ExportRecordSchema.optional(),
   purpose: z.enum(PURPOSES).optional(),
+  revealFlagged: z.boolean().optional(),
   baseline: z.strictObject({ tools: z.array(ToolRecordSchema) }).optional(),
   readingDepth: ReadingDepthRecordSchema.optional(),
   coverage: CoverageRecordSchema.optional(),

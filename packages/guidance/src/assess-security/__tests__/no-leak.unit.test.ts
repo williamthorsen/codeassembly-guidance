@@ -35,9 +35,13 @@ describe('every command', () => {
     });
     const run = (...argv: string[]): unknown => runCli([argv[0] ?? '', '--run-dir', runDir, ...argv.slice(1)], context);
 
-    const outputs = [
+    const baselineOutputs = [
       run('clock', '--stage', '1', '--event', 'start'),
       run('baseline', '--cache-dir', path.join(scratch, 'cache'), '--semgrep-config', config),
+    ];
+    pointTreeResultsAt(runDir, 'app/config.js');
+    const outputs = [
+      ...baselineOutputs,
       run('pii-scan'),
       run('dispose-lead', '--id', 'personal-data-01', '--reason', 'a test fixture'),
       run('show', '--file', 'app/config.js'),
@@ -50,6 +54,7 @@ describe('every command', () => {
     const refusedResult = run('journal', '--type', 'correction', '--note', `The key is ${PLANTED_VALUES[3] ?? ''}.`);
 
     for (const output of outputs) expect(output).toMatchObject({ ok: true });
+    expect(outputs[4]).toMatchObject({ lines: [{ flagged: { values: [expect.anything()] } }] });
     expect(refusedResult).toMatchObject({ ok: false, error: 'sensitive-note' });
     expect(existsSync(path.join(runDir, JOURNAL_FILE))).toBe(true);
     expect(existsSync(path.join(runDir, JOURNAL_MARKDOWN_FILE))).toBe(true);
@@ -73,6 +78,17 @@ describe('every command', () => {
 });
 
 // region | Helpers
+
+/**
+ * Points each saved gitleaks tree result at `file`, which the fixture report names under a tree path other than the
+ * test's own.
+ */
+function pointTreeResultsAt(runDir: string, file: string): void {
+  const resultsPath = path.join(runDir, 'baseline', 'gitleaks.json');
+  const saved = ResultsFileSchema.parse(JSON.parse(readFileSync(resultsPath, 'utf8')));
+  const results = saved.results.map((result) => (result.detail === 'tree' ? { ...result, file } : result));
+  writeFileSync(resultsPath, JSON.stringify({ ...saved, results }));
+}
 
 /** Records an export of `tree` in the run directory. */
 function recordExport(runDir: string, tree: string): void {

@@ -208,8 +208,14 @@ function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
     { root, commit: readRequired(flags, 'commit'), scope, exclude: flags.get('exclude') ?? [], out },
     context.tree,
   );
-  updateRunRecord(runDir, (record) => ({ ...record, purpose, export: exported }));
-  return { ok: true, commit: exported.commit, out, counts: { files: exported.files.length }, purpose };
+  const revealFlagged = flags.has('reveal-flagged');
+  updateRunRecord(runDir, (record) => ({
+    ...record,
+    purpose,
+    ...(revealFlagged && { revealFlagged }),
+    export: exported,
+  }));
+  return { ok: true, commit: exported.commit, out, counts: { files: exported.files.length }, purpose, revealFlagged };
 }
 
 /** Scans the exported tree for the `--class` classes of personal data and records the tool in the run record. */
@@ -262,7 +268,10 @@ function runSchema(flags: ParsedFlags): CommandResult {
   return { ok: true, kind, schema: z.toJSONSchema(FILE_KINDS[kind]) };
 }
 
-/** Prints a range of lines of an exported file with its literals, secrets, and personal data masked. */
+/**
+ * Prints a range of lines of an exported file with its literals, secrets, and personal data masked, and the facts of
+ * each flagged line's values.
+ */
 function runShow(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = resolveRunDir(flags, context);
   const record = readRunRecord(runDir);
@@ -270,7 +279,8 @@ function runShow(flags: ParsedFlags, context: CommandContext): CommandResult {
   const from = parseLineNumber(flags, 'from') ?? 1;
   const to = parseLineNumber(flags, 'to');
   const flagged = findFlaggedLines(runDir, record);
-  return { ok: true, ...showMasked(exported, readRequired(flags, 'file'), from, to, flagged) };
+  const file = readRequired(flags, 'file');
+  return { ok: true, ...showMasked(exported, file, from, to, flagged, record.revealFlagged === true) };
 }
 
 /** Stages the OWASP-tagged rules of semgrep-rules at the pinned commit into the standing ruleset's directory. */
