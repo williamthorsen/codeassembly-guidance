@@ -6,15 +6,19 @@ import {
   buildQueueView,
   CLASS_GUIDES,
   CLASS_TITLES,
+  EARLIER_GUIDE,
+  EARLIER_TITLE,
+  type EarlierRow,
   type FindingRow,
   formatClassSummary,
   formatDepth,
   formatRange,
   formatReaders,
+  formatReplyGuide,
+  listEarlierFields,
   listFindingFields,
   listRowFiles,
   type QueueClass,
-  REPLY_GUIDE,
   RULING_GUIDE,
   SENSITIVE_GUIDE,
   type SensitiveRow,
@@ -29,6 +33,7 @@ export function renderQueue(queue: QueueFile): string {
     view.rulings.length === 0
       ? 'None.'
       : view.rulings.map(({ row, reasons }) => renderRulingFinding(row, reasons)).join('\n\n');
+  const earlier = view.earlier.map((row) => renderEarlierFinding(row));
   const sensitive =
     view.sensitive.length === 0 ? 'None.' : view.sensitive.map((row) => renderSensitiveRow(row)).join('\n\n');
   const collapsed = view.classes.map((queueClass) => renderClassLine(queueClass)).join('\n');
@@ -41,10 +46,11 @@ export function renderQueue(queue: QueueFile): string {
   return [
     '# Review queue',
     header,
-    REPLY_GUIDE,
+    formatReplyGuide(view),
     '## Findings that need a ruling',
     RULING_GUIDE,
     rulings,
+    ...(earlier.length === 0 ? [] : [`## ${EARLIER_TITLE}`, EARLIER_GUIDE, ...earlier]),
     '## Sensitive code to read',
     SENSITIVE_GUIDE,
     sensitive,
@@ -66,6 +72,14 @@ function foldLines(text: string): string {
 /** Renders a class as one list line: its title, its tally, and its exceptions. */
 function renderClassLine(queueClass: QueueClass): string {
   return `- **${CLASS_TITLES[queueClass.type]}**: ${formatClassSummary(queueClass)}. ${CLASS_GUIDES[queueClass.type]}`;
+}
+
+/** Renders one earlier finding as a heading and a list of its fields. */
+function renderEarlierFinding(row: EarlierRow): string {
+  const list = listEarlierFields(row)
+    .map(([label, value]) => `- ${label}: ${foldLines(value)}`)
+    .join('\n');
+  return `### ${row.id}: ${foldLines(row.finding.label)}\n\n${list}`;
 }
 
 /** Renders one file's reading guide: its purpose, then its decisions and the checks on which other files rely. */

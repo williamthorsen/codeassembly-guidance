@@ -3,8 +3,16 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { buildClassTable, buildQueueView, formatTally, listFindingFields } from '../queue-view.ts';
+import {
+  buildClassTable,
+  buildQueueView,
+  formatReplyGuide,
+  formatTally,
+  listEarlierFields,
+  listFindingFields,
+} from '../queue-view.ts';
 import { QueueFileSchema } from '../schemas.ts';
+import { addEarlierRow, EARLIER_ROW } from '../test-utils/add-earlier-row.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 
 describe('buildQueueView', () => {
@@ -17,6 +25,24 @@ describe('buildQueueView', () => {
       ['M03', ['severity']],
     ]);
     expect(view.sensitive.map(({ id }) => id)).toEqual(['C01']);
+  });
+
+  it("lists a retest's earlier findings apart from the rulings, with what the reviewer rechecks", () => {
+    const view = buildQueueView(addEarlierRow(readQueue(buildCompleteQueueRun())));
+
+    expect(view.earlier.map(({ id }) => id)).toEqual(['M09']);
+    expect(view.rulings.map(({ row }) => row.id)).not.toContain('M09');
+    expect(view.classes.flatMap(({ rows }) => rows).map(({ id }) => id)).not.toContain('M09');
+    expect(listEarlierFields(EARLIER_ROW)).toEqual([
+      ['Category', 'OWASP Top 10:2025 A01: Broken Access Control'],
+      ['Earlier severity', 'high (L2×I3)'],
+      ['Location at the earlier commit', 'app/admin.ts:12-18 (`abcdef012345`)'],
+      ['File in this export', 'no'],
+      ['Flaw', 'The admin route does not check the role.'],
+      ['Fix', 'Check the role before the handler runs.'],
+    ]);
+    expect(formatReplyGuide(view)).toContain('Each earlier finding to recheck');
+    expect(formatReplyGuide(buildQueueView(readQueue(buildCompleteQueueRun())))).not.toContain('earlier finding');
   });
 
   it('collapses each other class with its tally and its exceptions, and states an empty class as none', () => {
