@@ -39,6 +39,18 @@ export async function checkPublicReferences(target: Target, text: string, gh: Gh
   return { references, refused, target: summary, verdict: refused.length === 0 ? 'pass' : 'refuse' };
 }
 
+/** Returns one line per refused reference, each prefixed with `program`, for a command to write to stderr. */
+export function formatRefusals(result: CheckResult, program: string): string {
+  return result.references
+    .filter(({ repo }) => result.refused.includes(repo))
+    .map(
+      ({ repo, visibility }) =>
+        `${program}: ${repo} is ${visibility}, and ${result.target.repo ?? 'the target'} is public; ` +
+        'describe it without naming the repository, its tickets, or its project\n',
+    )
+    .join('');
+}
+
 // region | Helpers
 
 // GitHub caps the nodes of one query; 100 aliases stays within the cap.

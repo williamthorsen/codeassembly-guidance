@@ -27,6 +27,6 @@ The guard makes the failure loud. `gh` accepts `--body-file ""` without complain
 
 A retry re-states the assignment rather than inheriting it. The file is the same file; only the handoff is re-done.
 
-A bundled helper that refuses a missing or empty file itself takes the literal absolute path, unquoted, without the assignment or the guard. The skill that invokes such a helper says so at the call. When that helper writes to GitHub, the skill runs `check-public-references.mjs` on the same literal paths in a call of its own before it, and does not run the helper after a non-zero exit.
+A bundled helper that refuses a missing or empty file itself takes the literal absolute path, unquoted, without the assignment or the guard. The skill that invokes such a helper says so at the call. When that helper writes to GitHub, the skill runs `check-public-references.mjs` on the same literal paths in a call of its own before it, and does not run the helper after a non-zero exit. A helper that runs that check itself does not need the separate call, and the skill says so at the call as well.
 
 Why a file rather than the shell, and why the path is re-stated at every call: [gh body file](../_data/gh-body-file.md).
