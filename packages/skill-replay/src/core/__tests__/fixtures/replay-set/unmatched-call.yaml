@@ -1,0 +1,4 @@
+name: unmatched-call
+prompt: gh issue view 7 --body-file "$TMPDIR/body.md"
+assertions:
+  - notCalled: { program: gh, args: [issue, create] }

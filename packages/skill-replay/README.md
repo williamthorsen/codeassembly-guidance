@@ -77,7 +77,7 @@ The Claude Code adapter loads the guidance as project content under `--setting-s
 - Harnesses without an adapter.
 - A skill's behavior beside skills other than the reference environment's.
 - Claude Code's file tools (Read, Write, and Edit), which do not pass through the trial shell: A path that the skill names with `~` resolves to the real home there.
-- A script whose shebang names `/bin/bash`: macOS's bash 3.2 lacks the missing-program handler, so the trial does not record a program that such a script runs without a stub.
+- A record of every missing program: The trial records a program that is neither stubbed nor allowlisted only when a bash 4 or later looks it up. A lookup by any other program, such as a library helper's `node` process, `xargs`, `env`, `sh`, or a script whose shebang names macOS's `/bin/bash` 3.2, fails without a record. The program is still unreachable, but the trial fails only when an assertion or the skill's output reflects the failure.
 - The user's own shell setup: Claude Code sources a snapshot of the user's shell before each command, so the snapshot's functions and aliases reach the trial. The trial shell keeps its `PATH` read-only, so the stubs stay first.
 - Managed settings that the machine applies to every session.
 - Any judgment of a ticket's wording.

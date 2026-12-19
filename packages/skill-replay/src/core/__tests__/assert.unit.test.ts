@@ -129,6 +129,18 @@ describe(evaluateTrial, () => {
     expect(results.map(({ passed }) => passed)).toEqual([true, false]);
     expect(results[1]?.evidence).toBe('no artifact matches');
   });
+
+  it('matches only files when the glob also names a directory', () => {
+    const { dir } = disposeOnTestFinished(
+      createTempTree({ 'ai-artifacts/projects/demo/tickets/12/20260101-000000Z_widget_ticket.md': '# #12: Widget' }),
+    );
+    const assertion: Assertion = { artifact: { glob: 'projects/demo/tickets/**', contains: ['# #12'] } };
+
+    const [result] = evaluateTrial([assertion], makeEvidence({ home: dir })).slice(3);
+
+    expect(result?.passed).toBe(true);
+    expect(result?.evidence).toBe('matched: projects/demo/tickets/12/20260101-000000Z_widget_ticket.md; satisfying: 1');
+  });
 });
 
 // region | Helpers

@@ -60,7 +60,9 @@ function describeCall(matcher: CallMatcher): string {
 /** Evaluates an `artifact` assertion against the files under the trial's `~/ai-artifacts`. */
 function evaluateArtifact(spec: { glob: string; contains: string[] }, home: string): CheckResult {
   const root = path.join(home, 'ai-artifacts');
-  const matches = globSync(spec.glob, { cwd: root });
+  const matches = globSync(spec.glob, { cwd: root, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)));
   const satisfying = matches.filter((match) => {
     const content = readFileSync(path.join(root, match), 'utf8');
     return spec.contains.every((text) => content.includes(text));
