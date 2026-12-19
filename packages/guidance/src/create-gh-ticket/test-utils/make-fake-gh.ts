@@ -12,13 +12,11 @@ export interface FakeGh {
  * returns `undefined`. The public-reference check sees `acme/site` as a public origin, the user as `me`, and every
  * referenced repository as one that GitHub does not show, unless `respond` answers the `api` call itself.
  */
-export function makeFakeGh(
-  respond: (args: readonly string[]) => Partial<GhResult> | undefined = () => undefined,
-): FakeGh {
+export function makeFakeGh(respond?: (args: readonly string[]) => Partial<GhResult> | undefined): FakeGh {
   const calls: string[][] = [];
   const gh: GhRunner = (args) => {
     calls.push([...args]);
-    const answer = respond(args) ?? (args[0] === 'api' ? answerCheck(args) : {});
+    const answer = respond?.(args) ?? (args[0] === 'api' ? answerCheck(args) : {});
     return Promise.resolve({ exitCode: 0, stderr: '', stdout: '', ...answer });
   };
   return { calls, deps: { gh, readOriginUrl: () => Promise.resolve('git@github.com:acme/site.git') } };
