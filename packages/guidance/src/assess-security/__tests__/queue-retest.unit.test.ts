@@ -3,8 +3,12 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { QueueFileSchema } from '../schemas.ts';
-import { buildQueuedRetest } from '../test-utils/build-match-retest.ts';
+import { appendRecords } from '../records.ts';
+import { type FollowUpRow, type QueueFile, QueueFileSchema } from '../schemas.ts';
+import { buildQueuedRetest, OUTSIDE_M03, requeue } from '../test-utils/build-match-retest.ts';
+import { buildFollowUp, buildRuling } from '../test-utils/build-records.ts';
+
+const NOW = new Date('2026-12-19T12:00:00.000Z');
 
 describe('queue in a retest', () => {
   it("states each linked and carried row's earlier finding with its status before the run", () => {
@@ -24,3 +28,140 @@ describe('queue in a retest', () => {
     }
   });
 });
+
+describe('follow-up rows', () => {
+  it('queues each unresolved finding and each linked resolved one, without the duplicate', () => {
+    const queue = requeue(buildQueuedRetest());
+
+    expect(listFollowUpRows(queue).map(({ id, status, required }) => [id, status, required])).toEqual([
+      ['M01', 'fixed', false],
+      ['M02', 'not-retested', true],
+      ['M03', 'not-retested', true],
+    ]);
+    expect(findRow(queue, 'M02')).toMatchObject({
+      evidence: { observation: 'O02', file: 'app/db.ts', startLine: 3 },
+      recommendation: null,
+      followUp: null,
+    });
+  });
+
+  it('prefills `open` from a confirmed link or carried observation, allowing only `open` and `duplicate-of`', () => {
+    const queue = requeue(buildQueuedRetest());
+
+    expect(findRow(queue, 'M01')).toMatchObject({
+      link: { kind: 'link', row: 'M06', decision: 'confirmed', source: 'recommendation' },
+      allowed: [
+        { outcome: 'open', condition: null },
+        { outcome: 'duplicate-of', condition: 'When the flaw is the same as that of M02, M03.' },
+      ],
+      prefill: { outcome: 'open', reason: 'M06 confirms the flaw at this commit.' },
+    });
+    expect(findRow(queue, 'M02')).toMatchObject({
+      link: { kind: 'carried', row: 'M07', reason: null, decision: 'confirmed' },
+      prefill: { outcome: 'open', reason: 'M07 confirms the flaw at this commit.' },
+    });
+  });
+
+  it('prefills `not-retested` with the reason for code outside the export', () => {
+    const queue = requeue(buildQueuedRetest());
+
+    expect(findRow(queue, 'M03')).toMatchObject({
+      link: { kind: 'outside-export', row: null, decision: null },
+      allowed: [
+        { outcome: 'not-retested', condition: null },
+        { outcome: 'duplicate-of', condition: 'When the flaw is the same as that of M01, M02.' },
+      ],
+      prefill: { outcome: 'not-retested', reason: OUTSIDE_M03.reason },
+    });
+  });
+
+  it('leaves a rejected link without a prefill, and states conditions for one without a decision', () => {
+    const queue = requeue(
+      buildQueuedRetest([{ row: 'M07', disposition: 'rejected', reason: 'The query is bound now.' }]),
+    );
+
+    expect(findRow(queue, 'M02')).toMatchObject({
+      link: { decision: 'rejected', source: 'recommendation' },
+      allowed: [
+        { outcome: 'fixed', condition: null },
+        { outcome: 'false-positive', condition: null },
+        { outcome: 'duplicate-of', condition: expect.any(String) },
+      ],
+      prefill: null,
+    });
+    expect(findRow(queue, 'M01')).toMatchObject({
+      link: { decision: null, source: null },
+      allowed: [
+        { outcome: 'open', condition: 'When M06 is confirmed.' },
+        { outcome: 'fixed', condition: 'When M06 is rejected.' },
+        { outcome: 'false-positive', condition: 'When M06 is rejected.' },
+        { outcome: 'duplicate-of', condition: expect.any(String) },
+      ],
+      prefill: null,
+    });
+  });
+
+  it('decides a link by its ruling over its recommendation, and shows the follow-up in force', () => {
+    const runDir = buildQueuedRetest();
+    appendRecords(
+      runDir,
+      [
+        buildRuling({ observation: 'O07', ruling: { decision: 'rejected' } }),
+        buildFollowUp({ finding: 'M02', outcome: 'fixed', observation: 'O07' }),
+      ],
+      NOW,
+    );
+
+    expect(findRow(requeue(runDir), 'M02')).toMatchObject({
+      link: { decision: 'rejected', source: 'ruling' },
+      prefill: null,
+      followUp: { outcome: 'fixed', observation: 'O07', duplicateOf: null, reviewer: 'Reviewer' },
+    });
+  });
+
+  it('refuses a recommendation for a follow-up row', () => {
+    expect(() => buildQueuedRetest([{ row: 'M02', disposition: 'confirmed', reason: 'Still open.' }])).toThrow(
+      'M02 is a follow-up row, which takes a follow-up',
+    );
+  });
+});
+
+describe('the gaps before the seal', () => {
+  it('are null while the run has no ruling or follow-up', () => {
+    expect(requeue(buildQueuedRetest()).gaps).toBeNull();
+  });
+
+  it('list unruled observations, contradicting follow-ups, and missing follow-ups once the run has drafts', () => {
+    const runDir = buildQueuedRetest();
+    const [ruling] = appendRecords(
+      runDir,
+      [buildRuling({ observation: 'O07' }), buildFollowUp({ finding: 'M02', outcome: 'open', observation: 'O07' })],
+      NOW,
+    );
+    const rejection = buildRuling({
+      observation: 'O07',
+      ruling: { decision: 'rejected' },
+      supersedes: ruling?.id ?? null,
+    });
+    appendRecords(runDir, [rejection], NOW);
+    const queue = requeue(runDir);
+
+    expect(queue.gaps).toEqual({ unruled: ['O05', 'O06'], contradicting: ['M02'], missing: ['M03'] });
+  });
+});
+
+// region | Helpers
+
+/** Returns the queue's follow-up row with the ID, failing when it is absent. */
+function findRow(queue: QueueFile, id: string): FollowUpRow {
+  const row = listFollowUpRows(queue).find((candidate) => candidate.id === id);
+  if (row === undefined) throw new Error(`the queue has no follow-up row ${id}`);
+  return row;
+}
+
+/** Returns the queue's follow-up rows in queue order. */
+function listFollowUpRows(queue: QueueFile): FollowUpRow[] {
+  return queue.rows.flatMap((row) => (row.type === 'follow-up' ? [row] : []));
+}
+
+// endregion | Helpers

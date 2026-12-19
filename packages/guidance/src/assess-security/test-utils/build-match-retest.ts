@@ -1,8 +1,9 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
+import { type QueueFile, QueueFileSchema } from '../schemas.ts';
 import { buildContext } from './build-context.ts';
 import { buildFinding, buildLensReport } from './build-lens-report.ts';
 import { writeRecommendations } from './build-recommended-run.ts';
@@ -98,11 +99,21 @@ export function buildMatchRetest(): string {
   return runDir;
 }
 
+/** The recommendation that confirms each of the retest's items. */
+export const CONFIRMING_RECOMMENDATIONS = ['M05', 'M06', 'M07'].map((row) => ({
+  row,
+  disposition: 'confirmed',
+  reason: 'The flaw holds.',
+}));
+
 /**
  * Builds `buildMatchRetest`'s retest, matches it by `CARRYING_MATCH`, which carries M02 into M07, and queues it with a
- * refutation that upholds every item at 3×3 and a recommendation that confirms each one. Returns the run directory.
+ * refutation that upholds every item at 3×3 and `recommendations`, which by default confirm each item. Returns the run
+ * directory.
  */
-export function buildQueuedRetest(): string {
+export function buildQueuedRetest(
+  recommendations: ReadonlyArray<Record<string, unknown>> = CONFIRMING_RECOMMENDATIONS,
+): string {
   const runDir = buildMatchRetest();
   const file = path.join(runDir, 'match.json');
   writeFileSync(file, JSON.stringify(CARRYING_MATCH));
@@ -120,11 +131,14 @@ export function buildQueuedRetest(): string {
     condition: null,
   }));
   writeFileSync(path.join(runDir, 'refutation.json'), JSON.stringify({ items: refutation }));
-  writeRecommendations(
-    runDir,
-    items.map((row) => ({ row, disposition: 'confirmed', reason: 'The flaw holds.' })),
-  );
-  const queued = runCli(['queue', '--run-dir', runDir], context);
-  if (!queued.ok) throw new Error(`the retest fixture did not queue: ${queued.message}`);
+  writeRecommendations(runDir, recommendations);
+  requeue(runDir);
   return runDir;
+}
+
+/** Writes the run's queue again from its current state, and returns the queue. */
+export function requeue(runDir: string): QueueFile {
+  const queued = runCli(['queue', '--run-dir', runDir], buildContext('/nowhere'));
+  if (!queued.ok) throw new Error(`the retest fixture did not queue: ${queued.message}`);
+  return QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
 }
