@@ -1,5 +1,5 @@
 ---
-version: 17
+version: 18
 ---
 
 # Security review procedure
@@ -142,7 +142,7 @@ An agent that did not produce the finding argues against it from the code. Refut
 
 A person disposes of the queue. A finding is not final before that person confirms it. The run may recommend a disposition for each item, so that the reviewer can accept a batch as recommended.
 
-Once the queue is disposed of, the run records each finding's disposition as the reviewer's ruling on its observation, and seals the run. The seal makes the rulings final and makes each confirmed observation a finding, so that a later retest can follow the run up. A disposition that changes before the seal replaces its ruling; after the seal, only a later run's follow-up corrects it. In a retest, the seal also needs the reviewer's follow-up of each unresolved earlier finding.
+Once the queue is disposed of, the run records each finding's disposition as the reviewer's ruling on its observation, and seals the run. The seal makes the rulings final and makes each confirmed observation a finding, so that a later retest can follow the run up. A disposition that changes before the seal replaces its ruling; after the seal, only a later run's follow-up corrects it. In a retest, the seal also needs the reviewer's follow-up of each unresolved earlier finding: open, fixed, a false positive, not retested, or a duplicate of another finding. A follow-up row allows only the outcomes that its evidence supports: open when its observation is confirmed, fixed or a false positive when it is rejected, and not retested when its code is outside the export. It settles open for a confirmed observation and not retested outside the export, so that accepting it as recommended can keep a finding open but never mark one fixed. Once the run has recorded a ruling or a follow-up, the queue lists, before the rulings, each observation without a ruling and each follow-up that is missing or contradicts its observation's ruling, and the run seals only once that list is empty.
 
 In a retest, the absence of an earlier finding from the lens reports does not show a fix, because a lens may have missed the flaw. A carried item therefore goes to the queue like any finding, and the reviewer reads the current code and confirms the flaw as still present or rejects it as fixed. Each finding row states the earlier findings that its item links or carries, with each one's status before this run, so that a link to a fixed finding shows as a possible regression.
 
@@ -160,6 +160,7 @@ The queue has one row type per trigger, each with the fields that the reviewer n
 | Dismissed lead | The tool, the rule or advisory, and the reason that it does not apply                                                                                                                                                                                                                         |
 | Untraced flow  | Where the trace stopped, the findings that depend on it, whether a targeted read would close it, and what a closing read found when it did not                                                                                                                                                |
 | Sensitive code | The files that handle authentication, sessions, authorization, cryptography, or secrets, each with its findings, the agents that read it, and its reading guide, and the run's reading note                                                                                                   |
+| Follow-up      | In a retest, the earlier finding with its evidence and its status, the observation that its match links or carries with that observation's ruling or recommendation, the outcomes that the evidence allows, the outcome that the evidence settles, and whether the seal needs one             |
 | Coverage       | In a rehearsal or a review at a risk-based depth, the unread files grouped by directory, the count in each group, and the reason that they went unread                                                                                                                                        |
 
 A severity that depends on a condition states the condition in words, such as which victim makes the impact high, rather than as a bare product. The run's records keep the condition on the finding; the report states it once, as an open question that lists every finding that depends on it, and each of those findings cites the question.
@@ -238,6 +239,7 @@ The run adds each of these to the review queue, whether or not a lens reported a
 - A scanner result that an agent dismissed.
 - A flow that an agent could not trace to its end.
 - In a retest, an unresolved earlier finding that no merged item reports, carried into the queue as a finding.
+- In a retest, each unresolved earlier finding, and each resolved one that a merged item links, as a follow-up.
 - In a rehearsal or a review at a risk-based depth, the unread files that [Coverage](#coverage) lists, as one grouped item.
 
 ## Coverage

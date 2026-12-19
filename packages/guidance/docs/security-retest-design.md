@@ -69,7 +69,7 @@ Risk acceptance is the client's business decision, not a verification result, so
 
 ## The reviewer's flow
 
-Before ruling, the reviewer sees which observations concern earlier findings, what each earlier finding was, and which outcomes the evidence allows. The queue lists every missing or contradictory follow-up and every observation without a ruling, so that the reviewer is asked for them there rather than learning of them from the seal's refusal. The seal is the gate that the queue's list anticipates. #464 implements these rulings in the queue.
+Before ruling, the reviewer sees which observations concern earlier findings, what each earlier finding was, and which outcomes the evidence allows. The queue lists every missing or contradictory follow-up and every observation without a ruling, so that the reviewer is asked for them there rather than learning of them from the seal's refusal. The seal is the gate that the queue's list anticipates. #475 implements these rulings in the queue.
 
 ## The report
 
