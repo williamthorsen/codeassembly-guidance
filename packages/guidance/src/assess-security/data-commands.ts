@@ -1,5 +1,5 @@
 /** The stage 3 and 4 commands, which turn the lens reports into coverage, merged findings, and the refuter's input. */
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { foldChain, parseFindingNumber, readChain } from './chain-status.ts';
@@ -15,24 +15,12 @@ import { readInput } from './read-input.ts';
 import { appendRecords } from './records.ts';
 import { readRunRecords } from './records-file.ts';
 import { buildRefuterInput } from './refuter-input.ts';
-import { buildFinding, type ReportFinding } from './report.ts';
-import { readRunRecord, requireExport, RUN_RECORD_FILE, updateRunRecord } from './run-record.ts';
-import {
-  type EarlierFinding,
-  type EarlierFindingsFile,
-  MergedFileSchema,
-  RECORDS_BRIEF_VERSION,
-  type ResolvedDisposition,
-  type RunRecord,
-  type ScoredSeverity,
-} from './schemas.ts';
+import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
+import { MergedFileSchema, RECORDS_BRIEF_VERSION, type RunRecord } from './schemas.ts';
 import { buildTraceGroups, TRACE_INPUT_DIR } from './trace-input.ts';
 
 /** A command's success payload. */
 export type CommandSuccess = { ok: true } & Record<string, unknown>;
-
-/** The file, inside a retest's run directory, into which `earlier-run` saves the earlier run's final findings. */
-export const EARLIER_FINDINGS_FILE = 'earlier-findings.json';
 
 /** The file, inside the run directory, into which `merge` writes the merged findings. */
 export const MERGED_FILE = 'merged.json';
@@ -63,52 +51,6 @@ export function runCoverage(runDir: string): CommandSuccess {
     readingDepth: record.readingDepth?.depth ?? 'full',
     groups: coverage.groups.map(({ directory, files }) => ({ directory, count: files.length })),
   };
-}
-
-/**
- * Records the finished run that a retest follows up: the IDs of its final findings, which `merge --carry` may give to
- * the retest's items, and the highest number among its merged items, after which `merge` numbers the rest. It saves
- * each final finding, with its category taken from the lens files beside `brief`, to `earlier-findings.json`, so that
- * the retest does not read the earlier run's directory again. It is refused once the run has merged, and refuses with
- * `unfinished-earlier-run` a run whose record has no report.
- */
-export function runEarlierRun(runDir: string, earlierDir: string, brief: string): CommandSuccess {
-  const record = readRunRecord(runDir);
-  if (record.merge !== undefined) {
-    throw new CommandError('invalid-args', 'the run record already has a merge, which numbered its items');
-  }
-  if (!existsSync(path.join(earlierDir, RUN_RECORD_FILE))) {
-    throw new CommandError('invalid-args', `${earlierDir} does not contain a run record`);
-  }
-  if (existsSync(runDir) && realpathSync(earlierDir) === realpathSync(runDir)) {
-    throw new CommandError('invalid-args', 'the earlier run is the run itself');
-  }
-  const earlier = readRunRecord(earlierDir);
-  if (earlier.report === undefined || earlier.merge === undefined) {
-    throw new CommandError('unfinished-earlier-run', `the run record in ${earlierDir} has no report`);
-  }
-  const merged = readInput(path.join(earlierDir, earlier.merge.output), MergedFileSchema);
-  const finals = earlier.report.dispositions.filter(isFinalFinding);
-  const findings = finals.map(({ row }) => row);
-  const lastNumber = Math.max(0, ...merged.items.map(({ id }) => Number(id.slice(1))));
-  const reports = readLensReports(earlierDir);
-  const lenses = readLenses(reports, path.dirname(brief));
-  const itemOf = new Map(merged.items.map((item) => [item.id, item]));
-  const saved: EarlierFindingsFile = {
-    commit: requireExport(earlier).commit,
-    findings: finals.map((disposition) => {
-      const item = itemOf.get(disposition.row);
-      if (item === undefined) {
-        throw new CommandError('invalid-input', `the earlier run's merged findings lack ${disposition.row}`);
-      }
-      return toEarlierFinding(buildFinding(item, disposition.severity, disposition, reports, lenses, new Map()));
-    }),
-  };
-  mkdirSync(runDir, { recursive: true });
-  writeFileSync(path.join(runDir, EARLIER_FINDINGS_FILE), `${JSON.stringify(saved, null, 2)}\n`, 'utf8');
-  const earlierRun = { runDir: earlierDir, findings, lastNumber, findingsFile: EARLIER_FINDINGS_FILE };
-  updateRunRecord(runDir, (current) => ({ ...current, earlierRun }));
-  return { ok: true, ...earlierRun };
 }
 
 /**
@@ -288,13 +230,6 @@ function isRetest(runDir: string, record: RunRecord): boolean {
   return manifest?.type === 'run' && manifest.predecessor !== null;
 }
 
-/** Tells whether a resolved disposition makes its row a final finding: a finding row that keeps a severity. */
-function isFinalFinding(
-  disposition: ResolvedDisposition,
-): disposition is ResolvedDisposition & { severity: ScoredSeverity } {
-  return disposition.type === 'finding' && disposition.severity !== null;
-}
-
 /** Parses each value of a group flag as comma-separated references. */
 function parseGroups(values: readonly string[] | undefined): string[][] {
   return (values ?? []).map((value) =>
@@ -315,29 +250,6 @@ function readLensDir(record: RunRecord, brief: string | undefined): string | und
     throw new CommandError('invalid-args', `--brief is required in a run begun under brief ${RECORDS_BRIEF_VERSION}`);
   }
   return path.dirname(brief);
-}
-
-/** Reduces a report finding to the fields that a retest shows, with its sources' distinct fixes. */
-function toEarlierFinding(finding: ReportFinding): EarlierFinding {
-  const { id, label, entry, entryName, likelihood, impact, severity, condition } = finding;
-  const { file, startLine, endLine, flaw, references } = finding;
-  const fixes = [...new Set(finding.sources.map(({ fix }) => fix))];
-  return {
-    id,
-    label,
-    entry,
-    entryName,
-    likelihood,
-    impact,
-    severity,
-    condition,
-    file,
-    startLine,
-    endLine,
-    flaw,
-    fixes,
-    references,
-  };
 }
 
 // endregion | Helpers

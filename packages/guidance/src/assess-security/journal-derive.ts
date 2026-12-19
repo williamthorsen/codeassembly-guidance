@@ -44,14 +44,6 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
   },
   coverage: deriveCoverage,
   'dispose-lead': deriveDismissals,
-  'earlier-run': (_before, _action, after) => {
-    const earlierRun = after.record.earlierRun;
-    if (earlierRun === undefined) return [];
-    const counts = { findings: earlierRun.findings.length };
-    return [
-      buildDraft('earlier-run-recorded', [], { stage: findStage(after), counts, lastNumber: earlierRun.lastNumber }),
-    ];
-  },
   export: (_before, _action, after) => {
     const exportRecord = after.record.export;
     if (exportRecord === undefined) return [];

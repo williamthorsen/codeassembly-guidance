@@ -31,8 +31,6 @@ const SENTENCE_RENDERERS: EntryRenderers<JournalEvents> = {
     `Coverage: ${counts.filesRead} of ${pluralizeWithCount(counts.readableFiles, 'file')} read across ${pluralizeWithCount(counts.reports, 'report')}${complete ? ', complete' : ''}`,
   'disposition-recorded': ({ subjects, data }) =>
     `Reviewer ${data.disposition} ${data.rowType} ${renderList(subjects)}${data.severity === null ? '' : ` at ${data.severity}`}`,
-  'earlier-run-recorded': ({ data }) =>
-    `Recorded the earlier run: ${pluralizeWithCount(data.counts.findings, 'final finding')}, items numbered after M${String(data.lastNumber).padStart(2, '0')}`,
   'finding-carried': ({ subjects }) =>
     `Carried ${renderList(subjects.slice(0, 1))} into ${renderList(subjects.slice(1))}`,
   'finding-linked': ({ subjects }) => `Linked ${renderList(subjects.slice(0, 1))} to ${renderList(subjects.slice(1))}`,

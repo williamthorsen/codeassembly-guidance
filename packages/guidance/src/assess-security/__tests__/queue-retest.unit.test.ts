@@ -17,7 +17,6 @@ describe('queue in a retest', () => {
       M06: [{ finding: 'M01', kind: 'link', status: 'fixed' }],
       M07: [{ finding: 'M02', kind: 'carried', status: 'not-retested' }],
     });
-    expect(queue.rows.map(({ type }) => type)).not.toContain('earlier-finding');
     for (const file of ['queue.md', 'queue.html']) {
       const text = readFileSync(path.join(runDir, file), 'utf8');
       expect(text).toContain('M01 linked, fixed before this run');

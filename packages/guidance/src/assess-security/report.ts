@@ -438,10 +438,6 @@ function describeRow(row: QueueRow): string {
   switch (row.type) {
     case 'finding':
       return `${row.item.label} at ${formatLocation(row.item.file, row.item.startLine, row.item.endLine)}`;
-    case 'earlier-finding': {
-      const { label, entry, entryName, file, startLine, endLine, severity } = row.finding;
-      return `${label} ${entry}: ${entryName} at ${formatLocation(file, startLine, endLine)}, earlier severity ${severity}`;
-    }
     case 'dismissed-lead':
       return `${row.tool} ${row.rule} at ${formatLocation(row.file, row.startLine)}`;
     case 'untraced-flow':
