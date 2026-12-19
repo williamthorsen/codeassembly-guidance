@@ -145,9 +145,9 @@ describe('report in a retest', () => {
     expect(readSummaryRows(runDir)).toEqual([
       '| M02 | OWASP Top 10:2025 A05: Injection | open | high (L2×I3) → critical (L3×I3) | app/db.ts:3 |',
       '| M01 | OWASP Top 10:2025 A01: Broken Access Control | open (regression) | high (L2×I3) → high (L2×I3) | app/server.ts:10-12 |',
-      '| M03 | SQL injection in the search query A03 | not retested | high (L2×I3) → high (L2×I3) | app/gone.ts:1 |',
+      '| M03 | SQL injection in the search query A03 | not retested | high (L2×I3) → high (L2×I3) | `app/gone.ts:1` at `aaaaaaaaaaaa` |',
       '| M06 | OWASP Top 10:2025 A05: Injection | open | — → medium (L2×I2) | app/db.ts:3 |',
-      '| M04 | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | app/db.ts:3 |',
+      '| M04 | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
     ]);
   });
 
@@ -190,9 +190,9 @@ describe('report in a retest', () => {
     expect(entry).not.toContain('**Attack path**');
     expect(readFileSync(path.join(runDir, 'report.md'), 'utf8')).not.toContain('### M04');
     expect(readSummaryRows(runDir).slice(-3)).toEqual([
-      '| M01 | SQL injection in the search query A03 | fixed | high (L2×I3) → — | app/server.ts:10-12 |',
-      '| M02 | SQL injection in the search query A03 | fixed | high (L2×I3) → — | app/db.ts:3 |',
-      '| M04 | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | app/db.ts:3 |',
+      '| M01 | SQL injection in the search query A03 | fixed | high (L2×I3) → — | `app/server.ts:10-12` at `aaaaaaaaaaaa` |',
+      '| M02 | SQL injection in the search query A03 | fixed | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
+      '| M04 | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
     ]);
   });
 
@@ -219,7 +219,9 @@ describe('report in a retest', () => {
     expect(report(runDir, {}, template)).toMatchObject({ ok: true });
 
     const rendered = readFileSync(path.join(runDir, 'report.md'), 'utf8');
-    expect(rendered).toContain('- **M03** A03, not retested, high (L2×I3) → high (L2×I3), `app/gone.ts:1`:');
+    expect(rendered).toContain(
+      '- **M03** A03, not retested, high (L2×I3) → high (L2×I3), `app/gone.ts:1` at `aaaaaaaaaaaa`:',
+    );
     expect(rendered).toContain('- **M06** A05 Injection, open, — → medium (L2×I2), `app/db.ts:3`:');
     expect(rendered).toContain('- **M02** A03, fixed, high (L2×I3) → —: The query binds its parameter.');
   });

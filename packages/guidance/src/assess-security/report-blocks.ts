@@ -58,6 +58,15 @@ function formatCategory({ label, entry, entryName }: Pick<ReportFinding, 'entry'
   return entryName === '' ? `${label} ${entry}` : `${label} ${entry}: ${entryName}`;
 }
 
+/**
+ * Formats a finding's location as a code span: its current one, or, for a finding that was not retested, the one at
+ * its origin commit, with that commit's short SHA.
+ */
+function formatCurrentOrOrigin(finding: ReportFinding): string {
+  if (finding.followUp?.status === 'not-retested') return formatOrigin(finding.followUp.origin);
+  return `\`${formatLocation(finding.file, finding.startLine, finding.endLine)}\``;
+}
+
 /** Formats a finding's entry as `{entry} {name}`, without the name when the finding has none. */
 function formatEntry({ entry, entryName }: Pick<ReportFinding, 'entry' | 'entryName'>): string {
   return entryName === '' ? entry : `${entry} ${entryName}`;
@@ -227,13 +236,13 @@ function renderDetailedFindings({ report }: BlockContext, condensed: boolean): s
     return [
       ...report.findings.map((finding) => {
         const fix = [...new Set(finding.sources.map(({ fix: text }) => text))].join(' ');
-        const location = formatLocation(finding.file, finding.startLine, finding.endLine);
+        const location = formatCurrentOrOrigin(finding);
         const status = formatStatus(finding);
         const severity =
           finding.followUp === null
             ? formatScoredSeverity(finding)
             : `${status}, ${formatSeverityPair(finding.followUp.earlierSeverity, finding)}`;
-        return `- **${finding.id}** ${formatEntry(finding)}, ${severity}, \`${location}\`: ${endSentence(finding.flaw)} **Fix**: ${endSentence(fix)} The attack path, the references, and the open questions are under "${formatFindingHeading(finding)}".`;
+        return `- **${finding.id}** ${formatEntry(finding)}, ${severity}, ${location}: ${endSentence(finding.flaw)} **Fix**: ${endSentence(fix)} The attack path, the references, and the open questions are under "${formatFindingHeading(finding)}".`;
       }),
       ...resolved.map(
         (finding) =>
@@ -415,7 +424,8 @@ function renderSeverityScale({ severityDefinitions }: BlockContext, condensed: b
 /**
  * One table of the final findings, in the report's order, with the open questions on which each depends. In a retest,
  * the table also states each finding's status and its earlier and current severity, and lists every resolved finding
- * of the chain after the findings that count as current risk.
+ * of the chain after the findings that count as current risk. A resolved finding, and one that was not retested, gives
+ * its location at its origin commit, with that commit's short SHA.
  */
 function renderSummaryOfFindings({ report }: BlockContext): string {
   const hasQuestions = report.findings.some(({ questions }) => questions.length > 0);
@@ -437,7 +447,9 @@ function renderSummaryOfFindings({ report }: BlockContext): string {
         finding.followUp === null
           ? formatScoredSeverity(finding)
           : formatSeverityPair(finding.followUp.earlierSeverity, finding),
-        formatLocation(finding.file, finding.startLine, finding.endLine),
+        finding.followUp?.status === 'not-retested'
+          ? formatOrigin(finding.followUp.origin)
+          : formatLocation(finding.file, finding.startLine, finding.endLine),
         ...(hasQuestions ? [finding.questions.join(', ') || '—'] : []),
       ]),
       ...report.resolved.map((finding) => [
@@ -445,7 +457,7 @@ function renderSummaryOfFindings({ report }: BlockContext): string {
         formatCategory(finding),
         formatResolvedStatus(finding),
         formatSeverityPair(finding.earlierSeverity, null),
-        formatLocation(finding.origin.file, finding.origin.startLine, finding.origin.endLine),
+        formatOrigin(finding.origin),
         ...(hasQuestions ? ['—'] : []),
       ]),
     ],

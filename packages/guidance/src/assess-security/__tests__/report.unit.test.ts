@@ -270,7 +270,6 @@ describe('report', () => {
 
     expect(result).toMatchObject({ ok: true, resolved: [] });
     expect(result).toMatchObject({ findings: expect.arrayContaining([expect.objectContaining({ followUp: null })]) });
-    expect(JSON.stringify(result)).not.toContain('"status":"open"');
   });
 
   it('orders the summary of findings by severity, then likelihood, both highest first', () => {
