@@ -192,7 +192,8 @@ export function buildClassTable({ type, rows }: QueueClass): ClassTable {
 
 /**
  * Builds the reviewer's view of a queue: the gaps before the seal, the findings that need a ruling, the follow-ups on
- * earlier findings, then the sensitive code, then one class per remaining kind of row. A queue written before rulings were recorded takes each finding's ruling from `decideRuling`.
+ * earlier findings, then the sensitive code, then one class per remaining kind of row. A queue written before rulings
+ * were recorded takes each finding's ruling from `decideRuling`.
  */
 export function buildQueueView(queue: QueueFile): QueueView {
   const findings = queue.rows.filter((row) => row.type === 'finding');
