@@ -86,4 +86,21 @@ describe(parseArgs, () => {
   it('throws on unknown arguments', () => {
     expect(() => parseArgs(['--mystery'])).toThrow(/unknown argument/);
   });
+
+  it('parses the ticket-id subcommand with its flags', () => {
+    expect(parseArgs(['ticket-id', '--branch', '357', '--cwd', '/tmp/foo'])).toEqual({
+      command: 'ticket-id',
+      branch: '357',
+      cwd: '/tmp/foo',
+      home: null,
+      mutations: [],
+    });
+  });
+
+  it.each([['--set-ticket-url', 'https://example.com/1'], ['--clear-pr-url'], ['--clear-diff-base']])(
+    'rejects %s on the ticket-id subcommand',
+    (...flag) => {
+      expect(() => parseArgs(['ticket-id', ...flag])).toThrow(/ticket-id takes only/);
+    },
+  );
 });

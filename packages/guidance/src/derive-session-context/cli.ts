@@ -6,7 +6,11 @@
  * The CLI writes every diagnostic to stderr, so stdout contains the JSON manifest alone. When the derivation throws an
  * error, the CLI exits 1.
  *
- * Every invocation composes the manifest from the current preferences and git state. The manifest file keeps only what
+ * The `ticket-id` subcommand prints `{ "ticket_id": ..., "ticket_ref": ... }` for `--branch`, or for the current branch,
+ * from the current preferences alone. It does not read or write any manifest file, so it is safe for a branch other
+ * than the session's.
+ *
+ * Every other invocation composes the manifest from the current preferences and git state. The manifest file keeps only what
  * composition cannot reproduce: `created_at` and the URLs written by the mutation flags, recorded in `explicit_urls`.
  * The file is rewritten only when its content changes.
  *
@@ -33,7 +37,8 @@ import { readPriorManifest, writeManifest } from './manifest-file.ts';
 import { readPreferences, readProjectPreferences } from './read-preferences.ts';
 import { readProjectStage, readSubdirectoryStages } from './read-project-stage.ts';
 import { type DiffBaseMutation, resolveDiffBase } from './resolve-diff-base.ts';
-import type { BranchManifest, ExplicitUrls } from './types.ts';
+import { extractTicketIdFromPreferences } from './extract-ticket-id.ts';
+import type { BranchManifest, ExplicitUrls, TicketIdResult } from './types.ts';
 
 /** The manifest fields written by the mutation flags, and the ones that the default-branch invariant governs. */
 const STORED_URL_FIELDS = ['ticket_url', 'pr_url'] as const;
@@ -47,6 +52,8 @@ interface ManifestMutation {
 }
 
 interface ParsedArgs {
+  /** Set to `ticket-id` for the read-only subcommand; absent for the manifest. */
+  readonly command?: 'ticket-id';
   readonly branch: string | null;
   readonly cwd: string | null;
   readonly diffBase: DiffBaseMutation | undefined;
@@ -60,6 +67,12 @@ async function main(): Promise<void> {
     const parsed = parseArgs(process.argv.slice(2));
     const cwd = resolveProjectRoot({ cwd: parsed.cwd });
     const branch = parsed.branch ?? (await resolveCurrentBranch(cwd));
+
+    if (parsed.command === 'ticket-id') {
+      const result = await deriveTicketId({ cwd, branch, ...(parsed.home !== null && { home: parsed.home }) });
+      process.stdout.write(`${JSON.stringify(result)}\n`);
+      return;
+    }
 
     const manifest = await deriveSessionContext({
       cwd,
@@ -134,6 +147,20 @@ export async function deriveSessionContext(input: {
     await writeManifest(newPath, content);
   }
   return manifest;
+}
+
+/**
+ * Returns the ticket ID and display ref of `branch` from the current preferences, without reading or writing a
+ * manifest file. Both are null when the branch name does not encode a ticket.
+ *
+ * @internal Exported for testing.
+ */
+export async function deriveTicketId(input: { cwd: string; branch: string; home?: string }): Promise<TicketIdResult> {
+  const { preferences } = await readPreferences({
+    cwd: input.cwd,
+    ...(input.home !== undefined && { home: input.home }),
+  });
+  return extractTicketIdFromPreferences(preferences, input.branch);
 }
 
 /** Returns a copy of `explicitUrls` with each mutation applied in order. */
@@ -298,11 +325,18 @@ async function resolveRemoteUrl(git: SharedGit, cwd: string, remoteName: string)
 }
 
 /**
- * Parses the CLI's argv, throwing on an unknown flag or a missing value.
+ * Parses the CLI's argv, throwing on an unknown flag, a missing value, or a manifest flag given to `ticket-id`.
  *
  * @internal Exported for testing.
  */
 export function parseArgs(argv: readonly string[]): ParsedArgs {
+  if (argv[0] === 'ticket-id') {
+    const rest = parseArgs(argv.slice(1));
+    if (rest.mutations.length > 0 || rest.diffBase !== undefined) {
+      throw new Error('ticket-id takes only --branch, --cwd, and --home');
+    }
+    return { command: 'ticket-id', ...rest };
+  }
   let branch: string | null = null;
   let cwd: string | null = null;
   let diffBase: DiffBaseMutation | undefined;

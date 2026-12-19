@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import type { DeletionStrategy, MergeStrategy } from '../shared/merge-options.ts';
 import { parseRemoteToOwnerRepo } from '../shared/parse-remote-url.ts';
-import { extractPrNumber, extractTicketId, isPrIdentifier } from './extract-ticket-id.ts';
+import { extractPrNumber, extractTicketIdFromPreferences, isPrIdentifier } from './extract-ticket-id.ts';
 import type { ProjectStage, SubdirectoryStage } from './read-project-stage.ts';
 import type { BranchManifest, MergeApproval, PrInitialState, ResolvedPreferences } from './types.ts';
 
@@ -42,13 +42,7 @@ export function composeManifest(input: {
 }): BranchManifest {
   const { preferences, projectStage, subdirectoryStages, branchName, cwd, home, now, remoteUrl = null } = input;
 
-  const ticketRefPrefix = preferences.project?.ticket_ref_prefix;
-  const linearTeam = preferences.linear_team;
-  const ticketResult = extractTicketId({
-    branchName,
-    ...(ticketRefPrefix !== undefined && { ticketRefPrefix }),
-    ...(linearTeam !== undefined && { linearTeam }),
-  });
+  const ticketResult = extractTicketIdFromPreferences(preferences, branchName);
 
   const projectSlug = resolveProjectSlug(preferences, input.mainWorktreeDir ?? cwd);
 

@@ -44,7 +44,7 @@ leading \`--\` separator added by pnpm).
 
 Examples:
   $PROG
-  $PROG content/scripts/__tests__/get_ticket_id_test.sh
+  $PROG content/scripts/__tests__/resolve_frontmatter_test.sh
   $PROG -- --example snake_case
 USAGE
   exit "${1:-1}"

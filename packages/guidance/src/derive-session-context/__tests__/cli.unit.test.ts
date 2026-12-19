@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { makeFakeGit } from '../../test-utils/make-fake-git.ts';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
-import { deriveSessionContext } from '../cli.ts';
+import { deriveSessionContext, deriveTicketId } from '../cli.ts';
 
 /** A git adapter for a working directory without any remote. */
 const NO_REMOTE_GIT = makeFakeGit();
@@ -484,6 +484,36 @@ describe(deriveSessionContext, () => {
     });
     expect(recomposed.scm).toBe('github');
     expect(recomposed.pr_url).toBe(stored);
+  });
+});
+
+describe(deriveTicketId, () => {
+  let workDir: string;
+
+  beforeEach(() => {
+    workDir = makeScratchDir('derive-session-context-ticket-id-');
+  });
+
+  it('names a bare-number branch from the Linear team without writing a manifest', async () => {
+    await writeProjectPrefs(
+      workDir,
+      'project:\n  ticket_ref_prefix: "#"\nintegrations:\n  linear:\n    enabled: true\n    team: ABC\n',
+    );
+
+    expect(await deriveTicketId({ cwd: workDir, branch: '357_feat_x', home: workDir })).toEqual({
+      ticket_id: 'ABC-357',
+      ticket_ref: 'ABC-357',
+    });
+    await expect(readFile(path.join(workDir, '.agents', '357_feat_x.branch-manifest.json'), 'utf8')).rejects.toThrow(
+      /ENOENT/,
+    );
+  });
+
+  it('returns null fields for a branch that does not encode a ticket', async () => {
+    expect(await deriveTicketId({ cwd: workDir, branch: 'main', home: workDir })).toEqual({
+      ticket_id: null,
+      ticket_ref: null,
+    });
   });
 });
 

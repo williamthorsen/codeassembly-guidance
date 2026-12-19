@@ -4,7 +4,7 @@
  * The revisit ordinal captured by `parseTicketRef` is dropped: Session context is attributed to the parent ticket.
  */
 import { parseTicketRef } from './parse-ticket-ref.ts';
-import type { TicketIdResult } from './types.ts';
+import type { ResolvedPreferences, TicketIdResult } from './types.ts';
 
 /** Bare-numeric id: the form to which the configured `ticket_ref_prefix` applies; a Jira-style key contains its own. */
 const BARE_NUMERIC_ID_PATTERN = /^[0-9]+$/;
@@ -44,6 +44,17 @@ export function extractTicketId(input: {
     return { ticket_id: id, ticket_ref: id };
   }
   return { ticket_id: ref.ticketId, ticket_ref: ref.ticketId };
+}
+
+/** Returns the ticket ID and display ref for `branchName` under the prefix and Linear team that `preferences` set. */
+export function extractTicketIdFromPreferences(preferences: ResolvedPreferences, branchName: string): TicketIdResult {
+  const ticketRefPrefix = preferences.project?.ticket_ref_prefix;
+  const linearTeam = preferences.linear_team;
+  return extractTicketId({
+    branchName,
+    ...(ticketRefPrefix !== undefined && { ticketRefPrefix }),
+    ...(linearTeam !== undefined && { linearTeam }),
+  });
 }
 
 /**
