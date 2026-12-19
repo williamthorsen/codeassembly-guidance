@@ -28,7 +28,7 @@ const FindingSchema = z.strictObject({
 export const FlowReferenceSchema = z.string().regex(/^[^#\s]+#[1-9]\d*$/);
 
 /** A reference to one finding of one report: `{report name}/{finding ID}`. */
-const FindingReferenceSchema = z.string().regex(/^[^/\s]+\/[A-Za-z0-9][A-Za-z0-9-]*$/);
+export const FindingReferenceSchema = z.string().regex(/^[^/\s]+\/[A-Za-z0-9][A-Za-z0-9-]*$/);
 
 /** What a closing read found about one flow, and the score of each finding that depends on it. */
 const ClosureSchema = z.strictObject({
@@ -224,7 +224,8 @@ export const ChallengeSchema = z
         context.addIssue({ code: 'custom', path: ['items', index, 'row'], message: `duplicate row ${item.row}` });
       }
       rows.add(item.row);
-      checkChallengeSeverity(item, index, context);
+      const issue = findChallengeSeverityIssue(item);
+      if (issue !== undefined) context.addIssue({ code: 'custom', path: ['items', index], message: issue });
     }
   });
 
@@ -421,6 +422,33 @@ export type ReportNotes = z.infer<typeof ReportNotesSchema>;
 export type Score = z.infer<typeof ScoreSchema>;
 export type Severity = (typeof SEVERITIES)[number];
 
+/**
+ * Returns why a challenge item's verdict, disposition, and severity disagree, or undefined: An `agree` takes no
+ * disposition or severity, a `disagree` needs a disposition, and only `changed` takes one, with likelihood and impact.
+ */
+export function findChallengeSeverityIssue(item: Omit<ChallengeItem, 'row'>): string | undefined {
+  const hasAnySeverity = item.likelihood !== undefined || item.impact !== undefined || item.condition !== undefined;
+  if (item.verdict === 'agree') {
+    return item.disposition !== undefined || hasAnySeverity ? '`agree` takes no disposition or severity' : undefined;
+  }
+  if (item.disposition === undefined) return '`disagree` needs a disposition';
+  const hasSeverity = item.likelihood !== undefined && item.impact !== undefined;
+  if (item.disposition === 'changed' && !hasSeverity) return '`changed` needs likelihood and impact';
+  if (item.disposition !== 'changed' && hasAnySeverity) return 'only `changed` takes a severity';
+  return undefined;
+}
+
+/** Returns why an entry's disposition and severity disagree, or undefined: Only `changed` takes a full severity. */
+export function findEntrySeverityIssue(entry: Omit<QueueEntry, 'row'>): string | undefined {
+  if (entry.disposition === 'changed') {
+    return entry.likelihood === undefined || entry.impact === undefined
+      ? '`changed` needs likelihood and impact'
+      : undefined;
+  }
+  const hasAnySeverity = entry.likelihood !== undefined || entry.impact !== undefined || entry.condition !== undefined;
+  return hasAnySeverity ? 'only `changed` takes a severity' : undefined;
+}
+
 /** Returns the severity of likelihood × impact on the brief's scale. */
 export function severityOf(likelihood: Score, impact: Score): Severity {
   const product = likelihood * impact;
@@ -432,26 +460,7 @@ export function severityOf(likelihood: Score, impact: Score): Severity {
 
 // region | Helpers
 
-/**
- * Refuses an `agree` that names a disposition or a severity, a `disagree` without a disposition, and a severity on
- * any disposition but `changed`, which needs likelihood and impact.
- */
-function checkChallengeSeverity(item: ChallengeItem, index: number, context: z.RefinementCtx): void {
-  const hasSeverity = item.likelihood !== undefined && item.impact !== undefined;
-  const hasAnySeverity = item.likelihood !== undefined || item.impact !== undefined || item.condition !== undefined;
-  function issue(message: string): void {
-    context.addIssue({ code: 'custom', path: ['items', index], message });
-  }
-  if (item.verdict === 'agree') {
-    if (item.disposition !== undefined || hasAnySeverity) issue('`agree` takes no disposition or severity');
-    return;
-  }
-  if (item.disposition === undefined) issue('`disagree` needs a disposition');
-  else if (item.disposition === 'changed' && !hasSeverity) issue('`changed` needs likelihood and impact');
-  else if (item.disposition !== 'changed' && hasAnySeverity) issue('only `changed` takes a severity');
-}
-
-/** Refuses a row named twice, and a severity given without `changed` or `changed` without a full severity. */
+/** Refuses a row named twice, and a severity that disagrees with its disposition. */
 function checkEntries(entries: readonly QueueEntry[], context: z.RefinementCtx): void {
   const rows = new Set<string>();
   for (const [index, entry] of entries.entries()) {
@@ -459,15 +468,8 @@ function checkEntries(entries: readonly QueueEntry[], context: z.RefinementCtx):
       context.addIssue({ code: 'custom', path: ['items', index, 'row'], message: `duplicate row ${entry.row}` });
     }
     rows.add(entry.row);
-    const hasSeverity = entry.likelihood !== undefined && entry.impact !== undefined;
-    const hasAnySeverity =
-      entry.likelihood !== undefined || entry.impact !== undefined || entry.condition !== undefined;
-    if (entry.disposition === 'changed' && !hasSeverity) {
-      context.addIssue({ code: 'custom', path: ['items', index], message: '`changed` needs likelihood and impact' });
-    }
-    if (entry.disposition !== 'changed' && hasAnySeverity) {
-      context.addIssue({ code: 'custom', path: ['items', index], message: 'only `changed` takes a severity' });
-    }
+    const issue = findEntrySeverityIssue(entry);
+    if (issue !== undefined) context.addIssue({ code: 'custom', path: ['items', index], message: issue });
   }
 }
 
