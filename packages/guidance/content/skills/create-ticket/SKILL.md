@@ -196,7 +196,7 @@ Otherwise apply relationships after the ticket exists rather than as part of cre
 
 #### Relate through the delegate
 
-Perform the delegate's relate part with `ticket_id`, each relationship that step 4 decided, `target_repo`, and `ticket_base_url`. Leave the parent out when the create part returned `parent_applied`. Report what it applied and what it skipped.
+Perform the delegate's relate part with `ticket_id`, each relationship that step 4 decided, `target_repo`, and `ticket_base_url`. Leave the parent out when the create part returned `parent_applied` or `parent_skipped`. Report what it applied and what it skipped.
 
 #### When a relationship cannot be established
 

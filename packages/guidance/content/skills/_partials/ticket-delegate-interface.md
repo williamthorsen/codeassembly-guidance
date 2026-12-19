@@ -39,14 +39,14 @@ Each part returns its results to `create-ticket`, which reports them in its comp
 
 **Relate.** Applies the relationships after the ticket exists.
 
-| Input             | Description                                                                      |
-| ----------------- | -------------------------------------------------------------------------------- |
-| `ticket_id`       | The create part's `ticket_id`                                                    |
-| `parent`          | The decided parent, or none; none when the create part returned `parent_applied` |
-| `blocked_by`      | The decided blocked-by references, or none                                       |
-| `blocking`        | The decided blocking references, or none                                         |
-| `target_repo`     | As for the create part                                                           |
-| `ticket_base_url` | As for the create part                                                           |
+| Input             | Description                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `ticket_id`       | The create part's `ticket_id`                                                                        |
+| `parent`          | The decided parent, or none; none when the create part returned `parent_applied` or `parent_skipped` |
+| `blocked_by`      | The decided blocked-by references, or none                                                           |
+| `blocking`        | The decided blocking references, or none                                                             |
+| `target_repo`     | As for the create part                                                                               |
+| `ticket_base_url` | As for the create part                                                                               |
 
 | Result    | Description                                    |
 | --------- | ---------------------------------------------- |

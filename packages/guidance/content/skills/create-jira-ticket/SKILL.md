@@ -91,7 +91,7 @@ Repo record failed: {error}                <- when `thor-jira` failed
 
 **Parent.** On a connected tool the parent is set here, after the work item exists, through the update tool's `fields`, which takes it as an object rather than a bare key: `"parent": { "key": "{parent}" }`. A reference rejected by Jira then fails only the relationship, as `create-ticket`'s step 7 intends. Report the parent skipped when the update tool does not expose a parent field. A subtask is the exception: Its parent is set in the creation call, per [Create](#create).
 
-`acli` is the exception, and the only one: `acli jira workitem edit` does not have a `--parent` flag, so the [Create](#create) helper sets the parent in the creation call, after checking the reference. Report the parent skipped when the helper printed `parentSkipped: true`.
+`acli` is the exception, and the only one: `acli jira workitem edit` does not have a `--parent` flag, so the [Create](#create) helper sets the parent in the creation call, after checking the reference.
 
 **blocked-by and blocking.** Both are Jira links, and the client that creates them is ranked as [Create](#create) ranks the creation clients: a connected issue-link tool when one is available, `acli` next, a reported skip only when neither is. The link client need not be the one that created the work item, because a link call does not include a description and the creation client's format contract does not apply to it.
 
