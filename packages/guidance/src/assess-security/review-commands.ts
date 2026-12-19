@@ -262,6 +262,13 @@ export function runReport(
     readInput(path.join(runDir, DISPOSITIONS_FILE), DispositionsSchema),
   );
   const reports = readLensReports(runDir);
+  const chain = record.briefVersion < RECORDS_BRIEF_VERSION ? undefined : readChain(runDir);
+  if (chain !== undefined && chain.length > 1 && chain.at(-1)?.index.seal === undefined) {
+    throw new CommandError(
+      'unsealed-run',
+      "a retest's report states each finding's status, which is final only once the run is sealed; run `seal` first",
+    );
+  }
   const report = buildReport({
     queue,
     review: { dispositions, attestations },
@@ -277,6 +284,7 @@ export function runReport(
     notes,
     template,
     baseTemplate,
+    chain,
   });
   const output = options.out ?? REPORT_FILE;
   writeFileSync(path.resolve(runDir, output), renderReport(report, template, severityDefinitions), 'utf8');

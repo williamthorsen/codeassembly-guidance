@@ -136,9 +136,57 @@ export function buildQueuedRetest(
   return runDir;
 }
 
+/**
+ * The reviewer's rulings that leave every followed-up finding unresolved: Each item is confirmed, so that M01 regresses
+ * through its link to M07, M02 stays open through its carried observation M08, and M06 is new; M03 is not retested.
+ */
+export const OPEN_RULINGS: RetestRulings = {
+  items: ['M06', 'M07', 'M08'].map((row) => ({ row, disposition: 'confirmed', reason: 'It holds.' })),
+  followUps: [
+    { finding: 'M01', outcome: 'open', reason: 'The owner check is missing again.' },
+    { finding: 'M02', outcome: 'open', reason: 'The query is unchanged.' },
+    { finding: 'M03', outcome: 'not-retested', reason: 'app/gone.ts was deleted.' },
+  ],
+};
+
+/** The reviewer's rulings that reject the linked and the carried observation, so that M01 and M02 are fixed. */
+export const FIXED_RULINGS: RetestRulings = {
+  items: [
+    { row: 'M06', disposition: 'confirmed', reason: 'It holds.' },
+    { row: 'M07', disposition: 'rejected', reason: 'The handler checks the owner.' },
+    { row: 'M08', disposition: 'rejected', reason: 'The query binds its parameter.' },
+  ],
+  followUps: [
+    { finding: 'M01', outcome: 'fixed', reason: 'The owner check is still in place.' },
+    { finding: 'M02', outcome: 'fixed', reason: 'The query binds its parameter.' },
+    { finding: 'M03', outcome: 'not-retested', reason: 'app/gone.ts was deleted.' },
+  ],
+};
+
+/**
+ * Builds `buildQueuedRetest`'s retest, records `rulings` as the reviewer's dispositions and follow-ups, and seals it.
+ * Returns the run directory.
+ */
+export function buildSealedRetest(rulings: RetestRulings = OPEN_RULINGS): string {
+  const runDir = buildQueuedRetest();
+  writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', ...rulings }));
+  const context = buildContext('/nowhere');
+  for (const command of ['rule', 'seal']) {
+    const result = runCli([command, '--run-dir', runDir], context);
+    if (!result.ok) throw new Error(`the retest fixture did not ${command}: ${result.message}`);
+  }
+  return runDir;
+}
+
 /** Writes the run's queue again from its current state, and returns the queue. */
 export function requeue(runDir: string): QueueFile {
   const queued = runCli(['queue', '--run-dir', runDir], buildContext('/nowhere'));
   if (!queued.ok) throw new Error(`the retest fixture did not queue: ${queued.message}`);
   return QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
+}
+
+/** The dispositions and the follow-ups of a retest's `dispositions.json`. */
+interface RetestRulings {
+  items: ReadonlyArray<Record<string, unknown>>;
+  followUps: ReadonlyArray<Record<string, unknown>>;
 }

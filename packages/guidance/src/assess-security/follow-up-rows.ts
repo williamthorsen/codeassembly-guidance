@@ -65,6 +65,16 @@ export function buildFollowUpRows(inputs: FollowUpInputs): FollowUpRow[] {
     });
 }
 
+/** Returns the evidence that the seal of the finding's origin run copied from its minting observation. */
+export function findMintedEvidence(finding: FindingStatus, chain: readonly ChainRun[]): ObservationEvidence {
+  const run = chain.find(({ index }) => index.manifest.runId === finding.originRun);
+  const minted = run?.index.seal?.minted.find((entry) => entry.finding === finding.finding);
+  if (minted === undefined) {
+    throw new CommandError('invalid-records', `the chain does not contain the seal that minted ${finding.finding}`);
+  }
+  return minted.evidence;
+}
+
 // region | Helpers
 
 type Link = NonNullable<FollowUpRow['link']>;
@@ -94,16 +104,6 @@ function decidePrefill(link: Link | null): FollowUpRow['prefill'] {
     return { outcome: 'open', reason: `${link.row} confirms the flaw at this commit.` };
   }
   return null;
-}
-
-/** Returns the evidence that the seal of the finding's origin run copied from its minting observation. */
-function findMintedEvidence(finding: FindingStatus, chain: readonly ChainRun[]): ObservationEvidence {
-  const run = chain.find(({ index }) => index.manifest.runId === finding.originRun);
-  const minted = run?.index.seal?.minted.find((entry) => entry.finding === finding.finding);
-  if (minted === undefined) {
-    throw new CommandError('invalid-records', `the chain does not contain the seal that minted ${finding.finding}`);
-  }
-  return minted.evidence;
 }
 
 /**

@@ -262,6 +262,17 @@ describe('report', () => {
     expect(m03).not.toContain('Depends on');
   });
 
+  it('reports a first review without resolved findings, and without a follow-up on any finding', () => {
+    const runDir = queueRun();
+    writeDispositions(runDir, DISPOSITIONS);
+
+    const result = report(runDir);
+
+    expect(result).toMatchObject({ ok: true, resolved: [] });
+    expect(result).toMatchObject({ findings: expect.arrayContaining([expect.objectContaining({ followUp: null })]) });
+    expect(JSON.stringify(result)).not.toContain('"status":"open"');
+  });
+
   it('orders the summary of findings by severity, then likelihood, both highest first', () => {
     const runDir = queueRun();
     writeDispositions(runDir, [

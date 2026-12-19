@@ -1,0 +1,236 @@
+/**
+ * A retest's findings: each finding of the chain, with its status at the head and its evidence, split into those that
+ * count as current risk and those that a run resolved.
+ */
+import { type ChainRun, type FindingStatus, foldChain } from './chain-status.ts';
+import { CommandError } from './command-error.ts';
+import { findMintedEvidence } from './follow-up-rows.ts';
+import type { LensEntries } from './lens-entries.ts';
+import type { ObservationEvidence, StoredRecordOf } from './records-schemas.ts';
+import type { ReportFinding } from './report.ts';
+import type { ScoredSeverity } from './schemas.ts';
+
+/** Where a finding was first reported: the commit of the run that minted it, and its location at that commit. */
+export interface FindingOrigin {
+  commit: string;
+  file: string;
+  startLine: number;
+  endLine: number | null;
+}
+
+/** What a retest states about a finding that counts as current risk, beside its evidence. */
+export interface FindingFollowUp {
+  status: 'not-retested' | 'open';
+  regressed: boolean;
+  /** The severity at the end of the run before this one; null for a finding that this run mints. */
+  earlierSeverity: ScoredSeverity | null;
+  /** The reviewer's reason for the status; null for a finding that this run mints. */
+  reason: string | null;
+  origin: FindingOrigin;
+  /** Whether a lens reported the flaw in this run: false for a carried observation and for a finding not retested. */
+  observedByLens: boolean;
+}
+
+/** A finding of the chain that is fixed, a false positive, or a duplicate, which does not count as current risk. */
+export interface ResolvedFinding {
+  id: string;
+  label: string;
+  entry: string;
+  /** The entry's name, or an empty string when this run read no lens with the finding's label. */
+  entryName: string;
+  flaw: string;
+  status: 'duplicate-of' | 'false-positive' | 'fixed';
+  duplicateOf: string | null;
+  /** The severity at the end of the run before this one; null when an earlier run resolved the finding. */
+  earlierSeverity: ScoredSeverity | null;
+  reason: string;
+  reviewer: string;
+  origin: FindingOrigin;
+  /** Whether this run set the status, rather than an earlier run of the chain. */
+  setByThisRun: boolean;
+}
+
+/** A finding built from a finding row of this run's queue, and whether a lens reported its flaw. */
+export interface RowFinding {
+  finding: ReportFinding;
+  observedByLens: boolean;
+}
+
+/** Everything from which `buildRetestFindings` derives a retest's findings. */
+export interface RetestInputs {
+  /** The chain, ordered from its first review to this run, which is sealed. */
+  chain: readonly ChainRun[];
+  /** Each lens file that this run read, by path. */
+  lenses: ReadonlyMap<string, LensEntries>;
+  /** The IDs of the open questions that list each finding. */
+  questionsOf: ReadonlyMap<string, string[]>;
+  /** Builds a finding, under `id`, from the finding row `row` of this run's queue; undefined for an unknown row. */
+  buildRowFinding: (row: string, id: string, severity: ScoredSeverity) => RowFinding | undefined;
+}
+
+/** A retest's findings, and the finding that each cited finding row of the queue reports. */
+export interface RetestFindings {
+  /** The open and not-retested findings, in finding order. */
+  findings: ReportFinding[];
+  /** The fixed, false-positive, and duplicate findings, in finding order. */
+  resolved: ResolvedFinding[];
+  /** The earlier finding that each finding row reports, by row ID, for each row that a follow-up of this run cites. */
+  findingOfRow: Map<string, string>;
+}
+
+/**
+ * Builds a retest's findings from the chain's status at its head. An open finding takes its evidence from the finding
+ * row of the observation that its status cites, a finding not retested from the evidence that its origin run's seal
+ * copied, and a resolved finding the reason of the follow-up that resolved it. A status that the records do not
+ * support, such as an open finding without an observation of this run, is `invalid-records`.
+ */
+export function buildRetestFindings(inputs: RetestInputs): RetestFindings {
+  const { chain } = inputs;
+  const head = chain.at(-1);
+  if (head === undefined) throw new Error('the chain is empty');
+  const findings: ReportFinding[] = [];
+  const resolved: ResolvedFinding[] = [];
+  for (const status of foldChain(chain)) {
+    const evidence = findMintedEvidence(status, chain);
+    const origin = {
+      commit: status.originCommit,
+      file: evidence.file,
+      startLine: evidence.startLine,
+      endLine: evidence.endLine,
+    };
+    const latest = findLatestFollowUp(chain, status.finding);
+    if (status.status === 'open') {
+      findings.push(buildOpenFinding(status, origin, latest, head, inputs));
+    } else if (status.status === 'not-retested') {
+      findings.push(buildUnretestedFinding(status, evidence, origin, latest, inputs));
+    } else {
+      if (latest === undefined) throw new CommandError('invalid-records', `${status.finding} has no follow-up`);
+      resolved.push({
+        id: status.finding,
+        ...resolveEntry(evidence, inputs.lenses),
+        entry: evidence.entry,
+        flaw: evidence.flaw,
+        status: status.status,
+        duplicateOf: status.duplicateOf,
+        earlierSeverity: status.earlierSeverity,
+        reason: latest.followUp.reason,
+        reviewer: latest.followUp.by.name,
+        origin,
+        setByThisRun: latest.run === head,
+      });
+    }
+  }
+  const findingOfRow = new Map<string, string>();
+  for (const { finding, observation } of head.index.followUps.values()) {
+    if (observation !== null) findingOfRow.set(toRowId(observation), finding);
+  }
+  return { findings, resolved, findingOfRow };
+}
+
+// region | Helpers
+
+/** A finding's follow-up in force, with the run that recorded it. */
+interface LatestFollowUp {
+  followUp: StoredRecordOf<'follow-up'>;
+  run: ChainRun;
+}
+
+/** Builds an open finding from the finding row of the observation of this run that its status cites. */
+function buildOpenFinding(
+  status: FindingStatus,
+  origin: FindingOrigin,
+  latest: LatestFollowUp | undefined,
+  head: ChainRun,
+  inputs: RetestInputs,
+): ReportFinding {
+  const { finding, severity, observation } = status;
+  if (severity === null || observation?.runId !== head.index.manifest.runId) {
+    throw new CommandError('invalid-records', `${finding} is open without a confirmed observation of this run`);
+  }
+  const row = toRowId(observation.observation);
+  const built = inputs.buildRowFinding(row, finding, severity);
+  if (built === undefined) {
+    throw new CommandError('invalid-records', `the queue has no disposed finding row ${row}, which reports ${finding}`);
+  }
+  return {
+    ...built.finding,
+    followUp: {
+      status: 'open',
+      regressed: status.regressed,
+      earlierSeverity: status.earlierSeverity,
+      reason: latest?.run === head ? latest.followUp.reason : null,
+      origin,
+      observedByLens: built.observedByLens,
+    },
+  };
+}
+
+/** Builds a finding that this run did not retest from its origin evidence, at its last known severity. */
+function buildUnretestedFinding(
+  status: FindingStatus,
+  evidence: ObservationEvidence,
+  origin: FindingOrigin,
+  latest: LatestFollowUp | undefined,
+  inputs: RetestInputs,
+): ReportFinding {
+  const { finding, severity } = status;
+  if (severity === null || latest === undefined) {
+    throw new CommandError('invalid-records', `${finding} is not retested without a severity or a follow-up`);
+  }
+  return {
+    id: finding,
+    ...resolveEntry(evidence, inputs.lenses),
+    entry: evidence.entry,
+    severity: severity.severity,
+    likelihood: severity.likelihood,
+    impact: severity.impact,
+    condition: severity.condition,
+    file: evidence.file,
+    startLine: evidence.startLine,
+    endLine: evidence.endLine,
+    flaw: evidence.flaw,
+    disposition: 'confirmed',
+    sources: [{ reference: finding, attackPath: evidence.attackPath, fix: evidence.fix }],
+    closedTraces: [],
+    references: evidence.references,
+    questions: inputs.questionsOf.get(finding) ?? [],
+    followUp: {
+      status: 'not-retested',
+      regressed: false,
+      earlierSeverity: status.earlierSeverity,
+      reason: latest.followUp.reason,
+      origin,
+      observedByLens: false,
+    },
+  };
+}
+
+/** Returns the follow-up of a finding in the latest run of the chain that recorded one. */
+function findLatestFollowUp(chain: readonly ChainRun[], finding: string): LatestFollowUp | undefined {
+  for (const run of chain.toReversed()) {
+    const followUp = run.index.followUps.get(finding);
+    if (followUp !== undefined) return { followUp, run };
+  }
+  return undefined;
+}
+
+/**
+ * Splits an evidence's label, `{lens label} {entry}`, into the lens's label and the entry's name. The evidence does not
+ * record the lens file, so the name comes from a lens that this run read; without one, the name is empty.
+ */
+function resolveEntry(
+  evidence: ObservationEvidence,
+  lenses: ReadonlyMap<string, LensEntries>,
+): { label: string; entryName: string } {
+  const suffix = ` ${evidence.entry}`;
+  const label = evidence.label.endsWith(suffix) ? evidence.label.slice(0, -suffix.length) : evidence.label;
+  const lens = lenses.values().find((candidate) => candidate.label === label);
+  return { label, entryName: lens?.entries.get(evidence.entry)?.name ?? '' };
+}
+
+/** Returns the queue row of an observation: `M{nn}` for `O{nn}`. */
+function toRowId(observation: string): string {
+  return `M${observation.slice(1)}`;
+}
+
+// endregion | Helpers
