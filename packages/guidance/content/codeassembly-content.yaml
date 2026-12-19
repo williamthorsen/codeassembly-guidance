@@ -55,6 +55,8 @@ helpers:
     out: skills/review-gh-pr/select-pr-ticket.mjs
   - entry: ../src/resolve-ticket-target/cli.ts
     out: skills/create-ticket/resolve-ticket-target.mjs
+  - entry: ../src/create-gh-ticket/cli.ts
+    out: skills/create-gh-ticket/create-gh-ticket.mjs
   - entry: ../src/assess-code-health/cli.ts
     out: skills/assess-code-health/assess-code-health.mjs
   - entry: ../src/assess-security/cli.ts
