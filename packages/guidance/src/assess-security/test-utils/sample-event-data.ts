@@ -21,7 +21,9 @@ export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] }
     reasonFile: 'dispositions.json',
   },
   'earlier-run-recorded': { stage: '3', counts: { findings: 2 }, lastNumber: 3 },
-  'finding-carried': { stage: '3' },
+  'finding-carried': { stage: '3', reasonFile: 'match.json' },
+  'finding-linked': { stage: '3', reasonFile: 'match.json' },
+  'finding-outside-export': { stage: '3', reasonFile: 'match.json' },
   'item-merged': {
     stage: '3',
     label: 'OWASP Top 10:2025 A01',

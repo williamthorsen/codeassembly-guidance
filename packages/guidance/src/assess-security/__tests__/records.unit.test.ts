@@ -6,11 +6,13 @@ import { describe, expect, it } from 'vitest';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { readChainStatus } from '../chain-status.ts';
 import { appendRecord, appendRecords, RECORDS_LOCK_FILE, sealRun, SUCCESSOR_FILE } from '../records.ts';
-import { readRunRecords } from '../records-file.ts';
+import { indexRun, readRunRecords } from '../records-file.ts';
 import type { RecordInput } from '../records-schemas.ts';
+import { buildMatchRetest } from '../test-utils/build-match-retest.ts';
 import {
   buildChallenge,
   buildFollowUp,
+  buildMatch,
   buildObservation,
   buildRuling,
   buildRunInput,
@@ -143,6 +145,46 @@ describe('appendRecords', () => {
     const runDir = path.join(makeScratchDir('security-records-'), 'run');
 
     expect(() => appendRecords(runDir, [buildObservation()], NOW)).toThrow('the first record of a run');
+  });
+});
+
+describe('match records and carried observations', () => {
+  it('appends a link and an outside-export match, and indexes them', () => {
+    const runDir = buildMatchRetest();
+
+    appendRecords(
+      runDir,
+      [
+        buildMatch({ finding: 'M01', observation: 'O06' }),
+        buildMatch({ kind: 'outside-export', finding: 'M03', observation: null }),
+      ],
+      NOW,
+    );
+
+    const index = indexRun(readRunRecords(runDir), 'records.jsonl');
+    expect(index.matches.map(({ kind, finding }) => [kind, finding])).toEqual([
+      ['link', 'M01'],
+      ['outside-export', 'M03'],
+    ]);
+  });
+
+  it.each([
+    [
+      'an observation carried from a resolved finding',
+      buildObservation({ observation: 'O07', sources: [], carriedFrom: 'M01' }),
+      'M01 is fixed',
+    ],
+    ['a match of a finding outside the chain', buildMatch({ finding: 'M99', observation: 'O06' }), 'M99'],
+    ['a match of a duplicate', buildMatch({ finding: 'M04', observation: 'O05' }), 'M04 is a duplicate'],
+    ['a link to an observation that the run lacks', buildMatch({ finding: 'M02', observation: 'O42' }), 'O42'],
+  ])('refuses %s', (_label, input, message) => {
+    const runDir = buildMatchRetest();
+    const before = readFileSyncOrEmpty(runDir);
+
+    expect(() => appendRecords(runDir, [input], NOW)).toThrow(
+      expect.objectContaining({ code: 'invalid-input', message: expect.stringContaining(message) }),
+    );
+    expect(readFileSyncOrEmpty(runDir)).toBe(before);
   });
 });
 

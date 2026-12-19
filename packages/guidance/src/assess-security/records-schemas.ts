@@ -23,7 +23,7 @@ export const FindingIdSchema = z.string().regex(/^M\d{2,}$/, 'expected M followe
 /** An observation's ID, unique within its run: `O` followed by two or more digits. */
 export const ObservationIdSchema = z.string().regex(/^O\d{2,}$/, 'expected O followed by two or more digits');
 
-/** The record types that `record` appends; the helper's `seal` appends the only other one. */
+/** The record types that `record` appends; the helper's `match` and `seal` append the only others. */
 export const APPENDED_RECORD_TYPES = [
   'run',
   'observation',
@@ -35,6 +35,8 @@ export const APPENDED_RECORD_TYPES = [
 ] as const;
 
 export const AUTHOR_KINDS = ['person', 'agent'] as const;
+
+export const MATCH_KINDS = ['link', 'outside-export'] as const;
 
 export const FOLLOW_UP_OUTCOMES = ['open', 'fixed', 'false-positive', 'not-retested', 'duplicate-of'] as const;
 
@@ -104,6 +106,21 @@ const FollowUpShape = {
   reason: z.string().trim().min(1),
   supersedes: SupersedesSchema,
 };
+
+/** An advisory match of an earlier finding, which the reviewer's follow-up confirms or overrides. */
+const MatchShape = {
+  kind: z.enum(MATCH_KINDS),
+  finding: FindingIdSchema,
+  observation: ObservationIdSchema.nullable().describe(
+    "The observation of this run that reports the finding's flaw: required by `link`, and null for `outside-export`.",
+  ),
+  reason: z.string().trim().min(1),
+};
+
+/** A match record as `match` gives it to the records, without the ID and the time that the append assigns. */
+export const MatchRecordInputSchema = z
+  .strictObject({ type: z.literal('match'), by: AuthorSchema, ...MatchShape })
+  .superRefine(checkMatch);
 
 /** The fields that `record` assigns to every record. */
 const StoredShape = {
@@ -176,6 +193,7 @@ export const StoredRecordSchema = z.discriminatedUnion('type', [
   z
     .strictObject({ ...StoredShape, type: z.literal('follow-up'), by: AuthorSchema, ...FollowUpShape })
     .superRefine(checkFollowUp),
+  z.strictObject({ ...StoredShape, type: z.literal('match'), by: AuthorSchema, ...MatchShape }).superRefine(checkMatch),
   z.strictObject({
     ...StoredShape,
     type: z.literal('seal'),
@@ -194,6 +212,8 @@ export const StoredRecordSchema = z.discriminatedUnion('type', [
 
 export type Author = z.infer<typeof AuthorSchema>;
 export type FollowUpOutcome = (typeof FOLLOW_UP_OUTCOMES)[number];
+export type MatchKind = (typeof MATCH_KINDS)[number];
+export type MatchRecordInput = z.infer<typeof MatchRecordInputSchema>;
 export type ObservationEvidence = z.infer<typeof ObservationEvidenceSchema>;
 export type RecordInput = z.infer<typeof RecordInputSchema>;
 export type RecordType = StoredRecord['type'];
@@ -231,6 +251,16 @@ function checkFollowUp(
     else if (record.duplicateOf === record.finding) issue('duplicateOf', 'a finding cannot duplicate itself');
   } else if (record.duplicateOf !== null) {
     issue('duplicateOf', 'only `duplicate-of` names a duplicate');
+  }
+}
+
+/** Refuses a link without an observation, and an `outside-export` match with one. */
+function checkMatch(record: z.infer<z.ZodObject<typeof MatchShape>>, context: z.RefinementCtx): void {
+  if (record.kind === 'link' && record.observation === null) {
+    context.addIssue({ code: 'custom', path: ['observation'], message: 'a link needs an observation' });
+  }
+  if (record.kind === 'outside-export' && record.observation !== null) {
+    context.addIssue({ code: 'custom', path: ['observation'], message: '`outside-export` takes no observation' });
   }
 }
 

@@ -11,6 +11,7 @@ import {
   AGENT,
   buildChallenge,
   buildFollowUp,
+  buildMatch,
   buildObservation,
   buildRuling,
   buildRunInput,
@@ -93,6 +94,20 @@ describe('RecordInputSchema', () => {
     const parsed = RecordInputSchema.safeParse(record);
     expect(parsed.success).toBe(false);
     expect(parsed.error?.issues.map((issue) => issue.message).join('; ')).toContain(message);
+  });
+});
+
+describe('the match record', () => {
+  it('is stored, and is refused as a record that `record` appends', () => {
+    expect(StoredRecordSchema.safeParse({ ...STORED, ...buildMatch() }).success).toBe(true);
+    expect(RecordInputSchema.safeParse(buildMatch()).success).toBe(false);
+  });
+
+  it.each([
+    ['a link without an observation', buildMatch({ observation: null })],
+    ['an outside-export match with an observation', buildMatch({ kind: 'outside-export' })],
+  ])('refuses %s', (_label, record) => {
+    expect(StoredRecordSchema.safeParse({ ...STORED, ...record }).success).toBe(false);
   });
 });
 

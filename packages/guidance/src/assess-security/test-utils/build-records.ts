@@ -1,4 +1,4 @@
-import type { RecordInput } from '../records-schemas.ts';
+import type { MatchRecordInput, RecordInput } from '../records-schemas.ts';
 
 type InputOf<Type extends RecordInput['type']> = Extract<RecordInput, { type: Type }>;
 
@@ -32,6 +32,19 @@ export function buildFollowUp(overrides: Partial<InputOf<'follow-up'>> = {}): In
     duplicateOf: null,
     reason: 'The flaw is still present.',
     supersedes: null,
+    ...overrides,
+  };
+}
+
+/** Builds the helper's link of the earlier finding M01 to `O01`. */
+export function buildMatch(overrides: Partial<MatchRecordInput> = {}): MatchRecordInput {
+  return {
+    type: 'match',
+    by: AGENT,
+    kind: 'link',
+    finding: 'M01',
+    observation: 'O01',
+    reason: 'The observation reports the same unescaped query.',
     ...overrides,
   };
 }

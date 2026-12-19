@@ -13,6 +13,7 @@ import { mergeFindings, planDismissals } from './merge.ts';
 import { buildObservations } from './observations.ts';
 import { readInput } from './read-input.ts';
 import { appendRecords } from './records.ts';
+import { readRunRecords } from './records-file.ts';
 import { buildRefuterInput } from './refuter-input.ts';
 import { buildFinding, type ReportFinding } from './report.ts';
 import { readRunRecord, requireExport, RUN_RECORD_FILE, updateRunRecord } from './run-record.ts';
@@ -192,11 +193,17 @@ export function runReadingDepth(runDir: string, flags: ParsedFlags): CommandSucc
   };
 }
 
-/** Writes the refuter's input from `merged.json` and prints it. */
+/**
+ * Writes the refuter's input from `merged.json` and prints it. In a retest it is refused with `missing-match` until
+ * `match` has added the carried items, so that every carried item reaches the refuter.
+ */
 export function runRefuterInput(runDir: string): CommandSuccess {
   const record = readRunRecord(runDir);
   if (record.merge === undefined)
     throw new CommandError('missing-merge', 'the run record has no merge; run `merge` first');
+  if (record.match === undefined && isRetest(runDir, record)) {
+    throw new CommandError('missing-match', 'a retest matches its items to the earlier findings first; run `match`');
+  }
   if (record.refuterInput !== undefined) {
     throw new CommandError('invalid-args', 'the run record already has a refuter input; use a new run directory');
   }
@@ -272,6 +279,13 @@ function findLastFindingNumber(runDir: string, record: RunRecord): number {
   if (record.briefVersion < RECORDS_BRIEF_VERSION) return 0;
   const findings = foldChain(readChain(runDir).slice(0, -1));
   return Math.max(0, ...findings.map(({ finding }) => parseFindingNumber(finding)));
+}
+
+/** Tells whether a run begun under brief 15 or later follows a predecessor, as its manifest states. */
+function isRetest(runDir: string, record: RunRecord): boolean {
+  if (record.briefVersion < RECORDS_BRIEF_VERSION) return false;
+  const [manifest] = readRunRecords(runDir);
+  return manifest?.type === 'run' && manifest.predecessor !== null;
 }
 
 /** Tells whether a resolved disposition makes its row a final finding: a finding row that keeps a severity. */

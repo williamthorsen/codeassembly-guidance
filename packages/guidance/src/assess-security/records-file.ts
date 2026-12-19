@@ -16,6 +16,8 @@ export interface RunIndex {
   observations: ReadonlyMap<string, StoredRecordOf<'observation'>>;
   /** Each observation's ruling in force, by observation ID. */
   rulings: ReadonlyMap<string, StoredRecordOf<'observation-ruling'>>;
+  /** Each match of an earlier finding, in record order. */
+  matches: ReadonlyArray<StoredRecordOf<'match'>>;
   /** Each earlier finding's follow-up in force, by finding ID. */
   followUps: ReadonlyMap<string, StoredRecordOf<'follow-up'>>;
   /** The IDs of the records that a later record supersedes. */
@@ -38,6 +40,7 @@ export function indexRun(records: readonly StoredRecord[], file: string): RunInd
   const observations = new Map<string, StoredRecordOf<'observation'>>();
   const rulings = new Map<string, StoredRecordOf<'observation-ruling'>>();
   const followUps = new Map<string, StoredRecordOf<'follow-up'>>();
+  const matches: Array<StoredRecordOf<'match'>> = [];
   let seal: StoredRecordOf<'seal'> | undefined;
   for (const record of records) {
     if (record.type === 'observation') observations.set(record.observation, record);
@@ -49,6 +52,9 @@ export function indexRun(records: readonly StoredRecord[], file: string): RunInd
       case 'follow-up':
         followUps.set(record.finding, record);
         break;
+      case 'match':
+        matches.push(record);
+        break;
       case 'seal':
         seal = record;
         break;
@@ -56,7 +62,7 @@ export function indexRun(records: readonly StoredRecord[], file: string): RunInd
         break;
     }
   }
-  return { manifest, observations, rulings, followUps, superseded, seal };
+  return { manifest, observations, rulings, matches, followUps, superseded, seal };
 }
 
 /**
