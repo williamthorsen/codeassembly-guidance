@@ -8,11 +8,12 @@ import { readRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
 import { buildRun } from '../test-utils/build-run.ts';
+import { BRIEF_FILE } from '../test-utils/library-content.ts';
 
 describe('refuter-input', () => {
   it('writes and prints only the label, severities, location, and flaw of each merged item', () => {
     const runDir = buildRun({ reports: { top10: buildLensReport({ findings: [buildFinding()] }) } });
-    runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+    runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir], buildContext('/nowhere'));
 
     const result = runCli(['refuter-input', '--run-dir', runDir], buildContext('/nowhere'));
 
@@ -39,7 +40,7 @@ describe('refuter-input', () => {
       ok: false,
       error: 'missing-merge',
     });
-    runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+    runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir], buildContext('/nowhere'));
     runCli(['refuter-input', '--run-dir', runDir], buildContext('/nowhere'));
     expect(runCli(['refuter-input', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
       ok: false,

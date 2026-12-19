@@ -1,5 +1,5 @@
 # The content-format contract against which this root is authored; see "Content-format version" in packages/agents/docs/project-declaration.md.
-format: 3
+format: 4
 
 # The TypeScript helpers that `codeassembly bundle-helpers` bundles into this root, both paths relative to this file.
 helpers:
@@ -55,6 +55,8 @@ helpers:
     out: skills/review-gh-pr/select-pr-ticket.mjs
   - entry: ../src/resolve-ticket-target/cli.ts
     out: skills/create-ticket/resolve-ticket-target.mjs
+  - entry: ../src/create-gh-ticket/cli.ts
+    out: skills/create-gh-ticket/create-gh-ticket.mjs
   - entry: ../src/assess-code-health/cli.ts
     out: skills/assess-code-health/assess-code-health.mjs
   - entry: ../src/assess-security/cli.ts

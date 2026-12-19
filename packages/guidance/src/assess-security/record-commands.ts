@@ -1,0 +1,68 @@
+/** The commands that append a run's records, seal the run, and print each finding's status across the chain. */
+import path from 'node:path';
+
+import { readChain, readChainStatus } from './chain-status.ts';
+import type { CommandContext, CommandResult } from './cli.ts';
+import { CommandError } from './command-error.ts';
+import { type ParsedFlags, readRequired } from './flags.ts';
+import { DispositionsSchema } from './input-schemas.ts';
+import { readInput } from './read-input.ts';
+import { appendRecord, appendRecords, sealRun } from './records.ts';
+import { RecordInputSchema } from './records-schemas.ts';
+import { resolveDispositions } from './report.ts';
+import { DISPOSITIONS_FILE } from './review-commands.ts';
+import { planAcceptances, planFollowUps, planRulings } from './rulings.ts';
+import { readRunRecord } from './run-record.ts';
+import { QueueFileSchema } from './schemas.ts';
+
+/**
+ * Validates the record in `--file` and appends it to the run's `records.jsonl`, resolving a run record's predecessor
+ * against the working directory.
+ */
+export function runRecord(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const runDir = path.resolve(context.root, readRequired(flags, 'run-dir'));
+  const input = readInput(path.resolve(context.root, readRequired(flags, 'file')), RecordInputSchema);
+  const resolved =
+    input.type === 'run' && input.predecessor !== null
+      ? { ...input, predecessor: path.resolve(context.root, input.predecessor) }
+      : input;
+  const record = appendRecord(runDir, resolved, context.now());
+  return record.type === 'run' ? { ok: true, id: record.id, runId: record.runId } : { ok: true, id: record.id };
+}
+
+/**
+ * Appends the acceptance that each `acceptances` entry states, the observation ruling that each finding row's
+ * disposition states, and the follow-up that each follow-up row's outcome states, all of them or none, superseding a
+ * record in force that differs, and prints the appended record IDs and the count of records already in force as stated.
+ */
+export function runRule(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const runDir = path.resolve(context.root, readRequired(flags, 'run-dir'));
+  const record = readRunRecord(runDir);
+  if (record.queue === undefined) {
+    throw new CommandError('missing-queue', 'the run record has no queue; run `queue` first');
+  }
+  const queue = readInput(path.join(runDir, record.queue.output), QueueFileSchema);
+  const dispositions = readInput(path.join(runDir, DISPOSITIONS_FILE), DispositionsSchema);
+  const { dispositions: resolved } = resolveDispositions(queue, dispositions);
+  const head = readChain(runDir).at(-1);
+  if (head === undefined) throw new CommandError('missing-records', 'the chain does not contain a run');
+  const rulings = planRulings(resolved, head.index);
+  const followUps = planFollowUps(queue, dispositions, head.index);
+  const acceptances = planAcceptances(dispositions, head.index);
+  const inputs = [...acceptances.acceptances, ...rulings.rulings, ...followUps.followUps];
+  const appended = appendRecords(runDir, inputs, context.now());
+  const unchanged = acceptances.unchanged + rulings.unchanged + followUps.unchanged;
+  return { ok: true, appended: appended.map(({ id }) => id), unchanged };
+}
+
+/** Seals the run and prints the findings that the seal minted. */
+export function runSeal(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const runDir = path.resolve(context.root, readRequired(flags, 'run-dir'));
+  const seal = sealRun(runDir, context.now());
+  return { ok: true, id: seal.id, minted: seal.minted.map(({ finding, observation }) => ({ finding, observation })) };
+}
+
+/** Prints each finding's status across the chain whose head is the run. */
+export function runStatus(flags: ParsedFlags, context: CommandContext): CommandResult {
+  return { ok: true, ...readChainStatus(path.resolve(context.root, readRequired(flags, 'run-dir'))) };
+}

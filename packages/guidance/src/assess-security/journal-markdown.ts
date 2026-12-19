@@ -31,9 +31,10 @@ const SENTENCE_RENDERERS: EntryRenderers<JournalEvents> = {
     `Coverage: ${counts.filesRead} of ${pluralizeWithCount(counts.readableFiles, 'file')} read across ${pluralizeWithCount(counts.reports, 'report')}${complete ? ', complete' : ''}`,
   'disposition-recorded': ({ subjects, data }) =>
     `Reviewer ${data.disposition} ${data.rowType} ${renderList(subjects)}${data.severity === null ? '' : ` at ${data.severity}`}`,
-  'earlier-run-recorded': ({ data }) =>
-    `Recorded the earlier run: ${pluralizeWithCount(data.counts.findings, 'final finding')}, items numbered after M${String(data.lastNumber).padStart(2, '0')}`,
-  'finding-carried': ({ subjects }) => `Carried ${renderList(subjects)} from the earlier run`,
+  'finding-carried': ({ subjects }) =>
+    `Carried ${renderList(subjects.slice(0, 1))} into ${renderList(subjects.slice(1))}`,
+  'finding-linked': ({ subjects }) => `Linked ${renderList(subjects.slice(0, 1))} to ${renderList(subjects.slice(1))}`,
+  'finding-outside-export': ({ subjects }) => `${renderList(subjects)} is outside the export`,
   'item-merged': ({ subjects, data }) =>
     `Merged ${renderList(subjects)} (${data.label}, ${data.severities.join('/')}) from ${data.sources.join(', ')}`,
   'lead-dismissed': ({ subjects, data }) => `Dismissed ${data.tool} lead ${renderList(subjects)} (${data.rule})`,
@@ -41,6 +42,8 @@ const SENTENCE_RENDERERS: EntryRenderers<JournalEvents> = {
     `Finding ${renderList(subjects)}: ${data.label} ${data.standardEntry}, likelihood ${data.likelihood} × impact ${data.impact}, ${data.confidence} confidence`,
   'lens-report-received': ({ subjects, data }) =>
     `Lens report ${renderList(subjects)} (${data.label}): ${pluralizeWithCount(data.counts.findings, 'finding')} over ${pluralizeWithCount(data.counts.filesRead, 'file')} read`,
+  'match-input-written': ({ data }) =>
+    `Wrote the match input: ${pluralizeWithCount(data.counts.items, 'item')} and ${pluralizeWithCount(data.counts.findings, 'earlier finding')}`,
   'notice-sent': ({ subjects, data }) => `Notice sent${renderAbout(subjects)}: ${data.note}`,
   'notice-withdrawn': ({ subjects, data }) => `Notice withdrawn${renderAbout(subjects)}: ${data.note}`,
   'overlap-joined': ({ subjects }) => `Joined ${renderList(subjects)} as one flaw`,
@@ -52,6 +55,8 @@ const SENTENCE_RENDERERS: EntryRenderers<JournalEvents> = {
   'reading-guide-received': ({ subjects }) => `Reading guide received for ${renderList(subjects)}`,
   'reading-guides-batched': ({ data: { counts } }) =>
     `Batched ${pluralizeWithCount(counts.files, 'sensitive file')} into ${pluralizeWithCount(counts.batches, 'reading-guide batch', 'reading-guide batches')}`,
+  'record-appended': ({ subjects, data }) =>
+    `Recorded ${data.recordType} ${renderList(subjects)}, by ${data.authorKind === 'person' ? 'a person' : 'an agent'}`,
   'recommendation-recorded': ({ subjects, data }) =>
     `Recommended ${data.disposition} for ${data.rowType} ${renderList(subjects)}`,
   'refutation-received': ({ subjects, data }) => `Refuter ${data.verdict} ${renderList(subjects)} at ${data.severity}`,
@@ -59,6 +64,8 @@ const SENTENCE_RENDERERS: EntryRenderers<JournalEvents> = {
   'report-rendered': ({ data }) =>
     `Rendered ${data.outputFile} with ${pluralizeWithCount(data.counts.dispositions, 'disposition')}`,
   ruling: ({ subjects, data }) => `Ruling${renderAbout(subjects)}: ${data.note}`,
+  'run-sealed': ({ subjects, data }) =>
+    `Sealed the run in ${subjects[0] ?? 'its records'}, minting ${pluralizeWithCount(data.counts.minted, 'finding')}${data.counts.minted > 0 ? `: ${renderList(subjects.slice(1))}` : ''}`,
   'scan-result': ({ subjects, data }) =>
     `${data.tool} result ${renderList(subjects)} (${data.rule})${data.place === 'history' ? ` in history at ${data.commit ?? 'an unknown commit'}` : ''}, ${data.disposition}`,
   'scanner-failed': ({ data }) => `Scanner ${data.name} failed`,

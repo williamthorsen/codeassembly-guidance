@@ -4,6 +4,7 @@ import path from 'node:path';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import type { LensReport } from '../input-schemas.ts';
 import { LENS_REPORTS_DIR } from '../lens-reports.ts';
+import { appendRecord, HELPER } from '../records.ts';
 import { updateRunRecord } from '../run-record.ts';
 import type { Purpose, ScanResult } from '../schemas.ts';
 
@@ -14,11 +15,14 @@ export interface RunFixture {
   reports?: Record<string, LensReport | Record<string, unknown>>;
   results?: Record<string, ScanResult[]>;
   purpose?: Purpose;
+  /** The sealed run that the run follows up, which its manifest names. */
+  predecessor?: string;
 }
 
 /**
- * Writes an exported tree and a run directory whose record has that export, with each lens report under `lenses/` and
- * each tool's results as a baseline tool that ran. Returns the run directory.
+ * Writes an exported tree and a run directory whose record has that export, with each lens report under `lenses/`,
+ * each tool's results as a baseline tool that ran, and the run's manifest in `records.jsonl`, naming the fixture's
+ * predecessor. Returns the run directory.
  */
 export function buildRun(fixture: RunFixture): string {
   const scratch = makeScratchDir('security-run-');
@@ -62,5 +66,17 @@ export function buildRun(fixture: RunFixture): string {
     export: { commit: 'a'.repeat(40), root: '/repo', scope: ['.'], exclude: [], out, files },
     ...(tools.length > 0 && { baseline: { tools } }),
   }));
+  appendRecord(
+    runDir,
+    {
+      type: 'run',
+      by: HELPER,
+      commit: 'a'.repeat(40),
+      scope: ['.'],
+      exclude: [],
+      predecessor: fixture.predecessor ?? null,
+    },
+    new Date('2026-01-01T00:00:00.000Z'),
+  );
   return runDir;
 }

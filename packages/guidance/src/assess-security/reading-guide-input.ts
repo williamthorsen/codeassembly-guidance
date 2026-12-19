@@ -6,7 +6,7 @@ import { CommandError } from './command-error.ts';
 import { type ReadingGuide, ReadingGuideSchema } from './input-schemas.ts';
 import { listSensitiveFiles } from './queue-view.ts';
 import { readInput } from './read-input.ts';
-import { MergedItemSchema, type QueueRow } from './schemas.ts';
+import { MergedItemObjectSchema, type QueueRow } from './schemas.ts';
 
 /**
  * One reading-guide agent's input, `reading-guides/batch-{nn}.json` in the run directory: each sensitive file of its
@@ -20,7 +20,7 @@ export const ReadingGuideInputSchema = z.strictObject({
       items: z.array(z.string().min(1)),
     }),
   ),
-  findings: z.array(MergedItemSchema.pick({ id: true, file: true, startLine: true, endLine: true, flaw: true })),
+  findings: z.array(MergedItemObjectSchema.pick({ id: true, file: true, startLine: true, endLine: true, flaw: true })),
 });
 
 export type ReadingGuideInput = z.infer<typeof ReadingGuideInputSchema>;

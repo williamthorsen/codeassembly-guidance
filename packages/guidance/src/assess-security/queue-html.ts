@@ -8,19 +8,26 @@ import {
   CLASS_GUIDES,
   CLASS_TITLES,
   type FindingRow,
+  FOLLOW_UP_GUIDE,
+  FOLLOW_UP_REPLY_GUIDE,
   formatClassSummary,
   formatDepth,
   formatRange,
   formatReaders,
+  GAP_GUIDE,
+  type GapEntry,
   listFindingFields,
+  listFollowUpFields,
   listRowFiles,
+  NEEDS_OUTCOME_TAG,
+  needsOutcome,
   type QueueClass,
   REPLY_GUIDE,
   RULING_GUIDE,
   SENSITIVE_GUIDE,
   type SensitiveRow,
 } from './queue-view.ts';
-import type { QueueFile, RulingReason } from './schemas.ts';
+import type { FollowUpRow, QueueFile, RulingReason } from './schemas.ts';
 
 /** The page's title, which also heads it. */
 const PAGE_TITLE = 'Security review queue';
@@ -93,6 +100,11 @@ h4 code { font-size: 15px; font-weight: 600; padding: 2px 6px; }
 .tag { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px; font-size: 13px; line-height: 1.4; }
 .severity { font-weight: 600; border-radius: 4px; padding: 0 4px; }
 .tag.severity { padding: 2px 8px; border-color: currentcolor; }
+.tag.warning { color: var(--medium-text); background: var(--medium-surface); border-color: currentcolor; font-weight: 600; }
+a { color: var(--focus); text-decoration: underline; text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+ul.gap-list { margin: 0; padding-left: 20px; }
 .severity-critical { color: var(--critical-text); background: var(--critical-surface); }
 .severity-high { color: var(--high-text); background: var(--high-surface); }
 .severity-medium { color: var(--medium-text); background: var(--medium-surface); }
@@ -135,8 +147,9 @@ const SCORED_SEVERITY_PATTERN = /\b(critical|high|medium|low) \(L([1-3])×I([1-3
 const NUMBER_COLUMNS: ReadonlySet<string> = new Set(['Unread files']);
 
 /**
- * Renders the queue as one HTML document: the findings that need a ruling first, then the sensitive code to read, then
- * one collapsed line per other class. Every value taken from the queue is escaped.
+ * Renders the queue as one HTML document: the gaps before the seal, the findings that need a ruling, the follow-ups on
+ * earlier findings, then the sensitive code to read, then one collapsed line per other class. Every value taken from
+ * the queue is escaped.
  */
 export function renderQueueHtml(queue: QueueFile): string {
   const view = buildQueueView(queue);
@@ -148,6 +161,7 @@ export function renderQueueHtml(queue: QueueFile): string {
   const sensitive =
     view.sensitive.length === 0 ? '<p>None.</p>' : view.sensitive.map((row) => renderSensitiveCard(row)).join('\n');
   const classes = view.classes.map((queueClass) => renderClass(queueClass)).join('\n');
+  const replyGuide = view.followUps.length === 0 ? REPLY_GUIDE : `${REPLY_GUIDE} ${FOLLOW_UP_REPLY_GUIDE}`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -162,14 +176,14 @@ export function renderQueueHtml(queue: QueueFile): string {
 <header>
 <h1>${PAGE_TITLE}</h1>
 <p class="secondary">${escapeHtml(header)}</p>
-<p>${renderInline(REPLY_GUIDE)}</p>
+<p>${renderInline(replyGuide)}</p>
 </header>
-<section aria-labelledby="rulings">
+${renderGaps(view.gaps)}<section aria-labelledby="rulings">
 <h2 id="rulings">Findings that need a ruling (${view.rulings.length})</h2>
 <p class="guide">${renderInline(RULING_GUIDE)}</p>
 ${rulings}
 </section>
-<section aria-labelledby="sensitive">
+${renderFollowUps(view.followUps)}<section aria-labelledby="sensitive">
 <h2 id="sensitive">Sensitive code to read (${view.sensitive.length})</h2>
 <p class="guide">${renderInline(SENSITIVE_GUIDE)}</p>
 ${sensitive}
@@ -210,11 +224,59 @@ function renderClass(queueClass: QueueClass): string {
         const numeric = NUMBER_COLUMNS.has(header[index] ?? '') ? ' class="number"' : '';
         return `<td${numeric}>${renderInline(cell)}</td>`;
       });
-      return `<tr>${tds.join('')}</tr>`;
+      const id = header[0] === 'Row' && cells[0] !== undefined ? ` id="${escapeHtml(cells[0])}"` : '';
+      return `<tr${id}>${tds.join('')}</tr>`;
     })
     .join('\n');
   const table = `<div class="table-wrap"><table><thead><tr>${headCells}</tr></thead><tbody>\n${bodyRows}\n</tbody></table></div>`;
   return `<details>\n<summary>${summary}</summary>\n<div class="details-body">${guide}${table}</div>\n</details>`;
+}
+
+/** Renders one follow-up row as a card: its ID and label, its tags, and its fields, linking its finding row. */
+function renderFollowUpCard(row: FollowUpRow): string {
+  const tags = [
+    ...(needsOutcome(row) ? [`<li class="tag warning">${NEEDS_OUTCOME_TAG}</li>`] : []),
+    ...(row.prefill === null ? [] : [`<li class="tag">Prefilled: ${escapeHtml(row.prefill.outcome)}</li>`]),
+  ];
+  const linked = row.link?.row ?? null;
+  const fields = listFollowUpFields(row)
+    .map(([label, value]) => {
+      const html =
+        label === 'Linked observation' && linked !== null && value.startsWith(`${linked}, `)
+          ? `${renderRowLink(linked)}${renderInline(value.slice(linked.length))}`
+          : renderInline(value);
+      return `<dt>${escapeHtml(label)}</dt><dd>${html}</dd>`;
+    })
+    .join('');
+  const tagList =
+    tags.length === 0 ? '' : `\n<ul class="tags" aria-label="State of the follow-up">${tags.join('')}</ul>`;
+  return `<article class="card" id="${escapeHtml(row.id)}">
+<h3>${escapeHtml(row.id)}: ${renderInline(row.evidence.label)}</h3>${tagList}
+<dl>${fields}</dl>
+</article>`;
+}
+
+/** Renders the follow-ups on earlier findings, or nothing in a queue without them. */
+function renderFollowUps(rows: readonly FollowUpRow[]): string {
+  if (rows.length === 0) return '';
+  return `<section aria-labelledby="follow-ups">
+<h2 id="follow-ups">Follow-ups on earlier findings (${rows.length})</h2>
+<p class="guide">${renderInline(FOLLOW_UP_GUIDE)}</p>
+${rows.map((row) => renderFollowUpCard(row)).join('\n')}
+</section>
+`;
+}
+
+/** Renders the gaps before the seal, each linking the row that it names, or nothing while there are none. */
+function renderGaps(gaps: readonly GapEntry[]): string {
+  if (gaps.length === 0) return '';
+  const items = gaps.map(({ row, text }) => `<li>${renderRowLink(row)}: ${escapeHtml(text)}</li>`).join('');
+  return `<section aria-labelledby="gaps">
+<h2 id="gaps">Before the seal (${gaps.length})</h2>
+<p class="guide">${renderInline(GAP_GUIDE)}</p>
+<div class="card"><ul class="gap-list">${items}</ul></div>
+</section>
+`;
 }
 
 /** Renders one file's reading guide: its purpose, then its decisions and the checks on which other files rely. */
@@ -254,6 +316,11 @@ function renderPlain(text: string): string {
         `<span class="severity severity-${severity}">${severity}</span> ` +
         `<code title="likelihood ${likelihood} × impact ${impact}">L${likelihood}×I${impact}</code>`,
     );
+}
+
+/** Renders a link to the card or the table row of a queue row. */
+function renderRowLink(row: string): string {
+  return `<a href="#${escapeHtml(row)}">${escapeHtml(row)}</a>`;
 }
 
 /** Renders one finding that needs a ruling as a card: its ID and label, its tags, and its fields. */

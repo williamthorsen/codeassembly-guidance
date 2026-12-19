@@ -8,6 +8,7 @@ import type { Purpose, ScanResult } from '../schemas.ts';
 import { buildContext } from './build-context.ts';
 import { buildClosure, buildFinding, buildLensReport, SUPPLEMENTARY_LENS } from './build-lens-report.ts';
 import { buildRun } from './build-run.ts';
+import { BRIEF_FILE } from './library-content.ts';
 
 /** The refutation of the three merged items that `buildReviewedRun` produces. */
 export const REFUTATION: Refutation = {
@@ -120,7 +121,7 @@ export function buildReviewedRun(
     const depth = ['--depth', options.readingDepth, '--reason', 'Out of time.', '--reviewer', 'Ada'];
     runCli(['reading-depth', '--run-dir', runDir, ...depth], context);
   }
-  runCli(['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01'], context);
+  runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01'], context);
   if (options.refutation !== null) {
     writeFileSync(path.join(runDir, 'refutation.json'), JSON.stringify(options.refutation ?? REFUTATION));
   }

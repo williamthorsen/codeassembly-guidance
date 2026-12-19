@@ -104,12 +104,13 @@ export const DOCTRINE_REACH: Readonly<Record<string, DoctrineReach>> = {
     // absent because they submit a body inline through the API.
     carriers: [
       'skills/_data/gh-body-file.md',
-      'skills/_data/ticket-source-resolution.md',
+      'skills/_data/ticket-platform-github.md',
       'skills/add-change-record/SKILL.md',
       'skills/condense-branch/SKILL.md',
       'skills/create-commit/SKILL.md',
       'skills/create-gh-pr/SKILL.md',
-      'skills/create-ticket/SKILL.md',
+      'skills/create-gh-ticket/SKILL.md',
+      'skills/create-jira-ticket/SKILL.md',
       'skills/groom-backlog/SKILL.md',
       'skills/merge-gh-pr/SKILL.md',
       'skills/merge-pr/SKILL.md',
@@ -117,8 +118,8 @@ export const DOCTRINE_REACH: Readonly<Record<string, DoctrineReach>> = {
     ],
   },
   // Jira's Markdown and HTML conversions escape task-list brackets, so a checklist submitted through either persists as
-  // bullets reading `\[ \]`. The submitting skills refer to `update-jira-ticket` only through an optional token, which
-  // does not deploy it, so each point of Jira submission inlines the rule itself.
+  // bullets reading `\[ \]`. A skill that submits to Jira names `update-jira-ticket` without invoking it, so its body
+  // is not in context at submission, and each point of Jira submission inlines the rule itself.
   'jira-task-list-flattening': {
     source: 'skills/_partials/jira-task-list-flattening.md',
     headline: '**Flatten task lists for Markdown and HTML clients.**',
@@ -129,8 +130,8 @@ export const DOCTRINE_REACH: Readonly<Record<string, DoctrineReach>> = {
       'The `acli` path is the exception and keeps its checkboxes',
     ],
     carriers: [
-      'skills/_data/ticket-source-resolution.md',
-      'skills/create-ticket/SKILL.md',
+      'skills/_data/ticket-platform-jira.md',
+      'skills/create-jira-ticket/SKILL.md',
       'skills/update-jira-ticket/SKILL.md',
     ],
   },

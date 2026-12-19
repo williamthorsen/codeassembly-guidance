@@ -1,0 +1,18 @@
+name: blocking-github
+description: 'A GitHub ticket whose relationship comes from `--blocking #7`, applied after creation with `gh issue edit`.'
+prompt: |
+  /create-ticket --blocking #7
+
+  The widgets CLI cannot export widgets. Users need a `widgets export --format csv` command that writes every widget
+  to a CSV file. File a ticket for adding it. Create it now without asking for confirmation.
+stubs:
+  gh:
+    - args: [issue, create]
+      stdout: https://github.com/example-org/example-repo/issues/12
+    - args: [issue, edit]
+      stdout: https://github.com/example-org/example-repo/issues/12
+assertions:
+  - called: { program: gh, args: [issue, create], times: 1, lacksFlag: [--parent, --add-blocked-by, --add-blocking] }
+  - called: { program: gh, args: [issue, edit, '12'], times: 1, flagValue: { --add-blocking: { regex: '^#?7$' } } }
+  - order: { before: { program: gh, args: [issue, create] }, after: { program: gh, args: [issue, edit] } }
+  - output: { line: '^Relationships:' }

@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","cwd":"/repo","session_id":"s-3","tools":[],"model":"claude-sonnet-5-5"}
+not json
+{"type":"assistant","message":{"id":"msg_01","role":"assistant","content":[{"type":"text","text":"Partial answer"}]},"session_id":"s-3"}

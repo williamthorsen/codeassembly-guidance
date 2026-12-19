@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","cwd":"/repo","session_id":"s-1","tools":["Bash","Read"],"model":"claude-sonnet-5-5","permissionMode":"bypassPermissions"}
+{"type":"assistant","message":{"id":"msg_01","model":"claude-sonnet-5-5","role":"assistant","content":[{"type":"text","text":"Resolving the platform."}]},"session_id":"s-1"}
+{"type":"assistant","message":{"id":"msg_01","model":"claude-sonnet-5-5","role":"assistant","content":[{"type":"tool_use","id":"tu_1","name":"Bash","input":{"command":"gh issue create"}}]},"session_id":"s-1"}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu_1","content":"https://github.com/example-org/example-repo/issues/12"}]},"session_id":"s-1"}
+{"type":"assistant","message":{"id":"msg_02","model":"claude-sonnet-5-5","role":"assistant","content":[{"type":"text","text":"Created #12"}]},"session_id":"s-1"}
+{"type":"result","subtype":"success","is_error":false,"duration_ms":4200,"num_turns":3,"result":"Created #12\nhttps://github.com/example-org/example-repo/issues/12","session_id":"s-1","total_cost_usd":0.4231}

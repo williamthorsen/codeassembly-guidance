@@ -64,7 +64,7 @@
     "@williamthorsen/toolbelt.testing": "catalog:",
     "@williamthorsen/toolbelt.vitest": "catalog:",
     "codeassembly": "catalog:",
-    "codeassembly-agent-logic": "0.30.0",
+    "codeassembly-agent-logic": "0.30.1",
     "esbuild": "catalog:",
     "eslint": "catalog:",
     "happy-dom": "catalog:",

@@ -103,7 +103,7 @@
       "properties": {
         "jira": {
           "type": "object",
-          "description": "Jira integration configuration. Beyond `enabled`, the keys here are read by the `manage-jira-ticket` helper, which the `create-ticket` skill runs to create a Jira work item.",
+          "description": "Jira integration configuration. Beyond `enabled`, the keys here are read by the `manage-jira-ticket` helper, which the `create-jira-ticket` skill runs to create a Jira work item for `create-ticket`.",
           "properties": {
             "done_status": {
               "type": "string",
@@ -111,7 +111,7 @@
             },
             "enabled": {
               "type": "boolean",
-              "description": "Whether the integration is enabled."
+              "description": "Whether the integration is enabled. Ticket creation also needs the `atlassian` collection, which deploys `create-jira-ticket`."
             },
             "issue_types": {
               "type": "object",
@@ -126,11 +126,11 @@
             },
             "subtask_issue_type": {
               "type": "string",
-              "description": "Jira issue-type name of a work item that `create-ticket` creates under a level-0 parent, such as a `Task`, under which Jira accepts only a subtask (e.g., `Subtask`, or `Sub-task` on older sites). Overrides the `Subtask` default; the work type does not apply."
+              "description": "Jira issue-type name of a work item that `create-jira-ticket` creates for `create-ticket` under a level-0 parent, such as a `Task`, under which Jira accepts only a subtask (e.g., `Subtask`, or `Sub-task` on older sites). Overrides the `Subtask` default; the work type does not apply."
             },
             "umbrella_issue_type": {
               "type": "string",
-              "description": "Jira issue-type name of an umbrella, a work item that `create-ticket --umbrella` creates for its children to be parented to (e.g., `Epic`). Overrides the `Epic` default; the work type does not apply."
+              "description": "Jira issue-type name of an umbrella, a work item that `create-jira-ticket` creates for `create-ticket --umbrella` for its children to be parented to (e.g., `Epic`). Overrides the `Epic` default; the work type does not apply."
             }
           },
           "required": ["enabled"]

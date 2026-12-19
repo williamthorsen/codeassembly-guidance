@@ -32,6 +32,7 @@ import { makeCheckBranchCurrencySmokeTest } from '../test-utils/make-check-branc
 import { makeCheckProseSmokeTest } from '../test-utils/make-check-prose-smoke-test.ts';
 import { makeCheckPublicReferencesSmokeTest } from '../test-utils/make-check-public-references-smoke-test.ts';
 import { makeCondenseBranchSmokeTest } from '../test-utils/make-condense-branch-smoke-test.ts';
+import { makeCreateGhTicketSmokeTest } from '../test-utils/make-create-gh-ticket-smoke-test.ts';
 import { makeCurateFeedbackSmokeTest } from '../test-utils/make-curate-feedback-smoke-test.ts';
 import { makeDeriveSessionContextSmokeTest } from '../test-utils/make-derive-session-context-smoke-test.ts';
 import { makeDescribeChangeSmokeTest } from '../test-utils/make-describe-change-smoke-test.ts';
@@ -136,6 +137,7 @@ function buildSmokeTests(): Record<string, SmokeTestInvocation> {
     '../src/check-prose/cli.ts': makeCheckProseSmokeTest(),
     '../src/check-public-references/cli.ts': makeCheckPublicReferencesSmokeTest(),
     '../src/condense-branch/cli.ts': makeCondenseBranchSmokeTest(),
+    '../src/create-gh-ticket/cli.ts': makeCreateGhTicketSmokeTest(),
     '../src/curate-feedback/cli.ts': makeCurateFeedbackSmokeTest(),
     '../src/derive-session-context/cli.ts': makeDeriveSessionContextSmokeTest(),
     '../src/describe-change/cli.ts': makeDescribeChangeSmokeTest(),

@@ -1,9 +1,12 @@
 /** The Markdown of each block that a report template places. */
 import { formatFilesRead } from './attestation.ts';
+import type { FindingAcceptance } from './chain-status.ts';
 import { type Score, severityOf } from './input-schemas.ts';
 import { formatLocation, renderTable } from './markdown.ts';
 import type { ReportFinding, ReportResult } from './report.ts';
+import type { FindingOrigin, ResolvedFinding } from './report-retest.ts';
 import type { ReportBlock } from './report-template.ts';
+import type { ScoredSeverity } from './schemas.ts';
 
 /** What a block renders from: the report, and the brief's likelihood and impact definitions. */
 export interface BlockContext {
@@ -15,6 +18,12 @@ const SCORES: readonly Score[] = [1, 2, 3];
 const SCORE_NAMES: Readonly<Record<Score, string>> = { 1: 'Low', 2: 'Medium', 3: 'High' };
 
 const NONE = 'None.';
+
+/** The mark of a severity that a finding does not have, on either side of a retest's severity pair. */
+const NO_SEVERITY = '—';
+
+/** How many characters of an origin commit's SHA a location cites. */
+const ORIGIN_SHA_LENGTH = 12;
 
 /** The renderer of each block, which takes whether the template asks for its condensed form. */
 const BLOCK_RENDERERS: Readonly<Record<ReportBlock, (context: BlockContext, condensed: boolean) => string>> = {
@@ -45,14 +54,42 @@ function endSentence(text: string): string {
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
-/** Formats a finding's category as `{label} {entry}: {name}`. */
-function formatCategory(finding: ReportFinding): string {
-  return `${finding.label} ${finding.entry}: ${finding.entryName}`;
+/**
+ * Formats the client's acceptance of a finding's risk: the severity accepted, who decided, and when. A stale one also
+ * states the finding's current severity.
+ */
+function formatAcceptance(acceptance: FindingAcceptance, finding: ReportFinding): string {
+  const decision = `accepted at ${acceptance.severity} by ${acceptance.decidedBy} on ${acceptance.decidedOn}`;
+  return acceptance.state === 'held' ? decision : `${decision}; stale, because the finding is now ${finding.severity}`;
+}
+
+/** Formats a finding's category as `{label} {entry}: {name}`, without the name when the finding has none. */
+function formatCategory({ label, entry, entryName }: Pick<ReportFinding, 'entry' | 'entryName' | 'label'>): string {
+  return entryName === '' ? `${label} ${entry}` : `${label} ${entry}: ${entryName}`;
+}
+
+/**
+ * Formats a finding's location as a code span: its current one, or, for a finding that was not retested, the one at
+ * its origin commit, with that commit's short SHA.
+ */
+function formatCurrentOrOrigin(finding: ReportFinding): string {
+  if (finding.followUp?.status === 'not-retested') return formatOrigin(finding.followUp.origin);
+  return `\`${formatLocation(finding.file, finding.startLine, finding.endLine)}\``;
+}
+
+/** Formats a finding's entry as `{entry} {name}`, without the name when the finding has none. */
+function formatEntry({ entry, entryName }: Pick<ReportFinding, 'entry' | 'entryName'>): string {
+  return entryName === '' ? entry : `${entry} ${entryName}`;
 }
 
 /** Formats a finding's heading, which the condensed entries name as the place of the full entry. */
-function formatFindingHeading(finding: ReportFinding): string {
-  return `${finding.id}: ${finding.entry} ${finding.entryName}`;
+function formatFindingHeading(finding: Pick<ReportFinding, 'entry' | 'entryName' | 'id'>): string {
+  return `${finding.id}: ${formatEntry(finding)}`;
+}
+
+/** Formats where a finding was first reported, as its location and the short SHA of its origin commit. */
+function formatOrigin({ commit, file, startLine, endLine }: FindingOrigin): string {
+  return `\`${formatLocation(file, startLine, endLine)}\` at \`${commit.slice(0, ORIGIN_SHA_LENGTH)}\``;
 }
 
 /** Formats paths as a comma-separated list of code spans, or `none`. */
@@ -60,9 +97,29 @@ function formatPaths(values: readonly string[]): string {
   return values.map((value) => `\`${value}\``).join(', ') || 'none';
 }
 
+/** Formats the status of a finding that a run resolved, naming a duplicate's target. */
+function formatResolvedStatus({ status, duplicateOf }: ResolvedFinding): string {
+  if (status === 'duplicate-of') return `duplicate of ${duplicateOf ?? 'another finding'}`;
+  return status === 'false-positive' ? 'false positive' : 'fixed';
+}
+
 /** Formats a severity as `{severity} (L{l}×I{i})`, without its condition, which an open question states. */
-function formatScoredSeverity({ severity, likelihood, impact }: ReportFinding): string {
+function formatScoredSeverity({
+  severity,
+  likelihood,
+  impact,
+}: Pick<ScoredSeverity, 'impact' | 'likelihood' | 'severity'>): string {
   return `${severity} (L${likelihood}×I${impact})`;
+}
+
+/**
+ * Formats a retest's severity as `{earlier} → {current}`, with a dash for a side that the finding does not have, and
+ * as one dash when it has neither.
+ */
+function formatSeverityPair(earlier: ScoredSeverity | null, current: ScoredSeverity | ReportFinding | null): string {
+  if (earlier === null && current === null) return NO_SEVERITY;
+  const [from, to] = [earlier, current].map((side) => (side === null ? NO_SEVERITY : formatScoredSeverity(side)));
+  return `${from} → ${to}`;
 }
 
 /** Lists the distinct values of one field of a finding's sources: one paragraph, or one item per source. */
@@ -70,6 +127,66 @@ function formatSourceField(finding: ReportFinding, field: 'attackPath' | 'fix'):
   const distinct = [...new Set(finding.sources.map((source) => source[field]))];
   if (distinct.length === 1) return distinct[0] ?? '';
   return finding.sources.map((source) => `- ${source.reference}: ${source[field]}`).join('\n');
+}
+
+/**
+ * Formats the status of a finding that counts as current risk, marking a regression; undefined in a first review. A
+ * finding whose risk the client accepted at its current severity is `risk accepted`, and one whose severity has
+ * changed since keeps its status, marked as a stale acceptance.
+ */
+function formatStatus({ followUp }: ReportFinding): string | undefined {
+  if (followUp === null) return undefined;
+  const retested = followUp.status !== 'not-retested';
+  if (followUp.acceptance?.state === 'held') return retested ? 'risk accepted' : 'risk accepted (not retested)';
+  const regression = followUp.regressed ? ' (regression)' : '';
+  const status = retested ? `open${regression}` : 'not retested';
+  return followUp.acceptance === null ? status : `${status}, risk acceptance stale`;
+}
+
+/**
+ * Renders a finding's full entry. In a retest, the entry states the finding's status and its earlier and current
+ * severity; a finding that no lens observed again says so and gives its location at its origin commit, and a finding
+ * not retested gives that location and the reviewer's reason in place of a current location.
+ */
+function renderFullFinding(finding: ReportFinding): string {
+  const { followUp } = finding;
+  const location = `\`${formatLocation(finding.file, finding.startLine, finding.endLine)}\``;
+  const retested = followUp?.status !== 'not-retested';
+  const facts = [
+    `- **Category**: ${formatCategory(finding)}`,
+    ...(followUp === null
+      ? [`- **Severity**: ${finding.severity}, likelihood ${finding.likelihood} × impact ${finding.impact}`]
+      : [
+          `- **Status**: ${formatStatus(finding)}`,
+          ...(followUp.acceptance === null
+            ? []
+            : [`- **Risk acceptance**: ${formatAcceptance(followUp.acceptance, finding)}`]),
+          `- **Severity**: ${formatSeverityPair(followUp.earlierSeverity, finding)}`,
+        ]),
+    ...(retested ? [`- **Location**: ${location}`] : []),
+    ...(followUp !== null && !followUp.observedByLens
+      ? [`- **Location at its origin commit**: ${formatOrigin(followUp.origin)}`]
+      : []),
+    ...(finding.questions.length > 0 ? [`- **Depends on**: ${finding.questions.join(', ')}`] : []),
+  ];
+  const unobserved =
+    followUp === null || followUp.observedByLens
+      ? []
+      : [
+          retested
+            ? '**Not observed again**: No lens reported this flaw in this retest. The reviewer confirmed it against the current code.'
+            : `**Not retested**: ${endSentence(followUp.reason ?? 'not recorded')} The description, the attack path, and the fix are those of the origin commit.`,
+        ];
+  return [
+    `### ${formatFindingHeading(finding)}`,
+    facts.join('\n'),
+    ...unobserved,
+    `**Description**: ${finding.flaw}`,
+    `**Attack path**:\n\n${formatSourceField(finding, 'attackPath')}`,
+    `**Fix**:\n\n${formatSourceField(finding, 'fix')}`,
+    ...(finding.closedTraces.length > 0 ? [`**Traces closed in review**:\n\n${renderList(finding.closedTraces)}`] : []),
+    `**References**:\n\n${renderList(finding.references)}`,
+  ].join('\n\n');
 }
 
 /** Renders limits as a table of subject, reason, and engagement term; condensed, as one line each. */
@@ -98,6 +215,21 @@ function renderList(items: readonly string[], ordered = false): string {
   return items.map((item, index) => `${ordered ? `${index + 1}.` : '-'} ${item}`).join('\n');
 }
 
+/** Renders the entry of a finding that this run resolved: its status, its earlier severity, and the reason. */
+function renderResolvedFinding(finding: ResolvedFinding): string {
+  return [
+    `### ${formatFindingHeading(finding)}`,
+    [
+      `- **Category**: ${formatCategory(finding)}`,
+      `- **Status**: ${formatResolvedStatus(finding)}`,
+      `- **Severity**: ${formatSeverityPair(finding.earlierSeverity, null)}`,
+      `- **Location at its origin commit**: ${formatOrigin(finding.origin)}`,
+    ].join('\n'),
+    `**Description**: ${finding.flaw}`,
+    `**Reviewer's reason**: ${finding.reason}`,
+  ].join('\n\n');
+}
+
 /** Renders a table, or `None.` when it has no rows. */
 function renderTableOrNone(header: readonly string[], rows: ReadonlyArray<readonly string[]>): string {
   return rows.length === 0 ? NONE : renderTable(header, rows);
@@ -114,40 +246,31 @@ function renderCoverageGroups({ report }: BlockContext): string {
 
 /**
  * Each final finding in full, under a heading of its own; or, condensed, one item per finding that names its full
- * entry for the attack path, the references, and the open questions.
+ * entry for the attack path, the references, and the open questions. In a retest, each finding also states its status
+ * and its earlier and current severity, and each finding that this run resolved follows, with the reviewer's reason.
  */
 function renderDetailedFindings({ report }: BlockContext, condensed: boolean): string {
-  if (report.findings.length === 0) return NONE;
+  const resolved = report.resolved.filter(({ setByThisRun }) => setByThisRun);
+  if (report.findings.length === 0 && resolved.length === 0) return NONE;
   if (condensed) {
-    return report.findings
-      .map((finding) => {
+    return [
+      ...report.findings.map((finding) => {
         const fix = [...new Set(finding.sources.map(({ fix: text }) => text))].join(' ');
-        const location = formatLocation(finding.file, finding.startLine, finding.endLine);
-        return `- **${finding.id}** ${finding.entry} ${finding.entryName}, ${formatScoredSeverity(finding)}, \`${location}\`: ${endSentence(finding.flaw)} **Fix**: ${endSentence(fix)} The attack path, the references, and the open questions are under "${formatFindingHeading(finding)}".`;
-      })
-      .join('\n');
+        const location = formatCurrentOrOrigin(finding);
+        const status = formatStatus(finding);
+        const severity =
+          finding.followUp === null
+            ? formatScoredSeverity(finding)
+            : `${status}, ${formatSeverityPair(finding.followUp.earlierSeverity, finding)}`;
+        return `- **${finding.id}** ${formatEntry(finding)}, ${severity}, ${location}: ${endSentence(finding.flaw)} **Fix**: ${endSentence(fix)} The attack path, the references, and the open questions are under "${formatFindingHeading(finding)}".`;
+      }),
+      ...resolved.map(
+        (finding) =>
+          `- **${finding.id}** ${formatEntry(finding)}, ${formatResolvedStatus(finding)}, ${formatSeverityPair(finding.earlierSeverity, null)}: ${endSentence(finding.reason)}`,
+      ),
+    ].join('\n');
   }
-  return report.findings
-    .map((finding) => {
-      const facts = [
-        `- **Category**: ${formatCategory(finding)}`,
-        `- **Severity**: ${finding.severity}, likelihood ${finding.likelihood} × impact ${finding.impact}`,
-        `- **Location**: \`${formatLocation(finding.file, finding.startLine, finding.endLine)}\``,
-        ...(finding.questions.length > 0 ? [`- **Depends on**: ${finding.questions.join(', ')}`] : []),
-      ];
-      return [
-        `### ${formatFindingHeading(finding)}`,
-        facts.join('\n'),
-        `**Description**: ${finding.flaw}`,
-        `**Attack path**:\n\n${formatSourceField(finding, 'attackPath')}`,
-        `**Fix**:\n\n${formatSourceField(finding, 'fix')}`,
-        ...(finding.closedTraces.length > 0
-          ? [`**Traces closed in review**:\n\n${renderList(finding.closedTraces)}`]
-          : []),
-        `**References**:\n\n${renderList(finding.references)}`,
-      ].join('\n\n');
-    })
-    .join('\n\n');
+  return [...report.findings.map(renderFullFinding), ...resolved.map(renderResolvedFinding)].join('\n\n');
 }
 
 /** Each dismissed scanner lead, with why it was dismissed and its disposition. */
@@ -224,7 +347,9 @@ function renderLimitations({ report }: BlockContext, condensed: boolean): string
   ].join('\n\n');
 }
 
-/** The findings rejected in review, and each sensitive-code row with the files that the reviewer read. */
+/**
+ * The findings rejected in review, and each sensitive-code row with the files that the reviewer read.
+ */
 function renderOtherRows({ report }: BlockContext): string {
   const rejected = report.others
     .filter(({ type }) => type === 'finding')
@@ -316,18 +441,46 @@ function renderSeverityScale({ severityDefinitions }: BlockContext, condensed: b
   return condensed ? grid : `Severity is likelihood multiplied by impact.\n\n${grid}\n\n${severityDefinitions}`;
 }
 
-/** One table of the final findings, in the report's order, with the open questions on which each depends. */
+/**
+ * One table of the final findings, in the report's order, with the open questions on which each depends. In a retest,
+ * the table also states each finding's status and its earlier and current severity, and lists every resolved finding
+ * of the chain after the findings that count as current risk. A resolved finding, and one that was not retested, gives
+ * its location at its origin commit, with that commit's short SHA.
+ */
 function renderSummaryOfFindings({ report }: BlockContext): string {
   const hasQuestions = report.findings.some(({ questions }) => questions.length > 0);
+  const isRetest = report.resolved.length > 0 || report.findings.some(({ followUp }) => followUp !== null);
   return renderTableOrNone(
-    ['Item', 'Category', 'Severity', 'Location', ...(hasQuestions ? ['Open questions'] : [])],
-    report.findings.map((finding) => [
-      finding.id,
-      formatCategory(finding),
-      formatScoredSeverity(finding),
-      formatLocation(finding.file, finding.startLine, finding.endLine),
-      ...(hasQuestions ? [finding.questions.join(', ') || '—'] : []),
-    ]),
+    [
+      'Item',
+      'Category',
+      ...(isRetest ? ['Status'] : []),
+      'Severity',
+      'Location',
+      ...(hasQuestions ? ['Open questions'] : []),
+    ],
+    [
+      ...report.findings.map((finding) => [
+        finding.id,
+        formatCategory(finding),
+        ...(isRetest ? [formatStatus(finding) ?? '—'] : []),
+        finding.followUp === null
+          ? formatScoredSeverity(finding)
+          : formatSeverityPair(finding.followUp.earlierSeverity, finding),
+        finding.followUp?.status === 'not-retested'
+          ? formatOrigin(finding.followUp.origin)
+          : formatLocation(finding.file, finding.startLine, finding.endLine),
+        ...(hasQuestions ? [finding.questions.join(', ') || '—'] : []),
+      ]),
+      ...report.resolved.map((finding) => [
+        finding.id,
+        formatCategory(finding),
+        formatResolvedStatus(finding),
+        formatSeverityPair(finding.earlierSeverity, null),
+        formatOrigin(finding.origin),
+        ...(hasQuestions ? ['—'] : []),
+      ]),
+    ],
   );
 }
 

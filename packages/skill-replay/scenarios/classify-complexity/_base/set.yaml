@@ -1,0 +1,10 @@
+# The classify-complexity scenarios, which exercise ticket resolution: The skill resolves the ticket that its branch
+# encodes, then only reads. Each scenario's own stub rules match before these.
+skill: classify-complexity
+stubs:
+  gh:
+    - args: [repo, view]
+      stdout: example-org/example-repo
+    - args: [--version]
+      stdout: |
+        gh version 2.106.0 (2026-11-25)

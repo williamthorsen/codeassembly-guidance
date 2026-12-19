@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "set": "create-ticket",
+  "adapter": "claude-code",
+  "harnessVersion": "2.1.352",
+  "ref": "main",
+  "sha": "7d91cfae0baeb93bf7755a5461b6b292affa6aaf",
+  "models": ["claude-fable-5-2"],
+  "costUsd": 33.5282,
+  "startedAt": "2026-12-19T08:10:46.831Z",
+  "scenarios": [
+    {
+      "name": "blocked-by-github",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "blocking-github",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "default-branch-github",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "jira-blocked-by",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "jira-blocking",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "jira-parent",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "jira-plain",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "jira-skipped-parent",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "jira-subtask",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "jira-wrong-site",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "labels-github",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "no-remote",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "parent-github",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "plain-github",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "plan-comment-github",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "repo-github",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    },
+    {
+      "name": "umbrella-github",
+      "trials": 3,
+      "passed": 3,
+      "failures": []
+    }
+  ]
+}

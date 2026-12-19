@@ -6,6 +6,7 @@ import { readRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildLensReport } from '../test-utils/build-lens-report.ts';
 import { buildRun } from '../test-utils/build-run.ts';
+import { BRIEF_FILE } from '../test-utils/library-content.ts';
 
 const CONTEXT = buildContext('/nowhere');
 const RISK_BASED = ['--depth', 'risk-based', '--reason', 'The agreement asks for a best-effort review.'];
@@ -77,7 +78,7 @@ describe('reading-depth', () => {
   it('refuses a run that has merged', () => {
     const runDir = buildUnreadRun();
     runCli(['reading-depth', '--run-dir', runDir, ...RISK_BASED, ...REVIEWER], CONTEXT);
-    runCli(['merge', '--run-dir', runDir], CONTEXT);
+    runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir], CONTEXT);
 
     expect(
       runCli(['reading-depth', '--run-dir', runDir, '--depth', 'full', '--reason', 'x', ...REVIEWER], CONTEXT),

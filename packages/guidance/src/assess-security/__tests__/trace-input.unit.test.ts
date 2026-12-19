@@ -11,6 +11,7 @@ import { TraceInputSchema } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFinding, buildFlow, buildLensReport, SUPPLEMENTARY_LENS } from '../test-utils/build-lens-report.ts';
 import { buildRun } from '../test-utils/build-run.ts';
+import { BRIEF_FILE } from '../test-utils/library-content.ts';
 
 const FILES = {
   'app/queue.ts': 'export {};\n',
@@ -125,7 +126,9 @@ describe('trace-input', () => {
 
   it('refuses a run that has merged', () => {
     const runDir = buildRun({ files: FILES, reports: { a: buildLensReport({ filesRead: Object.keys(FILES) }) } });
-    expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({ ok: true });
+    expect(runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
+      ok: true,
+    });
 
     expect(runCli(['trace-input', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
       ok: false,

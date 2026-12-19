@@ -1,6 +1,8 @@
 /** The stage 5 review queue: its rows, one type per human-review trigger. */
+import type { ChainRun } from './chain-status.ts';
 import { checkChallengeCoverage } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
+import { buildFollowUpRows } from './follow-up-rows.ts';
 import {
   type ChallengeItem,
   type Guide,
@@ -12,6 +14,7 @@ import {
   severityOf,
 } from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
+import { listSealGaps } from './records.ts';
 import type {
   CoverageRecord,
   ExportRecord,
@@ -44,17 +47,31 @@ export interface QueueInputs {
   challenges: readonly ChallengeItem[] | undefined;
   /** Each sensitive file's reading guide once the run has reached the reading-guide step, and undefined before it. */
   guides: ReadonlyMap<string, Guide> | undefined;
+  /** In a retest, each item's earlier findings, as `match` linked or carried them, by item ID. */
+  matches: ReadonlyMap<string, EarlierMatch[]>;
+  /** The chain whose head is the run, in a run that writes records, and undefined in one that does not. */
+  chain: readonly ChainRun[] | undefined;
 }
 
+/** An earlier finding that `match` linked to a finding row's item or carried into it. */
+export type EarlierMatch = Extract<QueueRow, { type: 'finding' }>['earlier'][number];
+
 /**
- * Builds the queue: every merged item, with its challenge and whether it needs a ruling, every dismissed scanner
- * result, every untraced flow, each `--sensitive` path with each of its files' reading guide, and, in a run that
- * queues unread files, each group of them, with the run's recommendation for each row, or its reading note for a
- * sensitive-code row.
+ * Builds the queue: every merged item, with its challenge, whether it needs a ruling, and in a retest its earlier
+ * findings, in a retest each earlier finding that the reviewer follows up, every dismissed scanner result, every
+ * untraced flow, each `--sensitive` path with each of its files' reading guide, and, in a run that queues unread
+ * files, each group of them, with the run's recommendation for each row, or its reading note for a sensitive-code
+ * row. Once the run's records contain a ruling or a follow-up, it lists what the run lacks before its seal.
  */
 export function buildQueue(inputs: QueueInputs): QueueFile {
+  const findingRows = buildFindingRows(inputs.merged, inputs.refutation, inputs.matches);
+  const entries = inputs.recommendations?.items ?? [];
+  const recommendationOf = new Map(entries.map(({ row, ...entry }) => [row, entry]));
   const rows: QueueRow[] = [
-    ...buildFindingRows(inputs.merged, inputs.refutation),
+    ...findingRows,
+    ...(inputs.chain === undefined
+      ? []
+      : buildFollowUpRows({ chain: inputs.chain, items: inputs.merged.items, recommendationOf })),
     ...inputs.results
       .filter((result) => result.disposition === 'dismissed')
       .map((result): QueueRow => ({
@@ -79,12 +96,10 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
       ? buildCoverageRows(inputs.coverage, inputs.unreadReasons)
       : []),
   ];
-  const entries = inputs.recommendations?.items ?? [];
   checkEntries(entries, rows, 'recommendations.json');
   const notes = inputs.recommendations?.reading ?? [];
   checkReadingRows(notes, rows);
   const challengeOf = readChallenges(inputs.challenges, rows);
-  const recommendationOf = new Map(entries.map(({ row, ...entry }) => [row, entry]));
   const noteOf = new Map(notes.map(({ row, note }) => [row, note]));
   return {
     commit: inputs.exported.commit,
@@ -96,23 +111,29 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
         const byFile = row.byFile?.map((entry) => ({ ...entry, guide: inputs.guides?.get(entry.file) ?? null }));
         return { ...row, byFile, reading: noteOf.get(row.id) ?? null };
       }
+      if (row.type === 'follow-up') return row;
       const recommendation = recommendationOf.get(row.id) ?? null;
       if (row.type !== 'finding') return { ...row, recommendation };
       const challenge = challengeOf?.get(row.id) ?? null;
       return { ...row, recommendation, challenge, ruling: decideRuling(row.item, recommendation, challenge) };
     }),
+    ...(inputs.chain !== undefined && { gaps: listDraftGaps(inputs.chain) }),
   };
 }
 
 /**
- * Refuses an entry for a row that the queue does not contain, `changed` on a row that is not a finding, and `confirmed`
- * on a finding whose item has more than one lens severity, which would leave the confirmed severity ambiguous.
+ * Refuses an entry for a row that the queue does not contain or for a follow-up row, `changed` on a row that is not a
+ * finding, and `confirmed` on a finding whose item has more than one lens severity, which would leave the confirmed
+ * severity ambiguous.
  */
 export function checkEntries(entries: readonly QueueEntry[], rows: readonly QueueRow[], file: string): void {
   const rowOf = new Map(rows.map((row) => [row.id, row]));
   for (const entry of entries) {
     const row = rowOf.get(entry.row);
     if (row === undefined) throw new CommandError('invalid-input', `${file}: the queue has no row ${entry.row}`);
+    if (row.type === 'follow-up') {
+      throw new CommandError('invalid-input', `${file}: ${entry.row} is a follow-up row, which takes a follow-up`);
+    }
     if (entry.disposition === 'changed' && row.type !== 'finding') {
       throw new CommandError('invalid-input', `${file}: ${entry.row} is not a finding, so it cannot be changed`);
     }
@@ -193,8 +214,15 @@ function buildCoverageRows(coverage: CoverageRecord, unreadReasons: ReadonlyMap<
   }));
 }
 
-/** Builds a finding row per merged item, each with the refuter's verdict; the refutation must cover each item once. */
-function buildFindingRows(merged: MergedFile, refutation: Refutation): QueueRow[] {
+/**
+ * Builds a finding row per merged item, each with the refuter's verdict and its earlier findings; the refutation must
+ * cover each item once.
+ */
+function buildFindingRows(
+  merged: MergedFile,
+  refutation: Refutation,
+  matches: ReadonlyMap<string, EarlierMatch[]>,
+): QueueRow[] {
   const verdictOf = new Map<string, Refutation['items'][number]>();
   const ids = new Set(merged.items.map((item) => item.id));
   for (const verdict of refutation.items) {
@@ -223,6 +251,7 @@ function buildFindingRows(merged: MergedFile, refutation: Refutation): QueueRow[
         severity: { likelihood, impact, severity: severityOf(likelihood, impact), condition },
       },
       recommendation: null,
+      earlier: matches.get(item.id) ?? [],
     };
     return [row];
   });
@@ -260,6 +289,13 @@ function checkReadingRows(notes: readonly ReadingNote[], rows: readonly QueueRow
   for (const { row } of notes) {
     if (!ids.has(row)) throw new CommandError('invalid-input', `recommendations.json: the queue has no row ${row}`);
   }
+}
+
+/** Returns what the chain's head lacks before its seal, or null while its records contain no ruling or follow-up. */
+function listDraftGaps(chain: readonly ChainRun[]): QueueFile['gaps'] {
+  const head = chain.at(-1);
+  if (head === undefined || (head.index.rulings.size === 0 && head.index.followUps.size === 0)) return null;
+  return listSealGaps(chain);
 }
 
 /** Pads a row number to two digits. */

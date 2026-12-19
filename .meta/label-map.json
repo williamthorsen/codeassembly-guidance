@@ -19,6 +19,7 @@
   },
   "scopes": {
     "guidance": "scope:guidance",
-    "root": "scope:root"
+    "root": "scope:root",
+    "skill-replay": "scope:skill-replay"
   }
 }

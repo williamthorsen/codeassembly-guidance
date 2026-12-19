@@ -4,15 +4,20 @@ import { z } from 'zod';
 import {
   ChallengeItemSchema,
   CONFIDENCES,
+  FOLLOW_UP_OUTCOMES,
   GuideSchema,
   QueueEntrySchema,
   RowIdSchema,
   ScoreSchema,
   SEVERITIES,
 } from './input-schemas.ts';
+import { FindingIdSchema, ObservationEvidenceSchema, ObservationIdSchema } from './records-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 13;
+export const BRIEF_VERSION = 20;
+
+/** The first brief version whose runs record their manifest and observations in `records.jsonl`. */
+export const RECORDS_BRIEF_VERSION = 15;
 
 /** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */
 const BriefVersionSchema = z.union([
@@ -27,6 +32,12 @@ const BriefVersionSchema = z.union([
   z.literal(10),
   z.literal(11),
   z.literal(12),
+  z.literal(13),
+  z.literal(14),
+  z.literal(15),
+  z.literal(16),
+  z.literal(17),
+  z.literal(18),
   z.literal(BRIEF_VERSION),
 ]);
 
@@ -100,16 +111,6 @@ export const ReadingDepthRecordSchema = z.strictObject({
   reviewer: z.string().min(1),
 });
 
-/**
- * The run record's earlier-run section: the finished run whose findings a retest follows up, with the IDs of its final
- * findings and the highest number among its merged items.
- */
-export const EarlierRunRecordSchema = z.strictObject({
-  runDir: z.string().min(1),
-  findings: z.array(RowIdSchema),
-  lastNumber: CountSchema,
-});
-
 /** The run record's coverage section: the last coverage computed over the lens reports. */
 export const CoverageRecordSchema = z.strictObject({
   reports: z.array(z.string().min(1)),
@@ -122,25 +123,24 @@ export const CoverageRecordSchema = z.strictObject({
 const MergeDecisionsSchema = z.strictObject({
   join: z.array(z.array(z.string().min(1))),
   keepApart: z.array(z.array(z.string().min(1))),
-  carry: z
-    .array(z.strictObject({ id: RowIdSchema, reference: z.string().min(1) }))
-    .optional()
-    .describe("Each earlier ID that a retest's item carries; absent from a run merged by an earlier helper."),
 });
 
-/** One item of `merged.json`: the findings, from any lens or batch, that report one flaw at one location. */
-export const MergedItemSchema = z.strictObject({
+/**
+ * One item of `merged.json`: the findings, from any lens or batch, that report one flaw at one location, or the
+ * observation that `match` carries from an earlier finding that no lens reported.
+ */
+export const MergedItemObjectSchema = z.strictObject({
   id: z.string().regex(/^M\d{2,}$/),
   label: z.string().min(1),
   labels: z.array(z.string().min(1)),
-  sources: z.array(z.string().min(1)).min(1),
+  sources: z.array(z.string().min(1)).describe('Each lens finding of the item; empty for a carried item.'),
   severities: z.array(
     z.strictObject({
       likelihood: ScoreSchema,
       impact: ScoreSchema,
       severity: z.enum(SEVERITIES),
       condition: z.string().min(1).nullable(),
-      sources: z.array(z.string().min(1)).min(1),
+      sources: z.array(z.string().min(1)).describe('The lens findings that score the item so; empty when carried.'),
     }),
   ),
   file: z.string().min(1),
@@ -169,6 +169,23 @@ export const MergedItemSchema = z.strictObject({
     .describe(
       'The untraced flows on which the item depended and that a closing read closed, each with the scores that the read replaced; absent when none did.',
     ),
+  carried: z
+    .strictObject({
+      finding: z.string().regex(/^M\d{2,}$/),
+      lens: z.string().min(1).describe("The lens file, relative to the brief's directory, as a lens report names it."),
+      entry: z.string().min(1),
+      attackPath: z.string().min(1),
+      fix: z.string().min(1),
+    })
+    .optional()
+    .describe('The earlier finding that `match` carried into the item, with its evidence; absent from a lens item.'),
+});
+
+export const MergedItemSchema = MergedItemObjectSchema.superRefine((item, context) => {
+  const hasSources = item.sources.length > 0 && item.severities.every(({ sources }) => sources.length > 0);
+  if ((item.carried === undefined) !== hasSources) {
+    context.addIssue({ code: 'custom', path: ['sources'], message: 'only a carried item has no sources' });
+  }
 });
 
 /** One flow that a lens could not trace to its end, numbered across every report. */
@@ -186,6 +203,41 @@ export const UntracedFlowSchema = z.strictObject({
     .describe('A closing read that did not close the flow, with what it found; absent when none was attempted.'),
 });
 
+/** The file that the match agent writes, which links merged items to earlier findings and carries the rest. */
+export const MatchFileSchema = z.strictObject({
+  links: z.array(
+    z.strictObject({
+      item: z.string().regex(/^M\d{2,}$/),
+      finding: z.string().regex(/^M\d{2,}$/),
+      reason: z.string().trim().min(1),
+    }),
+  ),
+  carried: z.array(
+    z
+      .strictObject({
+        finding: z.string().regex(/^M\d{2,}$/),
+        label: z.string().min(1),
+        lens: z.string().min(1),
+        entry: z.string().min(1),
+        file: z.string().min(1),
+        startLine: z.number().int().positive(),
+        endLine: z.number().int().positive().nullable(),
+        flaw: z.string().min(1),
+        attackPath: z.string().min(1),
+        fix: z.string().min(1),
+        likelihood: ScoreSchema,
+        impact: ScoreSchema,
+        condition: z.string().min(1).nullable(),
+        reason: z.string().trim().min(1),
+      })
+      .refine(({ startLine, endLine }) => endLine === null || endLine >= startLine, {
+        path: ['endLine'],
+        message: 'is below startLine',
+      }),
+  ),
+  outside: z.array(z.strictObject({ finding: z.string().regex(/^M\d{2,}$/), reason: z.string().trim().min(1) })),
+});
+
 /** The file that `merge` writes, `merged.json` in the run directory. */
 export const MergedFileSchema = z.strictObject({
   items: z.array(MergedItemSchema),
@@ -200,7 +252,23 @@ export const MergeRecordSchema = z.strictObject({
   decisions: MergeDecisionsSchema,
 });
 
-export const QUEUE_ROW_TYPES = ['finding', 'dismissed-lead', 'untraced-flow', 'sensitive-code', 'coverage'] as const;
+/** The run record's match section: the match file that `match` recorded, with its counts. */
+export const MatchRecordSchema = z.strictObject({
+  output: z.string().min(1),
+  counts: z.strictObject({ links: CountSchema, carried: CountSchema, outside: CountSchema }),
+});
+
+export const QUEUE_ROW_TYPES = [
+  'finding',
+  'follow-up',
+  'dismissed-lead',
+  'untraced-flow',
+  'sensitive-code',
+  'coverage',
+] as const;
+
+/** How a follow-up row's earlier finding reaches this run: linked or carried into a finding row, or outside the export. */
+export const FOLLOW_UP_LINK_KINDS = ['link', 'carried', 'outside-export'] as const;
 
 /** A severity on the brief's scale, with the condition on which it depends. */
 export const ScoredSeveritySchema = z.strictObject({
@@ -244,6 +312,70 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
       .strictObject({ needed: z.boolean(), reasons: z.array(z.enum(RULING_REASONS)) })
       .optional()
       .describe('Whether the finding needs a ruling and why; absent from an earlier queue.'),
+    earlier: z
+      .array(
+        z.strictObject({
+          finding: z.string().regex(/^M\d{2,}$/),
+          kind: z.enum(['link', 'carried']),
+          status: z.enum(FOLLOW_UP_OUTCOMES).describe("The finding's status before this run."),
+        }),
+      )
+      .describe('Each earlier finding that `match` linked to the item or carried into it; empty when there is none.'),
+  }),
+  z.strictObject({
+    type: z.literal('follow-up'),
+    id: FindingIdSchema.describe("The earlier finding's ID."),
+    status: z.enum(FOLLOW_UP_OUTCOMES).describe("The finding's status before this run."),
+    severity: ScoredSeveritySchema.nullable().describe("The finding's severity before this run."),
+    originCommit: z.string().min(1).describe('The commit of the run that minted the finding.'),
+    evidence: ObservationEvidenceSchema.describe("The finding's evidence, from the seal that minted it."),
+    required: z
+      .boolean()
+      .describe('Whether the seal needs a follow-up: true for an unresolved finding, false for a linked resolved one.'),
+    link: z
+      .strictObject({
+        kind: z.enum(FOLLOW_UP_LINK_KINDS),
+        row: RowIdSchema.nullable().describe(
+          'The finding row whose observation reports the flaw; null outside the export.',
+        ),
+        reason: z.string().min(1).nullable().describe("The match's reason; null for a carried observation."),
+        decision: z
+          .enum(['confirmed', 'rejected'])
+          .nullable()
+          .describe("The linked observation's ruling, or before one its recommendation; null without either."),
+        source: z.enum(['ruling', 'recommendation']).nullable().describe('Where `decision` comes from.'),
+      })
+      .nullable()
+      .describe('How `match` recorded the finding in this run; null when it did not.'),
+    allowed: z
+      .array(
+        z.strictObject({
+          outcome: z.enum(FOLLOW_UP_OUTCOMES),
+          condition: z
+            .string()
+            .min(1)
+            .nullable()
+            .describe(
+              'When the outcome applies, as a clause such as `when M06 is confirmed`; null when it always does.',
+            ),
+        }),
+      )
+      .describe('The outcomes that the evidence allows.'),
+    prefill: z
+      .strictObject({ outcome: z.enum(FOLLOW_UP_OUTCOMES), reason: z.string().min(1) })
+      .nullable()
+      .describe('The outcome that "as recommended" accepts, or null when only the reviewer can tell.'),
+    followUp: z
+      .strictObject({
+        outcome: z.enum(FOLLOW_UP_OUTCOMES),
+        observation: ObservationIdSchema.nullable(),
+        duplicateOf: FindingIdSchema.nullable(),
+        reason: z.string().min(1),
+        reviewer: z.string().min(1),
+      })
+      .nullable()
+      .describe("The follow-up in force in this run's records, or null."),
+    recommendation: z.null(),
   }),
   z.strictObject({
     type: z.literal('dismissed-lead'),
@@ -310,6 +442,17 @@ export const QueueFileSchema = z.strictObject({
   purpose: z.enum(PURPOSES),
   readingDepth: ReadingDepthRecordSchema.omit({ reviewer: true }).optional(),
   rows: z.array(QueueRowSchema),
+  gaps: z
+    .strictObject({
+      unruled: z.array(ObservationIdSchema),
+      contradicting: z.array(FindingIdSchema),
+      missing: z.array(FindingIdSchema),
+    })
+    .nullable()
+    .optional()
+    .describe(
+      'What the run lacks before its seal, once its records contain a ruling or a follow-up; null before, absent from an earlier queue.',
+    ),
 });
 
 /**
@@ -384,7 +527,11 @@ export const QueueRecordSchema = z.strictObject({
   sensitive: z.array(z.string().min(1)),
   unreadReasons: z.record(z.string().min(1), z.string().min(1)),
   recommendations: z.string().min(1).nullable(),
-  counts: z.strictObject({ rowsByType: z.record(z.enum(QUEUE_ROW_TYPES), CountSchema) }),
+  counts: z.strictObject({
+    rowsByType: z
+      .partialRecord(z.enum(QUEUE_ROW_TYPES), CountSchema)
+      .describe('The rows of each type; a record of an earlier helper lacks the types that it did not queue.'),
+  }),
 });
 
 /** A reviewer's disposition of one queue row, as `report` resolves and records it. */
@@ -440,10 +587,11 @@ export const RunRecordSchema = z.looseObject({
   revealFlagged: z.boolean().optional(),
   baseline: z.strictObject({ tools: z.array(ToolRecordSchema) }).optional(),
   readingDepth: ReadingDepthRecordSchema.optional(),
-  earlierRun: EarlierRunRecordSchema.optional(),
   coverage: CoverageRecordSchema.optional(),
   traceInput: TraceInputRecordSchema.optional(),
   merge: MergeRecordSchema.optional(),
+  matchInput: z.strictObject({ output: z.string().min(1) }).optional(),
+  match: MatchRecordSchema.optional(),
   refuterInput: z.strictObject({ output: z.string().min(1) }).optional(),
   challengeInput: ChallengeInputRecordSchema.optional(),
   readingGuideInput: ReadingGuideInputRecordSchema.optional(),
@@ -457,8 +605,11 @@ export type ChallengeInputRecord = z.infer<typeof ChallengeInputRecordSchema>;
 export type CoverageExclusion = (typeof COVERAGE_EXCLUSIONS)[number];
 export type CoverageRecord = z.infer<typeof CoverageRecordSchema>;
 export type Disposition = (typeof DISPOSITIONS)[number];
-export type EarlierRunRecord = z.infer<typeof EarlierRunRecordSchema>;
+export type FollowUpLinkKind = (typeof FOLLOW_UP_LINK_KINDS)[number];
+export type FollowUpRow = Extract<QueueRow, { type: 'follow-up' }>;
 export type ExportRecord = z.infer<typeof ExportRecordSchema>;
+export type MatchFile = z.infer<typeof MatchFileSchema>;
+export type MatchRecord = z.infer<typeof MatchRecordSchema>;
 export type MergedFile = z.infer<typeof MergedFileSchema>;
 export type MergedItem = z.infer<typeof MergedItemSchema>;
 export type MergeRecord = z.infer<typeof MergeRecordSchema>;

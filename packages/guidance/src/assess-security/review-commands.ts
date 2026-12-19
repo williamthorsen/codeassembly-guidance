@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { readChain } from './chain-status.ts';
 import { buildChallengeBatches } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
 import type { CommandSuccess } from './data-commands.ts';
@@ -20,8 +21,9 @@ import {
   RefutationSchema,
   ReportNotesSchema,
 } from './input-schemas.ts';
-import { type LensEntries, readLensEntries } from './lens-entries.ts';
-import { type NamedLensReport, readLensReports } from './lens-reports.ts';
+import { readLenses } from './lens-entries.ts';
+import { readLensReports } from './lens-reports.ts';
+import { readEarlierMatches } from './match.ts';
 import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
 import { renderQueueHtml } from './queue-html.ts';
 import { renderQueue } from './queue-markdown.ts';
@@ -31,7 +33,13 @@ import { buildReadingGuideBatches, checkGuideCoverage, listGuidedFiles } from '.
 import { buildReport, readSeverityDefinitions, renderReport, resolveDispositions } from './report.ts';
 import { readReportTemplate } from './report-template.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
-import { MergedFileSchema, QueueFileSchema, type QueueRowType, type RunRecord } from './schemas.ts';
+import {
+  MergedFileSchema,
+  QueueFileSchema,
+  type QueueRowType,
+  RECORDS_BRIEF_VERSION,
+  type RunRecord,
+} from './schemas.ts';
 
 /** The file, inside the run directory, in which the refuter writes its verdicts. */
 export const REFUTATION_FILE = 'refutation.json';
@@ -130,9 +138,10 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
   const guides = readReadingGuides(runDir, record);
   const recommendationsFile = path.join(runDir, RECOMMENDATIONS_FILE);
   const hasRecommendations = existsSync(recommendationsFile);
+  const merged = readInput(path.join(runDir, merge.output), MergedFileSchema);
   const queue = buildQueue({
     briefVersion: record.briefVersion,
-    merged: readInput(path.join(runDir, merge.output), MergedFileSchema),
+    merged,
     refutation: readInput(refutationFile, RefutationSchema),
     results: (record.baseline?.tools ?? []).flatMap((tool) =>
       tool.output === null ? [] : readResults(path.join(runDir, tool.output)).results,
@@ -147,6 +156,8 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     recommendations: hasRecommendations ? readInput(recommendationsFile, RecommendationsSchema) : undefined,
     challenges: readChallenges(runDir, record),
     guides: guides === undefined ? undefined : new Map(guides.map(({ file, ...guide }) => [file, guide])),
+    matches: readEarlierMatches(runDir, record, merged),
+    chain: record.briefVersion < RECORDS_BRIEF_VERSION ? undefined : readChain(runDir),
   });
   if (guides !== undefined) {
     checkGuideCoverage(guides, listGuidedFiles(queue.rows, excludedFiles(record)), `${READING_GUIDES_DIR}/`);
@@ -251,6 +262,13 @@ export function runReport(
     readInput(path.join(runDir, DISPOSITIONS_FILE), DispositionsSchema),
   );
   const reports = readLensReports(runDir);
+  const chain = record.briefVersion < RECORDS_BRIEF_VERSION ? undefined : readChain(runDir);
+  if (chain !== undefined && chain.length > 1 && chain.at(-1)?.index.seal === undefined) {
+    throw new CommandError(
+      'unsealed-run',
+      "a retest's report states each finding's status, which is final only once the run is sealed; run `seal` first",
+    );
+  }
   const report = buildReport({
     queue,
     review: { dispositions, attestations },
@@ -258,10 +276,15 @@ export function runReport(
     coverage,
     exported,
     tools: record.baseline?.tools ?? [],
-    lenses: readLenses(reports, briefDir),
+    lenses: readLenses(
+      reports,
+      briefDir,
+      queue.rows.flatMap((row) => (row.type === 'finding' ? (row.item.carried?.lens ?? []) : [])),
+    ),
     notes,
     template,
     baseTemplate,
+    chain,
   });
   const output = options.out ?? REPORT_FILE;
   writeFileSync(path.resolve(runDir, output), renderReport(report, template, severityDefinitions), 'utf8');
@@ -314,6 +337,7 @@ function countLines(content: string): number {
 function countRows(types: readonly QueueRowType[]): Record<QueueRowType, number> {
   const counts: Record<QueueRowType, number> = {
     finding: 0,
+    'follow-up': 0,
     'dismissed-lead': 0,
     'untraced-flow': 0,
     'sensitive-code': 0,
@@ -374,19 +398,6 @@ function readChallenges(runDir: string, record: RunRecord): ChallengeItem[] | un
     }
     return readInput(file, ChallengeSchema).items;
   });
-}
-
-/**
- * Reads the lens file that each lens report names, once per path, resolving a relative path against the brief's
- * directory, which contains `lenses/`.
- */
-function readLenses(reports: readonly NamedLensReport[], briefDir: string): Map<string, LensEntries> {
-  const lenses = new Map<string, LensEntries>();
-  for (const { report } of reports) {
-    const lensPath = report.lens.path;
-    if (!lenses.has(lensPath)) lenses.set(lensPath, readLensEntries(path.resolve(briefDir, lensPath)));
-  }
-  return lenses;
 }
 
 /**

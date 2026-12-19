@@ -5,6 +5,7 @@ import type { JournalEntry } from '@williamthorsen/readout-journal';
 import { z } from 'zod';
 
 import { CONFIDENCES, QUEUE_DISPOSITIONS, ScoreSchema, SEVERITIES } from './input-schemas.ts';
+import { APPENDED_RECORD_TYPES, AUTHOR_KINDS } from './records-schemas.ts';
 import { PURPOSES, QUEUE_ROW_TYPES, READING_DEPTHS, STAGE_NUMBERS } from './schemas.ts';
 
 /** The stage that was open when the event happened, or null outside every stage. */
@@ -58,12 +59,9 @@ const HELPER_EVENT_DATA = {
     wasRecommendationAccepted: z.boolean().nullable(),
     reasonFile: ReasonFileSchema,
   }),
-  'earlier-run-recorded': z.strictObject({
-    stage: StageSchema,
-    counts: z.strictObject({ findings: CountSchema }),
-    lastNumber: CountSchema,
-  }),
-  'finding-carried': z.strictObject({ stage: StageSchema }),
+  'finding-carried': z.strictObject({ stage: StageSchema, reasonFile: ReasonFileSchema }),
+  'finding-linked': z.strictObject({ stage: StageSchema, reasonFile: ReasonFileSchema }),
+  'finding-outside-export': z.strictObject({ stage: StageSchema, reasonFile: ReasonFileSchema }),
   'item-merged': z.strictObject({
     stage: StageSchema,
     label: z.string().min(1),
@@ -101,6 +99,10 @@ const HELPER_EVENT_DATA = {
     counts: z.strictObject({ filesRead: CountSchema, findings: CountSchema }),
     writtenAt: z.string().min(1).nullable(),
   }),
+  'match-input-written': z.strictObject({
+    stage: StageSchema,
+    counts: z.strictObject({ items: CountSchema, findings: CountSchema }),
+  }),
   'overlap-joined': z.strictObject({ stage: StageSchema }),
   'overlap-kept-apart': z.strictObject({ stage: StageSchema }),
   'personal-data-result': z.strictObject({
@@ -123,6 +125,12 @@ const HELPER_EVENT_DATA = {
     stage: StageSchema,
     counts: z.strictObject({ batches: CountSchema, files: CountSchema }),
   }),
+  'record-appended': z.strictObject({
+    stage: StageSchema,
+    recordType: z.enum(APPENDED_RECORD_TYPES),
+    authorKind: z.enum(AUTHOR_KINDS),
+    reasonFile: ReasonFileSchema,
+  }),
   'recommendation-recorded': z.strictObject({
     stage: StageSchema,
     rowType: z.enum(QUEUE_ROW_TYPES),
@@ -140,6 +148,7 @@ const HELPER_EVENT_DATA = {
     outputFile: z.string().min(1),
     counts: z.strictObject({ dispositions: CountSchema }),
   }),
+  'run-sealed': z.strictObject({ stage: StageSchema, counts: z.strictObject({ minted: CountSchema }) }),
   'scan-result': z.strictObject({
     stage: StageSchema,
     tool: z.string().min(1),
@@ -209,12 +218,14 @@ export const JournalEntrySchema = z.discriminatedUnion('type', [
   buildEntrySchema('correction'),
   buildEntrySchema('coverage-computed'),
   buildEntrySchema('disposition-recorded'),
-  buildEntrySchema('earlier-run-recorded'),
   buildEntrySchema('finding-carried'),
+  buildEntrySchema('finding-linked'),
+  buildEntrySchema('finding-outside-export'),
   buildEntrySchema('item-merged'),
   buildEntrySchema('lead-dismissed'),
   buildEntrySchema('lens-finding'),
   buildEntrySchema('lens-report-received'),
+  buildEntrySchema('match-input-written'),
   buildEntrySchema('notice-sent'),
   buildEntrySchema('notice-withdrawn'),
   buildEntrySchema('overlap-joined'),
@@ -224,11 +235,13 @@ export const JournalEntrySchema = z.discriminatedUnion('type', [
   buildEntrySchema('reading-depth-set'),
   buildEntrySchema('reading-guide-received'),
   buildEntrySchema('reading-guides-batched'),
+  buildEntrySchema('record-appended'),
   buildEntrySchema('recommendation-recorded'),
   buildEntrySchema('refutation-received'),
   buildEntrySchema('refuter-input-written'),
   buildEntrySchema('report-rendered'),
   buildEntrySchema('ruling'),
+  buildEntrySchema('run-sealed'),
   buildEntrySchema('scan-result'),
   buildEntrySchema('scanner-failed'),
   buildEntrySchema('scanner-not-run'),

@@ -28,7 +28,7 @@ const FindingSchema = z.strictObject({
 export const FlowReferenceSchema = z.string().regex(/^[^#\s]+#[1-9]\d*$/);
 
 /** A reference to one finding of one report: `{report name}/{finding ID}`. */
-const FindingReferenceSchema = z.string().regex(/^[^/\s]+\/[A-Za-z0-9][A-Za-z0-9-]*$/);
+export const FindingReferenceSchema = z.string().regex(/^[^/\s]+\/[A-Za-z0-9][A-Za-z0-9-]*$/);
 
 /** What a closing read found about one flow, and the score of each finding that depends on it. */
 const ClosureSchema = z.strictObject({
@@ -224,7 +224,8 @@ export const ChallengeSchema = z
         context.addIssue({ code: 'custom', path: ['items', index, 'row'], message: `duplicate row ${item.row}` });
       }
       rows.add(item.row);
-      checkChallengeSeverity(item, index, context);
+      const issue = findChallengeSeverityIssue(item);
+      if (issue !== undefined) context.addIssue({ code: 'custom', path: ['items', index], message: issue });
     }
   });
 
@@ -281,9 +282,41 @@ export const ReadingGuideSchema = z
     }
   });
 
+/** The client's decisions on the risk of an earlier finding. */
+export const ACCEPTANCE_DECISIONS = ['accepted', 'withdrawn'] as const;
+
+/** The outcomes of a follow-up of an earlier finding. */
+export const FOLLOW_UP_OUTCOMES = ['open', 'fixed', 'false-positive', 'not-retested', 'duplicate-of'] as const;
+
+/** An earlier finding's ID, which is also the ID of its follow-up row. */
+const EarlierFindingIdSchema = z.string().regex(/^M\d{2,}$/, 'expected M followed by two or more digits');
+
+/** The reviewer's outcome for one follow-up row, which `rule` records as a follow-up. */
+const FollowUpEntrySchema = z.strictObject({
+  finding: EarlierFindingIdSchema.describe('The follow-up row: the earlier finding.'),
+  outcome: z.enum(FOLLOW_UP_OUTCOMES),
+  observation: EarlierFindingIdSchema.optional().describe(
+    "The finding row whose observation the outcome rests on, in place of the row's link.",
+  ),
+  duplicateOf: EarlierFindingIdSchema.optional().describe('The finding that `duplicate-of` names.'),
+  reason: z.string().trim().min(1),
+  reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this follow-up."),
+});
+
+/** The client's decision on the risk of one earlier finding, which `rule` records as an acceptance. */
+const AcceptanceEntrySchema = z.strictObject({
+  finding: EarlierFindingIdSchema.describe('The earlier finding whose risk the client decided on.'),
+  decision: z.enum(ACCEPTANCE_DECISIONS),
+  decidedBy: z.string().trim().min(1).describe('The person at the client who made the decision.'),
+  decidedOn: z.iso.date().describe('The date of the decision.'),
+  severity: z.enum(SEVERITIES).optional().describe('The severity accepted: required by `accepted` alone.'),
+  reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this acceptance."),
+});
+
 /**
- * The reviewer's disposition of each queue row other than a sensitive-code row, and the sensitive files that the
- * reviewer read, `dispositions.json` in the run directory.
+ * The reviewer's disposition of each queue row other than a sensitive-code row or a follow-up row, the outcome of each
+ * follow-up row, the client's decisions on the risk of earlier findings, and the sensitive files that the reviewer
+ * read, `dispositions.json` in the run directory.
  */
 export const DispositionsSchema = z
   .strictObject({
@@ -293,6 +326,14 @@ export const DispositionsSchema = z
         reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this row."),
       }),
     ),
+    followUps: z
+      .array(FollowUpEntrySchema)
+      .optional()
+      .describe('The outcome of each follow-up row; a row without one is listed before the seal.'),
+    acceptances: z
+      .array(AcceptanceEntrySchema)
+      .optional()
+      .describe("In a retest, each decision of the client to accept an earlier finding's risk, or to withdraw one."),
     read: z
       .array(z.string().trim().min(1))
       .optional()
@@ -301,7 +342,9 @@ export const DispositionsSchema = z
       ),
   })
   .superRefine((file, context) => {
+    checkAcceptanceEntries(file.acceptances ?? [], context);
     checkEntries(file.items, context);
+    checkFollowUpEntries(file.followUps ?? [], context);
     checkReadEntries(file.read ?? [], context);
   });
 
@@ -402,11 +445,13 @@ export const INPUT_KINDS = {
   'report-notes': ReportNotesSchema,
 } as const;
 
+export type AcceptanceEntry = z.infer<typeof AcceptanceEntrySchema>;
 export type Challenge = z.infer<typeof ChallengeSchema>;
 export type ChallengeItem = z.infer<typeof ChallengeItemSchema>;
 export type Closure = z.infer<typeof ClosureSchema>;
 export type Confidence = (typeof CONFIDENCES)[number];
 export type Dispositions = z.infer<typeof DispositionsSchema>;
+export type FollowUpEntry = z.infer<typeof FollowUpEntrySchema>;
 export type Guide = z.infer<typeof GuideSchema>;
 export type LensFinding = z.infer<typeof FindingSchema>;
 export type LensReport = z.infer<typeof LensReportSchema>;
@@ -421,6 +466,33 @@ export type ReportNotes = z.infer<typeof ReportNotesSchema>;
 export type Score = z.infer<typeof ScoreSchema>;
 export type Severity = (typeof SEVERITIES)[number];
 
+/**
+ * Returns why a challenge item's verdict, disposition, and severity disagree, or undefined: An `agree` takes no
+ * disposition or severity, a `disagree` needs a disposition, and only `changed` takes one, with likelihood and impact.
+ */
+export function findChallengeSeverityIssue(item: Omit<ChallengeItem, 'row'>): string | undefined {
+  const hasAnySeverity = item.likelihood !== undefined || item.impact !== undefined || item.condition !== undefined;
+  if (item.verdict === 'agree') {
+    return item.disposition !== undefined || hasAnySeverity ? '`agree` takes no disposition or severity' : undefined;
+  }
+  if (item.disposition === undefined) return '`disagree` needs a disposition';
+  const hasSeverity = item.likelihood !== undefined && item.impact !== undefined;
+  if (item.disposition === 'changed' && !hasSeverity) return '`changed` needs likelihood and impact';
+  if (item.disposition !== 'changed' && hasAnySeverity) return 'only `changed` takes a severity';
+  return undefined;
+}
+
+/** Returns why an entry's disposition and severity disagree, or undefined: Only `changed` takes a full severity. */
+export function findEntrySeverityIssue(entry: Omit<QueueEntry, 'row'>): string | undefined {
+  if (entry.disposition === 'changed') {
+    return entry.likelihood === undefined || entry.impact === undefined
+      ? '`changed` needs likelihood and impact'
+      : undefined;
+  }
+  const hasAnySeverity = entry.likelihood !== undefined || entry.impact !== undefined || entry.condition !== undefined;
+  return hasAnySeverity ? 'only `changed` takes a severity' : undefined;
+}
+
 /** Returns the severity of likelihood × impact on the brief's scale. */
 export function severityOf(likelihood: Score, impact: Score): Severity {
   const product = likelihood * impact;
@@ -432,26 +504,24 @@ export function severityOf(likelihood: Score, impact: Score): Severity {
 
 // region | Helpers
 
-/**
- * Refuses an `agree` that names a disposition or a severity, a `disagree` without a disposition, and a severity on
- * any disposition but `changed`, which needs likelihood and impact.
- */
-function checkChallengeSeverity(item: ChallengeItem, index: number, context: z.RefinementCtx): void {
-  const hasSeverity = item.likelihood !== undefined && item.impact !== undefined;
-  const hasAnySeverity = item.likelihood !== undefined || item.impact !== undefined || item.condition !== undefined;
-  function issue(message: string): void {
-    context.addIssue({ code: 'custom', path: ['items', index], message });
+/** Refuses a finding decided on twice, an `accepted` without a severity, and a `withdrawn` with one. */
+function checkAcceptanceEntries(entries: readonly AcceptanceEntry[], context: z.RefinementCtx): void {
+  const seen = new Set<string>();
+  for (const [index, { finding, decision, severity }] of entries.entries()) {
+    if (seen.has(finding)) {
+      context.addIssue({ code: 'custom', path: ['acceptances', index, 'finding'], message: `duplicate ${finding}` });
+    }
+    seen.add(finding);
+    if (decision === 'accepted' && severity === undefined) {
+      context.addIssue({ code: 'custom', path: ['acceptances', index, 'severity'], message: '`accepted` needs one' });
+    }
+    if (decision === 'withdrawn' && severity !== undefined) {
+      context.addIssue({ code: 'custom', path: ['acceptances', index, 'severity'], message: '`withdrawn` takes none' });
+    }
   }
-  if (item.verdict === 'agree') {
-    if (item.disposition !== undefined || hasAnySeverity) issue('`agree` takes no disposition or severity');
-    return;
-  }
-  if (item.disposition === undefined) issue('`disagree` needs a disposition');
-  else if (item.disposition === 'changed' && !hasSeverity) issue('`changed` needs likelihood and impact');
-  else if (item.disposition !== 'changed' && hasAnySeverity) issue('only `changed` takes a severity');
 }
 
-/** Refuses a row named twice, and a severity given without `changed` or `changed` without a full severity. */
+/** Refuses a row named twice, and a severity that disagrees with its disposition. */
 function checkEntries(entries: readonly QueueEntry[], context: z.RefinementCtx): void {
   const rows = new Set<string>();
   for (const [index, entry] of entries.entries()) {
@@ -459,15 +529,19 @@ function checkEntries(entries: readonly QueueEntry[], context: z.RefinementCtx):
       context.addIssue({ code: 'custom', path: ['items', index, 'row'], message: `duplicate row ${entry.row}` });
     }
     rows.add(entry.row);
-    const hasSeverity = entry.likelihood !== undefined && entry.impact !== undefined;
-    const hasAnySeverity =
-      entry.likelihood !== undefined || entry.impact !== undefined || entry.condition !== undefined;
-    if (entry.disposition === 'changed' && !hasSeverity) {
-      context.addIssue({ code: 'custom', path: ['items', index], message: '`changed` needs likelihood and impact' });
+    const issue = findEntrySeverityIssue(entry);
+    if (issue !== undefined) context.addIssue({ code: 'custom', path: ['items', index], message: issue });
+  }
+}
+
+/** Refuses a follow-up row answered twice. */
+function checkFollowUpEntries(entries: readonly FollowUpEntry[], context: z.RefinementCtx): void {
+  const seen = new Set<string>();
+  for (const [index, { finding }] of entries.entries()) {
+    if (seen.has(finding)) {
+      context.addIssue({ code: 'custom', path: ['followUps', index, 'finding'], message: `duplicate ${finding}` });
     }
-    if (entry.disposition !== 'changed' && hasAnySeverity) {
-      context.addIssue({ code: 'custom', path: ['items', index], message: 'only `changed` takes a severity' });
-    }
+    seen.add(finding);
   }
 }
 

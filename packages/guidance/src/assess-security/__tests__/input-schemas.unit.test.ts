@@ -180,6 +180,24 @@ describe('RecommendationsSchema and DispositionsSchema', () => {
     expect(DispositionsSchema.safeParse({ reviewer: 'A', items, read: ['C01', 'C01'] }).success).toBe(false);
   });
 
+  it('accepts an acceptance at a severity and a withdrawal without one, once per finding', () => {
+    const accepted = {
+      finding: 'M01',
+      decision: 'accepted',
+      decidedBy: 'CISO',
+      decidedOn: '2026-12-01',
+      severity: 'high',
+    };
+    const withdrawn = { finding: 'M02', decision: 'withdrawn', decidedBy: 'CISO', decidedOn: '2026-12-01' };
+    const parse = (acceptances: unknown[]) => DispositionsSchema.safeParse({ reviewer: 'A', items: [], acceptances });
+
+    expect(parse([accepted, withdrawn]).success).toBe(true);
+    expect(parse([accepted, accepted]).success).toBe(false);
+    expect(parse([{ ...accepted, severity: undefined }]).success).toBe(false);
+    expect(parse([{ ...withdrawn, severity: 'low' }]).success).toBe(false);
+    expect(parse([{ ...accepted, decidedOn: 'last week' }]).success).toBe(false);
+  });
+
   it('requires a reviewer on the dispositions', () => {
     expect(DispositionsSchema.safeParse({ items: [entry('M01')] }).success).toBe(false);
   });

@@ -20,8 +20,9 @@ export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] }
     wasRecommendationAccepted: false,
     reasonFile: 'dispositions.json',
   },
-  'earlier-run-recorded': { stage: '3', counts: { findings: 2 }, lastNumber: 3 },
-  'finding-carried': { stage: '3' },
+  'finding-carried': { stage: '3', reasonFile: 'match.json' },
+  'finding-linked': { stage: '3', reasonFile: 'match.json' },
+  'finding-outside-export': { stage: '3', reasonFile: 'match.json' },
   'item-merged': {
     stage: '3',
     label: 'OWASP Top 10:2025 A01',
@@ -59,6 +60,7 @@ export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] }
     counts: { filesRead: 3, findings: 1 },
     writtenAt: '2026-01-01T00:00:00.000Z',
   },
+  'match-input-written': { stage: '3', counts: { items: 2, findings: 4 } },
   'notice-sent': { stage: '1', note: 'pushed the notice' },
   'notice-withdrawn': { stage: '1', note: 'the hit is a test fixture' },
   'overlap-joined': { stage: '3' },
@@ -68,6 +70,7 @@ export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] }
   'reading-depth-set': { stage: '3', depth: 'risk-based', reasonFile: 'run.json' },
   'reading-guide-received': { stage: '5' },
   'reading-guides-batched': { stage: '5', counts: { batches: 1, files: 2 } },
+  'record-appended': { stage: '5', recordType: 'follow-up', authorKind: 'person', reasonFile: 'records.jsonl' },
   'recommendation-recorded': {
     stage: '5',
     rowType: 'finding',
@@ -78,6 +81,7 @@ export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] }
   'refuter-input-written': { stage: '4', counts: { items: 2 } },
   'report-rendered': { stage: '6', outputFile: 'report.md', counts: { dispositions: 4 } },
   ruling: { stage: '3', note: 'joined because one fix removes both' },
+  'run-sealed': { stage: '5', counts: { minted: 1 } },
   'scan-result': {
     stage: '1',
     tool: 'gitleaks',

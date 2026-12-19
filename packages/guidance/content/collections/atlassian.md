@@ -5,6 +5,7 @@ disposition: opt-in
 members:
   skills:
     - create-bitbucket-pr
+    - create-jira-ticket
     - merge-bb-pr
     - review-bb-pr
     - update-jira-ticket
