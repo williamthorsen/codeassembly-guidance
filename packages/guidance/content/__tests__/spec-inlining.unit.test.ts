@@ -192,8 +192,24 @@ const NEXT_STEPS_AFTER_PLAN: Spec = {
   name: 'next-steps-after-plan',
   heading: '## Next-steps options',
   rules: [
-    '| 2   | ✂️    | Split the ticket |',
-    '| 3   | 🚀    | Implement        |',
+    '| 2   | ✂️    | Split the ticket  |',
+    '| 3   | 🚀    | Implement         |',
+    // The option that a blocked ticket recommends. Without it the menu has nothing to lead with but Implement, which
+    // `implement-plan` then contradicts by asking to confirm the blocker.
+    '| 4   | ⏸️    | Start the blocker |',
+    "⏸️ **Start the blocker** -> `start-ticket`, invoked without arguments in the blocker's worktree",
+    // The read on which rule 3 rests, made before the cascade. Without it the cascade selects Implement without reading
+    // the blockers, relies on the resolve step's read, which a split earlier in the session makes stale, or skips the
+    // read when rule 1 or 2 matches first and leaves the blocker unnamed.
+    "Before checking the rules, read the ticket's open blockers",
+    'When the ticket has an open blocker, option 4 renders whichever rule is selected',
+    'When the blocker read before these rules finds an open blocker, select Start the blocker, and Implement (or Investigate) does not take the strongest marker',
+    // A dependency that the tracker does not record. Without it a split outside GitHub creates a blocker that the menu
+    // does not see, and the menu contradicts the implementation-order list printed in the same turn.
+    'each `--edge` that the split passes to the [implementation-order list]',
+    // The work that can start despite the blocker. Without it the Implement option hides where the work must stop.
+    "Read which tasks are independent of a blocker from the plan's `## Dependencies` alone",
+    'Implement must include a `➕` line naming those tasks and the task before which the work must stop',
     // The Implement option's skill mapping. Without it the agent improvises "implement manually", which is the
     // ungoverned path that this option exists to replace.
     '🚀 **Implement** -> `implement-plan`',
@@ -205,7 +221,7 @@ const NEXT_STEPS_AFTER_PLAN: Spec = {
     "ends the run with the plan's `## Deliverable`: the offer of the [closing post]",
     // The rule that a spike falls through to. Without it rule 2 can match on an investigation and propose cutting
     // into tickets work that produces findings rather than a diff.
-    'Investigate is the fallthrough whenever rule 1 does not match',
+    'Investigate is the fallthrough whenever rules 1 and 3 do not match',
     // Rule 1's test. Without it the rule does not state any condition at all.
     'Recommend only when you can name a load-bearing decision that the plan leaves unsettled',
     // What "unsettled" means. Without them the term is undefined and the agent falls back to instinct.
@@ -235,7 +251,7 @@ const NEXT_STEPS_AFTER_PLAN: Spec = {
     // The marker rule, as on `IMPLEMENT_PLAN_MENU` above, and the fallthrough's own marker rule. Without the latter
     // the fallthrough is either capped at ■■□, demoting a trivial plan's Implement, or free to claim ■■■ unearned.
     "The selected option's marker follows how cleanly its rule matched",
-    'its marker follows how squarely rules 1 and 2 failed',
+    'its marker follows how squarely rules 1 through 3 failed',
     // The entry of the split's launch prompts. Without it each prompt names a skill chosen at split time, which goes
     // stale once the piece's artifacts change.
     'Every piece enters at `{skill?:start-ticket}`, invoked without arguments',
