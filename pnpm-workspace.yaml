@@ -11,7 +11,7 @@ catalog:
   '@williamthorsen/toolbelt.terminal': '0.4.0'
   '@williamthorsen/toolbelt.testing': '0.9.1'
   '@williamthorsen/toolbelt.vitest': '0.14.0'
-  codeassembly: '0.23.1'
+  codeassembly: '0.24.0'
   esbuild: '0.28.2'
   eslint: '10.17.0'
   happy-dom: '21.0.4'

@@ -205,8 +205,8 @@ catalogs:
       specifier: 0.14.0
       version: 0.14.0
     codeassembly:
-      specifier: 0.23.1
-      version: 0.23.1
+      specifier: 0.24.0
+      version: 0.24.0
     esbuild:
       specifier: 0.28.2
       version: 0.28.2
@@ -277,7 +277,7 @@ importers:
         version: 0.14.1(readyup@0.47.3(esbuild@0.28.2))
       codeassembly:
         specifier: 'catalog:'
-        version: 0.23.1(esbuild@0.28.2)
+        version: 0.24.0(esbuild@0.28.2)
       eslint:
         specifier: 'catalog:'
         version: 10.17.0(jiti@2.7.0)
@@ -346,10 +346,10 @@ importers:
         version: 0.14.0(vitest@5.1.2)
       codeassembly:
         specifier: 'catalog:'
-        version: 0.23.1(esbuild@0.28.2)
+        version: 0.24.0(esbuild@0.28.2)
       codeassembly-agent-logic:
-        specifier: 0.30.0
-        version: 0.30.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+        specifier: 0.30.1
+        version: 0.30.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -388,7 +388,7 @@ importers:
         version: 0.12.0
       codeassembly:
         specifier: 'catalog:'
-        version: 0.23.1(esbuild@0.28.2)
+        version: 0.24.0(esbuild@0.28.2)
       yaml:
         specifier: 'catalog:'
         version: 2.9.1
@@ -1524,8 +1524,8 @@ packages:
     resolution: {integrity: sha512-5uyZew3nYoDgyltqSI8OER6DuyecorYOSVDAXl9wQ9Y8Re/HaQ/5qP0HmTUOUQqmvtpB+mlsf1gG/FUS3U1gLQ==}
     engines: {node: '>=22'}
 
-  codeassembly-agent-logic@0.30.0:
-    resolution: {integrity: sha512-1TwNpskybaiaL7BnShrqEAHMfpPFf2jHFfNmhS32jfDl1O8tRiU1NzKKDaoOAexA/KWYQrXAmtV9KJ7j+lZQwA==}
+  codeassembly-agent-logic@0.30.1:
+    resolution: {integrity: sha512-V7iGK36BhS10aYhCZmgCQ7pFXntNthJ13NwwWm1nXnTctnVQN+Ci2uhCbso2cpINN4fbGDZRWC75ec/JY0wgyQ==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -1546,8 +1546,8 @@ packages:
       vite:
         optional: true
 
-  codeassembly@0.23.1:
-    resolution: {integrity: sha512-jIElN+q47j1KWhsYbDKcIXU1cHv90m0jwr0ILhBq88MNyK2UrZZqlf6/uZ9bBvFwUoVqla6fVAiHq4l0NIGqJA==}
+  codeassembly@0.24.0:
+    resolution: {integrity: sha512-PCHvo3ULj8xoDUQWnyYRS/jVfEHHS+nH7ivhPIzHZ7HefLbR2BfR7rZFre1kQgW6eCwm/P2+dwksSe501gGpsg==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -2450,8 +2450,8 @@ packages:
   sort-object-keys@2.1.0:
     resolution: {integrity: sha512-SOiEnthkJKPv2L6ec6HMwhUcN0/lppkeYuN1x63PbyPRrgSPIuBJCiYxYyvWRTtjMlOi14vQUCGUJqS6PLVm8g==}
 
-  sort-package-json@4.1.0:
-    resolution: {integrity: sha512-CI7HgkV5rCE5dbYYJMuXkxgiSLc3uJczff9ic3kHuY5QRYKUbfsDSKN4DjTpvqejdJEkKLusQ64ykTte5ypr1A==}
+  sort-package-json@4.2.0:
+    resolution: {integrity: sha512-1SJwCfsDY9KlwH05i7jdu7VYgQbJ/buX/XNFLGA4CaiSzVVojkRd8Kn2LC9XZDQrxgWsuqUpGvWDrArPeO88SQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -3717,10 +3717,10 @@ snapshots:
       slice-ansi: 10.0.1
       string-width: 8.3.0
 
-  codeassembly-agent-logic@0.30.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)):
+  codeassembly-agent-logic@0.30.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)):
     dependencies:
       '@williamthorsen/readout-journal': 0.2.0
-      '@williamthorsen/toolbelt.errors': 0.11.4
+      '@williamthorsen/toolbelt.errors': 0.12.0
       '@williamthorsen/toolbelt.text-file-store': 0.2.0
       '@xyflow/react': 13.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       elkjs: 0.12.2
@@ -3736,7 +3736,7 @@ snapshots:
       - react-dom
       - use-sync-external-store
 
-  codeassembly@0.23.1(esbuild@0.28.2):
+  codeassembly@0.24.0(esbuild@0.28.2):
     dependencies:
       '@williamthorsen/change-grammar': 0.5.0
       '@williamthorsen/nmr-core': 0.16.6
@@ -3990,7 +3990,7 @@ snapshots:
       package-json-scripts-portability: 0.0.4
       package-json-validator: 1.6.1
       sort-object-keys: 2.1.0
-      sort-package-json: 4.1.0
+      sort-package-json: 4.2.0
       verkit: 0.5.0
 
   eslint-plugin-promise@7.3.0(eslint@10.17.0(jiti@2.7.0)):
@@ -4590,7 +4590,7 @@ snapshots:
 
   sort-object-keys@2.1.0: {}
 
-  sort-package-json@4.1.0:
+  sort-package-json@4.2.0:
     dependencies:
       detect-indent: 7.0.2
       detect-newline: 4.0.1
