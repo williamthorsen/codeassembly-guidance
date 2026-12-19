@@ -1,6 +1,6 @@
 ---
 name: assess-customer-insights
-description: Study a product's customers through every stage of the customer-insights brief -- take the required context from a ticket and ask only for what it lacks, write question plans for each relay source, check the answers that the developer relays, read them through independent lenses, refute the findings, put every finding before the developer, and render the report. Use when asked for customer research, customer insights, or an analysis of churn, retention, activation, pricing, or segments from billing or product data.
+description: Study a product's customers through every stage of the customer-insights brief -- take the required context from a ticket and ask only for what it lacks, write question plans for each relay source, check the answers that the developer relays, read them through independent lenses, refute the findings, put every finding before the developer, and render the report. Use when asked for customer research, customer insights, or an analysis of churn, retention, activation, feature adoption, pricing, or segments from billing or product data.
 user-invocable: true
 supported-harnesses: [claude]
 dependencies:
@@ -17,7 +17,7 @@ The skill does not write anything remote other than a ticket about this skill's 
 ## Inputs
 
 - **The ticket**: the issue that states the research. Required: Without one in the invocation or encoded by the branch, ask for its reference, and do not start without it.
-- **Lenses**: lens files relative to the brief, by default the four that the brief lists.
+- **Lenses**: lens files relative to the brief, by default the five that the brief lists.
 - **Run directory**: an unfinished run to resume, optional.
 
 Every helper command prints one JSON result. When a result has `ok: false`, stop and report its `error` and `message`. Invoke the helper as:

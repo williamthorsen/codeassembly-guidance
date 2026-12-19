@@ -43,9 +43,10 @@ Each recorded item names its source:
 
 When the developer's answer and the ticket disagree, the developer's answer wins, and the run records the conflict. Both win over this brief's defaults.
 
-The library provides four lenses:
+The library provides five lenses:
 
 - [Acquisition and activation](lenses/acquisition-and-activation.md)
+- [Feature adoption](lenses/feature-adoption.md)
 - [Retention and churn](lenses/retention-and-churn.md)
 - [Monetization and pricing](lenses/monetization-and-pricing.md)
 - [Segments](lenses/segments.md)
