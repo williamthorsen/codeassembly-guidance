@@ -5,7 +5,7 @@ export function buildTicketId(refPrefix: string, number: number): string {
   return refPrefix === '#' || refPrefix === '' ? String(number) : `${refPrefix}${number}`;
 }
 
-/** Reads the URL and number of the issue from what `gh issue create` printed, or `undefined` when it does not contain one. */
+/** Reads the issue's URL and number from the output of `gh issue create`, or `undefined` when it lacks one. */
 export function parseIssueUrl(stdout: string): { number: number; url: string } | undefined {
   const match = ISSUE_URL_PATTERN.exec(stdout);
   const [url, digits] = match ?? [];

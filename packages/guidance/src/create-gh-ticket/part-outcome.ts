@@ -1,6 +1,6 @@
 import type { GhResult } from '../shared/gh.ts';
 
-/** What one part of the delegate produced: the JSON object for stdout, the diagnostics for stderr, and the exit code. */
+/** What one part of the delegate produced: the JSON object for stdout, the diagnostics for stderr, and an exit code. */
 export interface PartOutcome {
   exitCode: number;
   output: Record<string, unknown>;
