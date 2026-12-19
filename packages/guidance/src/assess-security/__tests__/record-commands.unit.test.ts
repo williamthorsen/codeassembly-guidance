@@ -2,6 +2,7 @@ import { appendFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { type CommandResult, runCli } from '../cli.ts';
@@ -314,6 +315,55 @@ describe('rule in a retest', () => {
     expect(readRunRecords(runDir).at(-1)).toMatchObject({ type: 'follow-up', supersedes: expect.any(String) });
   });
 
+  it('records each acceptance once, supersedes one that changed, and reports each in `status`', () => {
+    const runDir = buildQueuedRetest();
+    const accepted = { decision: 'accepted', decidedBy: 'Client CISO', decidedOn: '2026-12-01' };
+    const followUps = [{ finding: 'M02', outcome: 'open', reason: 'Still concatenated.' }];
+    writeRetestDispositions(runDir, followUps, [{ finding: 'M02', ...accepted, severity: 'low' }]);
+
+    const first = rule(runDir);
+    const rerun = rule(runDir);
+    const current = readSeverityOf(runDir, 'M02');
+    writeRetestDispositions(runDir, followUps, [
+      { finding: 'M02', ...accepted, severity: current },
+      { finding: 'M03', ...accepted, severity: 'low', reviewer: 'Bo' },
+    ]);
+    const changed = rule(runDir);
+
+    expect(current).not.toBe('low');
+    expect(first['appended']).toHaveLength(5);
+    expect(rerun).toEqual({ ok: true, appended: [], unchanged: 5 });
+    expect(changed).toMatchObject({ ok: true, unchanged: 4 });
+    expect(readRunRecords(runDir).slice(-2)).toMatchObject([
+      { type: 'acceptance', finding: 'M02', severity: current, supersedes: expect.any(String), by: { name: 'Ada' } },
+      { type: 'acceptance', finding: 'M03', severity: 'low', supersedes: null, by: { name: 'Bo' } },
+    ]);
+    expect(readJournal(runDir).at(-1)).toMatchObject({
+      type: 'record-appended',
+      subjects: [expect.any(String), 'M03'],
+      data: { recordType: 'acceptance', authorKind: 'person' },
+    });
+    const status = runCli(['status', '--run-dir', runDir], buildContext('/nowhere'));
+    expect(status['findings']).toMatchObject([
+      { finding: 'M01', acceptance: null },
+      { finding: 'M02', acceptance: { state: 'held', severity: current, decidedBy: 'Client CISO', draft: true } },
+      { finding: 'M03', acceptance: { severity: 'low', draft: true } },
+      { finding: 'M04', acceptance: null },
+      {},
+      {},
+    ]);
+  });
+
+  it('refuses an acceptance of a resolved finding as invalid-input, and appends no ruling either', () => {
+    const runDir = buildQueuedRetest();
+    const entry = { finding: 'M01', decision: 'accepted', decidedBy: 'CISO', decidedOn: '2026-12-01', severity: 'low' };
+    writeRetestDispositions(runDir, [], [entry]);
+    const before = readRunRecords(runDir).length;
+
+    expect(rule(runDir)).toMatchObject({ ok: false, error: 'invalid-input' });
+    expect(readRunRecords(runDir)).toHaveLength(before);
+  });
+
   it.each([
     ['a finding without a follow-up row', { finding: 'M04', outcome: 'not-retested', reason: 'A duplicate.' }],
     [
@@ -335,10 +385,23 @@ describe('rule in a retest', () => {
     expect(readRunRecords(runDir)).toHaveLength(before);
   });
 
-  /** Writes `dispositions.json` confirming each finding row, with the follow-up entries, by Ada. */
-  function writeRetestDispositions(runDir: string, followUps: ReadonlyArray<Record<string, unknown>>): void {
+  /** Returns the severity level that `status` reports for a finding of the run's chain. */
+  function readSeverityOf(runDir: string, finding: string): string {
+    const status = runCli(['status', '--run-dir', runDir], buildContext('/nowhere'));
+    const parsed = z
+      .array(z.looseObject({ finding: z.string(), severity: z.looseObject({ severity: z.string() }).nullable() }))
+      .parse(status['findings']);
+    return parsed.find((candidate) => candidate.finding === finding)?.severity?.severity ?? '';
+  }
+
+  /** Writes `dispositions.json` confirming each finding row, with the follow-up and acceptance entries, by Ada. */
+  function writeRetestDispositions(
+    runDir: string,
+    followUps: ReadonlyArray<Record<string, unknown>>,
+    acceptances: ReadonlyArray<Record<string, unknown>> = [],
+  ): void {
     const file = path.join(runDir, 'dispositions.json');
-    writeFileSync(file, JSON.stringify({ reviewer: 'Ada', items: CONFIRMED_ITEMS, followUps }));
+    writeFileSync(file, JSON.stringify({ reviewer: 'Ada', items: CONFIRMED_ITEMS, followUps, acceptances }));
   }
 });
 

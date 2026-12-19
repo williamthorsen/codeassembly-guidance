@@ -8,6 +8,21 @@ export const REVIEWER = { kind: 'person', name: 'Reviewer' } as const;
 /** An agent, which writes observations and advisory records. */
 export const AGENT = { kind: 'agent', name: 'assess-security' } as const;
 
+/** Builds the reviewer's transcription of the client's acceptance of M01 at `high`. */
+export function buildAcceptance(overrides: Partial<InputOf<'acceptance'>> = {}): InputOf<'acceptance'> {
+  return {
+    type: 'acceptance',
+    by: REVIEWER,
+    finding: 'M01',
+    decision: 'accepted',
+    decidedBy: 'Client CISO',
+    decidedOn: '2026-12-01',
+    severity: 'high',
+    supersedes: null,
+    ...overrides,
+  };
+}
+
 /** Builds a challenge that agrees with the recommendation on an observation. */
 export function buildChallenge(overrides: Partial<InputOf<'challenge'>> = {}): InputOf<'challenge'> {
   return {

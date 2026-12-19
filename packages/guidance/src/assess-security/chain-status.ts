@@ -6,7 +6,7 @@
 import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
-import { severityOf } from './input-schemas.ts';
+import { type Severity, severityOf } from './input-schemas.ts';
 import { indexRun, readRunRecords, RECORDS_FILE, type RunIndex } from './records-file.ts';
 import type { FollowUpOutcome, StoredRecord, StoredRecordOf } from './records-schemas.ts';
 import type { ScoredSeverity } from './schemas.ts';
@@ -16,6 +16,21 @@ export interface ChainRun {
   runDir: string;
   records: readonly StoredRecord[];
   index: RunIndex;
+}
+
+/** The client's acceptance of an unresolved finding's risk, as it stands at the head of the chain. */
+export interface FindingAcceptance {
+  /** `held` while the finding's current severity is the one accepted, and `stale` while it differs. */
+  state: 'held' | 'stale';
+  /** The severity that the client accepted. */
+  severity: Severity;
+  decidedBy: string;
+  decidedOn: string;
+  /** The run that holds the acceptance record, and the record's ID in it. */
+  runId: string;
+  record: string;
+  /** Whether an unsealed head recorded the acceptance. */
+  draft: boolean;
 }
 
 /** A finding's state at the head of the chain. */
@@ -34,6 +49,8 @@ export interface FindingStatus {
   observation: { runId: string; observation: string } | null;
   /** Whether an unsealed head's drafts decide the status. */
   draft: boolean;
+  /** The client's acceptance in force, or null: An acceptance lapses when a follow-up resolves the finding. */
+  acceptance: FindingAcceptance | null;
 }
 
 /** The state of the chain whose head is a run directory. */
@@ -64,6 +81,13 @@ export function foldChain(chain: readonly ChainRun[]): FindingStatus[] {
     const isDraft = isHead && run.index.seal === undefined;
     if (isHead) earlierSeverities = new Map(states.entries().map(([finding, state]) => [finding, state.severity]));
     const { runId, commit } = run.index.manifest;
+    for (const acceptance of run.index.acceptances.values()) {
+      const state = states.get(acceptance.finding);
+      if (state === undefined) {
+        throw new CommandError('invalid-records', `${run.runDir}: an acceptance names ${acceptance.finding}, unknown`);
+      }
+      state.acceptance = acceptance.decision === 'accepted' ? { record: acceptance, runId, draft: isDraft } : null;
+    }
     for (const followUp of run.index.followUps.values()) {
       const state = states.get(followUp.finding);
       if (state === undefined) {
@@ -83,6 +107,7 @@ export function foldChain(chain: readonly ChainRun[]): FindingStatus[] {
         originCommit: commit,
         observation: { runId, observation },
         draft: isDraft,
+        acceptance: null,
       });
     }
   }
@@ -99,6 +124,7 @@ export function foldChain(chain: readonly ChainRun[]): FindingStatus[] {
       originCommit: state.originCommit,
       observation: state.observation,
       draft: state.draft,
+      acceptance: describeAcceptance(state),
     }))
     .toArray()
     .toSorted((left, right) => compareFindingIds(left.finding, right.finding));
@@ -185,9 +211,11 @@ interface FindingState {
   originCommit: string;
   observation: { runId: string; observation: string } | null;
   draft: boolean;
+  /** The `accepted` record in force, with the run that holds it and whether that run is an unsealed head. */
+  acceptance: { record: StoredRecordOf<'acceptance'>; runId: string; draft: boolean } | null;
 }
 
-/** Applies a run's follow-up to a finding's state. */
+/** Applies a run's follow-up to a finding's state. A follow-up that resolves the finding ends its acceptance. */
 function applyFollowUp(
   state: FindingState,
   followUp: StoredRecordOf<'follow-up'>,
@@ -201,12 +229,29 @@ function applyFollowUp(
     state.severity = followUp.observation === null ? null : findConfirmedSeverity(index, followUp.observation);
   } else if (followUp.outcome !== 'not-retested') {
     state.severity = null;
+    state.acceptance = null;
   }
 }
 
 /** Orders IDs that share a letter prefix by their number. */
 function compareFindingIds(left: string, right: string): number {
   return parseFindingNumber(left) - parseFindingNumber(right) || left.localeCompare(right);
+}
+
+/** Returns a finding's acceptance in force, held or stale against the finding's current severity, or null. */
+function describeAcceptance({ acceptance, severity }: FindingState): FindingAcceptance | null {
+  const accepted = acceptance?.record.severity ?? null;
+  if (acceptance === null || accepted === null) return null;
+  const { record, runId, draft } = acceptance;
+  return {
+    state: accepted === severity?.severity ? 'held' : 'stale',
+    severity: accepted,
+    decidedBy: record.decidedBy,
+    decidedOn: record.decidedOn,
+    runId,
+    record: record.id,
+    draft,
+  };
 }
 
 /** Returns the severity at which the run's ruling in force confirms an observation, or null. */

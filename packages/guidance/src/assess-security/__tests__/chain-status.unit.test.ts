@@ -7,13 +7,19 @@ import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { readChain, readChainStatus } from '../chain-status.ts';
 import { readRunRecords, RECORDS_FILE } from '../records-file.ts';
 import type { ScoredSeverity } from '../schemas.ts';
-import { buildRecordChain, buildRunId, writeRecords } from '../test-utils/build-record-chain.ts';
-import { buildFollowUp, buildObservation, buildRuling } from '../test-utils/build-records.ts';
+import { buildRecordChain, buildRunId, type RunSpec, writeRecords } from '../test-utils/build-record-chain.ts';
+import { buildAcceptance, buildFollowUp, buildObservation, buildRuling } from '../test-utils/build-records.ts';
 
 const HIGH = { likelihood: 2, impact: 3, severity: 'high', condition: null } as const satisfies ScoredSeverity;
 const LOW = { likelihood: 1, impact: 1, severity: 'low', condition: null } as const satisfies ScoredSeverity;
 const CRITICAL = { likelihood: 3, impact: 3, severity: 'critical', condition: null } as const satisfies ScoredSeverity;
 const MEDIUM = { likelihood: 2, impact: 2, severity: 'medium', condition: null } as const satisfies ScoredSeverity;
+
+/** A first review that mints M01 at `high`. */
+const FIRST_REVIEW: RunSpec = {
+  records: [buildObservation(), buildRuling()],
+  minted: [{ finding: 'M01', observation: 'O01' }],
+};
 
 /**
  * Three runs: The first review mints M01 and M02. The first retest finds M01 fixed and M02 open at a higher severity,
@@ -84,6 +90,7 @@ describe('readChainStatus', () => {
           originCommit: 'a'.repeat(40),
           observation: { runId: buildRunId(3), observation: 'O04' },
           draft: true,
+          acceptance: null,
         },
         {
           finding: 'M02',
@@ -96,6 +103,7 @@ describe('readChainStatus', () => {
           originCommit: 'a'.repeat(40),
           observation: { runId: buildRunId(2), observation: 'O02' },
           draft: true,
+          acceptance: null,
         },
         expect.objectContaining({
           finding: 'M03',
@@ -207,6 +215,110 @@ describe('readChainStatus', () => {
   });
 });
 
+describe('readChainStatus, with an acceptance', () => {
+  const HELD = {
+    state: 'held',
+    severity: 'high',
+    decidedBy: 'Client CISO',
+    decidedOn: '2026-12-01',
+    runId: buildRunId(2),
+    record: 'r-5',
+    draft: false,
+  };
+
+  /** Reads M01's state at the head of a chain whose first retest records an acceptance of M01 at `high`. */
+  function readAcceptedFinding(...laterRuns: RunSpec[]) {
+    const runDirs = buildRecordChain(makeScratchDir('security-chain-'), [
+      FIRST_REVIEW,
+      buildRetest({}, buildAcceptance()),
+      ...laterRuns,
+    ]);
+    return readChainStatus(runDirs.at(-1) ?? '').findings[0];
+  }
+
+  it('holds an acceptance across retests while the severity is the one accepted', () => {
+    expect(readAcceptedFinding()).toMatchObject({ status: 'open', acceptance: HELD });
+    expect(readAcceptedFinding(buildRetest(), buildRetest())).toMatchObject({ status: 'open', acceptance: HELD });
+  });
+
+  it('keeps an acceptance on a finding that a run did not retest', () => {
+    const unretested = { records: [buildFollowUp({ outcome: 'not-retested', observation: null })], minted: [] };
+
+    expect(readAcceptedFinding(unretested)).toMatchObject({ status: 'not-retested', acceptance: HELD });
+  });
+
+  it('reports an acceptance as stale while the severity differs, and as held once it returns', () => {
+    const atMedium = buildRetest({ ruling: { decision: 'confirmed', ...withoutSeverity(MEDIUM) } });
+
+    expect(readAcceptedFinding(atMedium)).toMatchObject({ acceptance: { ...HELD, state: 'stale' } });
+    expect(readAcceptedFinding(atMedium, buildRetest())).toMatchObject({ acceptance: HELD });
+  });
+
+  it('ends an acceptance when the finding is fixed, without restoring it on a regression', () => {
+    const fixed: RunSpec = {
+      records: [
+        buildObservation({ sources: [], carriedFrom: 'M01' }),
+        buildRuling({ ruling: { decision: 'rejected' } }),
+        buildFollowUp({ outcome: 'fixed' }),
+      ],
+      minted: [],
+    };
+
+    expect(readAcceptedFinding(fixed)).toMatchObject({ status: 'fixed', acceptance: null });
+    expect(readAcceptedFinding(fixed, buildRetest())).toMatchObject({
+      status: 'open',
+      regressed: true,
+      acceptance: null,
+    });
+  });
+
+  it('ends an acceptance in the run that records it and finds the finding fixed', () => {
+    const runDirs = buildRecordChain(makeScratchDir('security-chain-'), [
+      FIRST_REVIEW,
+      {
+        records: [
+          buildObservation({ sources: [], carriedFrom: 'M01' }),
+          buildRuling({ ruling: { decision: 'rejected' } }),
+          buildFollowUp({ outcome: 'fixed' }),
+          buildAcceptance(),
+        ],
+        minted: [],
+      },
+    ]);
+
+    expect(readChainStatus(runDirs[1] ?? '').findings[0]).toMatchObject({ status: 'fixed', acceptance: null });
+  });
+
+  it('removes an acceptance that a later run withdraws', () => {
+    const withdrawn = buildRetest({}, buildAcceptance({ decision: 'withdrawn', severity: null }));
+
+    expect(readAcceptedFinding(withdrawn)).toMatchObject({ status: 'open', acceptance: null });
+  });
+
+  it("replaces an earlier run's acceptance with a later run's", () => {
+    const reaccepted = buildRetest(
+      { ruling: { decision: 'confirmed', ...withoutSeverity(MEDIUM) } },
+      buildAcceptance({ severity: 'medium', decidedOn: '2027-01-15' }),
+    );
+
+    expect(readAcceptedFinding(reaccepted)).toMatchObject({
+      acceptance: { ...HELD, severity: 'medium', decidedOn: '2027-01-15', runId: buildRunId(3) },
+    });
+  });
+
+  it('uses the acceptance in force when a later draft supersedes one, and marks it as a draft', () => {
+    const runDirs = buildRecordChain(makeScratchDir('security-chain-'), [
+      FIRST_REVIEW,
+      { records: [buildAcceptance(), buildAcceptance({ severity: 'low', supersedes: 'r-2' })] },
+    ]);
+
+    expect(readChainStatus(runDirs[1] ?? '').findings[0]).toMatchObject({
+      draft: false,
+      acceptance: { state: 'stale', severity: 'low', record: 'r-3', draft: true },
+    });
+  });
+});
+
 describe('readChain', () => {
   it('refuses a run without records', () => {
     expect(() => readChain(makeScratchDir('security-chain-'))).toThrow(
@@ -242,6 +354,14 @@ describe('readChain', () => {
 });
 
 // region | Helpers
+
+/** Builds a sealed retest that finds M01 open, at `high` unless `ruling` states otherwise, followed by `extra`. */
+function buildRetest(ruling: Parameters<typeof buildRuling>[0] = {}, ...extra: RunSpec['records']): RunSpec {
+  return {
+    records: [buildObservation({ sources: [], carriedFrom: 'M01' }), buildRuling(ruling), buildFollowUp(), ...extra],
+    minted: [],
+  };
+}
 
 /** Returns a severity's likelihood, impact, and condition, as a ruling states them. */
 function withoutSeverity({ likelihood, impact, condition }: ScoredSeverity) {

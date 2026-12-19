@@ -11,7 +11,7 @@ import { appendRecord, appendRecords, sealRun } from './records.ts';
 import { RecordInputSchema } from './records-schemas.ts';
 import { resolveDispositions } from './report.ts';
 import { DISPOSITIONS_FILE } from './review-commands.ts';
-import { planFollowUps, planRulings } from './rulings.ts';
+import { planAcceptances, planFollowUps, planRulings } from './rulings.ts';
 import { readRunRecord } from './run-record.ts';
 import { QueueFileSchema } from './schemas.ts';
 
@@ -31,9 +31,9 @@ export function runRecord(flags: ParsedFlags, context: CommandContext): CommandR
 }
 
 /**
- * Appends the observation ruling that each finding row's disposition states and the follow-up that each follow-up
- * row's outcome states, all of them or none, superseding a record in force that differs, and prints the appended
- * record IDs and the count of records already in force as stated.
+ * Appends the acceptance that each `acceptances` entry states, the observation ruling that each finding row's
+ * disposition states, and the follow-up that each follow-up row's outcome states, all of them or none, superseding a
+ * record in force that differs, and prints the appended record IDs and the count of records already in force as stated.
  */
 export function runRule(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = path.resolve(context.root, readRequired(flags, 'run-dir'));
@@ -48,8 +48,11 @@ export function runRule(flags: ParsedFlags, context: CommandContext): CommandRes
   if (head === undefined) throw new CommandError('missing-records', 'the chain does not contain a run');
   const rulings = planRulings(resolved, head.index);
   const followUps = planFollowUps(queue, dispositions, head.index);
-  const appended = appendRecords(runDir, [...rulings.rulings, ...followUps.followUps], context.now());
-  return { ok: true, appended: appended.map(({ id }) => id), unchanged: rulings.unchanged + followUps.unchanged };
+  const acceptances = planAcceptances(dispositions, head.index);
+  const inputs = [...acceptances.acceptances, ...rulings.rulings, ...followUps.followUps];
+  const appended = appendRecords(runDir, inputs, context.now());
+  const unchanged = acceptances.unchanged + rulings.unchanged + followUps.unchanged;
+  return { ok: true, appended: appended.map(({ id }) => id), unchanged };
 }
 
 /** Seals the run and prints the findings that the seal minted. */

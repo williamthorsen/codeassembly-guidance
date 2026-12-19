@@ -328,7 +328,7 @@ function draftRecordAppended(record: RecordAppended, after: RunSnapshot): Draft 
 /** Returns the observation or finding that a record concerns, or undefined for a run record. */
 function findRecordSubject(record: RecordAppended): string | undefined {
   if (record.type === 'run') return undefined;
-  return record.type === 'follow-up' ? record.finding : record.observation;
+  return record.type === 'follow-up' || record.type === 'acceptance' ? record.finding : record.observation;
 }
 
 /** Returns whether `record` or `rule` appended the record, rather than the helper's `match` or `seal`. */

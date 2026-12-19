@@ -5,6 +5,7 @@
 import { z } from 'zod';
 
 import {
+  ACCEPTANCE_DECISIONS,
   ChallengeItemSchema,
   findChallengeSeverityIssue,
   findEntrySeverityIssue,
@@ -13,6 +14,7 @@ import {
   QueueEntrySchema,
   RefutationSchema,
   ScoreSchema,
+  SEVERITIES,
 } from './input-schemas.ts';
 
 /** A record's ID within its run: `r-{n}`, counted from 1 in the order of `records.jsonl`. */
@@ -33,6 +35,7 @@ export const APPENDED_RECORD_TYPES = [
   'challenge',
   'observation-ruling',
   'follow-up',
+  'acceptance',
 ] as const;
 
 export const AUTHOR_KINDS = ['person', 'agent'] as const;
@@ -46,7 +49,7 @@ const AuthorSchema = z.strictObject({
 });
 
 const SupersedesSchema = RecordIdSchema.nullable().describe(
-  'The earlier ruling or follow-up of the same run and subject that this record replaces before the seal, or null.',
+  'The earlier ruling, follow-up, or acceptance of the same run and subject that this record replaces before the seal, or null.',
 );
 
 /** What an observation states about a flaw at its run's commit, which a minted finding keeps as its evidence. */
@@ -106,6 +109,19 @@ const FollowUpShape = {
   supersedes: SupersedesSchema,
 };
 
+/** The client's decision on the risk of an earlier finding, which the reviewer transcribes. */
+const AcceptanceShape = {
+  finding: FindingIdSchema,
+  decision: z.enum(ACCEPTANCE_DECISIONS),
+  decidedBy: z.string().trim().min(1).describe('The person at the client who made the decision.'),
+  decidedOn: z.iso.date().describe('The date of the decision.'),
+  severity: z
+    .enum(SEVERITIES)
+    .nullable()
+    .describe('The severity accepted: required by `accepted`, and null for `withdrawn`.'),
+  supersedes: SupersedesSchema,
+};
+
 /** An advisory match of an earlier finding, which the reviewer's follow-up confirms or overrides. */
 const MatchShape = {
   kind: z.enum(MATCH_KINDS),
@@ -159,6 +175,7 @@ export const RecordInputSchema = z.discriminatedUnion('type', [
     .strictObject({ type: z.literal('observation-ruling'), by: AuthorSchema, ...ObservationRulingShape })
     .superRefine(checkPersonAuthor),
   z.strictObject({ type: z.literal('follow-up'), by: AuthorSchema, ...FollowUpShape }).superRefine(checkFollowUp),
+  z.strictObject({ type: z.literal('acceptance'), by: AuthorSchema, ...AcceptanceShape }).superRefine(checkAcceptance),
 ]);
 
 /** One line of `records.jsonl`. */
@@ -192,6 +209,9 @@ export const StoredRecordSchema = z.discriminatedUnion('type', [
   z
     .strictObject({ ...StoredShape, type: z.literal('follow-up'), by: AuthorSchema, ...FollowUpShape })
     .superRefine(checkFollowUp),
+  z
+    .strictObject({ ...StoredShape, type: z.literal('acceptance'), by: AuthorSchema, ...AcceptanceShape })
+    .superRefine(checkAcceptance),
   z.strictObject({ ...StoredShape, type: z.literal('match'), by: AuthorSchema, ...MatchShape }).superRefine(checkMatch),
   z.strictObject({
     ...StoredShape,
@@ -220,6 +240,20 @@ export type StoredRecord = z.infer<typeof StoredRecordSchema>;
 export type StoredRecordOf<Type extends RecordType> = Extract<StoredRecord, { type: Type }>;
 
 // region | Helpers
+
+/** Refuses an acceptance that an agent wrote, an `accepted` without a severity, and a `withdrawn` with one. */
+function checkAcceptance(
+  record: z.infer<z.ZodObject<typeof AcceptanceShape>> & { by: Author },
+  context: z.RefinementCtx,
+): void {
+  checkPersonAuthor(record, context);
+  if (record.decision === 'accepted' && record.severity === null) {
+    context.addIssue({ code: 'custom', path: ['severity'], message: '`accepted` needs the severity accepted' });
+  }
+  if (record.decision === 'withdrawn' && record.severity !== null) {
+    context.addIssue({ code: 'custom', path: ['severity'], message: '`withdrawn` takes no severity' });
+  }
+}
 
 /** Refuses an advisory challenge whose verdict, disposition, and severity disagree. */
 function checkChallenge(record: z.infer<z.ZodObject<typeof ChallengeShape>>, context: z.RefinementCtx): void {
@@ -276,7 +310,7 @@ function checkObservation(
   }
 }
 
-/** Refuses a ruling or a follow-up that an agent wrote, because only a person rules. */
+/** Refuses a ruling, a follow-up, or an acceptance that an agent wrote, because only a person rules or transcribes. */
 function checkPersonAuthor(record: { by: Author }, context: z.RefinementCtx): void {
   if (record.by.kind !== 'person') {
     context.addIssue({ code: 'custom', path: ['by', 'kind'], message: 'only a person rules' });

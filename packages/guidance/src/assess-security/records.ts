@@ -210,7 +210,9 @@ function appendRunRecord(
 }
 
 /**
- * Refuses an observation, an advisory record, a ruling, a follow-up, or a match that the run or its chain contradicts.
+ * Refuses an observation, an advisory record, a ruling, a follow-up, an acceptance, or a match that the run or its
+ * chain contradicts. An acceptance names a finding that the earlier chain leaves unresolved, and a withdrawal one whose
+ * acceptance is in force there or is the record that it supersedes.
  */
 function checkRecord(input: AppendableRecordInput, head: ChainRun, earlier: readonly FindingStatus[]): void {
   const { index } = head;
@@ -242,6 +244,19 @@ function checkRecord(input: AppendableRecordInput, head: ChainRun, earlier: read
       requireObservation(index, input.observation);
       checkSupersession(head.records, index, input, index.rulings.get(input.observation));
       return;
+    case 'acceptance': {
+      const finding = findings.get(input.finding);
+      if (finding === undefined) refuse(`the chain does not contain finding ${input.finding}`);
+      if (!UNRESOLVED_STATUSES.has(finding.status)) {
+        refuse(`${input.finding} is ${finding.status}, and only an unresolved finding takes an acceptance`);
+      }
+      const inForce = index.acceptances.get(input.finding);
+      checkSupersession(head.records, index, input, inForce);
+      if (input.decision === 'withdrawn' && finding.acceptance === null && inForce?.decision !== 'accepted') {
+        refuse(`${input.finding} has no acceptance to withdraw`);
+      }
+      return;
+    }
     case 'follow-up': {
       const finding = findings.get(input.finding);
       if (finding === undefined) refuse(`the chain does not contain finding ${input.finding}`);
@@ -274,16 +289,16 @@ function checkDuplicate(
 }
 
 /**
- * Refuses a ruling or follow-up that names a subject which already has a record in force without superseding it, and
- * a `supersedes` that does not name the record in force for the same subject.
+ * Refuses a ruling, a follow-up, or an acceptance that names a subject which already has a record in force without
+ * superseding it, and a `supersedes` that does not name the record in force for the same subject.
  */
 function checkSupersession(
   records: readonly StoredRecord[],
   index: RunIndex,
-  input: Extract<RecordInput, { type: 'follow-up' | 'observation-ruling' }>,
-  inForce: StoredRecordOf<'follow-up' | 'observation-ruling'> | undefined,
+  input: Extract<RecordInput, { type: 'acceptance' | 'follow-up' | 'observation-ruling' }>,
+  inForce: StoredRecordOf<'acceptance' | 'follow-up' | 'observation-ruling'> | undefined,
 ): void {
-  const subject = input.type === 'follow-up' ? input.finding : input.observation;
+  const subject = input.type === 'observation-ruling' ? input.observation : input.finding;
   if (input.supersedes === null) {
     if (inForce !== undefined) refuse(`${subject} already has ${inForce.id}; supersede it to replace it`);
     return;
