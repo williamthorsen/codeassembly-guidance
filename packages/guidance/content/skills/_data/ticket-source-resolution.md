@@ -6,7 +6,7 @@ Resolve a ticket source argument into ticket content and metadata. Skills that a
 
 | Input form                                                  | Resolution                                                                                       |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| URL to a known platform (GitHub, Jira, etc.)                | Use the platform CLI or a connected read tool if available; otherwise, fetch the URL content     |
+| URL to a known platform (GitHub, Jira, etc.)                | Fetch per [platform-specific fetch](#platform-specific-fetch)                                    |
 | Other URL                                                   | Fetch the URL content                                                                            |
 | Shorthand reference (`#99`, `issue 99`, `GitHub issue #99`) | Resolve platform (see below), then fetch per [platform-specific fetch](#platform-specific-fetch) |
 | File path                                                   | Read the file, then read its remote comments per [Comments](#comments)                           |
