@@ -41,6 +41,7 @@ import {
 } from './flags.ts';
 import { runJournalCommand, runJournaled } from './journal-command.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
+import { runMatchInput } from './match.ts';
 import { runPiiScan } from './pii-scan-command.ts';
 import { runPreflight } from './preflight.ts';
 import { readInput } from './read-input.ts';
@@ -94,6 +95,7 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
   'init-run': runInitRun,
   journal: runJournalCommand,
   'locate-run': runLocateRun,
+  'match-input': (flags, context) => runMatchInput(resolveRunDir(flags, context)),
   merge: (flags, context) => {
     const brief = readSingle(flags, 'brief');
     return runMerge(resolveRunDir(flags, context), flags, {

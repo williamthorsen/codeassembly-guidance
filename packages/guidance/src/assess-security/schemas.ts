@@ -211,6 +211,12 @@ export const MergeRecordSchema = z.strictObject({
   decisions: MergeDecisionsSchema,
 });
 
+/** The run record's match section: the match file that `match` recorded, with its counts. */
+export const MatchRecordSchema = z.strictObject({
+  output: z.string().min(1),
+  counts: z.strictObject({ links: CountSchema, carried: CountSchema, outside: CountSchema }),
+});
+
 export const QUEUE_ROW_TYPES = [
   'finding',
   'earlier-finding',
@@ -495,6 +501,8 @@ export const RunRecordSchema = z.looseObject({
   coverage: CoverageRecordSchema.optional(),
   traceInput: TraceInputRecordSchema.optional(),
   merge: MergeRecordSchema.optional(),
+  matchInput: z.strictObject({ output: z.string().min(1) }).optional(),
+  match: MatchRecordSchema.optional(),
   refuterInput: z.strictObject({ output: z.string().min(1) }).optional(),
   challengeInput: ChallengeInputRecordSchema.optional(),
   readingGuideInput: ReadingGuideInputRecordSchema.optional(),
@@ -512,6 +520,7 @@ export type EarlierFinding = z.infer<typeof EarlierFindingSchema>;
 export type EarlierFindingsFile = z.infer<typeof EarlierFindingsFileSchema>;
 export type EarlierRunRecord = z.infer<typeof EarlierRunRecordSchema>;
 export type ExportRecord = z.infer<typeof ExportRecordSchema>;
+export type MatchRecord = z.infer<typeof MatchRecordSchema>;
 export type MergedFile = z.infer<typeof MergedFileSchema>;
 export type MergedItem = z.infer<typeof MergedItemSchema>;
 export type MergeRecord = z.infer<typeof MergeRecordSchema>;

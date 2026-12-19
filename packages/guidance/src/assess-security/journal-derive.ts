@@ -6,6 +6,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+import { z } from 'zod';
+
 import { LensReportSchema } from './input-schemas.ts';
 import {
   buildDraft,
@@ -18,6 +20,7 @@ import {
 } from './journal-drafts.ts';
 import { deriveDismissals, deriveScans, listDismissedResults } from './journal-scan-derivations.ts';
 import { LENS_REPORTS_DIR } from './lens-reports.ts';
+import { MATCH_INPUT_FILE } from './match.ts';
 import { readInput } from './read-input.ts';
 import { readRunRecords, RECORDS_FILE } from './records-file.ts';
 import type { StoredRecord } from './records-schemas.ts';
@@ -63,6 +66,11 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
         revealFlagged: after.record.revealFlagged === true,
       }),
     ];
+  },
+  'match-input': (_before, action, after) => {
+    const input = readInput(path.join(action.runDir, MATCH_INPUT_FILE), MatchInputCountsSchema);
+    const counts = { items: input.items.length, findings: input.findings.length };
+    return [buildDraft('match-input-written', [], { stage: findStage(after), counts })];
   },
   merge: (before, action, after) => [
     ...deriveCoverage(before, action, after),
@@ -128,6 +136,9 @@ export function takeSnapshot(runDir: string): RunSnapshot {
 }
 
 // region | Helpers
+
+/** The parts of `match-input.json` that its journal entry counts. */
+const MatchInputCountsSchema = z.looseObject({ items: z.array(z.unknown()), findings: z.array(z.unknown()) });
 
 /** Counts the lines of the run's `records.jsonl` without parsing them, so that a corrupt line fails only its reader. */
 function countRecordLines(runDir: string): number {

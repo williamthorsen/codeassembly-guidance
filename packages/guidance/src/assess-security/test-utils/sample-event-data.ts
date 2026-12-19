@@ -59,6 +59,7 @@ export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] }
     counts: { filesRead: 3, findings: 1 },
     writtenAt: '2026-01-01T00:00:00.000Z',
   },
+  'match-input-written': { stage: '3', counts: { items: 2, findings: 4 } },
   'notice-sent': { stage: '1', note: 'pushed the notice' },
   'notice-withdrawn': { stage: '1', note: 'the hit is a test fixture' },
   'overlap-joined': { stage: '3' },
