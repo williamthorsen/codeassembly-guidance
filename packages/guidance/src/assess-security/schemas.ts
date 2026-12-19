@@ -12,7 +12,7 @@ import {
 } from './input-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 15;
+export const BRIEF_VERSION = 16;
 
 /** The first brief version whose runs record their manifest and observations in `records.jsonl`. */
 export const RECORDS_BRIEF_VERSION = 15;
@@ -32,6 +32,7 @@ const BriefVersionSchema = z.union([
   z.literal(12),
   z.literal(13),
   z.literal(14),
+  z.literal(15),
   z.literal(BRIEF_VERSION),
 ]);
 

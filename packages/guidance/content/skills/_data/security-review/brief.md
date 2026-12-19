@@ -1,5 +1,5 @@
 ---
-version: 15
+version: 16
 ---
 
 # Security review procedure
@@ -138,9 +138,11 @@ An agent that did not produce the finding argues against it from the code. Refut
 
 - **Input**: the review queue, which contains every item that a trigger below names.
 - **Output**: the reviewer's disposition of each item: confirmed, rejected, or changed in severity, with a reason.
-- **Run record**: each reading guide, each challenge, each disposition and its reviewer, and whether the reviewer accepted the run's recommendation.
+- **Run record**: each reading guide, each challenge, each disposition and its reviewer, whether the reviewer accepted the run's recommendation, each finding's ruling, and the seal.
 
 A person disposes of the queue. A finding is not final before that person confirms it. The run may recommend a disposition for each item except an earlier finding, so that the reviewer can accept a batch as recommended.
+
+Once the queue is disposed of, the run records each finding's disposition as the reviewer's ruling on its observation, and seals the run. The seal makes the rulings final and makes each confirmed observation a finding, so that a later retest can follow the run up. A disposition that changes before the seal replaces its ruling; after the seal, only a later run's follow-up corrects it. In a retest, the seal also needs the reviewer's follow-up of each unresolved earlier finding.
 
 In a retest, the absence of an earlier final finding does not show a fix, because a lens may have missed the flaw. Each earlier final finding that no merged item carries goes to the queue under its earlier ID, without a recommendation. The reviewer reads the current code and confirms the finding fixed, or rejects it as still present, with a reason. The queue presents the earlier findings after the findings that need a ruling.
 
