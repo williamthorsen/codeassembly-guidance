@@ -220,10 +220,10 @@ export function buildQueueView(queue: QueueFile): QueueView {
   };
 }
 
-/** Formats a follow-up row's allowed outcomes as `` `{outcome}` `` or `` `{outcome}`: {condition} ``, separated by semicolons. */
+/** Formats a follow-up row's allowed outcomes, each as `` `{outcome}` `` and its condition, separated by semicolons. */
 export function formatAllowedOutcomes({ allowed }: FollowUpRow): string {
   return allowed
-    .map(({ outcome, condition }) => (condition === null ? `\`${outcome}\`` : `\`${outcome}\`: ${condition}`))
+    .map(({ outcome, condition }) => (condition === null ? `\`${outcome}\`` : `\`${outcome}\` ${condition}`))
     .join('; ');
 }
 
@@ -281,10 +281,10 @@ export function formatLensSeverities({ item }: FindingRow): string {
 export function formatLinkedObservation({ link }: FollowUpRow): string {
   if (link === null) return 'none recorded by `match`';
   if (link.row === null) return `outside the export: ${link.reason ?? 'no reason recorded'}`;
-  const how = link.kind === 'carried' ? 'carried' : `linked: ${link.reason ?? 'no reason recorded'}`;
   const decided =
     link.decision === null ? 'without a ruling or a recommendation' : `${link.decision} by ${link.source ?? 'the run'}`;
-  return `${link.row}, ${how}; ${decided}`;
+  const reason = link.reason === null ? '' : ` Match reason: ${link.reason}`;
+  return `${link.row}, ${link.kind === 'carried' ? 'carried' : 'linked'}, ${decided}.${reason}`;
 }
 
 /** Formats a follow-up row's prefilled outcome as `` `{outcome}`: {reason} ``, or `none`. */

@@ -119,8 +119,8 @@ describe('follow-ups in the view', () => {
       'Earlier finding': 'The search term is concatenated into SQL.',
       Location: 'app/server.ts:10-12',
       'Status before this run': 'fixed',
-      'Linked observation': 'M06, linked: The owner check is missing again.; confirmed by recommendation',
-      'Allowed outcomes': '`open`; `duplicate-of`: When the flaw is the same as that of M02, M03.',
+      'Linked observation': 'M06, linked, confirmed by recommendation. Match reason: The owner check is missing again.',
+      'Allowed outcomes': '`open`; `duplicate-of` when the flaw is that of M02, M03',
       'Prefilled outcome': '`open`: M06 confirms the flaw at this commit.',
     });
   });

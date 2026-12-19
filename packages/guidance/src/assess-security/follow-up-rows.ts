@@ -125,7 +125,7 @@ function indexLinks(items: readonly MergedItem[], head: ChainRun): Map<string, O
 /** Returns `duplicate-of` with the findings that it may name, or nothing when there are none. */
 function listDuplicateOutcome(candidates: readonly string[]): FollowUpRow['allowed'] {
   if (candidates.length === 0) return [];
-  return [{ outcome: 'duplicate-of', condition: `When the flaw is the same as that of ${candidates.join(', ')}.` }];
+  return [{ outcome: 'duplicate-of', condition: `when the flaw is that of ${candidates.join(', ')}` }];
 }
 
 /** Returns the outcomes that the link allows, each with the condition on which it depends. */
@@ -133,10 +133,10 @@ function listLinkOutcomes(link: Link | null): FollowUpRow['allowed'] {
   if (link === null) {
     const named = 'an observation of this run that reports the flaw';
     return [
-      { outcome: 'open', condition: `When the follow-up names ${named}, and it is confirmed.` },
-      { outcome: 'fixed', condition: `When the follow-up names ${named}, and it is rejected.` },
-      { outcome: 'false-positive', condition: `When the follow-up names ${named}, and it is rejected.` },
-      { outcome: 'not-retested', condition: "When this run does not retest the flaw's code." },
+      { outcome: 'open', condition: `when the follow-up names ${named}, and it is confirmed` },
+      { outcome: 'fixed', condition: `when the follow-up names ${named}, and it is rejected` },
+      { outcome: 'false-positive', condition: `when the follow-up names ${named}, and it is rejected` },
+      { outcome: 'not-retested', condition: "when this run does not retest the flaw's code" },
     ];
   }
   if (link.row === null) return [{ outcome: 'not-retested', condition: null }];
@@ -148,7 +148,7 @@ function listLinkOutcomes(link: Link | null): FollowUpRow['allowed'] {
   const { row, decision } = link;
   return outcomes
     .filter(([, needed]) => decision === null || decision === needed)
-    .map(([outcome, needed]) => ({ outcome, condition: decision === null ? `When ${row} is ${needed}.` : null }));
+    .map(([outcome, needed]) => ({ outcome, condition: decision === null ? `when ${row} is ${needed}` : null }));
 }
 
 // endregion | Helpers

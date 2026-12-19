@@ -350,7 +350,13 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
       .array(
         z.strictObject({
           outcome: z.enum(FOLLOW_UP_OUTCOMES),
-          condition: z.string().min(1).nullable().describe('When the outcome applies; null when it always does.'),
+          condition: z
+            .string()
+            .min(1)
+            .nullable()
+            .describe(
+              'When the outcome applies, as a clause such as `when M06 is confirmed`; null when it always does.',
+            ),
         }),
       )
       .describe('The outcomes that the evidence allows.'),

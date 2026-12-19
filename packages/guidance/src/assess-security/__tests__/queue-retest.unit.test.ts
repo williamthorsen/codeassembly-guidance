@@ -52,7 +52,7 @@ describe('follow-up rows', () => {
       link: { kind: 'link', row: 'M06', decision: 'confirmed', source: 'recommendation' },
       allowed: [
         { outcome: 'open', condition: null },
-        { outcome: 'duplicate-of', condition: 'When the flaw is the same as that of M02, M03.' },
+        { outcome: 'duplicate-of', condition: 'when the flaw is that of M02, M03' },
       ],
       prefill: { outcome: 'open', reason: 'M06 confirms the flaw at this commit.' },
     });
@@ -69,7 +69,7 @@ describe('follow-up rows', () => {
       link: { kind: 'outside-export', row: null, decision: null },
       allowed: [
         { outcome: 'not-retested', condition: null },
-        { outcome: 'duplicate-of', condition: 'When the flaw is the same as that of M01, M02.' },
+        { outcome: 'duplicate-of', condition: 'when the flaw is that of M01, M02' },
       ],
       prefill: { outcome: 'not-retested', reason: OUTSIDE_M03.reason },
     });
@@ -92,9 +92,9 @@ describe('follow-up rows', () => {
     expect(findRow(queue, 'M01')).toMatchObject({
       link: { decision: null, source: null },
       allowed: [
-        { outcome: 'open', condition: 'When M06 is confirmed.' },
-        { outcome: 'fixed', condition: 'When M06 is rejected.' },
-        { outcome: 'false-positive', condition: 'When M06 is rejected.' },
+        { outcome: 'open', condition: 'when M06 is confirmed' },
+        { outcome: 'fixed', condition: 'when M06 is rejected' },
+        { outcome: 'false-positive', condition: 'when M06 is rejected' },
         { outcome: 'duplicate-of', condition: expect.any(String) },
       ],
       prefill: null,
