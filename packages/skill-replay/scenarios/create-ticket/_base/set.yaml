@@ -10,6 +10,20 @@ stubs:
     # A relationship's target, which the skill reads before linking to it.
     - args: [issue, view, '7']
       stdout: '{"number": 7, "title": "Add a widget model", "state": "OPEN", "url": "https://github.com/example-org/example-repo/issues/7"}'
+    # The created issue, which the skill may read back after editing it.
+    - args: [issue, view, '12']
+      stdout: '{"number": 12, "parent": null, "labels": [{"name": "feature"}, {"name": "scope:cli"}], "state": "OPEN"}'
+    # Searches for a duplicate find none.
+    - args: [issue, list]
+      stdout: ''
+    - args: [label, list]
+      stdout: |
+        documentation
+        feature
+        fix
+        good-first-issue
+        scope:cli
+        tooling
     - args: [--version]
       stdout: |
         gh version 2.106.0 (2026-11-25)
