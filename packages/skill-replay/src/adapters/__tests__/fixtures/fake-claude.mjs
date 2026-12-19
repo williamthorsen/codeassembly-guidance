@@ -1,0 +1,18 @@
+// Stands in for `claude` in the adapter's tool test; `FAKE_CLAUDE_MODE` selects its behavior.
+if (process.argv.includes('--version')) {
+  process.stdout.write('9.9.9 (Claude Code)\n');
+  process.exit(0);
+}
+const mode = process.env.FAKE_CLAUDE_MODE;
+const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
+emit({ type: 'system', subtype: 'init', model: 'fake-model' });
+if (mode === 'complete') {
+  emit({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'done' }] } });
+  const result = `prefix=${process.env.CLAUDE_CODE_SHELL_PREFIX} shell=${process.env.SHELL} args=${process.argv.slice(2).join(' ')}`;
+  emit({ type: 'result', subtype: 'success', is_error: false, result, total_cost_usd: 0.5 });
+} else if (mode === 'chatty') {
+  let id = 0;
+  setInterval(() => emit({ type: 'assistant', message: { id: `m${++id}`, content: [] } }), 5);
+} else {
+  setInterval(() => {}, 1000);
+}
