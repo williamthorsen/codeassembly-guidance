@@ -1,0 +1,144 @@
+import { rmSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { checkAnswers, listOpenFlags } from '../check-answers.ts';
+import { buildAnswer, buildQuestion, makeRunDir, writeRound } from '../test-utils/run-fixture.ts';
+
+describe(checkAnswers, () => {
+  it('does not flag an answer that states its window, definitions, filters, and units', () => {
+    const runDir = makeRunDir();
+    const question = buildQuestion();
+    writeRound({ runDir, questions: [question], answers: [buildAnswer(question)] });
+
+    expect(checkAnswers({ runDir, source: 'billing', round: 1 }).flags).toEqual([]);
+  });
+
+  it.each([
+    ['unanswered', { status: 'declined' as const }],
+    ['window-unstated', { window: null }],
+    ['window-mismatch', { window: { from: '2026-01-01', to: '2026-03-31' } }],
+    ['definitions-unstated', { definitions: null }],
+    ['filters-unstated', { filters: null }],
+    ['figure-missing', { figures: [] }],
+    ['counts-unstated', { figures: [{ name: 'paying', value: 120, counts: null }] }],
+    ['counts-differ', { figures: [{ name: 'paying', value: 120, counts: 'users' as const }] }],
+  ])('flags %s', (kind, overrides) => {
+    const runDir = makeRunDir();
+    const question = buildQuestion();
+    writeRound({ runDir, questions: [question], answers: [buildAnswer(question, overrides)] });
+
+    expect(checkAnswers({ runDir, source: 'billing', round: 1 }).flags.map((flag) => flag.kind)).toEqual([kind]);
+  });
+
+  it('flags a question that the transcription does not answer', () => {
+    const runDir = makeRunDir();
+    writeRound({ runDir, questions: [buildQuestion()], answers: [] });
+
+    expect(checkAnswers({ runDir, source: 'billing', round: 1 }).flags.map((flag) => flag.kind)).toEqual([
+      'unanswered',
+    ]);
+  });
+
+  it('flags totals whose parts do not sum to them, beyond the tolerance', () => {
+    const runDir = makeRunDir();
+    const total = buildQuestion({ id: 'SG-1-01', expected: [{ name: 'paying', counts: 'customers' }] });
+    const split = buildQuestion({
+      id: 'SG-1-02',
+      expected: [
+        { name: 'monthly', counts: 'customers' },
+        { name: 'annual', counts: 'customers' },
+      ],
+    });
+    writeRound({
+      runDir,
+      questions: [total, split],
+      answers: [
+        buildAnswer(total, { figures: [{ name: 'paying', value: 120, counts: 'customers' }] }),
+        buildAnswer(split, {
+          figures: [
+            { name: 'monthly', value: 80, counts: 'customers' },
+            { name: 'annual', value: 30, counts: 'customers' },
+          ],
+        }),
+      ],
+      reconcile: [
+        { id: 'plan-split', total: 'SG-1-01.paying', parts: ['SG-1-02.monthly', 'SG-1-02.annual'], tolerance: 5 },
+      ],
+    });
+
+    const { flags } = checkAnswers({ runDir, source: 'billing', round: 1 });
+
+    expect(flags).toEqual([
+      expect.objectContaining({ question: 'SG-1-01', kind: 'totals-do-not-reconcile', closedBy: null }),
+    ]);
+    expect(flags[0]?.detail).toContain('sum to 110, the total SG-1-01.paying is 120');
+  });
+
+  it('accepts totals within the tolerance', () => {
+    const runDir = makeRunDir();
+    const total = buildQuestion({ id: 'SG-1-01' });
+    const split = buildQuestion({ id: 'SG-1-02', expected: [{ name: 'monthly', counts: 'customers' }] });
+    writeRound({
+      runDir,
+      questions: [total, split],
+      answers: [
+        buildAnswer(total, { figures: [{ name: 'paying', value: 120, counts: 'customers' }] }),
+        buildAnswer(split, { figures: [{ name: 'monthly', value: 118, counts: 'customers' }] }),
+      ],
+      reconcile: [{ id: 'all-monthly', total: 'SG-1-01.paying', parts: ['SG-1-02.monthly'], tolerance: 2 }],
+    });
+
+    expect(checkAnswers({ runDir, source: 'billing', round: 1 }).flags).toEqual([]);
+  });
+
+  it('closes a flag once a clean follow-up answers its question, and keeps it open until then', () => {
+    const runDir = makeRunDir();
+    const question = buildQuestion();
+    writeRound({ runDir, questions: [question], answers: [buildAnswer(question, { definitions: null })] });
+    expect(checkAnswers({ runDir, source: 'billing', round: 1 }).open).toHaveLength(1);
+
+    const followUp = buildQuestion({ id: 'RC-2-01', follows: 'RC-1-01' });
+    writeRound({ runDir, round: 2, questions: [followUp], answers: [buildAnswer(followUp)] });
+
+    expect(checkAnswers({ runDir, source: 'billing', round: 2 }).open).toEqual([]);
+    expect(listOpenFlags(runDir)).toEqual([]);
+  });
+
+  it('closes a flag through a chain of follow-ups whose last one is clean', () => {
+    const runDir = makeRunDir();
+    const question = buildQuestion();
+    writeRound({ runDir, questions: [question], answers: [buildAnswer(question, { filters: null })] });
+    checkAnswers({ runDir, source: 'billing', round: 1 });
+    const second = buildQuestion({ id: 'RC-2-01', follows: 'RC-1-01' });
+    writeRound({ runDir, round: 2, questions: [second], answers: [buildAnswer(second, { filters: null })] });
+    expect(checkAnswers({ runDir, source: 'billing', round: 2 }).open).toHaveLength(2);
+
+    const third = buildQuestion({ id: 'RC-3-01', follows: 'RC-2-01' });
+    writeRound({ runDir, round: 3, questions: [third], answers: [buildAnswer(third)] });
+
+    expect(checkAnswers({ runDir, source: 'billing', round: 3 }).open).toEqual([]);
+  });
+
+  it('refuses a round whose answers the personal-data scan has not ingested', () => {
+    const runDir = makeRunDir();
+    const question = buildQuestion();
+    const roundDir = writeRound({ runDir, questions: [question], answers: [buildAnswer(question)] });
+    rmSync(path.join(roundDir, 'ingest.json'));
+
+    expect(() => checkAnswers({ runDir, source: 'billing', round: 1 })).toThrow(
+      expect.objectContaining({ code: 'not-ingested' }),
+    );
+  });
+
+  it('refuses an answer to a question that the plan does not ask', () => {
+    const runDir = makeRunDir();
+    const question = buildQuestion();
+    writeRound({ runDir, questions: [question], answers: [buildAnswer(buildQuestion({ id: 'RC-1-09' }))] });
+
+    expect(() => checkAnswers({ runDir, source: 'billing', round: 1 })).toThrow(
+      expect.objectContaining({ code: 'unknown-question' }),
+    );
+  });
+});

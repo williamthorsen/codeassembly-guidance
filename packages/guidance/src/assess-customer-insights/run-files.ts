@@ -1,0 +1,134 @@
+/** The paths of a run's files, and the reads and writes that check each file against its schema. */
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { parse as parseYaml } from 'yaml';
+import type { z } from 'zod';
+
+import { CommandError } from '../assess-security/command-error.ts';
+import { isRecord } from '../lib/type-guards.ts';
+import { type Inputs, InputsSchema, type RunRecord, RunRecordSchema, type STAGE_NUMBERS } from './schemas.ts';
+
+/** The subdirectory of a ticket directory that contains its customer-insights runs. */
+export const TICKET_INSIGHTS_DIR = 'customer-insights';
+
+/** Returns the directory of one round of one relay source. */
+export function getRoundDir(runDir: string, source: string, round: number): string {
+  return path.join(runDir, 'relay', source, `round-${String(round).padStart(2, '0')}`);
+}
+
+/** Returns each round number of a relay source that has a directory, in ascending order. */
+export function listRounds(runDir: string, source: string): number[] {
+  const sourceDir = path.join(runDir, 'relay', source);
+  if (!existsSync(sourceDir)) return [];
+  return readdirSync(sourceDir)
+    .map((name) => /^round-(\d+)$/.exec(name)?.[1])
+    .filter((digits) => digits !== undefined)
+    .map(Number)
+    .toSorted((a, b) => a - b);
+}
+
+/** Returns each relay source of the run that has a directory, in name order. */
+export function listSources(runDir: string): string[] {
+  const relayDir = path.join(runDir, 'relay');
+  if (!existsSync(relayDir)) return [];
+  return readdirSync(relayDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .toSorted();
+}
+
+/** Reads a JSON file and parses it with a schema, refusing a missing or invalid file with a named error. */
+export function readJsonFile<Schema extends z.ZodType>(
+  file: string,
+  schema: Schema,
+  missingCode: string,
+): z.output<Schema> {
+  if (!existsSync(file)) throw new CommandError(missingCode, `${file} does not exist`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    throw new CommandError('invalid-input', `${file} is not valid JSON`);
+  }
+  return parseWith(schema, parsed, file);
+}
+
+/** Reads the fenced `yaml` block of `inputs.md` and parses it. */
+export function readInputs(runDir: string): Inputs {
+  const file = path.join(runDir, 'inputs.md');
+  if (!existsSync(file)) throw new CommandError('missing-inputs', `${file} does not exist`);
+  return parseInputsMarkdown(readFileSync(file, 'utf8'), file);
+}
+
+/** Parses the first fenced `yaml` block of an `inputs.md` text, and checks each open question against the sources. */
+export function parseInputsMarkdown(content: string, file: string): Inputs {
+  const block = /^```yaml\n([\s\S]*?)\n```$/m.exec(content)?.[1];
+  if (block === undefined) throw new CommandError('invalid-input', `${file} does not contain a fenced yaml block`);
+  const inputs = parseWith(InputsSchema, parseYaml(block), file);
+  const sourceIds = new Set(inputs.sources.map((source) => source.id));
+  for (const [item, entry] of Object.entries(inputs.context)) {
+    if (entry.openQuestion !== null && !sourceIds.has(entry.openQuestion.source)) {
+      throw new CommandError(
+        'invalid-input',
+        `${file}: ${item} names the source "${entry.openQuestion.source}", which sources does not list`,
+      );
+    }
+  }
+  return inputs;
+}
+
+/** Reads the run record. */
+export function readRunRecord(runDir: string): RunRecord {
+  return readJsonFile(path.join(runDir, 'run.json'), RunRecordSchema, 'missing-run');
+}
+
+/** Returns the version that a brief's frontmatter declares. */
+export function readBriefVersion(briefPath: string): number {
+  if (!existsSync(briefPath)) throw new CommandError('invalid-args', `the brief ${briefPath} does not exist`);
+  const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(readFileSync(briefPath, 'utf8'))?.[1];
+  const parsed: unknown = frontmatter === undefined ? undefined : parseYaml(frontmatter);
+  const version = isRecord(parsed) ? parsed['version'] : undefined;
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) {
+    throw new CommandError('invalid-input', `${briefPath} does not declare an integer version`);
+  }
+  return version;
+}
+
+/** Stamps the start or the end of a stage, refusing an end before a start. */
+export function stampStage(
+  record: RunRecord,
+  stage: (typeof STAGE_NUMBERS)[number],
+  event: 'start' | 'end',
+  now: Date,
+): RunRecord {
+  const time = now.toISOString();
+  if (event === 'start') return { ...record, stages: { ...record.stages, [stage]: { start: time } } };
+  const current = record.stages[stage];
+  if (current === undefined) throw new CommandError('invalid-args', `stage ${stage} has not started`);
+  return { ...record, stages: { ...record.stages, [stage]: { ...current, end: time } } };
+}
+
+/** Writes a value as indented JSON, creating its directory. */
+export function writeJsonFile(file: string, value: unknown): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+/** Writes the run record. */
+export function writeRunRecord(runDir: string, record: RunRecord): void {
+  writeJsonFile(path.join(runDir, 'run.json'), record);
+}
+
+// region | Helpers
+
+/** Parses a value with a schema, refusing it with `invalid-input` and the schema's first issue. */
+function parseWith<Schema extends z.ZodType>(schema: Schema, value: unknown, file: string): z.output<Schema> {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  const issue = result.error.issues[0];
+  const where = issue === undefined || issue.path.length === 0 ? '' : ` at ${issue.path.join('.')}`;
+  throw new CommandError('invalid-input', `${file}${where}: ${issue?.message ?? 'invalid'}`);
+}
+
+// endregion | Helpers
