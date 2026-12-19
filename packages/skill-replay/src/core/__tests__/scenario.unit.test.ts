@@ -49,7 +49,7 @@ describe(loadScenarioSet, () => {
     ]);
     expect(scenario?.stubs['gh']?.[0]).toMatchObject({ once: true, exitCode: 0, stderr: '' });
     expect(scenario).toMatchObject({ trials: 2, maxTurns: 10, timeoutSeconds: 600 });
-    expect(scenario?.captureFlags).toEqual(['--body-file', '--file']);
+    expect(scenario?.captureFlags).toEqual(['--body-file', '--description-file', '--file']);
     expect(scenario?.assertions[0]).toEqual({
       called: { program: 'gh', args: ['issue', 'create'], hasFlag: ['--body-file'], lacksFlag: [], flagValue: {} },
     });

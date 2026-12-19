@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { createTempTree } from '@williamthorsen/toolbelt.testing/candidate';
@@ -48,6 +48,24 @@ describe(writeTrialShell, () => {
     expect(readCallLog(trial.logPath)).toEqual([expect.objectContaining({ type: 'unmatched', program: 'gh' })]);
   });
 
+  it('keeps the stubs first on PATH when the command sources a file that exports another PATH', () => {
+    const trial = makeTrial();
+    writeFileSync(path.join(trial.home, 'snapshot.sh'), 'export PATH=/usr/bin:/bin:/opt/homebrew/bin\n');
+
+    trial.run('source "$HOME/snapshot.sh" 2>/dev/null; gh issue list');
+
+    expect(readCallLog(trial.logPath)).toEqual([expect.objectContaining({ type: 'unmatched', program: 'gh' })]);
+  });
+
+  it('records each command that it receives', () => {
+    const trial = makeTrial();
+
+    trial.run('true');
+    trial.run('printf "a\\nb"');
+
+    expect(readFileSync(trial.commandLogPath, 'utf8').split('\0')).toEqual(['true', 'printf "a\\nb"', '']);
+  });
+
   it('logs a program that is neither stubbed nor allowlisted and exits 127', () => {
     const trial = makeTrial();
 
@@ -77,6 +95,7 @@ describe(writeTrialShell, () => {
 function makeTrial(): {
   home: string;
   logPath: string;
+  commandLogPath: string;
   run: (command: string) => { status: number | null; stdout: string; stderr: string };
 } {
   const { dir } = disposeOnTestFinished(createTempTree({}, { prefix: 'skill-replay-shell-' }));
@@ -88,6 +107,7 @@ function makeTrial(): {
   const allowDir = path.join(dir, 'allow');
   const logPath = path.join(dir, 'calls.jsonl');
   const rulesPath = path.join(dir, 'rules.json');
+  const commandLogPath = path.join(dir, 'commands.log');
   writeFileSync(rulesPath, JSON.stringify({ captureFlags: [], programs: {} }));
   installStubs(stubDir, ['gh'], process.execPath);
   linkAllowlist(allowDir, DEFAULT_ALLOWLIST, process.env['PATH'] ?? '', process.execPath);
@@ -100,12 +120,14 @@ function makeTrial(): {
     logPath,
     rulesPath,
     statePath: path.join(dir, 'state.json'),
+    commandLogPath,
     nodePath: process.execPath,
     bashPath: requireBash(),
   });
   return {
     home,
     logPath,
+    commandLogPath,
     run: (command) => {
       // `LANG` passes through when set; `SECRET_TOKEN` stands for every variable that the shell clears.
       const env = { PATH: process.env['PATH'] ?? '', LANG: 'en_US.UTF-8', SECRET_TOKEN: 'leak' };

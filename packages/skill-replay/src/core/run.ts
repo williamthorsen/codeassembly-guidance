@@ -179,6 +179,7 @@ async function runTrial(
     logPath,
     rulesPath,
     statePath: path.join(trialWork, 'state.json'),
+    commandLogPath: path.join(trialDir, 'commands.log'),
     nodePath: environment.nodePath,
     bashPath: environment.bashPath,
   });

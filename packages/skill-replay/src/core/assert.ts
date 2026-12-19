@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import type { TrialOutcome } from '../adapters/adapter.ts';
 import type { CallRecord, LogRecord } from './call-log.ts';
-import { describeMatcher, hasFlag, matchArg, matchArgs, readFlagValue } from './match-args.ts';
+import { describeMatcher, hasFlag, matchArg, matchArgs, readFlagValues } from './match-args.ts';
 import type { Assertion, CallMatcher } from './scenario.ts';
 
 /** One check of a trial: what it checked, whether it held, and the state that it found. */
@@ -136,10 +136,9 @@ function evaluateCalled(
     (call) =>
       spec.hasFlag.every((flag) => hasFlag(call.argv, flag)) &&
       spec.lacksFlag.every((flag) => !hasFlag(call.argv, flag)) &&
-      Object.entries(spec.flagValue).every(([flag, matcher]) => {
-        const value = readFlagValue(call.argv, flag);
-        return value !== undefined && matchArg(matcher, value);
-      }),
+      Object.entries(spec.flagValue).every(([flag, matcher]) =>
+        readFlagValues(call.argv, flag).some((value) => matchArg(matcher, value)),
+      ),
   );
   const conditions = [
     ...spec.hasFlag.map((flag) => `with ${flag}`),

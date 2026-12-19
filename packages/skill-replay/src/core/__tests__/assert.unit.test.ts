@@ -9,7 +9,18 @@ import type { Assertion } from '../scenario.ts';
 const CREATE: LogRecord = {
   type: 'call',
   program: 'gh',
-  argv: ['issue', 'create', '--title', 'Add a widget export', '--label', 'enhancement', '--body-file', 'body.md'],
+  argv: [
+    'issue',
+    'create',
+    '--title',
+    'Add a widget export',
+    '--label',
+    'enhancement',
+    '--label',
+    'scope:cli',
+    '--body-file',
+    'body.md',
+  ],
   cwd: '/repo',
   time: '2026-01-01T00:00:00Z',
   files: { '--body-file': '## Problem\n\nWidgets cannot be exported.\n' },
@@ -47,6 +58,11 @@ describe(evaluateTrial, () => {
     [
       'called with a flag value',
       { called: { ...call('issue', 'create'), ...flags({ flagValue: { '--label': 'enhancement' } }) } },
+      true,
+    ],
+    [
+      'called with one of a repeated flag value',
+      { called: { ...call('issue', 'create'), ...flags({ flagValue: { '--label': 'scope:cli' } }) } },
       true,
     ],
     [

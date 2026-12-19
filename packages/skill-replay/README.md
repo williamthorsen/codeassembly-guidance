@@ -17,7 +17,7 @@ A run costs model usage and gives a different answer from trial to trial, so `nm
 2. For each trial, restores that `HOME`, creates the scenario's repository, and runs the prompt through the adapter. The agent's shell commands run in a trial shell whose `PATH` holds the stubs, then an allowlist of real programs, and whose environment is cleared to a short allowlist.
 3. Scores the trial's call log, the artifacts under the trial `HOME`'s `ai-artifacts/`, and the agent's final message against the scenario's assertions. A trial also fails when the run did not complete, when a stub received a call that none of its rules matches, or when a command ran a program that is neither stubbed nor allowlisted.
 
-The report goes to stdout, as text or with `--json`; progress goes to stderr. Each trial's raw output, such as the harness's event stream and the call log, is in the `--output` directory, under `trials/<scenario>/<trial>/`.
+The report goes to stdout, as text or with `--json`; progress goes to stderr. Each trial's raw output, such as the harness's event stream, the call log, and every command that the trial shell received, is in the `--output` directory, under `trials/<scenario>/<trial>/`.
 
 ## Recording and comparing a baseline
 
@@ -57,7 +57,7 @@ assertions:
   - output: { line: 'issues/12' }
 ```
 
-An argument matcher is a string or `{ regex: ... }`. The assertion kinds are `called` (with `times`, `hasFlag`, `lacksFlag`, and `flagValue`), `notCalled`, `order` (`before` and `after`), `bodyFile` (a captured `--body-file` or `--file`), `artifact` (a glob under `~/ai-artifacts`), and `output` (a line of the final message, or its absence with `present: false`). Assert what the skill's `SKILL.md` requires of the case, and nothing that it leaves to the agent's judgment, such as wording.
+An argument matcher is a string or `{ regex: ... }`. The assertion kinds are `called` (with `times`, `hasFlag`, `lacksFlag`, and `flagValue`), `notCalled`, `order` (`before` and `after`), `bodyFile` (a captured `--body-file`, `--description-file`, or `--file`), `artifact` (a glob under `~/ai-artifacts`), and `output` (a line of the final message, or its absence with `present: false`). Assert what the skill's `SKILL.md` requires of the case, and nothing that it leaves to the agent's judgment, such as wording.
 
 Every trial stubs `gh`, `acli`, and `thor-jira`. A program that the skill legitimately runs, other than those, belongs in the allowlist (`DEFAULT_ALLOWLIST` in `src/core/install-stubs.ts`, or the set's `allow`), never in a stub. A first run of a new scenario reports each call that it lacks a rule for as `unmatched` or `missing`; add the rule and run it again.
 
@@ -78,5 +78,6 @@ The Claude Code adapter loads the guidance as project content under `--setting-s
 - A skill's behavior beside skills other than the reference environment's.
 - Claude Code's file tools (Read, Write, and Edit), which do not pass through the trial shell: A path that the skill names with `~` resolves to the real home there.
 - A script whose shebang names `/bin/bash`: macOS's bash 3.2 lacks the missing-program handler, so the trial does not record a program that such a script runs without a stub.
+- The user's own shell setup: Claude Code sources a snapshot of the user's shell before each command, so the snapshot's functions and aliases reach the trial. The trial shell keeps its `PATH` read-only, so the stubs stay first.
 - Managed settings that the machine applies to every session.
 - Any judgment of a ticket's wording.

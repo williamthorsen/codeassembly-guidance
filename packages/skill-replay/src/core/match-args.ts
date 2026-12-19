@@ -22,6 +22,17 @@ export function readFlagValue(argv: ReadonlyArray<string>, flag: string): string
   return found;
 }
 
+/** Returns every value given to `flag` as `--flag value` or `--flag=value`, in order. */
+export function readFlagValues(argv: ReadonlyArray<string>, flag: string): string[] {
+  const values: string[] = [];
+  for (const [index, arg] of argv.entries()) {
+    const next = argv[index + 1];
+    if (arg === flag && next !== undefined) values.push(next);
+    else if (arg.startsWith(`${flag}=`)) values.push(arg.slice(flag.length + 1));
+  }
+  return values;
+}
+
 /** Reports whether `argv` contains `flag`, alone or as `--flag=value`. */
 export function hasFlag(argv: ReadonlyArray<string>, flag: string): boolean {
   return argv.some((arg) => arg === flag || arg.startsWith(`${flag}=`));

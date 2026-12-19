@@ -19,6 +19,8 @@ export interface TrialShellOptions {
   logPath: string;
   rulesPath: string;
   statePath: string;
+  /** File to which the shell appends each command that it receives, each terminated by a NUL. */
+  commandLogPath: string;
   nodePath: string;
   bashPath: string;
 }
@@ -40,6 +42,8 @@ export function writeTrialShell(options: TrialShellOptions): string {
       `  ${quoteShell(options.nodePath)} ${quoteShell(STUB_SCRIPT)} missing "$@"`,
       '  return 127',
       '}',
+      // A harness may source a snapshot of the user's shell, which exports the user's `PATH`, before each command.
+      'readonly PATH',
       '',
     ].join('\n'),
   );
@@ -61,6 +65,8 @@ export function writeTrialShell(options: TrialShellOptions): string {
   const lines = [
     `#!${options.bashPath}`,
     '# Runs one command, its only argument, in a skill-replay trial environment.',
+    // Record the command, NUL-terminated because a command may span lines.
+    String.raw`printf '%s\0' "$1" >> ${quoteShell(options.commandLogPath)}`,
     'exec /usr/bin/env -i \\',
     ...assignments.map(([name, value]) => `  ${name}=${quoteShell(value)} \\`),
     ...PASSTHROUGH_ENV.map((name) => `  \${${name}+"${name}=$${name}"} \\`),
