@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
-import { allocateFindingIds, readChain, readChainStatus } from '../chain-status.ts';
+import { readChain, readChainStatus } from '../chain-status.ts';
 import { readRunRecords, RECORDS_FILE } from '../records-file.ts';
 import type { ScoredSeverity } from '../schemas.ts';
 import { buildRecordChain, buildRunId, writeRecords } from '../test-utils/build-record-chain.ts';
@@ -51,11 +51,11 @@ function buildThreeRunChain(root: string): string[] {
     },
     {
       records: [
-        buildObservation({ observation: 'O01' }),
-        buildObservation({ observation: 'O02', file: 'src/upload.ts' }),
-        buildRuling({ observation: 'O01', ruling: { decision: 'confirmed', ...withoutSeverity(MEDIUM) } }),
-        buildRuling({ observation: 'O02' }),
-        buildFollowUp({ finding: 'M01', outcome: 'open', observation: 'O01' }),
+        buildObservation({ observation: 'O04' }),
+        buildObservation({ observation: 'O05', file: 'src/upload.ts' }),
+        buildRuling({ observation: 'O04', ruling: { decision: 'confirmed', ...withoutSeverity(MEDIUM) } }),
+        buildRuling({ observation: 'O05' }),
+        buildFollowUp({ finding: 'M01', outcome: 'open', observation: 'O04' }),
         buildFollowUp({ finding: 'M02', outcome: 'not-retested', observation: null, reason: 'Out of scope.' }),
         buildFollowUp({ finding: 'M03', outcome: 'duplicate-of', observation: null, duplicateOf: 'M02' }),
       ],
@@ -82,7 +82,7 @@ describe('readChainStatus', () => {
           duplicateOf: null,
           originRun: buildRunId(1),
           originCommit: 'a'.repeat(40),
-          observation: { runId: buildRunId(3), observation: 'O01' },
+          observation: { runId: buildRunId(3), observation: 'O04' },
           draft: true,
         },
         {
@@ -106,12 +106,12 @@ describe('readChainStatus', () => {
           originRun: buildRunId(2),
         }),
         expect.objectContaining({
-          finding: 'M04',
+          finding: 'M05',
           status: 'open',
           severity: HIGH,
           earlierSeverity: null,
           originRun: buildRunId(3),
-          observation: { runId: buildRunId(3), observation: 'O02' },
+          observation: { runId: buildRunId(3), observation: 'O05' },
           draft: true,
         }),
       ],
@@ -159,21 +159,32 @@ describe('readChainStatus', () => {
     ]);
   });
 
-  it('numbers a new finding after the highest ID anywhere in the chain', () => {
+  it('gives a new finding the number of its observation', () => {
     const runDirs = buildRecordChain(makeScratchDir('security-chain-'), [
       { records: [buildObservation(), buildRuling()], minted: [{ finding: 'M07', observation: 'O01' }] },
       {
         records: [
-          buildObservation({ observation: 'O01', sources: [], carriedFrom: 'M07' }),
-          buildObservation({ observation: 'O02' }),
-          buildRuling({ observation: 'O01', ruling: { decision: 'rejected' } }),
-          buildRuling({ observation: 'O02' }),
-          buildFollowUp({ finding: 'M07', outcome: 'fixed', observation: 'O01' }),
+          buildObservation({ observation: 'O08', sources: [], carriedFrom: 'M07' }),
+          buildObservation({ observation: 'O10' }),
+          buildRuling({ observation: 'O08', ruling: { decision: 'rejected' } }),
+          buildRuling({ observation: 'O10' }),
+          buildFollowUp({ finding: 'M07', outcome: 'fixed', observation: 'O08' }),
         ],
       },
     ]);
 
-    expect(readChainStatus(runDirs[1] ?? '').findings.map(({ finding }) => finding)).toEqual(['M07', 'M08']);
+    expect(readChainStatus(runDirs[1] ?? '').findings.map(({ finding }) => finding)).toEqual(['M07', 'M10']);
+  });
+
+  it('refuses an observation whose number already names a finding of the chain', () => {
+    const runDirs = buildRecordChain(makeScratchDir('security-chain-'), [
+      { records: [buildObservation(), buildRuling()], minted: [{ finding: 'M01', observation: 'O01' }] },
+      { records: [buildObservation(), buildRuling(), buildFollowUp({ outcome: 'not-retested', observation: null })] },
+    ]);
+
+    expect(() => readChainStatus(runDirs[1] ?? '')).toThrow(
+      expect.objectContaining({ code: 'invalid-records', message: expect.stringContaining('O01 (M01)') }),
+    );
   });
 
   it('uses the ruling and follow-up in force when a later draft supersedes one', () => {
@@ -193,14 +204,6 @@ describe('readChainStatus', () => {
     expect(readChainStatus(runDirs[1] ?? '').findings).toEqual([
       expect.objectContaining({ finding: 'M01', status: 'fixed', severity: null, draft: true }),
     ]);
-  });
-});
-
-describe('allocateFindingIds', () => {
-  it('numbers after the highest ID, padded to two digits, and past 99', () => {
-    expect(allocateFindingIds(['M03', 'M10', 'M02'], 2)).toEqual(['M11', 'M12']);
-    expect(allocateFindingIds([], 1)).toEqual(['M01']);
-    expect(allocateFindingIds(['M99'], 1)).toEqual(['M100']);
   });
 });
 

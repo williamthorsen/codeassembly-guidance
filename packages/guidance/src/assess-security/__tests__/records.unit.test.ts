@@ -171,7 +171,7 @@ describe('match records and carried observations', () => {
   it.each([
     [
       'an observation carried from a resolved finding',
-      buildObservation({ observation: 'O07', sources: [], carriedFrom: 'M01' }),
+      buildObservation({ observation: 'O09', sources: [], carriedFrom: 'M01' }),
       'M01 is fixed',
     ],
     ['a match of a finding outside the chain', buildMatch({ finding: 'M99', observation: 'O06' }), 'M99'],
@@ -322,15 +322,15 @@ describe('listSealGaps', () => {
 });
 
 describe('sealRun', () => {
-  it('mints a finding for each confirmed observation that no follow-up cites, after the highest ID', () => {
+  it('mints a finding for each confirmed observation that no follow-up cites, under its number', () => {
     const retest = buildRetest(makeScratchDir('security-records-'));
     for (const input of [
       buildObservation({ observation: 'O01', sources: [], carriedFrom: 'M01' }),
-      buildObservation({ observation: 'O02', file: 'src/new.ts' }),
       buildObservation({ observation: 'O03', file: 'src/other.ts' }),
+      buildObservation({ observation: 'O04', file: 'src/new.ts' }),
       buildRuling({ observation: 'O01' }),
-      buildRuling({ observation: 'O02' }),
       buildRuling({ observation: 'O03', ruling: { decision: 'rejected' } }),
+      buildRuling({ observation: 'O04' }),
       buildFollowUp({ observation: 'O01' }),
       buildFollowUp({ finding: 'M02', outcome: 'not-retested', observation: null }),
     ]) {
@@ -340,13 +340,13 @@ describe('sealRun', () => {
     const seal = sealRun(retest, NOW);
 
     expect(seal.minted).toEqual([
-      { finding: 'M03', observation: 'O02', evidence: expect.objectContaining({ file: 'src/new.ts' }) },
+      { finding: 'M04', observation: 'O04', evidence: expect.objectContaining({ file: 'src/new.ts' }) },
     ]);
     expect(readChainStatus(retest)).toMatchObject({ sealed: true });
     expect(readChainStatus(retest).findings.map(({ finding, status }) => [finding, status])).toEqual([
       ['M01', 'open'],
       ['M02', 'not-retested'],
-      ['M03', 'open'],
+      ['M04', 'open'],
     ]);
   });
 

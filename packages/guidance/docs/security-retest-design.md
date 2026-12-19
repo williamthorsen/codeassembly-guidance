@@ -28,7 +28,7 @@ Each run directory contains `records.jsonl`, an append-only file of records. Eac
 
 **The seal mints the new findings.** A confirmed observation that no follow-up cites becomes a new finding when the run is sealed. The seal record lists each one with a copy of its observation, which is the finding's evidence at its origin commit, so that a later run can show the evidence without reading this run's commit. Minting in the seal gives the finding IDs a single writer, and the run's new findings exist exactly when its rulings become final.
 
-**Identifiers.** Finding IDs keep the `M` form with two or more digits, so that runs converted from the earlier machinery keep their IDs. A new finding takes the highest number used anywhere in the chain plus one, so that an ID never names two findings. Observation IDs are scoped to their run, and another run refers to one through its run's ID.
+**Identifiers.** Finding IDs keep the `M` form with two or more digits, so that runs converted from the earlier machinery keep their IDs. A new finding takes the number of its observation, `M{nn}` for `O{nn}`, which is also the number of the observation's queue row, so that the queue, the report, and every later run name the finding by one ID. A run numbers its observations after the highest number that an earlier run of the chain gave to a finding or an observation, so that an ID never names two findings, or a finding and a rejected observation, and the seal refuses an observation whose number already names a finding. A seal written before this rule numbered its findings consecutively, and keeps the IDs that it recorded. Another run refers to an observation through its run's ID.
 
 ## Two questions, two rulings
 
@@ -73,7 +73,7 @@ Before ruling, the reviewer sees which observations concern earlier findings, wh
 
 ## The report
 
-A retest's summary of findings and its detailed findings show each finding's status (open, risk accepted, not retested, fixed, false positive, or duplicate), a regression label, and the earlier and the current severity. Fixed, false-positive, and duplicate findings do not count as current risk in the risk matrix, the most urgent findings, or the overall risk. An open finding that no lens observed says so, and shows its location at its origin commit, its attack path, and its fix. A first review has no follow-ups and renders as before. #465 implements the report.
+A retest's report is rendered only after the seal, and names each finding by its ID in the chain. Its summary of findings lists every finding of the chain, and its detailed findings cover each one that is unresolved or that the run resolved. Both show the finding's status (open, risk accepted, not retested, fixed, false positive, or duplicate), a regression label, and the earlier and the current severity. The earlier severity is the last one that the finding had in an earlier run, not the previous run's, so that a regression shows its severity before the fix. Fixed, false-positive, and duplicate findings do not count as current risk in the risk matrix, the most urgent findings, or the overall risk. An open finding that no lens observed says so, and shows its location at its origin commit, its attack path, and its fix. A first review has no follow-ups and renders as before. #465 implements the report.
 
 ## Earlier runs
 

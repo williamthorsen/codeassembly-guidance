@@ -15,11 +15,11 @@ import { BRIEF_FILE } from './library-content.ts';
 /** The files of the retest's export: `app/gone.ts`, where M03's flaw was, is no longer exported. */
 export const MATCH_FILES = { 'app/db.ts': 'export {};\n', 'app/server.ts': 'export {};\n' };
 
-/** The link of the fixed finding M01 to M06, a possible regression. */
-export const LINK_M01 = { item: 'M06', finding: 'M01', reason: 'The owner check is missing again.' };
+/** The link of the fixed finding M01 to M07, a possible regression. */
+export const LINK_M01 = { item: 'M07', finding: 'M01', reason: 'The owner check is missing again.' };
 
-/** The link of M02 to M05. */
-export const LINK_M02 = { item: 'M05', finding: 'M02', reason: 'The same unparameterized query.' };
+/** The link of M02 to M06. */
+export const LINK_M02 = { item: 'M06', finding: 'M02', reason: 'The same unparameterized query.' };
 
 /** M03, whose file the retest does not export. */
 export const OUTSIDE_M03 = { finding: 'M03', reason: 'app/gone.ts was deleted.' };
@@ -46,7 +46,7 @@ export const CARRIED_M02 = {
 export const CARRYING_MATCH = { links: [LINK_M01], carried: [CARRIED_M02], outside: [OUTSIDE_M03] };
 
 /**
- * Builds a chain of two sealed runs and a retest that follows them, merged into M05 at `app/db.ts:3` and M06 at
+ * Builds a chain of two sealed runs and a retest that follows them, merged into M06 at `app/db.ts:3` and M07 at
  * `app/server.ts:10`. The chain's findings at the retest are M01 `fixed` (server.ts:10), M02 `not-retested`
  * (db.ts:3), M03 `not-retested` (gone.ts:1, outside the export), and M04 a duplicate of M02. Returns the retest's run
  * directory.
@@ -100,14 +100,14 @@ export function buildMatchRetest(): string {
 }
 
 /** The recommendation that confirms each of the retest's items. */
-export const CONFIRMING_RECOMMENDATIONS = ['M05', 'M06', 'M07'].map((row) => ({
+export const CONFIRMING_RECOMMENDATIONS = ['M06', 'M07', 'M08'].map((row) => ({
   row,
   disposition: 'confirmed',
   reason: 'The flaw holds.',
 }));
 
 /**
- * Builds `buildMatchRetest`'s retest, matches it by `CARRYING_MATCH`, which carries M02 into M07, and queues it with a
+ * Builds `buildMatchRetest`'s retest, matches it by `CARRYING_MATCH`, which carries M02 into M08, and queues it with a
  * refutation that upholds every item at 3×3 and `recommendations`, which by default confirm each item. Returns the run
  * directory.
  */
@@ -120,7 +120,7 @@ export function buildQueuedRetest(
   const context = buildContext('/nowhere');
   const matched = runCli(['match', '--run-dir', runDir, '--file', file, '--brief', BRIEF_FILE], context);
   if (!matched.ok) throw new Error(`the retest fixture did not match: ${matched.message}`);
-  const items = ['M05', 'M06', 'M07'];
+  const items = ['M06', 'M07', 'M08'];
   const refutation = items.map((item) => ({
     item,
     verdict: 'upheld',
@@ -136,9 +136,57 @@ export function buildQueuedRetest(
   return runDir;
 }
 
+/**
+ * The reviewer's rulings that leave every followed-up finding unresolved: Each item is confirmed, so that M01 regresses
+ * through its link to M07, M02 stays open through its carried observation M08, and M06 is new; M03 is not retested.
+ */
+export const OPEN_RULINGS: RetestRulings = {
+  items: ['M06', 'M07', 'M08'].map((row) => ({ row, disposition: 'confirmed', reason: 'It holds.' })),
+  followUps: [
+    { finding: 'M01', outcome: 'open', reason: 'The owner check is missing again.' },
+    { finding: 'M02', outcome: 'open', reason: 'The query is unchanged.' },
+    { finding: 'M03', outcome: 'not-retested', reason: 'app/gone.ts was deleted.' },
+  ],
+};
+
+/** The reviewer's rulings that reject the linked and the carried observation, so that M01 and M02 are fixed. */
+export const FIXED_RULINGS: RetestRulings = {
+  items: [
+    { row: 'M06', disposition: 'confirmed', reason: 'It holds.' },
+    { row: 'M07', disposition: 'rejected', reason: 'The handler checks the owner.' },
+    { row: 'M08', disposition: 'rejected', reason: 'The query binds its parameter.' },
+  ],
+  followUps: [
+    { finding: 'M01', outcome: 'fixed', reason: 'The owner check is still in place.' },
+    { finding: 'M02', outcome: 'fixed', reason: 'The query binds its parameter.' },
+    { finding: 'M03', outcome: 'not-retested', reason: 'app/gone.ts was deleted.' },
+  ],
+};
+
+/**
+ * Builds `buildQueuedRetest`'s retest, records `rulings` as the reviewer's dispositions and follow-ups, and seals it.
+ * Returns the run directory.
+ */
+export function buildSealedRetest(rulings: RetestRulings = OPEN_RULINGS): string {
+  const runDir = buildQueuedRetest();
+  writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', ...rulings }));
+  const context = buildContext('/nowhere');
+  for (const command of ['rule', 'seal']) {
+    const result = runCli([command, '--run-dir', runDir], context);
+    if (!result.ok) throw new Error(`the retest fixture did not ${command}: ${result.message}`);
+  }
+  return runDir;
+}
+
 /** Writes the run's queue again from its current state, and returns the queue. */
 export function requeue(runDir: string): QueueFile {
   const queued = runCli(['queue', '--run-dir', runDir], buildContext('/nowhere'));
   if (!queued.ok) throw new Error(`the retest fixture did not queue: ${queued.message}`);
   return QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
+}
+
+/** The dispositions and the follow-ups of a retest's `dispositions.json`. */
+interface RetestRulings {
+  items: ReadonlyArray<Record<string, unknown>>;
+  followUps: ReadonlyArray<Record<string, unknown>>;
 }

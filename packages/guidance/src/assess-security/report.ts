@@ -3,6 +3,7 @@
  * and the report notes' judgments, rendered through a template.
  */
 import { buildSensitive, resolveAttestations, type ResolvedReview, type SensitiveReportRow } from './attestation.ts';
+import type { ChainRun } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import { resolveItemSources, resolveLensEntry } from './finding-evidence.ts';
 import {
@@ -18,6 +19,7 @@ import type { NamedLensReport } from './lens-reports.ts';
 import { formatLocation } from './markdown.ts';
 import { checkEntries } from './queue.ts';
 import { renderBlock } from './report-blocks.ts';
+import { buildRetestFindings, type FindingFollowUp, type ResolvedFinding } from './report-retest.ts';
 import {
   listTemplateBlocks,
   listTemplateSections,
@@ -55,6 +57,11 @@ export interface ReportInputs {
   template: ReportTemplate;
   /** The library template of the template's variant, from which a derived template omits `omittedBlocks`. */
   baseTemplate: ReportTemplate;
+  /**
+   * The run's chain, ordered from its first review to this run, or undefined for a run begun before the records. A
+   * chain of two or more runs makes the report a retest's, whose head must be sealed.
+   */
+  chain: readonly ChainRun[] | undefined;
 }
 
 /** The report as `report` prints it, from which a skill can check what the rendered template contains. */
@@ -67,8 +74,13 @@ export interface ReportResult {
   readingDepth: { depth: ReadingDepth; reason: string | null };
   template: { file: string; variant: TemplateVariant };
   summary: ReportNotes['summary'];
-  /** The final findings, by severity, then likelihood, both highest first, then ID. */
+  /**
+   * The final findings, by severity, then likelihood, both highest first, then ID. In a retest, the findings of the
+   * chain that count as current risk: the open ones and those not retested.
+   */
   findings: ReportFinding[];
+  /** In a retest, the findings of the chain that are fixed, false positives, or duplicates, by ID; otherwise empty. */
+  resolved: ResolvedFinding[];
   questions: ReportNotes['questions'];
   ratingRule: string | null;
   limitations: {
@@ -141,6 +153,8 @@ export interface ReportFinding {
   references: string[];
   /** The IDs of the open questions on which the finding's severity depends. */
   questions: string[];
+  /** In a retest, the finding's status and history; null in a first review. */
+  followUp: FindingFollowUp | null;
 }
 
 /** A cell of the risk matrix, as `{likelihood}x{impact}`. */
@@ -185,6 +199,7 @@ export function buildFinding(
     closedTraces: (item.closedFlows ?? []).map(({ outcome }) => outcome),
     references,
     questions: questionsOf.get(item.id) ?? [],
+    followUp: null,
   };
 }
 
@@ -195,20 +210,45 @@ export function buildFinding(
  * that is not a final finding, a note on a tool that the baseline does not contain, a section that the template and
  * the notes do not both name, and a block that cites open questions in a template that does not state them are
  * `invalid-input`.
+ *
+ * In a retest, the findings are those of the chain rather than the queue's finding rows: Each takes its ID, status,
+ * and severity from the chain, and a finding row that a follow-up cites is reported as its earlier finding wherever the
+ * report names it.
  */
 export function buildReport(inputs: ReportInputs): ReportResult {
   const { queue, review, reports, coverage, notes, template } = inputs;
   const dispositionOf = new Map(review.dispositions.map((disposition) => [disposition.row, disposition]));
   const attestationOf = new Map(review.attestations.map((attestation) => [attestation.row, attestation]));
   const questionsOf = indexQuestions(notes.questions);
-  const findings: ReportFinding[] = [];
+  const retest =
+    inputs.chain === undefined || inputs.chain.length < 2
+      ? undefined
+      : buildRetestFindings({
+          chain: inputs.chain,
+          lenses: inputs.lenses,
+          questionsOf,
+          buildRowFinding: (rowId, id, severity) => {
+            const row = queue.rows.find((candidate) => candidate.id === rowId);
+            const disposition = dispositionOf.get(rowId);
+            if (row?.type !== 'finding' || disposition === undefined) return;
+            const built = buildFinding(row.item, severity, disposition, reports, inputs.lenses, questionsOf);
+            return {
+              finding: { ...built, id, questions: questionsOf.get(id) ?? [] },
+              observedByLens: row.item.carried === undefined,
+            };
+          },
+        });
+  const findingOfRow = retest?.findingOfRow ?? new Map<string, string>();
+  const findings: ReportFinding[] = retest?.findings ?? [];
   const others: ReportResult['others'] = [];
   const coverageGroups: ReportResult['coverage']['groups'] = [];
   for (const row of queue.rows) {
     const disposition = dispositionOf.get(row.id);
     if (disposition === undefined || row.type === 'sensitive-code' || row.type === 'follow-up') continue;
-    if (row.type === 'finding' && disposition.severity !== null) {
-      findings.push(buildFinding(row.item, disposition.severity, disposition, reports, inputs.lenses, questionsOf));
+    if (row.type === 'finding' && (disposition.severity !== null || findingOfRow.has(row.id))) {
+      if (retest === undefined && disposition.severity !== null) {
+        findings.push(buildFinding(row.item, disposition.severity, disposition, reports, inputs.lenses, questionsOf));
+      }
     } else if (row.type === 'coverage') {
       const { id, directory, files, reason: unreadReason } = row;
       const { disposition: value, reason } = disposition;
@@ -220,7 +260,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
         id: row.id,
         type: row.type,
         subject,
-        detail: describeDetail(row),
+        detail: describeDetail(row, findingOfRow),
         disposition: value,
         reason,
         reviewer,
@@ -240,6 +280,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
     template: { file: template.file, variant: template.variant },
     summary: notes.summary,
     findings,
+    resolved: retest?.resolved ?? [],
     questions: notes.questions.toSorted((a, b) => compare(a.id, b.id)),
     ratingRule: notes.ratingRule,
     limitations: { tools: buildToolLimitations(inputs.tools, notes), other: notes.limitations.other },
@@ -426,10 +467,15 @@ function compareFindings(a: ReportFinding, b: ReportFinding): number {
   return SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.likelihood - a.likelihood || compare(a.id, b.id);
 }
 
-/** Returns why a lead was dismissed, or the findings that depend on an untraced flow. */
-function describeDetail(row: QueueRow): string | null {
+/**
+ * Returns why a lead was dismissed, or the findings that depend on an untraced flow, each named as the earlier finding
+ * that its row reports when `findingOfRow` has one.
+ */
+function describeDetail(row: QueueRow, findingOfRow: ReadonlyMap<string, string>): string | null {
   if (row.type === 'dismissed-lead') return row.reason;
-  if (row.type === 'untraced-flow') return row.flow.items.join(', ') || null;
+  if (row.type === 'untraced-flow') {
+    return row.flow.items.map((item) => findingOfRow.get(item) ?? item).join(', ') || null;
+  }
   return null;
 }
 

@@ -34,8 +34,8 @@ describe('match-input', () => {
     expect(input).toMatchObject({
       commit: 'a'.repeat(40),
       items: [
-        { id: 'M05', file: 'app/db.ts', startLine: 3, attackPath: expect.any(String), fix: expect.any(String) },
-        { id: 'M06', file: 'app/server.ts', startLine: 10 },
+        { id: 'M06', file: 'app/db.ts', startLine: 3, attackPath: expect.any(String), fix: expect.any(String) },
+        { id: 'M07', file: 'app/server.ts', startLine: 10 },
       ],
       findings: [
         { finding: 'M01', status: 'fixed', severity: null, inExport: true, evidence: { observation: 'O05' } },
@@ -72,10 +72,10 @@ describe('match', () => {
       ok: true,
       output: 'match.json',
       counts: { links: 1, carried: 1, outside: 1 },
-      carried: [{ finding: 'M02', id: 'M07' }],
+      carried: [{ finding: 'M02', id: 'M08' }],
     });
     const merged = readMerged(runDir);
-    expect(merged.items.map(({ id }) => id)).toEqual(['M05', 'M06', 'M07']);
+    expect(merged.items.map(({ id }) => id)).toEqual(['M06', 'M07', 'M08']);
     expect(merged.items[2]).toMatchObject({
       sources: [],
       severities: [{ likelihood: 3, impact: 3, severity: 'critical', sources: [] }],
@@ -83,15 +83,15 @@ describe('match', () => {
     });
     const appended = readRunRecords(runDir).filter(({ type }) => type === 'match' || type === 'observation');
     expect(appended.slice(-3)).toMatchObject([
-      { type: 'observation', observation: 'O07', carriedFrom: 'M02', sources: [], references: expect.any(Array) },
-      { type: 'match', kind: 'link', finding: 'M01', observation: 'O06' },
+      { type: 'observation', observation: 'O08', carriedFrom: 'M02', sources: [], references: expect.any(Array) },
+      { type: 'match', kind: 'link', finding: 'M01', observation: 'O07' },
       { type: 'match', kind: 'outside-export', finding: 'M03', observation: null },
     ]);
     expect(readRunRecord(runDir).match).toEqual({ output: 'match.json', counts: { links: 1, carried: 1, outside: 1 } });
     expect(readJournalTypes(runDir)).toEqual(
       expect.arrayContaining([
-        ['finding-carried', ['M02', 'M07']],
-        ['finding-linked', ['M01', 'M06']],
+        ['finding-carried', ['M02', 'M08']],
+        ['finding-linked', ['M01', 'M07']],
         ['finding-outside-export', ['M03']],
       ]),
     );
@@ -102,7 +102,7 @@ describe('match', () => {
     runMatch(runDir, CARRYING_MATCH);
 
     const refuterInput = run('refuter-input', runDir);
-    expect(refuterInput).toMatchObject({ ok: true, items: [{ id: 'M05' }, { id: 'M06' }, { id: 'M07' }] });
+    expect(refuterInput).toMatchObject({ ok: true, items: [{ id: 'M06' }, { id: 'M07' }, { id: 'M08' }] });
     const upheld = (item: string) => ({
       item,
       verdict: 'upheld',
@@ -112,14 +112,14 @@ describe('match', () => {
       impact: 3,
       condition: null,
     });
-    writeFileSync(path.join(runDir, 'refutation.json'), JSON.stringify({ items: ['M05', 'M06', 'M07'].map(upheld) }));
+    writeFileSync(path.join(runDir, 'refutation.json'), JSON.stringify({ items: ['M06', 'M07', 'M08'].map(upheld) }));
     writeRecommendations(
       runDir,
-      ['M05', 'M06', 'M07'].map((row) => ({ row, disposition: 'confirmed', reason: 'The flaw holds.' })),
+      ['M06', 'M07', 'M08'].map((row) => ({ row, disposition: 'confirmed', reason: 'The flaw holds.' })),
     );
     expect(run('queue', runDir)).toMatchObject({ ok: true });
     const queue = QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
-    const row = queue.rows.find(({ id }) => id === 'M07');
+    const row = queue.rows.find(({ id }) => id === 'M08');
     expect(row).toMatchObject({
       type: 'finding',
       recommendation: { disposition: 'confirmed' },
@@ -128,7 +128,7 @@ describe('match', () => {
 
     expect(run('challenge-input', runDir)).toMatchObject({ ok: true });
     const batch: unknown = JSON.parse(readFileSync(path.join(runDir, 'challenges/batch-01.json'), 'utf8'));
-    expect(batch).toMatchObject({ rows: expect.arrayContaining([expect.objectContaining({ row: 'M07' })]) });
+    expect(batch).toMatchObject({ rows: expect.arrayContaining([expect.objectContaining({ row: 'M08' })]) });
   });
 
   it('refuses refuter-input in a retest until the run has matched', () => {
@@ -142,7 +142,7 @@ describe('match', () => {
     [
       'covers one finding twice',
       {
-        links: [LINK_M01, { item: 'M05', finding: 'M02', reason: 'The same query.' }],
+        links: [LINK_M01, { item: 'M06', finding: 'M02', reason: 'The same query.' }],
         carried: [CARRIED_M02],
         outside: [OUTSIDE_M03],
       },
@@ -160,7 +160,7 @@ describe('match', () => {
     [
       'links a duplicate',
       {
-        links: [LINK_M01, LINK_M02, { item: 'M05', finding: 'M04', reason: 'The same query.' }],
+        links: [LINK_M01, LINK_M02, { item: 'M06', finding: 'M04', reason: 'The same query.' }],
         carried: [],
         outside: [OUTSIDE_M03],
       },
@@ -178,7 +178,7 @@ describe('match', () => {
     [
       'names an unknown finding',
       {
-        links: [LINK_M01, LINK_M02, { item: 'M05', finding: 'M99', reason: 'The same query.' }],
+        links: [LINK_M01, LINK_M02, { item: 'M06', finding: 'M99', reason: 'The same query.' }],
         carried: [],
         outside: [OUTSIDE_M03],
       },

@@ -84,7 +84,7 @@ export function runMerge(
     );
   }
   checkTraceClosure(runDir, record, flags.get('skip-trace') ?? []);
-  const merged = mergeFindings(reports, decisions, findLastFindingNumber(runDir, record));
+  const merged = mergeFindings(reports, decisions, findLastChainNumber(runDir, record));
   const dismissals = planDismissals(runDir, record, reports);
   const observations =
     lensDir === undefined ? [] : buildObservations(merged.items, reports, readLenses(reports, lensDir));
@@ -214,13 +214,18 @@ function checkTraceClosure(runDir: string, record: RunRecord, skipped: readonly 
 }
 
 /**
- * Returns the highest finding number of the chain before the run, after which `merge` numbers the run's items: 0 for
- * a first review, and for a run begun before brief 15, which has no records.
+ * Returns the highest number of a finding or an observation in the chain before the run, after which `merge` numbers
+ * the run's items, so that a number never names two findings or a finding and a rejected row: 0 for a first review,
+ * and for a run begun before brief 15, which has no records.
  */
-function findLastFindingNumber(runDir: string, record: RunRecord): number {
+function findLastChainNumber(runDir: string, record: RunRecord): number {
   if (record.briefVersion < RECORDS_BRIEF_VERSION) return 0;
-  const findings = foldChain(readChain(runDir).slice(0, -1));
-  return Math.max(0, ...findings.map(({ finding }) => parseFindingNumber(finding)));
+  const earlier = readChain(runDir).slice(0, -1);
+  const ids = [
+    ...foldChain(earlier).map(({ finding }) => finding),
+    ...earlier.flatMap(({ index }) => index.observations.keys().toArray()),
+  ];
+  return Math.max(0, ...ids.map(parseFindingNumber));
 }
 
 /** Tells whether a run begun under brief 15 or later follows a predecessor, as its manifest states. */

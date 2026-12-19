@@ -341,7 +341,7 @@ describe('merge', () => {
 });
 
 describe('merge in a retest', () => {
-  it("numbers the items after the chain's highest finding", () => {
+  it("numbers the items after the chain's highest finding or observation", () => {
     const runDir = buildRetestRun();
 
     const result = runCli(

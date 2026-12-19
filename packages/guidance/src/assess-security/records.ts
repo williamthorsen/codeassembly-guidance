@@ -161,11 +161,12 @@ export function sealRun(runDir: string, now: Date): StoredRecordOf<'seal'> {
         findings: missing,
       });
     }
-    const earlier = foldChain(chain.slice(0, -1));
-    const minted = planMint(
-      index,
-      earlier.map((finding) => finding.finding),
-    ).map(({ finding, observation }) => ({ finding, observation, evidence: copyEvidence(index, observation) }));
+    const earlier = foldChain(chain.slice(0, -1)).map(({ finding }) => finding);
+    const minted = planMint(index, earlier).map(({ finding, observation }) => ({
+      finding,
+      observation,
+      evidence: copyEvidence(index, observation),
+    }));
     const seal: StoredRecordOf<'seal'> = {
       id: `r-${head.records.length + 1}`,
       at: now.toISOString(),
