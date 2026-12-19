@@ -8,7 +8,8 @@ const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
 emit({ type: 'system', subtype: 'init', model: 'fake-model' });
 if (mode === 'complete') {
   emit({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'done' }] } });
-  const result = `prefix=${process.env.CLAUDE_CODE_SHELL_PREFIX} shell=${process.env.SHELL} args=${process.argv.slice(2).join(' ')}`;
+  const cmux = Object.keys(process.env).filter((name) => name.startsWith('CMUX_'));
+  const result = `prefix=${process.env.CLAUDE_CODE_SHELL_PREFIX} shell=${process.env.SHELL} cmux=[${cmux.join(',')}] args=${process.argv.slice(2).join(' ')}`;
   emit({ type: 'result', subtype: 'success', is_error: false, result, total_cost_usd: 0.5 });
 } else if (mode === 'chatty') {
   let id = 0;

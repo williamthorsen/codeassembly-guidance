@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import type { HarnessAdapter, TrialContext, TrialOutcome } from '../adapters/adapter.ts';
+import { withoutTerminalIntegrations } from './agent-env.ts';
 import { evaluateTrial } from './assert.ts';
 import { readCallLog } from './call-log.ts';
 import { deploy, type Deployment, restoreHome } from './deploy.ts';
@@ -53,7 +54,7 @@ export async function runScenarioSet(options: RunOptions): Promise<Report> {
     (scenario) => options.only.length === 0 || options.only.includes(scenario.name),
   );
 
-  const searchPath = process.env['PATH'] ?? '';
+  const searchPath = withoutTerminalIntegrations(process.env)['PATH'] ?? '';
   const bashPath = resolveBash(searchPath);
   if (bashPath === undefined) throw new RunError('the trial shell needs bash 4 or later on PATH');
   const nodePath = process.execPath;

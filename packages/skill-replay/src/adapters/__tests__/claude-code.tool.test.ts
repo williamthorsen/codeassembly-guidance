@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { createTempTree } from '@williamthorsen/toolbelt.testing/candidate';
 import { disposeOnTestFinished } from '@williamthorsen/toolbelt.vitest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AgentNotFoundError, type TrialContext } from '../adapter.ts';
 import { ClaudeCodeAdapter } from '../claude-code.ts';
@@ -20,6 +20,7 @@ describe(ClaudeCodeAdapter, () => {
   afterEach(() => {
     if (savedMode === undefined) delete process.env['FAKE_CLAUDE_MODE'];
     else process.env['FAKE_CLAUDE_MODE'] = savedMode;
+    vi.unstubAllEnvs();
   });
 
   it('places the deployed guidance in the repository', async () => {
@@ -47,6 +48,20 @@ describe(ClaudeCodeAdapter, () => {
     expect(outcome.finalText).toContain(`prefix=${trial.shellPath} shell=${trial.bashPath}`);
     expect(outcome.finalText).toContain('--setting-sources project');
     expect(readFileSync(path.join(trial.trialDir, 'stream.jsonl'), 'utf8')).toContain('"type":"result"');
+  });
+
+  it("runs the real binary past a terminal's shim and without the terminal's variables", async () => {
+    process.env['FAKE_CLAUDE_MODE'] = 'complete';
+    const { shimMarker, searchPath } = makeShimmedPath();
+    vi.stubEnv('PATH', searchPath);
+    vi.stubEnv('CMUX_SURFACE_ID', 'surface');
+    const trial = makeTrial();
+
+    const outcome = await new ClaudeCodeAdapter().run(trial, { maxTurns: 5, timeoutSeconds: 20 });
+
+    expect(outcome).toMatchObject({ endReason: 'completed', harnessVersion: '9.9.9' });
+    expect(outcome.finalText).toContain('cmux=[]');
+    expect(existsSync(shimMarker)).toBe(false);
   });
 
   it('kills a run past the turn limit', async () => {
@@ -80,6 +95,20 @@ function makeFakeAdapter(): ClaudeCodeAdapter {
   return new ClaudeCodeAdapter(process.execPath, [FAKE_CLAUDE]);
 }
 
+/**
+ * Creates a `PATH` whose first entry is a cmux shim directory holding a `claude` that records its run and fails, and
+ * whose second holds a `claude` that runs the fake.
+ */
+function makeShimmedPath(): { shimMarker: string; searchPath: string } {
+  const { dir } = disposeOnTestFinished(createTempTree({}, { prefix: 'skill-replay-shim-' }));
+  const shimDir = path.join(dir, 'cmux-cli-shims', 'surface');
+  const realDir = path.join(dir, 'bin');
+  const shimMarker = path.join(dir, 'shim-ran');
+  writeExecutable(path.join(shimDir, 'claude'), `#!/bin/sh\ntouch '${shimMarker}'\nexit 1\n`);
+  writeExecutable(path.join(realDir, 'claude'), `#!/bin/sh\nexec '${process.execPath}' '${FAKE_CLAUDE}' "$@"\n`);
+  return { shimMarker, searchPath: [shimDir, realDir].join(path.delimiter) };
+}
+
 /** Creates a trial whose home contains a deployed skill and global guidance. */
 function makeTrial(): TrialContext {
   const { dir } = disposeOnTestFinished(
@@ -104,6 +133,13 @@ function makeTrial(): TrialContext {
     prompt: '/create-ticket Add a widget export',
     trialDir,
   };
+}
+
+/** Writes an executable file, creating its directory. */
+function writeExecutable(filePath: string, content: string): void {
+  mkdirSync(path.dirname(filePath), { recursive: true });
+  writeFileSync(filePath, content);
+  chmodSync(filePath, 0o755);
 }
 
 // endregion | Helpers
