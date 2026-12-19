@@ -9,6 +9,7 @@ import {
   findChallengeSeverityIssue,
   findEntrySeverityIssue,
   FindingReferenceSchema,
+  FOLLOW_UP_OUTCOMES,
   QueueEntrySchema,
   RefutationSchema,
   ScoreSchema,
@@ -37,8 +38,6 @@ export const APPENDED_RECORD_TYPES = [
 export const AUTHOR_KINDS = ['person', 'agent'] as const;
 
 export const MATCH_KINDS = ['link', 'outside-export'] as const;
-
-export const FOLLOW_UP_OUTCOMES = ['open', 'fixed', 'false-positive', 'not-retested', 'duplicate-of'] as const;
 
 /** Who wrote a record. */
 const AuthorSchema = z.strictObject({

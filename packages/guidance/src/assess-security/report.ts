@@ -206,7 +206,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
   const coverageGroups: ReportResult['coverage']['groups'] = [];
   for (const row of queue.rows) {
     const disposition = dispositionOf.get(row.id);
-    if (disposition === undefined || row.type === 'sensitive-code') continue;
+    if (disposition === undefined || row.type === 'sensitive-code' || row.type === 'follow-up') continue;
     if (row.type === 'finding' && disposition.severity !== null) {
       findings.push(buildFinding(row.item, disposition.severity, disposition, reports, inputs.lenses, questionsOf));
     } else if (row.type === 'coverage') {
@@ -313,7 +313,7 @@ export function resolveDispositions(queue: QueueFile, dispositions: Dispositions
   checkEntries(dispositions.items, queue.rows, 'dispositions.json');
   const entryOf = new Map(dispositions.items.map((entry) => [entry.row, entry]));
   const undisposed = queue.rows
-    .filter((row) => row.type !== 'sensitive-code' && !entryOf.has(row.id))
+    .filter((row) => row.type !== 'sensitive-code' && row.type !== 'follow-up' && !entryOf.has(row.id))
     .map((row) => row.id);
   if (undisposed.length > 0) {
     throw new CommandError('undisposed-items', `${undisposed.length} queue rows lack a disposition`, {
@@ -323,7 +323,7 @@ export function resolveDispositions(queue: QueueFile, dispositions: Dispositions
   const resolved: ResolvedDisposition[] = [];
   for (const row of queue.rows) {
     const entry = entryOf.get(row.id);
-    if (entry === undefined || row.type === 'sensitive-code') continue;
+    if (entry === undefined || row.type === 'sensitive-code' || row.type === 'follow-up') continue;
     resolved.push({
       row: row.id,
       type: row.type,
@@ -438,6 +438,8 @@ function describeRow(row: QueueRow): string {
   switch (row.type) {
     case 'finding':
       return `${row.item.label} at ${formatLocation(row.item.file, row.item.startLine, row.item.endLine)}`;
+    case 'follow-up':
+      return `${row.evidence.label} at ${formatLocation(row.evidence.file, row.evidence.startLine, row.evidence.endLine)}`;
     case 'dismissed-lead':
       return `${row.tool} ${row.rule} at ${formatLocation(row.file, row.startLine)}`;
     case 'untraced-flow':

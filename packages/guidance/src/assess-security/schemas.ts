@@ -4,16 +4,17 @@ import { z } from 'zod';
 import {
   ChallengeItemSchema,
   CONFIDENCES,
+  FOLLOW_UP_OUTCOMES,
   GuideSchema,
   QueueEntrySchema,
   RowIdSchema,
   ScoreSchema,
   SEVERITIES,
 } from './input-schemas.ts';
-import { FOLLOW_UP_OUTCOMES } from './records-schemas.ts';
+import { FindingIdSchema, ObservationEvidenceSchema, ObservationIdSchema } from './records-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 17;
+export const BRIEF_VERSION = 18;
 
 /** The first brief version whose runs record their manifest and observations in `records.jsonl`. */
 export const RECORDS_BRIEF_VERSION = 15;
@@ -35,6 +36,7 @@ const BriefVersionSchema = z.union([
   z.literal(14),
   z.literal(15),
   z.literal(16),
+  z.literal(17),
   z.literal(BRIEF_VERSION),
 ]);
 
@@ -255,7 +257,17 @@ export const MatchRecordSchema = z.strictObject({
   counts: z.strictObject({ links: CountSchema, carried: CountSchema, outside: CountSchema }),
 });
 
-export const QUEUE_ROW_TYPES = ['finding', 'dismissed-lead', 'untraced-flow', 'sensitive-code', 'coverage'] as const;
+export const QUEUE_ROW_TYPES = [
+  'finding',
+  'follow-up',
+  'dismissed-lead',
+  'untraced-flow',
+  'sensitive-code',
+  'coverage',
+] as const;
+
+/** How a follow-up row's earlier finding reaches this run: linked or carried into a finding row, or outside the export. */
+export const FOLLOW_UP_LINK_KINDS = ['link', 'carried', 'outside-export'] as const;
 
 /** A severity on the brief's scale, with the condition on which it depends. */
 export const ScoredSeveritySchema = z.strictObject({
@@ -308,6 +320,61 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
         }),
       )
       .describe('Each earlier finding that `match` linked to the item or carried into it; empty when there is none.'),
+  }),
+  z.strictObject({
+    type: z.literal('follow-up'),
+    id: FindingIdSchema.describe("The earlier finding's ID."),
+    status: z.enum(FOLLOW_UP_OUTCOMES).describe("The finding's status before this run."),
+    severity: ScoredSeveritySchema.nullable().describe("The finding's severity before this run."),
+    originCommit: z.string().min(1).describe('The commit of the run that minted the finding.'),
+    evidence: ObservationEvidenceSchema.describe("The finding's evidence, from the seal that minted it."),
+    required: z
+      .boolean()
+      .describe('Whether the seal needs a follow-up: true for an unresolved finding, false for a linked resolved one.'),
+    link: z
+      .strictObject({
+        kind: z.enum(FOLLOW_UP_LINK_KINDS),
+        row: RowIdSchema.nullable().describe(
+          'The finding row whose observation reports the flaw; null outside the export.',
+        ),
+        reason: z.string().min(1).nullable().describe("The match's reason; null for a carried observation."),
+        decision: z
+          .enum(['confirmed', 'rejected'])
+          .nullable()
+          .describe("The linked observation's ruling, or before one its recommendation; null without either."),
+        source: z.enum(['ruling', 'recommendation']).nullable().describe('Where `decision` comes from.'),
+      })
+      .nullable()
+      .describe('How `match` recorded the finding in this run; null when it did not.'),
+    allowed: z
+      .array(
+        z.strictObject({
+          outcome: z.enum(FOLLOW_UP_OUTCOMES),
+          condition: z
+            .string()
+            .min(1)
+            .nullable()
+            .describe(
+              'When the outcome applies, as a clause such as `when M06 is confirmed`; null when it always does.',
+            ),
+        }),
+      )
+      .describe('The outcomes that the evidence allows.'),
+    prefill: z
+      .strictObject({ outcome: z.enum(FOLLOW_UP_OUTCOMES), reason: z.string().min(1) })
+      .nullable()
+      .describe('The outcome that "as recommended" accepts, or null when only the reviewer can tell.'),
+    followUp: z
+      .strictObject({
+        outcome: z.enum(FOLLOW_UP_OUTCOMES),
+        observation: ObservationIdSchema.nullable(),
+        duplicateOf: FindingIdSchema.nullable(),
+        reason: z.string().min(1),
+        reviewer: z.string().min(1),
+      })
+      .nullable()
+      .describe("The follow-up in force in this run's records, or null."),
+    recommendation: z.null(),
   }),
   z.strictObject({
     type: z.literal('dismissed-lead'),
@@ -374,6 +441,17 @@ export const QueueFileSchema = z.strictObject({
   purpose: z.enum(PURPOSES),
   readingDepth: ReadingDepthRecordSchema.omit({ reviewer: true }).optional(),
   rows: z.array(QueueRowSchema),
+  gaps: z
+    .strictObject({
+      unruled: z.array(ObservationIdSchema),
+      contradicting: z.array(FindingIdSchema),
+      missing: z.array(FindingIdSchema),
+    })
+    .nullable()
+    .optional()
+    .describe(
+      'What the run lacks before its seal, once its records contain a ruling or a follow-up; null before, absent from an earlier queue.',
+    ),
 });
 
 /**
@@ -526,6 +604,8 @@ export type ChallengeInputRecord = z.infer<typeof ChallengeInputRecordSchema>;
 export type CoverageExclusion = (typeof COVERAGE_EXCLUSIONS)[number];
 export type CoverageRecord = z.infer<typeof CoverageRecordSchema>;
 export type Disposition = (typeof DISPOSITIONS)[number];
+export type FollowUpLinkKind = (typeof FOLLOW_UP_LINK_KINDS)[number];
+export type FollowUpRow = Extract<QueueRow, { type: 'follow-up' }>;
 export type ExportRecord = z.infer<typeof ExportRecordSchema>;
 export type MatchFile = z.infer<typeof MatchFileSchema>;
 export type MatchRecord = z.infer<typeof MatchRecordSchema>;

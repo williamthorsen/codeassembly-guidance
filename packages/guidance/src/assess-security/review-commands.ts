@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { readChain } from './chain-status.ts';
 import { buildChallengeBatches } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
 import type { CommandSuccess } from './data-commands.ts';
@@ -32,7 +33,13 @@ import { buildReadingGuideBatches, checkGuideCoverage, listGuidedFiles } from '.
 import { buildReport, readSeverityDefinitions, renderReport, resolveDispositions } from './report.ts';
 import { readReportTemplate } from './report-template.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
-import { MergedFileSchema, QueueFileSchema, type QueueRowType, type RunRecord } from './schemas.ts';
+import {
+  MergedFileSchema,
+  QueueFileSchema,
+  type QueueRowType,
+  RECORDS_BRIEF_VERSION,
+  type RunRecord,
+} from './schemas.ts';
 
 /** The file, inside the run directory, in which the refuter writes its verdicts. */
 export const REFUTATION_FILE = 'refutation.json';
@@ -150,6 +157,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     challenges: readChallenges(runDir, record),
     guides: guides === undefined ? undefined : new Map(guides.map(({ file, ...guide }) => [file, guide])),
     matches: readEarlierMatches(runDir, record, merged),
+    chain: record.briefVersion < RECORDS_BRIEF_VERSION ? undefined : readChain(runDir),
   });
   if (guides !== undefined) {
     checkGuideCoverage(guides, listGuidedFiles(queue.rows, excludedFiles(record)), `${READING_GUIDES_DIR}/`);
@@ -321,6 +329,7 @@ function countLines(content: string): number {
 function countRows(types: readonly QueueRowType[]): Record<QueueRowType, number> {
   const counts: Record<QueueRowType, number> = {
     finding: 0,
+    'follow-up': 0,
     'dismissed-lead': 0,
     'untraced-flow': 0,
     'sensitive-code': 0,
