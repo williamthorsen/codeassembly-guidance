@@ -5,7 +5,7 @@
 import type { ChallengeItem } from './input-schemas.ts';
 import { formatEntry, formatLocation, formatSeverity } from './markdown.ts';
 import { decideRuling, queuesUnreadFiles, splitReportName } from './queue.ts';
-import type { QueueFile, QueueRow, RulingReason } from './schemas.ts';
+import type { FollowUpRow, QueueFile, QueueRow, RulingReason } from './schemas.ts';
 
 /** The row types that the view collapses into one line each: the findings without a ruling and the bookkeeping. */
 export type ClassType = 'finding' | 'dismissed-lead' | 'untraced-flow' | 'coverage';
@@ -45,6 +45,20 @@ export const SENSITIVE_GUIDE =
 export const REPLY_GUIDE =
   'Reply with each override by row ID, such as `M03 rejected: {reason}` or `M04 changed to L2×I3: {reason}`. Every row not named takes its recommendation. The sensitive code takes the lines that its section describes.';
 
+/** How the reviewer answers an earlier finding, added to the reply guide in a queue that has follow-up rows. */
+export const FOLLOW_UP_REPLY_GUIDE =
+  'Answer an earlier finding by its ID, such as `M02 fixed: {reason}` or `M03 duplicate-of M01: {reason}`; a prefilled outcome stands unless the reply names another.';
+
+/** The line under the follow-ups on earlier findings. */
+export const FOLLOW_UP_GUIDE =
+  'Each earlier finding takes one of its allowed outcomes. "As recommended" accepts each prefilled outcome, and a row that needs an outcome takes the one that the reply names.';
+
+/** The line under the gaps before the seal. */
+export const GAP_GUIDE = 'The run is sealed once each entry below is answered.';
+
+/** The tag of a follow-up row that needs the reviewer's outcome. */
+export const NEEDS_OUTCOME_TAG = 'Needs an outcome';
+
 /** The disposition that a row's recommendation sets, or `none` for a row without one. */
 export type TallyKey = 'confirmed' | 'changed' | 'rejected' | 'none';
 
@@ -67,8 +81,18 @@ export interface QueueView {
   /** The findings that need a ruling, in row order, each with the reasons. */
   rulings: Array<{ row: FindingRow; reasons: RulingReason[] }>;
   sensitive: SensitiveRow[];
+  /** The follow-up rows: those that need an outcome first, then the rest, each group in finding order. */
+  followUps: FollowUpRow[];
+  /** What the run lacks before its seal, by the row that each entry names, in the order in which `seal` checks it. */
+  gaps: GapEntry[];
   /** The collapsed classes, in the order other findings, dismissed leads, untraced flows, unread files. */
   classes: QueueClass[];
+}
+
+/** One entry of the gaps before the seal: the row that it names and what that row lacks. */
+export interface GapEntry {
+  row: string;
+  text: string;
 }
 
 /** The table of one class's rows: its column headings and one row of cells per queue row. */
@@ -167,8 +191,8 @@ export function buildClassTable({ type, rows }: QueueClass): ClassTable {
 }
 
 /**
- * Builds the reviewer's view of a queue: the findings that need a ruling, then the sensitive code, then one class per
- * remaining kind of row. A queue written before rulings were recorded takes each finding's ruling from `decideRuling`.
+ * Builds the reviewer's view of a queue: the gaps before the seal, the findings that need a ruling, the follow-ups on
+ * earlier findings, then the sensitive code, then one class per remaining kind of row. A queue written before rulings were recorded takes each finding's ruling from `decideRuling`.
  */
 export function buildQueueView(queue: QueueFile): QueueView {
   const findings = queue.rows.filter((row) => row.type === 'finding');
@@ -183,6 +207,8 @@ export function buildQueueView(queue: QueueFile): QueueView {
     rowCount: queue.rows.length,
     rulings: withReasons.filter(({ needed }) => needed).map(({ row, reasons }) => ({ row, reasons })),
     sensitive: queue.rows.filter((row) => row.type === 'sensitive-code'),
+    followUps: orderFollowUps(queue.rows.filter((row) => row.type === 'follow-up')),
+    gaps: listGapEntries(queue.gaps),
     classes: classTypes.map((type) =>
       buildClass(
         type,
@@ -192,6 +218,13 @@ export function buildQueueView(queue: QueueFile): QueueView {
       ),
     ),
   };
+}
+
+/** Formats a follow-up row's allowed outcomes as `` `{outcome}` `` or `` `{outcome}`: {condition} ``, separated by semicolons. */
+export function formatAllowedOutcomes({ allowed }: FollowUpRow): string {
+  return allowed
+    .map(({ outcome, condition }) => (condition === null ? `\`${outcome}\`` : `\`${outcome}\`: ${condition}`))
+    .join('; ');
 }
 
 /**
@@ -242,6 +275,21 @@ export function formatEarlierMatches({ earlier }: FindingRow): string {
 /** Formats a finding's lens severities, separated by semicolons. */
 export function formatLensSeverities({ item }: FindingRow): string {
   return item.severities.map((severity) => formatSeverity(severity)).join('; ');
+}
+
+/** Formats a follow-up row's linked observation: the finding row, how it is linked, and how it is decided so far. */
+export function formatLinkedObservation({ link }: FollowUpRow): string {
+  if (link === null) return 'none recorded by `match`';
+  if (link.row === null) return `outside the export: ${link.reason ?? 'no reason recorded'}`;
+  const how = link.kind === 'carried' ? 'carried' : `linked: ${link.reason ?? 'no reason recorded'}`;
+  const decided =
+    link.decision === null ? 'without a ruling or a recommendation' : `${link.decision} by ${link.source ?? 'the run'}`;
+  return `${link.row}, ${how}; ${decided}`;
+}
+
+/** Formats a follow-up row's prefilled outcome as `` `{outcome}`: {reason} ``, or `none`. */
+export function formatPrefill({ prefill }: FollowUpRow): string {
+  return prefill === null ? 'none' : `\`${prefill.outcome}\`: ${prefill.reason}`;
 }
 
 /** Formats a line range as `L{start}–{end}`, or `L{start}` for a single line. */
@@ -298,6 +346,22 @@ export function listFindingFields(row: FindingRow): Array<[string, string]> {
   ];
 }
 
+/** Lists the fields of a follow-up row that the reviewer answers, as label and text. */
+export function listFollowUpFields(row: FollowUpRow): Array<[string, string]> {
+  const severity = row.severity === null ? '' : ` at ${formatSeverity(row.severity)}`;
+  const recorded: Array<[string, string]> =
+    row.followUp === null ? [] : [['Recorded follow-up', formatRecordedFollowUp(row.followUp)]];
+  return [
+    ['Earlier finding', row.evidence.flaw],
+    ['Location', locateRow(row)],
+    ['Status before this run', `${row.status}${severity}`],
+    ['Linked observation', formatLinkedObservation(row)],
+    ['Allowed outcomes', formatAllowedOutcomes(row)],
+    ['Prefilled outcome', formatPrefill(row)],
+    ...recorded,
+  ];
+}
+
 /** Returns a sensitive-code row's files with their items, reports, and guides, those without findings first. */
 export function listRowFiles(row: SensitiveRow): NonNullable<SensitiveRow['byFile']> {
   return orderWithoutFindingsFirst(readByFile(row));
@@ -338,6 +402,11 @@ export function locateRow(row: QueueRow): string {
   }
 }
 
+/** Returns whether a follow-up row needs the reviewer's outcome: required, without a prefill or a recorded follow-up. */
+export function needsOutcome(row: FollowUpRow): boolean {
+  return row.required && row.prefill === null && row.followUp === null;
+}
+
 // region | Helpers
 
 /** Groups a class's rows by recommended disposition, the most frequent first, and picks out its exceptions. */
@@ -353,6 +422,34 @@ function buildClass(type: ClassType, rows: QueueRow[]): QueueClass {
     .toArray()
     .toSorted((left, right) => right.count - left.count);
   return { type, rows, tally, exceptions: rows.filter((row) => readTallyKey(row) !== 'confirmed') };
+}
+
+/** Formats a recorded follow-up as `` `{outcome}` `` with what it names, its reviewer, and its reason. */
+function formatRecordedFollowUp(followUp: NonNullable<FollowUpRow['followUp']>): string {
+  const { outcome, observation, duplicateOf, reviewer, reason } = followUp;
+  const named = duplicateOf ?? (observation === null ? null : `M${observation.slice(1)}`);
+  return `\`${outcome}\`${named === null ? '' : ` ${named}`} by ${reviewer}: ${reason}`;
+}
+
+/**
+ * Lists the gaps before the seal, by the row that each names: an observation without a ruling by its finding row,
+ * and a contradicting or missing follow-up by its follow-up row.
+ */
+function listGapEntries(gaps: QueueFile['gaps']): GapEntry[] {
+  if (gaps === undefined || gaps === null) return [];
+  return [
+    ...gaps.unruled.map((observation) => ({ row: `M${observation.slice(1)}`, text: 'the observation has no ruling' })),
+    ...gaps.contradicting.map((row) => ({
+      row,
+      text: "the follow-up's outcome contradicts the ruling on its observation",
+    })),
+    ...gaps.missing.map((row) => ({ row, text: 'the earlier finding has no follow-up' })),
+  ];
+}
+
+/** Orders follow-up rows that need an outcome ahead of the rest, keeping the queue's finding order within each group. */
+function orderFollowUps(rows: readonly FollowUpRow[]): FollowUpRow[] {
+  return [...rows.filter((row) => needsOutcome(row)), ...rows.filter((row) => !needsOutcome(row))];
 }
 
 /** Pairs column headings with their rows of cells. */

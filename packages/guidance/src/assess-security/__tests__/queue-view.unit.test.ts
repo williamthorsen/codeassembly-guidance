@@ -3,9 +3,17 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { buildClassTable, buildQueueView, formatTally, listFindingFields } from '../queue-view.ts';
+import { appendRecords } from '../records.ts';
+import { buildClassTable, buildQueueView, formatTally, listFindingFields, listFollowUpFields } from '../queue-view.ts';
 import { QueueFileSchema } from '../schemas.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
+import { buildQueuedRetest, requeue } from '../test-utils/build-match-retest.ts';
+import { buildFollowUp } from '../test-utils/build-records.ts';
+
+/** A retest whose carried M07 is recommended rejected, so that M02 needs the reviewer's outcome. */
+const REJECTED_M07 = [{ row: 'M07', disposition: 'rejected', reason: 'The query is bound now.' }];
+
+const NOW = new Date('2026-12-19T12:00:00.000Z');
 
 describe('buildQueueView', () => {
   it('lists the findings that need a ruling in row order, with their reasons', () => {
@@ -91,6 +99,47 @@ describe('closed and attempted traces', () => {
     expect(buildClassTable({ type: 'finding', rows: findings, tally: [], exceptions: [] }).header).not.toContain(
       'Closed traces',
     );
+  });
+});
+
+describe('follow-ups in the view', () => {
+  it('lists the rows that need an outcome first, then the rest, each group in finding order', () => {
+    const view = buildQueueView(requeue(buildQueuedRetest(REJECTED_M07)));
+
+    expect(view.followUps.map(({ id }) => id)).toEqual(['M02', 'M01', 'M03']);
+    expect(view.gaps).toEqual([]);
+  });
+
+  it("states a row's earlier finding, linked observation, allowed outcomes, and prefill", () => {
+    const view = buildQueueView(requeue(buildQueuedRetest()));
+    const m01 = view.followUps.find(({ id }) => id === 'M01');
+    if (m01 === undefined) throw new Error('the view has no M01');
+
+    expect(Object.fromEntries(listFollowUpFields(m01))).toEqual({
+      'Earlier finding': 'The search term is concatenated into SQL.',
+      Location: 'app/server.ts:10-12',
+      'Status before this run': 'fixed',
+      'Linked observation': 'M06, linked: The owner check is missing again.; confirmed by recommendation',
+      'Allowed outcomes': '`open`; `duplicate-of`: When the flaw is the same as that of M02, M03.',
+      'Prefilled outcome': '`open`: M06 confirms the flaw at this commit.',
+    });
+  });
+
+  it('lists the gaps by the row that each names, and shows a recorded follow-up', () => {
+    const runDir = buildQueuedRetest();
+    appendRecords(runDir, [buildFollowUp({ finding: 'M03', outcome: 'not-retested', observation: null })], NOW);
+    const view = buildQueueView(requeue(runDir));
+
+    expect(view.gaps).toEqual([
+      { row: 'M05', text: 'the observation has no ruling' },
+      { row: 'M06', text: 'the observation has no ruling' },
+      { row: 'M07', text: 'the observation has no ruling' },
+      { row: 'M02', text: 'the earlier finding has no follow-up' },
+    ]);
+    const m03 = view.followUps.find(({ id }) => id === 'M03');
+    expect(m03 === undefined ? undefined : Object.fromEntries(listFollowUpFields(m03))).toMatchObject({
+      'Recorded follow-up': '`not-retested` by Reviewer: The flaw is still present.',
+    });
   });
 });
 

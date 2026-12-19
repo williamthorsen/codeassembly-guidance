@@ -7,19 +7,25 @@ import {
   CLASS_GUIDES,
   CLASS_TITLES,
   type FindingRow,
+  FOLLOW_UP_GUIDE,
+  FOLLOW_UP_REPLY_GUIDE,
   formatClassSummary,
   formatDepth,
   formatRange,
   formatReaders,
+  GAP_GUIDE,
   listFindingFields,
+  listFollowUpFields,
   listRowFiles,
+  NEEDS_OUTCOME_TAG,
+  needsOutcome,
   type QueueClass,
   REPLY_GUIDE,
   RULING_GUIDE,
   SENSITIVE_GUIDE,
   type SensitiveRow,
 } from './queue-view.ts';
-import type { QueueFile, RulingReason } from './schemas.ts';
+import type { FollowUpRow, QueueFile, RulingReason } from './schemas.ts';
 
 /** Renders the queue as Markdown, in the view's order, with every collapsed row listed at the end. */
 export function renderQueue(queue: QueueFile): string {
@@ -31,6 +37,8 @@ export function renderQueue(queue: QueueFile): string {
       : view.rulings.map(({ row, reasons }) => renderRulingFinding(row, reasons)).join('\n\n');
   const sensitive =
     view.sensitive.length === 0 ? 'None.' : view.sensitive.map((row) => renderSensitiveRow(row)).join('\n\n');
+  const gaps = view.gaps.map(({ row, text }) => `- ${row}: ${text}`).join('\n');
+  const followUps = view.followUps.map((row) => renderFollowUp(row)).join('\n\n');
   const collapsed = view.classes.map((queueClass) => renderClassLine(queueClass)).join('\n');
   const appendix = view.classes
     .filter(({ rows }) => rows.length > 0)
@@ -41,10 +49,12 @@ export function renderQueue(queue: QueueFile): string {
   return [
     '# Review queue',
     header,
-    REPLY_GUIDE,
+    view.followUps.length === 0 ? REPLY_GUIDE : `${REPLY_GUIDE} ${FOLLOW_UP_REPLY_GUIDE}`,
+    ...(gaps === '' ? [] : ['## Before the seal', GAP_GUIDE, gaps]),
     '## Findings that need a ruling',
     RULING_GUIDE,
     rulings,
+    ...(followUps === '' ? [] : ['## Follow-ups on earlier findings', FOLLOW_UP_GUIDE, followUps]),
     '## Sensitive code to read',
     SENSITIVE_GUIDE,
     sensitive,
@@ -66,6 +76,13 @@ function foldLines(text: string): string {
 /** Renders a class as one list line: its title, its tally, and its exceptions. */
 function renderClassLine(queueClass: QueueClass): string {
   return `- **${CLASS_TITLES[queueClass.type]}**: ${formatClassSummary(queueClass)}. ${CLASS_GUIDES[queueClass.type]}`;
+}
+
+/** Renders one follow-up row as a heading and a list of its fields, led by a tag when it needs an outcome. */
+function renderFollowUp(row: FollowUpRow): string {
+  const tags: Array<[string, string]> = needsOutcome(row) ? [['Tag', NEEDS_OUTCOME_TAG]] : [];
+  const list = [...tags, ...listFollowUpFields(row)].map(([label, value]) => `- ${label}: ${foldLines(value)}`);
+  return `### ${row.id}: ${foldLines(row.evidence.label)}\n\n${list.join('\n')}`;
 }
 
 /** Renders one file's reading guide: its purpose, then its decisions and the checks on which other files rely. */
