@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -15,9 +15,11 @@ const CONTEXT = buildContext('/nowhere');
 const REHEARSAL_FLAGS = ['--sensitive', 'app/auth/', '--unread-reason', 'scripts=Build scripts were out of time.'];
 
 describe('queue in a retest', () => {
-  it('queues each earlier final finding that the merge did not carry, after the finding rows', () => {
+  it('queues each earlier final finding that the merge did not carry, after the finding rows, from the saved copy alone', () => {
     const earlierDir = buildReportedRun();
     const runDir = buildRetestRun(earlierDir);
+    const earlierCommit = readRunRecord(earlierDir).export?.commit;
+    rmSync(earlierDir, { recursive: true, force: true });
 
     const result = runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
 
@@ -33,7 +35,7 @@ describe('queue in a retest', () => {
     expect(queue.rows.find((row) => row.type === 'earlier-finding')).toMatchObject({
       id: 'M01',
       finding: { id: 'M01', file: 'app/auth/session.ts' },
-      earlierCommit: readRunRecord(earlierDir).export?.commit,
+      earlierCommit,
       inExport: true,
       recommendation: null,
     });

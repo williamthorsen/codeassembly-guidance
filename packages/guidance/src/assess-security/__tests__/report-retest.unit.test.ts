@@ -1,9 +1,10 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import { runCli } from '../cli.ts';
+import { readRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { buildReportedRun } from '../test-utils/build-reported-run.ts';
@@ -38,10 +39,13 @@ describe('report in a retest', () => {
     expect(report(runDir)).toMatchObject({ ok: false, error: 'invalid-input' });
   });
 
-  it('lists the rechecked earlier finding with its category, earlier severity, and disposition', () => {
+  it('lists the rechecked earlier finding with its category, earlier severity, and disposition, from the saved copy alone', () => {
     const runDir = queueRetest();
     const fixed = { row: 'M01', disposition: 'confirmed', reason: 'The cookie now sets Secure.' };
     writeDispositions(runDir, [...CURRENT_DISPOSITIONS, fixed]);
+    const earlierDir = readRunRecord(runDir).earlierRun?.runDir;
+    if (earlierDir === undefined) throw new Error('the retest records no earlier run');
+    rmSync(earlierDir, { recursive: true, force: true });
 
     expect(report(runDir)).toMatchObject({ ok: true });
     const content = readFileSync(path.join(runDir, 'report.md'), 'utf8');
