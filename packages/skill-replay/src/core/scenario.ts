@@ -76,6 +76,7 @@ const scenarioFileSchema = z.strictObject({
 
 const setFileSchema = z.strictObject({
   skill: z.string().min(1),
+  collections: z.array(z.string().min(1)).default([]),
   allow: z.array(z.string().min(1)).default([]),
   stubs: stubsSchema.default({}),
   trials: z.int().min(1).default(3),
@@ -106,6 +107,8 @@ export interface Scenario {
 /** A directory of scenarios that exercise one skill. */
 export interface ScenarioSet {
   skill: string;
+  /** Collections that the set's skill needs, beyond those that the reference environment declares. */
+  collections: string[];
   /** Programs that the set's skill needs, beyond the harness's allowlist. */
   allow: string[];
   scenarios: Scenario[];
@@ -136,7 +139,7 @@ export function loadScenarioSet(dir: string): ScenarioSet {
     if (seen.has(scenario.name)) throw new ScenarioError(`${dir}: two scenarios are named ${scenario.name}`);
     seen.add(scenario.name);
   }
-  return { skill: set.skill, allow: set.allow, scenarios };
+  return { skill: set.skill, collections: set.collections, allow: set.allow, scenarios };
 }
 
 // region | Helpers

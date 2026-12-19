@@ -11,11 +11,12 @@ export const CONTENT_PATH = 'packages/guidance/content';
 /** The name under which the deploy declares the exported library as a source. */
 const SOURCE_NAME = 'codeassembly-guidance';
 
-/** What a deploy needs: the ref to export, the skill to add, and where to work. */
+/** What a deploy needs: the ref to export, the skill and collections to add, and where to work. */
 export interface DeployOptions {
   repoRoot: string;
   ref: string;
   skill: string;
+  collections?: string[] | undefined;
   /** The value that `codeassembly sync --global --harness` takes, such as `claude`. */
   harness: string;
   workDir: string;
@@ -38,7 +39,8 @@ export class DeployError extends Error {
 
 /**
  * Exports the library at `ref`, then deploys it into a scratch `HOME` with the declaration that
- * `codeassembly init --global` seeds, plus `skill`, so that every trial starts from the same reference environment.
+ * `codeassembly init --global` seeds, plus `skill` and `collections`, so that every trial starts from the same
+ * reference environment.
  */
 export function deploy(options: DeployOptions): Deployment {
   const sha = run('git', ['-C', options.repoRoot, 'rev-parse', '--verify', `${options.ref}^0`]).trim();
@@ -62,7 +64,9 @@ export function deploy(options: DeployOptions): Deployment {
     path.join(home, '.agents', 'codeassembly.local.yaml'),
     `sources:\n  - name: ${SOURCE_NAME}\n    path: ${path.join(exportDir, CONTENT_PATH)}\n`,
   );
-  addSkill(path.join(home, '.agents', 'codeassembly.yaml'), options.skill);
+  const declarationPath = path.join(home, '.agents', 'codeassembly.yaml');
+  addToList(declarationPath, 'skills', [options.skill]);
+  addToList(declarationPath, 'collections', options.collections ?? []);
   // `install` targets only the harnesses whose directory exists under `HOME`, which `sync` creates.
   codeassembly(['sync', '--global', '--harness', options.harness]);
   codeassembly(['install', '--harness', options.harness]);
@@ -79,12 +83,15 @@ export function restoreHome(deployment: Deployment): void {
 
 // region | Helpers
 
-/** Adds `skill` to the `skills.use` list of the declaration at `filePath`, keeping its comments. */
-function addSkill(filePath: string, skill: string): void {
+/** Adds `names` to the `use` list of `kind` in the declaration at `filePath`, keeping its comments. */
+function addToList(filePath: string, kind: 'collections' | 'skills', names: string[]): void {
+  if (names.length === 0) return;
   const document = parseDocument(readFileSync(filePath, 'utf8'));
-  const existing: unknown = document.getIn(['skills', 'use']);
-  if (existing === undefined) document.setIn(['skills', 'use'], [skill]);
-  else document.addIn(['skills', 'use'], skill);
+  for (const name of names) {
+    const existing: unknown = document.getIn([kind, 'use']);
+    if (existing === undefined) document.setIn([kind, 'use'], [name]);
+    else document.addIn([kind, 'use'], name);
+  }
   writeFileSync(filePath, document.toString());
 }
 

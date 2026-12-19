@@ -19,6 +19,7 @@ describe(deploy, { timeout: 180_000 }, () => {
       repoRoot: REPO_ROOT,
       ref: 'HEAD',
       skill: 'create-ticket',
+      collections: ['atlassian'],
       harness: 'claude',
       workDir: tree.dir,
       nodePath: process.execPath,
@@ -47,6 +48,10 @@ describe(deploy, { timeout: 180_000 }, () => {
     expect(helpers.size).toBeGreaterThan(0);
     const absent = [...helpers].filter((helper) => !existsSync(path.join(deployment.home, '.claude', helper)));
     expect(absent).toEqual([]);
+  });
+
+  it('deploys the collections that the set adds', () => {
+    expect(readdirSync(path.join(deployment.home, '.claude', 'skills'))).toContain('create-jira-ticket');
   });
 
   it('deploys the global guidance and the seeded collections', () => {

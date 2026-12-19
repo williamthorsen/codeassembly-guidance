@@ -231,7 +231,7 @@ describe('preferences.v1.json schema', () => {
 
   it('accepts an `integrations.jira` object with and without the creation-path keys', async () => {
     // Guards `integrations.jira.project_key` and `integrations.jira.issue_types`, read by the Jira
-    // creation path in `create-ticket`. Both are optional, so an `enabled`-only object still validates.
+    // creation path in `create-jira-ticket`. Both are optional, so an `enabled`-only object still validates.
     const configuredOutput = await validate(
       schemaId,
       {

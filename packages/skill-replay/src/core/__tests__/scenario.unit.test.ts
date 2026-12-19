@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { loadScenarioSet, ScenarioError } from '../scenario.ts';
 
 const SET_YAML = `skill: create-ticket
+collections: [atlassian]
 allow: [yq]
 stubs:
   gh:
@@ -36,6 +37,7 @@ describe(loadScenarioSet, () => {
     const set = loadScenarioSet(dir);
 
     expect(set.skill).toBe('create-ticket');
+    expect(set.collections).toEqual(['atlassian']);
     expect(set.allow).toEqual(['yq']);
     const [scenario] = set.scenarios;
     expect(scenario?.repo).toEqual({
