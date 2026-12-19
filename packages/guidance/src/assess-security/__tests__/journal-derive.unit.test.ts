@@ -129,7 +129,7 @@ describe('a retest', () => {
       },
     });
     const earlierDir = buildReportedRun();
-    run('earlier-run', runDir, '--earlier', earlierDir);
+    run('earlier-run', runDir, '--earlier', earlierDir, '--brief', BRIEF_FILE);
     expect(run('merge', runDir, '--carry', 'M03=top10/F01')).toMatchObject({ ok: true });
     const entries = readJournal(runDir);
 

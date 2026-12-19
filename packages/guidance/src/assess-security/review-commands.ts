@@ -20,8 +20,8 @@ import {
   RefutationSchema,
   ReportNotesSchema,
 } from './input-schemas.ts';
-import { type LensEntries, readLensEntries } from './lens-entries.ts';
-import { type NamedLensReport, readLensReports } from './lens-reports.ts';
+import { readLenses } from './lens-entries.ts';
+import { readLensReports } from './lens-reports.ts';
 import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
 import { renderQueueHtml } from './queue-html.ts';
 import { renderQueue } from './queue-markdown.ts';
@@ -374,19 +374,6 @@ function readChallenges(runDir: string, record: RunRecord): ChallengeItem[] | un
     }
     return readInput(file, ChallengeSchema).items;
   });
-}
-
-/**
- * Reads the lens file that each lens report names, once per path, resolving a relative path against the brief's
- * directory, which contains `lenses/`.
- */
-function readLenses(reports: readonly NamedLensReport[], briefDir: string): Map<string, LensEntries> {
-  const lenses = new Map<string, LensEntries>();
-  for (const { report } of reports) {
-    const lensPath = report.lens.path;
-    if (!lenses.has(lensPath)) lenses.set(lensPath, readLensEntries(path.resolve(briefDir, lensPath)));
-  }
-  return lenses;
 }
 
 /**

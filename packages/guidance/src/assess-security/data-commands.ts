@@ -6,16 +6,28 @@ import { CommandError } from './command-error.ts';
 import { computeCoverage } from './coverage.ts';
 import { disposeLead } from './dispose.ts';
 import { type ParsedFlags, parseReadingDepth, readRequired } from './flags.ts';
+import { readLenses } from './lens-entries.ts';
 import { LENS_REPORTS_DIR, readLensReports } from './lens-reports.ts';
 import { mergeFindings, planDismissals } from './merge.ts';
 import { readInput } from './read-input.ts';
 import { buildRefuterInput } from './refuter-input.ts';
+import { buildFinding, type ReportFinding } from './report.ts';
 import { readRunRecord, requireExport, RUN_RECORD_FILE, updateRunRecord } from './run-record.ts';
-import { MergedFileSchema, type RunRecord } from './schemas.ts';
+import {
+  type EarlierFinding,
+  type EarlierFindingsFile,
+  MergedFileSchema,
+  type ResolvedDisposition,
+  type RunRecord,
+  type ScoredSeverity,
+} from './schemas.ts';
 import { buildTraceGroups, TRACE_INPUT_DIR } from './trace-input.ts';
 
 /** A command's success payload. */
 export type CommandSuccess = { ok: true } & Record<string, unknown>;
+
+/** The file, inside a retest's run directory, into which `earlier-run` saves the earlier run's final findings. */
+export const EARLIER_FINDINGS_FILE = 'earlier-findings.json';
 
 /** The file, inside the run directory, into which `merge` writes the merged findings. */
 export const MERGED_FILE = 'merged.json';
@@ -50,10 +62,12 @@ export function runCoverage(runDir: string): CommandSuccess {
 
 /**
  * Records the finished run that a retest follows up: the IDs of its final findings, which `merge --carry` may give to
- * the retest's items, and the highest number among its merged items, after which `merge` numbers the rest. It is
- * refused once the run has merged, and refuses with `unfinished-earlier-run` a run whose record has no report.
+ * the retest's items, and the highest number among its merged items, after which `merge` numbers the rest. It saves
+ * each final finding, with its category taken from the lens files beside `brief`, to `earlier-findings.json`, so that
+ * the retest does not read the earlier run's directory again. It is refused once the run has merged, and refuses with
+ * `unfinished-earlier-run` a run whose record has no report.
  */
-export function runEarlierRun(runDir: string, earlierDir: string): CommandSuccess {
+export function runEarlierRun(runDir: string, earlierDir: string, brief: string): CommandSuccess {
   const record = readRunRecord(runDir);
   if (record.merge !== undefined) {
     throw new CommandError('invalid-args', 'the run record already has a merge, which numbered its items');
@@ -69,11 +83,25 @@ export function runEarlierRun(runDir: string, earlierDir: string): CommandSucces
     throw new CommandError('unfinished-earlier-run', `the run record in ${earlierDir} has no report`);
   }
   const merged = readInput(path.join(earlierDir, earlier.merge.output), MergedFileSchema);
-  const findings = earlier.report.dispositions
-    .filter(({ type, severity }) => type === 'finding' && severity !== null)
-    .map(({ row }) => row);
+  const finals = earlier.report.dispositions.filter(isFinalFinding);
+  const findings = finals.map(({ row }) => row);
   const lastNumber = Math.max(0, ...merged.items.map(({ id }) => Number(id.slice(1))));
-  const earlierRun = { runDir: earlierDir, findings, lastNumber };
+  const reports = readLensReports(earlierDir);
+  const lenses = readLenses(reports, path.dirname(brief));
+  const itemOf = new Map(merged.items.map((item) => [item.id, item]));
+  const saved: EarlierFindingsFile = {
+    commit: requireExport(earlier).commit,
+    findings: finals.map((disposition) => {
+      const item = itemOf.get(disposition.row);
+      if (item === undefined) {
+        throw new CommandError('invalid-input', `the earlier run's merged findings lack ${disposition.row}`);
+      }
+      return toEarlierFinding(buildFinding(item, disposition.severity, disposition, reports, lenses, new Map()));
+    }),
+  };
+  mkdirSync(runDir, { recursive: true });
+  writeFileSync(path.join(runDir, EARLIER_FINDINGS_FILE), `${JSON.stringify(saved, null, 2)}\n`, 'utf8');
+  const earlierRun = { runDir: earlierDir, findings, lastNumber, findingsFile: EARLIER_FINDINGS_FILE };
   updateRunRecord(runDir, (current) => ({ ...current, earlierRun }));
   return { ok: true, ...earlierRun };
 }
@@ -226,6 +254,13 @@ function checkTraceClosure(runDir: string, record: RunRecord, skipped: readonly 
   }
 }
 
+/** Tells whether a resolved disposition makes its row a final finding: a finding row that keeps a severity. */
+function isFinalFinding(
+  disposition: ResolvedDisposition,
+): disposition is ResolvedDisposition & { severity: ScoredSeverity } {
+  return disposition.type === 'finding' && disposition.severity !== null;
+}
+
 /** Parses each `--carry` value as one `<id>=<reference>` pair, split at its first `=`. */
 function parseCarries(values: readonly string[] | undefined): Array<{ id: string; reference: string }> {
   return (values ?? []).map((value) => {
@@ -247,6 +282,29 @@ function parseGroups(values: readonly string[] | undefined): string[][] {
       .map((reference) => reference.trim())
       .filter((reference) => reference !== ''),
   );
+}
+
+/** Reduces a report finding to the fields that a retest shows, with its sources' distinct fixes. */
+function toEarlierFinding(finding: ReportFinding): EarlierFinding {
+  const { id, label, entry, entryName, likelihood, impact, severity, condition } = finding;
+  const { file, startLine, endLine, flaw, references } = finding;
+  const fixes = [...new Set(finding.sources.map(({ fix }) => fix))];
+  return {
+    id,
+    label,
+    entry,
+    entryName,
+    likelihood,
+    impact,
+    severity,
+    condition,
+    file,
+    startLine,
+    endLine,
+    flaw,
+    fixes,
+    references,
+  };
 }
 
 // endregion | Helpers

@@ -82,7 +82,11 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
   coverage: (flags, context) => runCoverage(resolveRunDir(flags, context)),
   'dispose-lead': runDisposeLead,
   'earlier-run': (flags, context) =>
-    runEarlierRun(resolveRunDir(flags, context), resolveRequiredPath(flags, 'earlier', context)),
+    runEarlierRun(
+      resolveRunDir(flags, context),
+      resolveRequiredPath(flags, 'earlier', context),
+      resolveRequiredPath(flags, 'brief', context),
+    ),
   export: runExport,
   'init-run': runInitRun,
   journal: runJournalCommand,

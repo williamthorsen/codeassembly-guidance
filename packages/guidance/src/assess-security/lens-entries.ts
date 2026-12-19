@@ -1,10 +1,12 @@
 /** The parts of a lens file that the report cites: the standard, its sources, and each entry's name and CWEs. */
 import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 
 import { CommandError } from './command-error.ts';
+import type { NamedLensReport } from './lens-reports.ts';
 
 /** A lens file's standard, edition, and source URLs, with each entry's name and CWE IDs by entry ID. */
 export interface LensEntries {
@@ -19,6 +21,19 @@ const LensFrontmatterSchema = z.looseObject({
   edition: z.string().min(1),
   source: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]),
 });
+
+/**
+ * Reads the lens file that each lens report names, once per path, resolving a relative path against the brief's
+ * directory, which contains `lenses/`.
+ */
+export function readLenses(reports: readonly NamedLensReport[], briefDir: string): Map<string, LensEntries> {
+  const lenses = new Map<string, LensEntries>();
+  for (const { report } of reports) {
+    const lensPath = report.lens.path;
+    if (!lenses.has(lensPath)) lenses.set(lensPath, readLensEntries(path.resolve(briefDir, lensPath)));
+  }
+  return lenses;
+}
 
 /**
  * Reads a lens file into its standard, edition, sources, and entries, taking each entry from its `## {ID}: {name}`

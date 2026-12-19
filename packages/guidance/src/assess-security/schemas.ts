@@ -108,6 +108,11 @@ export const EarlierRunRecordSchema = z.strictObject({
   runDir: z.string().min(1),
   findings: z.array(RowIdSchema),
   lastNumber: CountSchema,
+  findingsFile: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("The saved copy of the earlier run's final findings; absent from a record of an earlier helper."),
 });
 
 /** The run record's coverage section: the last coverage computed over the lens reports. */
@@ -208,6 +213,27 @@ export const ScoredSeveritySchema = z.strictObject({
   impact: ScoreSchema,
   severity: z.enum(SEVERITIES),
   condition: z.string().min(1).nullable(),
+});
+
+/** One final finding of the run that a retest follows up, as `earlier-run` saves it. */
+export const EarlierFindingSchema = z.strictObject({
+  id: RowIdSchema,
+  label: z.string().min(1),
+  entry: z.string().min(1),
+  entryName: z.string().min(1),
+  ...ScoredSeveritySchema.shape,
+  file: z.string().min(1),
+  startLine: z.number().int().positive(),
+  endLine: z.number().int().positive().nullable(),
+  flaw: z.string().min(1),
+  fixes: z.array(z.string().min(1)).min(1),
+  references: z.array(z.string().min(1)),
+});
+
+/** The file that `earlier-run` writes, `earlier-findings.json` in the retest's run directory. */
+export const EarlierFindingsFileSchema = z.strictObject({
+  commit: z.string().min(1),
+  findings: z.array(EarlierFindingSchema),
 });
 
 const RecommendationSchema = QueueEntrySchema.omit({ row: true }).nullable();
@@ -457,6 +483,8 @@ export type ChallengeInputRecord = z.infer<typeof ChallengeInputRecordSchema>;
 export type CoverageExclusion = (typeof COVERAGE_EXCLUSIONS)[number];
 export type CoverageRecord = z.infer<typeof CoverageRecordSchema>;
 export type Disposition = (typeof DISPOSITIONS)[number];
+export type EarlierFinding = z.infer<typeof EarlierFindingSchema>;
+export type EarlierFindingsFile = z.infer<typeof EarlierFindingsFileSchema>;
 export type EarlierRunRecord = z.infer<typeof EarlierRunRecordSchema>;
 export type ExportRecord = z.infer<typeof ExportRecordSchema>;
 export type MergedFile = z.infer<typeof MergedFileSchema>;
