@@ -300,6 +300,8 @@ export function locateRow(row: QueueRow): string {
   switch (row.type) {
     case 'finding':
       return formatLocation(row.item.file, row.item.startLine, row.item.endLine);
+    case 'earlier-finding':
+      return formatLocation(row.finding.file, row.finding.startLine, row.finding.endLine);
     case 'dismissed-lead':
       return formatLocation(row.file, row.startLine);
     case 'untraced-flow':

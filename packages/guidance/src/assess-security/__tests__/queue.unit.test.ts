@@ -8,13 +8,20 @@ import type { ChallengeItem, QueueEntry } from '../input-schemas.ts';
 import { decideRuling, splitReportName } from '../queue.ts';
 import { renderQueue } from '../queue-markdown.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
-import { MergedFileSchema, type MergedItem, QueueFileSchema, type RulingReason } from '../schemas.ts';
+import {
+  EarlierFindingsFileSchema,
+  MergedFileSchema,
+  type MergedItem,
+  QueueFileSchema,
+  type RulingReason,
+} from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import {
   buildRecommendedRun,
   RECOMMENDED_RUN_QUEUE_FLAGS,
   writeRecommendations,
 } from '../test-utils/build-recommended-run.ts';
+import { buildReportedRun } from '../test-utils/build-reported-run.ts';
 import { buildReviewedRun, REFUTATION } from '../test-utils/build-reviewed-run.ts';
 
 const CONTEXT = buildContext('/nowhere');
@@ -38,7 +45,14 @@ describe('queue', () => {
       markdown: 'queue.md',
       html: 'queue.html',
       counts: {
-        rowsByType: { finding: 3, 'dismissed-lead': 1, 'untraced-flow': 1, 'sensitive-code': 1, coverage: 1 },
+        rowsByType: {
+          finding: 3,
+          'earlier-finding': 0,
+          'dismissed-lead': 1,
+          'untraced-flow': 1,
+          'sensitive-code': 1,
+          coverage: 1,
+        },
         recommendedRows: 0,
       },
       rows: [
@@ -81,7 +95,16 @@ describe('queue', () => {
       sensitive: ['app/auth'],
       unreadReasons: { scripts: 'Build scripts were out of time.' },
       recommendations: null,
-      counts: { rowsByType: { finding: 3, 'dismissed-lead': 1, 'untraced-flow': 1, 'sensitive-code': 1, coverage: 1 } },
+      counts: {
+        rowsByType: {
+          finding: 3,
+          'earlier-finding': 0,
+          'dismissed-lead': 1,
+          'untraced-flow': 1,
+          'sensitive-code': 1,
+          coverage: 1,
+        },
+      },
     });
   });
 
@@ -337,6 +360,68 @@ describe('queue', () => {
   });
 });
 
+describe('queue in a retest', () => {
+  it('queues each earlier final finding that the merge did not carry, after the finding rows', () => {
+    const earlierDir = buildReportedRun();
+    const runDir = buildRetestRun(earlierDir);
+
+    const result = runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+
+    expect(result).toMatchObject({ ok: true, counts: { rowsByType: { finding: 3, 'earlier-finding': 1 } } });
+    const queue = readQueue(runDir);
+    expect(queue.rows.map(({ type }) => type).slice(0, 5)).toEqual([
+      'finding',
+      'finding',
+      'finding',
+      'earlier-finding',
+      'dismissed-lead',
+    ]);
+    expect(queue.rows.find((row) => row.type === 'earlier-finding')).toMatchObject({
+      id: 'M01',
+      finding: { id: 'M01', file: 'app/auth/session.ts' },
+      earlierCommit: readRunRecord(earlierDir).export?.commit,
+      inExport: true,
+      recommendation: null,
+    });
+  });
+
+  it("marks an earlier finding whose file the retest's export lacks", () => {
+    const runDir = buildRetestRun(buildReportedRun());
+    const file = path.join(runDir, 'earlier-findings.json');
+    const saved = EarlierFindingsFileSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+    const findings = saved.findings.map((finding) => ({ ...finding, file: 'app/removed.ts' }));
+    writeFileSync(file, JSON.stringify({ ...saved, findings }));
+
+    runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+
+    expect(readQueue(runDir).rows.find((row) => row.type === 'earlier-finding')).toMatchObject({ inExport: false });
+  });
+
+  it('refuses a recommendation for an earlier finding', () => {
+    const runDir = buildRetestRun(buildReportedRun());
+    writeRecommendations(runDir, [{ row: 'M01', disposition: 'confirmed', reason: 'Fixed.' }]);
+
+    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+    });
+  });
+
+  it('reports missing-earlier-findings for an earlier run recorded without its saved findings', () => {
+    const runDir = buildRetestRun(buildReportedRun());
+    updateRunRecord(runDir, (record) => {
+      if (record.earlierRun === undefined) throw new Error('the retest has no earlier run');
+      const { findingsFile: _findingsFile, ...earlierRun } = record.earlierRun;
+      return { ...record, earlierRun };
+    });
+
+    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'missing-earlier-findings',
+    });
+  });
+});
+
 describe('queue with challenges', () => {
   it('marks each finding with whether it needs a ruling, and leaves the challenge null before the challenge step', () => {
     const runDir = buildRecommendedRun();
@@ -526,6 +611,20 @@ describe('decideRuling', () => {
 /** Builds a challenge item that agrees with its row's recommendation. */
 function agreeWith(row: string): Record<string, unknown> {
   return { row, verdict: 'agree', argument: 'The recommendation holds.', evidence: ['app/db.ts:3'] };
+}
+
+/**
+ * Builds a retest of the earlier run that carries M03 to the joined item, with a refutation that upholds each of its
+ * merged items.
+ */
+function buildRetestRun(earlierDir: string): string {
+  const runDir = buildReviewedRun({ refutation: null, earlier: { runDir: earlierDir, carry: ['M03=top10/F01'] } });
+  const merged = MergedFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'merged.json'), 'utf8')));
+  const [template] = REFUTATION.items;
+  if (template === undefined) throw new Error('the refutation has no items');
+  const items = merged.items.map(({ id }) => ({ ...template, item: id }));
+  writeFileSync(path.join(runDir, 'refutation.json'), JSON.stringify({ items }));
+  return runDir;
 }
 
 /** Returns the merged items of a recommended run, the first of them high and the second medium. */

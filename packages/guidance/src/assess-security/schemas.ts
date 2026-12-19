@@ -205,7 +205,14 @@ export const MergeRecordSchema = z.strictObject({
   decisions: MergeDecisionsSchema,
 });
 
-export const QUEUE_ROW_TYPES = ['finding', 'dismissed-lead', 'untraced-flow', 'sensitive-code', 'coverage'] as const;
+export const QUEUE_ROW_TYPES = [
+  'finding',
+  'earlier-finding',
+  'dismissed-lead',
+  'untraced-flow',
+  'sensitive-code',
+  'coverage',
+] as const;
 
 /** A severity on the brief's scale, with the condition on which it depends. */
 export const ScoredSeveritySchema = z.strictObject({
@@ -270,6 +277,14 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
       .strictObject({ needed: z.boolean(), reasons: z.array(z.enum(RULING_REASONS)) })
       .optional()
       .describe('Whether the finding needs a ruling and why; absent from an earlier queue.'),
+  }),
+  z.strictObject({
+    type: z.literal('earlier-finding'),
+    id: RowIdSchema,
+    finding: EarlierFindingSchema,
+    earlierCommit: z.string().min(1),
+    inExport: z.boolean().describe("Whether the finding's file is among the files of the retest's export."),
+    recommendation: z.null().describe('Always null: the reviewer rules on each earlier finding.'),
   }),
   z.strictObject({
     type: z.literal('dismissed-lead'),
@@ -410,7 +425,11 @@ export const QueueRecordSchema = z.strictObject({
   sensitive: z.array(z.string().min(1)),
   unreadReasons: z.record(z.string().min(1), z.string().min(1)),
   recommendations: z.string().min(1).nullable(),
-  counts: z.strictObject({ rowsByType: z.record(z.enum(QUEUE_ROW_TYPES), CountSchema) }),
+  counts: z.strictObject({
+    rowsByType: z
+      .partialRecord(z.enum(QUEUE_ROW_TYPES), CountSchema)
+      .describe('The rows of each type; a record of an earlier helper lacks the types that it did not queue.'),
+  }),
 });
 
 /** A reviewer's disposition of one queue row, as `report` resolves and records it. */
