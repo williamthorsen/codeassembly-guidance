@@ -21,50 +21,43 @@ GitHub expresses parent, blocked-by, and blocking, and applies labels. It does n
 
 Append `caller_labels` to `labels`; they add to the resolved scope and type labels and never replace them. `gh issue create` fails on a label that the repository does not have, so the caller of `--label` checks that each label exists before invoking `create-ticket`.
 
-Render one `--label "{label_name}"` flag per label in the combined list, and write them into the create call below as literal text. Because a shell variable does not survive the Bash invocation that assigns it, a call that reads one from an earlier call does not apply any labels at all.
-
-Write the body to a scratch file per [gh body file](#gh-body-file), naming it `gh-body-issue-{timestamp}.md`, since the issue does not have a number until this step returns one; do not inline the body into the shell command. Include `--label` flags if the combined list contains any labels:
+Write the body to a scratch file per [gh body file](#gh-body-file), naming it `gh-body-issue-{timestamp}.md`, since the issue does not have a number until this step returns one. Then run the helper:
 
 ```bash
-body_path="{absolute path from the write step}"
-node {harness_home_dir}/scripts/check-public-references.mjs --title "{ticket_title}" --body-file "$body_path" {repo_flag} >/dev/null || exit 1
-gh issue create --title "{ticket_title}" --body-file "$body_path" {label_flags} {repo_flag}
+node {harness_home_dir}/skills/create-gh-ticket/create-gh-ticket.mjs create --title "{ticket_title}" --body-file {absolute body path} --ref-prefix "{ticket_ref_prefix}" {label_flags} {repo_flag}
 ```
 
-`{repo_flag}` is `--repo {target_repo}` when `target_repo` is set, and empty otherwise; [Relate](#relate) and [Comment](#comment) pass it to `gh` the same way.
+`{label_flags}` is one `--label "{label_name}"` flag per label in the combined list, written as literal text, and empty when the list is. `{repo_flag}` is `--repo {target_repo}` when `target_repo` is set, and empty otherwise; [Relate](#relate) and [Comment](#comment) pass it the same way. Pass the body path as the literal absolute path, unquoted, without a shell variable or a guard: The helper refuses a missing or empty file, and it runs the public-reference check on the title and the body itself, so this part does not run `check-public-references.mjs`. The helper's `--help` states every flag, output, and exit code.
 
-`gh issue create` prints the issue URL. Read it from the command's output; the issue number is its final path segment. Never capture either into a shell variable. When the call fails, return `fallback` with its error as the warning.
+The helper runs `gh issue create` exactly once and does not create any label. It prints `{"ticketId": "123", "number": 123, "url": "...", "labelsSkipped": []}`. Return `ticketId` as `ticket_id`, `url`, and `labelsSkipped` as `labels_skipped`. Creation never sets the parent, and this part does not return any completion lines.
 
-Construct the ticket ID from `ticket_ref_prefix` and `number`:
+On a non-zero exit, read what it printed:
 
-- If `ticket_ref_prefix` is `#`: `ticket_id` = `{number}`; the `#` is display-only and is added only when `create-ticket` forms `ticket_ref`, e.g. `123` → `#123`
-- If `ticket_ref_prefix` is any other value (e.g., `ABC-`): `ticket_id` = `{ticket_ref_prefix}{number}` (e.g., `ABC-` + `123` → `ABC-123`)
-- If `ticket_ref_prefix` is empty: `ticket_id` = `{number}` (e.g., `123`)
-
-Creation never sets the parent, and this part does not return any completion lines.
+- `{"refused": [...]}`: The title or the body references a repository that is not public, and nothing was created. Describe each repository that stderr names without naming it, its tickets, or its project, then run the helper again.
+- `{"fallback": ...}`: Nothing was created, as when the repository lacks one of the labels. Return `fallback` with the helper's `warning`.
+- `"number": null`: `gh issue create` ran and did not print the issue's URL. Read the URL from `rawOutput` when it contains one, and otherwise look for the issue on GitHub. Never run `create` again: A second call creates a second issue.
+- Nothing: An argument or the body file was rejected before any `gh` call, as stderr states. Fix it and run the helper again.
 
 ## Relate
 
-`{number}`, here and in [Comment](#comment), is the issue number: `ticket_id` without its `ticket_ref_prefix`.
-
-One call applies every relationship decided:
+When the inputs name at least one relationship, one call applies every relationship decided:
 
 ```bash
-gh issue edit {number} --parent "{parent}" --add-blocked-by "{blocked_by}" --add-blocking "{blocking}" {repo_flag}
+node {harness_home_dir}/skills/create-gh-ticket/create-gh-ticket.mjs relate --ticket-id {ticket_id} --ref-prefix "{ticket_ref_prefix}" --parent "{parent}" --blocked-by "{blocked_by}" --blocking "{blocking}" {repo_flag}
 ```
 
 Omit the flag for any relationship that the inputs do not name. Each takes issue numbers or URLs, comma-separated for the two that accept several.
 
-These flags are native to `gh` 2.94 and later. They are not the REST dependencies endpoint, which takes an issue's database `id` rather than its number; using that endpoint is the mistake that this note exists to prevent.
+The helper prints `{"applied": [{"relationship": "blocked-by", "target": "#7"}], "skipped": [...]}`, in which each skipped entry has a `reason`. Return both lists. It exits non-zero only when an argument was rejected before any `gh` call, as stderr states; fix it and run the helper again.
 
 ## Comment
 
-Write the comment body to a scratch file per [gh body file](#gh-body-file), naming it `gh-body-issue{number}-{timestamp}.md`; do not inline the comment into the shell command:
+Write the comment body to a scratch file per [gh body file](#gh-body-file), naming it `gh-body-issue{number}-{timestamp}.md`, where `{number}` is the `number` that the create part printed. Then run the helper, passing the path as in [Create](#create):
 
 ```bash
-body_path="{absolute path from the write step}"
-node {harness_home_dir}/scripts/check-public-references.mjs --body-file "$body_path" {repo_flag} >/dev/null || exit 1
-gh issue comment {number} --body-file "$body_path" {repo_flag}
+node {harness_home_dir}/skills/create-gh-ticket/create-gh-ticket.mjs comment --ticket-id {ticket_id} --ref-prefix "{ticket_ref_prefix}" --body-file {absolute body path} {repo_flag}
 ```
+
+The helper prints `{"posted": true}`, or `{"posted": false, "skipped": "..."}` with the reason. Return `posted` and `skipped`. On a non-zero exit, read what it printed, as in [Create](#create): `{"refused": [...]}` means that nothing was posted, and nothing means a rejected argument or body file.
 
 <!-- include: ../_partials/gh-body-file.md / -->

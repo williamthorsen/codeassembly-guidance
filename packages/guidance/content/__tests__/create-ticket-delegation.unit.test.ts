@@ -54,6 +54,20 @@ describe('create-ticket delegation', () => {
     },
   );
 
+  it.each(['create', 'relate', 'comment'])(
+    'makes the GitHub call of the %s part through the helper',
+    async (subcommand) => {
+      const content = await readFile(path.join(CONTENT_ROOT, 'skills/create-gh-ticket/SKILL.md'), 'utf8');
+      const blocks = content
+        .matchAll(/^```bash\n([\s\S]*?)^```$/gm)
+        .map(([, block = '']) => block.trim())
+        .toArray();
+
+      expect(blocks.filter((block) => block.includes(`create-gh-ticket.mjs ${subcommand} `))).toHaveLength(1);
+      expect(blocks.filter((block) => /^gh |\bgh (?:api|issue|label)\b/m.test(block))).toEqual([]);
+    },
+  );
+
   it('pulls the GitHub delegate into the closure and leaves the Jira delegate to its collection', async () => {
     const closure = await resolveClosure(CONTENT_ROOT, { skill: ['create-ticket'] });
 
