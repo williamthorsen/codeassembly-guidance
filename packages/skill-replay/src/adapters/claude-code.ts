@@ -3,6 +3,7 @@ import { copyFileSync, createWriteStream, existsSync, mkdirSync, symlinkSync, wr
 import path from 'node:path';
 import { promisify } from 'node:util';
 
+import { withoutTerminalIntegrations } from '../core/agent-env.ts';
 import {
   AgentNotFoundError,
   type HarnessAdapter,
@@ -68,7 +69,11 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
       DISALLOWED_TOOLS.join(','),
       ...(trial.model === undefined ? [] : ['--model', trial.model]),
     ];
-    const env = { ...process.env, CLAUDE_CODE_SHELL_PREFIX: trial.shellPath, SHELL: trial.bashPath };
+    const env = {
+      ...withoutTerminalIntegrations(process.env),
+      CLAUDE_CODE_SHELL_PREFIX: trial.shellPath,
+      SHELL: trial.bashPath,
+    };
 
     const { reader, endReason, spawnError } = await this.spawnBounded(args, env, trial, limits);
     const summary = reader.summarize();
@@ -91,6 +96,7 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
     try {
       const { stdout } = await promisify(execFile)(this.command, [...this.leadingArgs, '--version'], {
         encoding: 'utf8',
+        env: withoutTerminalIntegrations(process.env),
       });
       return stdout.trim().split(/\s+/u, 1)[0];
     } catch (error) {
