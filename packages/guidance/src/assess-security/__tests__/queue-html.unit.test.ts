@@ -161,7 +161,7 @@ describe('renderQueueHtml in a retest', () => {
 
   it('places the follow-ups after the rulings, the row that needs an outcome first and tagged', () => {
     const document = parsePage(
-      renderQueueHtml(requeue(buildQueuedRetest([{ row: 'M07', disposition: 'rejected', reason: 'Bound now.' }]))),
+      renderQueueHtml(requeue(buildQueuedRetest([{ row: 'M08', disposition: 'rejected', reason: 'Bound now.' }]))),
     );
 
     const headings = Array.from(document.querySelectorAll('h2'), (heading) => heading.textContent);
@@ -181,7 +181,7 @@ describe('renderQueueHtml in a retest', () => {
     expect(Array.from(cards[2]?.querySelectorAll('.tag') ?? [], (tag) => tag.textContent)).toEqual([
       'Prefilled: not-retested',
     ]);
-    expect(cards[0]?.querySelector(':scope dd a')?.getAttribute('href')).toBe('#M07');
+    expect(cards[0]?.querySelector(':scope dd a')?.getAttribute('href')).toBe('#M08');
   });
 
   it('lists the gaps above the rulings once the run has drafts, each linking a row on the page', () => {
@@ -193,7 +193,7 @@ describe('renderQueueHtml in a retest', () => {
 
     expect(document.querySelector('h2')?.textContent).toBe('Before the seal (4)');
     const targets = Array.from(document.querySelectorAll('ul.gap-list a'), (link) => link.getAttribute('href'));
-    expect(targets).toEqual(['#M05', '#M06', '#M07', '#M02']);
+    expect(targets).toEqual(['#M06', '#M07', '#M08', '#M02']);
     for (const target of targets) expect(document.querySelector(target ?? '')).not.toBeNull();
   });
 });

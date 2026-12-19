@@ -13,19 +13,19 @@ describe('a retest', () => {
   it('rules on a carried high finding and seals once each unresolved earlier finding has its follow-up', () => {
     const runDir = buildQueuedRetest();
     const queue = QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
-    expect(queue.rows.find(({ id }) => id === 'M07')).toMatchObject({
+    expect(queue.rows.find(({ id }) => id === 'M08')).toMatchObject({
       type: 'finding',
       earlier: [{ finding: 'M02', kind: 'carried' }],
       ruling: { needed: true, reasons: expect.arrayContaining(['severity']) },
     });
-    const items = ['M05', 'M06', 'M07'].map((row) => ({ row, disposition: 'confirmed', reason: 'It holds.' }));
+    const items = ['M06', 'M07', 'M08'].map((row) => ({ row, disposition: 'confirmed', reason: 'It holds.' }));
     writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', items }));
     expect(run('rule', runDir)).toMatchObject({ ok: true });
 
     const unfollowed = run('seal', runDir);
     const followUps = [
-      buildFollowUp({ finding: 'M01', observation: 'O06', reason: 'The fix regressed.' }),
-      buildFollowUp({ finding: 'M02', observation: 'O07' }),
+      buildFollowUp({ finding: 'M01', observation: 'O07', reason: 'The fix regressed.' }),
+      buildFollowUp({ finding: 'M02', observation: 'O08' }),
       buildFollowUp({ finding: 'M03', outcome: 'not-retested', observation: null, reason: 'Outside the export.' }),
     ];
     for (const [index, followUp] of followUps.entries()) {

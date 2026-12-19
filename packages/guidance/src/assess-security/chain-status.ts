@@ -52,12 +52,6 @@ export interface PlannedFinding {
 /** The statuses that leave a finding unresolved, which every later run must follow up. */
 export const UNRESOLVED_STATUSES: ReadonlySet<FollowUpOutcome> = new Set(['open', 'not-retested']);
 
-/** Returns the next finding IDs after the highest one in `usedIds`, `M` followed by at least two digits. */
-export function allocateFindingIds(usedIds: readonly string[], count: number): string[] {
-  const highest = Math.max(0, ...usedIds.map(parseFindingNumber));
-  return Array.from({ length: count }, (_value, offset) => formatFindingId(highest + offset + 1));
-}
-
 /**
  * Folds a chain, ordered from its first review to its head, into each finding's state. Only the head may be unsealed;
  * its drafts and the findings that its seal would mint are folded with `draft: true`.
@@ -117,20 +111,26 @@ export function parseFindingNumber(id: string): number {
 
 /**
  * Returns the findings that sealing a run would mint: each confirmed observation that no follow-up in force cites, in
- * observation order, numbered after the highest ID in `usedIds`.
+ * observation order. The finding `M{nn}` takes the number of its observation `O{nn}`, which is also the number of the
+ * observation's queue row. An observation whose number already names one of `chainFindings` is `invalid-records`.
  */
-export function planMint(index: RunIndex, usedIds: readonly string[]): PlannedFinding[] {
+export function planMint(index: RunIndex, chainFindings: readonly string[]): PlannedFinding[] {
   const cited = new Set(index.followUps.values().map((followUp) => followUp.observation));
-  const observations = index.observations
+  const planned = index.observations
     .keys()
     .filter((observation) => !cited.has(observation) && findConfirmedSeverity(index, observation) !== null)
     .toArray()
-    .toSorted(compareFindingIds);
-  const highest = Math.max(0, ...usedIds.map(parseFindingNumber));
-  return observations.map((observation, position) => ({
-    finding: formatFindingId(highest + position + 1),
-    observation,
-  }));
+    .toSorted(compareFindingIds)
+    .map((observation) => ({ finding: `M${observation.slice(1)}`, observation }));
+  const taken = planned.filter(({ finding }) => chainFindings.includes(finding));
+  if (taken.length > 0) {
+    const pairs = taken.map(({ finding, observation }) => `${observation} (${finding})`).join(', ');
+    throw new CommandError(
+      'invalid-records',
+      `observations whose number already names a finding of the chain: ${pairs}`,
+    );
+  }
+  return planned;
 }
 
 /**
@@ -215,11 +215,6 @@ function findConfirmedSeverity(index: RunIndex, observation: string): ScoredSeve
   if (ruling?.decision !== 'confirmed') return null;
   const { likelihood, impact, condition } = ruling;
   return { likelihood, impact, severity: severityOf(likelihood, impact), condition };
-}
-
-/** Formats a finding number as `M` followed by at least two digits. */
-function formatFindingId(number: number): string {
-  return `M${String(number).padStart(2, '0')}`;
 }
 
 /** Returns whether a finding is open after its latest outcome other than `not-retested` before it was `fixed`. */

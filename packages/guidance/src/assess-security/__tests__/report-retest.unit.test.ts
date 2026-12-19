@@ -12,7 +12,7 @@ import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content
 describe('report in a retest', () => {
   it("renders a carried finding with its lens entry, attack path, and fix from the item's carried evidence", () => {
     const runDir = buildQueuedRetest();
-    const items = ['M05', 'M06', 'M07'].map((row) => ({ row, disposition: 'confirmed', reason: 'It holds.' }));
+    const items = ['M06', 'M07', 'M08'].map((row) => ({ row, disposition: 'confirmed', reason: 'It holds.' }));
     writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', items }));
     writeFileSync(path.join(runDir, 'report-notes.json'), JSON.stringify(buildReportNotes()));
 
@@ -25,7 +25,7 @@ describe('report in a retest', () => {
     expect(result).toMatchObject({
       findings: expect.arrayContaining([
         expect.objectContaining({
-          id: 'M07',
+          id: 'M08',
           label: 'OWASP Top 10:2025',
           entry: 'A05',
           severity: 'critical',

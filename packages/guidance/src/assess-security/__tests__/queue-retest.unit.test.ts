@@ -17,9 +17,9 @@ describe('queue in a retest', () => {
     const queue = QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
     const earlierOf = new Map(queue.rows.flatMap((row) => (row.type === 'finding' ? [[row.id, row.earlier]] : [])));
     expect(Object.fromEntries(earlierOf)).toEqual({
-      M05: [],
-      M06: [{ finding: 'M01', kind: 'link', status: 'fixed' }],
-      M07: [{ finding: 'M02', kind: 'carried', status: 'not-retested' }],
+      M06: [],
+      M07: [{ finding: 'M01', kind: 'link', status: 'fixed' }],
+      M08: [{ finding: 'M02', kind: 'carried', status: 'not-retested' }],
     });
     for (const file of ['queue.md', 'queue.html']) {
       const text = readFileSync(path.join(runDir, file), 'utf8');
@@ -49,16 +49,16 @@ describe('follow-up rows', () => {
     const queue = requeue(buildQueuedRetest());
 
     expect(findRow(queue, 'M01')).toMatchObject({
-      link: { kind: 'link', row: 'M06', decision: 'confirmed', source: 'recommendation' },
+      link: { kind: 'link', row: 'M07', decision: 'confirmed', source: 'recommendation' },
       allowed: [
         { outcome: 'open', condition: null },
         { outcome: 'duplicate-of', condition: 'when the flaw is that of M02, M03' },
       ],
-      prefill: { outcome: 'open', reason: 'M06 confirms the flaw at this commit.' },
+      prefill: { outcome: 'open', reason: 'M07 confirms the flaw at this commit.' },
     });
     expect(findRow(queue, 'M02')).toMatchObject({
-      link: { kind: 'carried', row: 'M07', reason: null, decision: 'confirmed' },
-      prefill: { outcome: 'open', reason: 'M07 confirms the flaw at this commit.' },
+      link: { kind: 'carried', row: 'M08', reason: null, decision: 'confirmed' },
+      prefill: { outcome: 'open', reason: 'M08 confirms the flaw at this commit.' },
     });
   });
 
@@ -77,7 +77,7 @@ describe('follow-up rows', () => {
 
   it('leaves a rejected link without a prefill, and states conditions for one without a decision', () => {
     const queue = requeue(
-      buildQueuedRetest([{ row: 'M07', disposition: 'rejected', reason: 'The query is bound now.' }]),
+      buildQueuedRetest([{ row: 'M08', disposition: 'rejected', reason: 'The query is bound now.' }]),
     );
 
     expect(findRow(queue, 'M02')).toMatchObject({
@@ -92,9 +92,9 @@ describe('follow-up rows', () => {
     expect(findRow(queue, 'M01')).toMatchObject({
       link: { decision: null, source: null },
       allowed: [
-        { outcome: 'open', condition: 'when M06 is confirmed' },
-        { outcome: 'fixed', condition: 'when M06 is rejected' },
-        { outcome: 'false-positive', condition: 'when M06 is rejected' },
+        { outcome: 'open', condition: 'when M07 is confirmed' },
+        { outcome: 'fixed', condition: 'when M07 is rejected' },
+        { outcome: 'false-positive', condition: 'when M07 is rejected' },
         { outcome: 'duplicate-of', condition: expect.any(String) },
       ],
       prefill: null,
@@ -106,8 +106,8 @@ describe('follow-up rows', () => {
     appendRecords(
       runDir,
       [
-        buildRuling({ observation: 'O07', ruling: { decision: 'rejected' } }),
-        buildFollowUp({ finding: 'M02', outcome: 'fixed', observation: 'O07' }),
+        buildRuling({ observation: 'O08', ruling: { decision: 'rejected' } }),
+        buildFollowUp({ finding: 'M02', outcome: 'fixed', observation: 'O08' }),
       ],
       NOW,
     );
@@ -115,7 +115,7 @@ describe('follow-up rows', () => {
     expect(findRow(requeue(runDir), 'M02')).toMatchObject({
       link: { decision: 'rejected', source: 'ruling' },
       prefill: null,
-      followUp: { outcome: 'fixed', observation: 'O07', duplicateOf: null, reviewer: 'Reviewer' },
+      followUp: { outcome: 'fixed', observation: 'O08', duplicateOf: null, reviewer: 'Reviewer' },
     });
   });
 
@@ -135,18 +135,18 @@ describe('the gaps before the seal', () => {
     const runDir = buildQueuedRetest();
     const [ruling] = appendRecords(
       runDir,
-      [buildRuling({ observation: 'O07' }), buildFollowUp({ finding: 'M02', outcome: 'open', observation: 'O07' })],
+      [buildRuling({ observation: 'O08' }), buildFollowUp({ finding: 'M02', outcome: 'open', observation: 'O08' })],
       NOW,
     );
     const rejection = buildRuling({
-      observation: 'O07',
+      observation: 'O08',
       ruling: { decision: 'rejected' },
       supersedes: ruling?.id ?? null,
     });
     appendRecords(runDir, [rejection], NOW);
     const queue = requeue(runDir);
 
-    expect(queue.gaps).toEqual({ unruled: ['O05', 'O06'], contradicting: ['M02'], missing: ['M03'] });
+    expect(queue.gaps).toEqual({ unruled: ['O06', 'O07'], contradicting: ['M02'], missing: ['M03'] });
   });
 });
 

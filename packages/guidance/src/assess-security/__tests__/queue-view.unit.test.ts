@@ -10,8 +10,8 @@ import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts
 import { buildQueuedRetest, requeue } from '../test-utils/build-match-retest.ts';
 import { buildFollowUp } from '../test-utils/build-records.ts';
 
-/** A retest whose carried M07 is recommended rejected, so that M02 needs the reviewer's outcome. */
-const REJECTED_M07 = [{ row: 'M07', disposition: 'rejected', reason: 'The query is bound now.' }];
+/** A retest whose carried M08 is recommended rejected, so that M02 needs the reviewer's outcome. */
+const REJECTED_M07 = [{ row: 'M08', disposition: 'rejected', reason: 'The query is bound now.' }];
 
 const NOW = new Date('2026-12-19T12:00:00.000Z');
 
@@ -119,9 +119,9 @@ describe('follow-ups in the view', () => {
       'Earlier finding': 'The search term is concatenated into SQL.',
       Location: 'app/server.ts:10-12',
       'Status before this run': 'fixed',
-      'Linked observation': 'M06, linked, confirmed by recommendation. Match reason: The owner check is missing again.',
+      'Linked observation': 'M07, linked, confirmed by recommendation. Match reason: The owner check is missing again.',
       'Allowed outcomes': '`open`; `duplicate-of` when the flaw is that of M02, M03',
-      'Prefilled outcome': '`open`: M06 confirms the flaw at this commit.',
+      'Prefilled outcome': '`open`: M07 confirms the flaw at this commit.',
     });
   });
 
@@ -131,9 +131,9 @@ describe('follow-ups in the view', () => {
     const view = buildQueueView(requeue(runDir));
 
     expect(view.gaps).toEqual([
-      { row: 'M05', text: 'the observation has no ruling' },
       { row: 'M06', text: 'the observation has no ruling' },
       { row: 'M07', text: 'the observation has no ruling' },
+      { row: 'M08', text: 'the observation has no ruling' },
       { row: 'M02', text: 'the earlier finding has no follow-up' },
     ]);
     const m03 = view.followUps.find(({ id }) => id === 'M03');

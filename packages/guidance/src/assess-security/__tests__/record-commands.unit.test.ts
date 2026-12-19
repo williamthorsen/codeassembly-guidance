@@ -226,7 +226,7 @@ describe('rule', () => {
       ok: true,
       minted: [
         { finding: 'M01', observation: 'O01' },
-        { finding: 'M02', observation: 'O03' },
+        { finding: 'M03', observation: 'O03' },
       ],
     });
     expect(status).toMatchObject({ sealed: true, findings: [{ status: 'open' }, { status: 'open' }] });
@@ -274,12 +274,12 @@ describe('rule', () => {
 
 describe('rule in a retest', () => {
   /** A confirmation of each finding row of `buildQueuedRetest`'s retest. */
-  const CONFIRMED_ITEMS = ['M05', 'M06', 'M07'].map((row) => ({ row, disposition: 'confirmed', reason: 'Holds.' }));
+  const CONFIRMED_ITEMS = ['M06', 'M07', 'M08'].map((row) => ({ row, disposition: 'confirmed', reason: 'Holds.' }));
 
   it("records each follow-up on its row's link, or on the finding row that the entry names", () => {
     const runDir = buildQueuedRetest();
     writeRetestDispositions(runDir, [
-      { finding: 'M01', outcome: 'open', observation: 'M05', reason: 'M05 is the same missing check.' },
+      { finding: 'M01', outcome: 'open', observation: 'M06', reason: 'M06 is the same missing check.' },
       { finding: 'M02', outcome: 'open', reason: 'Still concatenated.', reviewer: 'Bo' },
       { finding: 'M03', outcome: 'not-retested', reason: 'app/gone.ts was deleted.' },
     ]);
@@ -289,8 +289,8 @@ describe('rule in a retest', () => {
     expect(result).toMatchObject({ ok: true, unchanged: 0 });
     expect(result['appended']).toHaveLength(6);
     expect(listFollowUps(runDir)).toEqual([
-      ['M01', 'open', 'O05', null, 'Ada'],
-      ['M02', 'open', 'O07', null, 'Bo'],
+      ['M01', 'open', 'O06', null, 'Ada'],
+      ['M02', 'open', 'O08', null, 'Bo'],
       ['M03', 'not-retested', null, null, 'Ada'],
     ]);
   });
@@ -324,7 +324,7 @@ describe('rule in a retest', () => {
     ['`not-retested` for a retested finding', { finding: 'M02', outcome: 'not-retested', reason: 'Not checked.' }],
     [
       'an entry that the follow-up record refuses',
-      { finding: 'M03', outcome: 'not-retested', observation: 'M05', reason: 'app/gone.ts was deleted.' },
+      { finding: 'M03', outcome: 'not-retested', observation: 'M06', reason: 'app/gone.ts was deleted.' },
     ],
   ])('refuses %s as invalid-input, and appends no ruling either', (_case, entry) => {
     const runDir = buildQueuedRetest();
