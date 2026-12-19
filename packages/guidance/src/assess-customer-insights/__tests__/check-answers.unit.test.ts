@@ -32,6 +32,21 @@ describe(checkAnswers, () => {
     expect(checkAnswers({ runDir, source: 'billing', round: 1 }).flags.map((flag) => flag.kind)).toEqual([kind]);
   });
 
+  it.each([
+    ['nothing for an amount in the currency asked', 'CAD', []],
+    ['currency-unstated', null, ['currency-unstated']],
+    ['currency-differs', 'USD', ['currency-differs']],
+  ])('flags %s', (_label, currency, kinds) => {
+    const runDir = makeRunDir();
+    const question = buildQuestion({ expected: [{ name: 'mrr', counts: 'amount', currency: 'CAD' }] });
+    const answer = buildAnswer(question, {
+      figures: [{ name: 'mrr', value: 1254.89, counts: 'amount', currency }],
+    });
+    writeRound({ runDir, questions: [question], answers: [answer] });
+
+    expect(checkAnswers({ runDir, source: 'billing', round: 1 }).flags.map((flag) => flag.kind)).toEqual(kinds);
+  });
+
   it('flags a question that the transcription does not answer', () => {
     const runDir = makeRunDir();
     writeRound({ runDir, questions: [buildQuestion()], answers: [] });

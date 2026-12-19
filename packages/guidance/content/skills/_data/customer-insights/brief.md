@@ -13,7 +13,7 @@ A run records the version of this brief that it followed, from the frontmatter a
 - **Customer**: the paying account. A team account with ten seats is one customer.
 - **User**: a person who uses the product, such as one seat of a team account.
 
-Every figure in an answer and every metric in a finding states which one it counts, as `counts: customers` or `counts: users`. A figure whose source does not say which one it counts stays unstated; the run never infers it.
+Every metric in a finding states which one it counts, as `counts: customers` or `counts: users`. A figure in an answer states the same, or `counts: amount` for a sum of money, with its currency as an ISO 4217 code such as `CAD`. A figure whose source does not state its unit or its currency keeps it unstated; the run never infers either.
 
 ## Inputs
 
@@ -100,6 +100,7 @@ For each round, the developer relays the plan and saves the answers. The run sca
 - without stated definitions;
 - without stated filters;
 - without a stated `counts`, or with a `counts` that differs from the one expected;
+- an amount without a stated currency, or in a currency that differs from the one expected;
 - part of a reconciliation relation whose parts do not sum to its total within the tolerance.
 
 Each flag becomes a follow-up question in the next round's plan, and an answer to it that clears the flag closes it. Collection ends when every flag is closed or the developer ends it; a flag that remains open goes to the review queue and limits the evidence strength of every finding that cites its answer.

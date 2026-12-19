@@ -51,7 +51,7 @@ Halt at a checkpoint: Show the items that the ticket settles, each with its valu
 
 - Number the questions `{lens prefix}-1-{nn}`, such as `RC-1-03`.
 - Set each question's `window` from the `window` item, and state in its `text` the window, the aggregates that it asks for, the fields of `protected-fields` that the answer must not contain, and the request that the source state the definitions and the filters that it used.
-- List the figures that it expects, each with the `counts` that the entry states unless the question asks for the other unit.
+- List the figures that it expects, each with the `counts` that the entry states unless the question asks for another unit. A figure that sums money is an `amount` with the currency that the question asks for; ask for each currency in which the source bills as a figure of its own, never a conversion.
 - Add a question for each `open-question` item that names this source, with the question ID that `inputs.md` gives it.
 - Declare a `reconcile` relation for each total that the plan's other figures split, such as accounts per plan against all paying accounts, with a tolerance in the figures' units.
 
@@ -63,7 +63,7 @@ Run `validate --kind question-plan` on each plan. Render `plan.md` beside it: th
 
 1. Give the developer the absolute path of `plan.md` and the absolute path of `answers.md` in the same round directory, ask the developer to save the source's answers there, and halt. When the developer pastes the answers into the chat instead, write them to `answers.md` yourself, and run the steps below on that file.
 2. Run `ingest --run-dir {run dir} --source {source} --round {n}`. When `ingested` is false, do not read `answers.md`: Name each hit by line and class, never by value, and offer in the action-items block to redact the file and run `ingest` again, which is recommended, or to accept the hits with `--accept-visible`. Never pass `--accept-visible` without the developer's word.
-3. Read `answers.md` and transcribe it into `answers.json`, per `schema --kind answers`, one entry per question of the plan. Quote the source's stated definitions and filters verbatim, and record its stated window and each figure's stated `counts`. Record `null` for each of them that the source did not state: Never infer one from the question, from another answer, or from what the source probably meant. Run `validate --kind answers`.
+3. Read `answers.md` and transcribe it into `answers.json`, per `schema --kind answers`, one entry per question of the plan. Quote the source's stated definitions and filters verbatim, and record its stated window and each figure's stated `counts`, with the currency of each amount. Record `null` for each of them that the source did not state: Never infer one from the question, from another answer, or from what the source probably meant. Run `validate --kind answers`.
 4. Run `check-answers --run-dir {run dir} --source {source} --round {n}`. For each flag in its `flags`, write a follow-up question into `relay/{source}/round-{n+1}/plan.json`, numbered `{lens prefix}-{n+1}-{nn}`, with `follows` naming the flagged question, that asks the source for exactly what the flag names. Validate the plan and render its `plan.md`.
 5. Halt at the round's checkpoint: Show the flags and the open flags of earlier rounds, and offer another round with the follow-up plan, or proceeding to stage 3 with the open flags recorded. Recommend another round while a flag remains open on a figure that a decision depends on.
 

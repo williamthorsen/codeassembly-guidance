@@ -19,11 +19,7 @@ export function buildAnswer(question: Question, overrides: Partial<Answer> = {})
     window: question.window,
     definitions: 'A paying account has an active subscription.',
     filters: 'Test accounts excluded.',
-    figures: question.expected.map((figure, index) => ({
-      name: figure.name,
-      value: 10 * (index + 1),
-      counts: figure.counts,
-    })),
+    figures: question.expected.map((figure, index) => ({ ...figure, value: 10 * (index + 1) })),
     ...overrides,
   };
 }

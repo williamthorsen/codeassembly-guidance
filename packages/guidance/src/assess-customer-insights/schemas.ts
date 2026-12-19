@@ -26,6 +26,8 @@ export const FLAG_KINDS = [
   'filters-unstated',
   'counts-unstated',
   'counts-differ',
+  'currency-unstated',
+  'currency-differs',
   'totals-do-not-reconcile',
 ] as const;
 
@@ -56,7 +58,21 @@ const FIGURE_REFERENCE = z
   .regex(/^[A-Z]{2,}-\d+-\d{2}\.[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a figure reference such as RC-1-03.paying');
 const TEXT = z.string().trim().min(1);
 
+const CURRENCY = z.string().regex(/^[A-Z]{3}$/, 'expected an ISO 4217 currency code such as CAD');
+
 const WindowSchema = z.strictObject({ from: ISO_DATE, to: ISO_DATE });
+
+/** A figure that a plan expects: a count of customers or users, or an amount of money in one currency. */
+const ExpectedFigureSchema = z.union([
+  z.strictObject({ name: FIGURE_NAME, counts: z.enum(COUNTS) }),
+  z.strictObject({ name: FIGURE_NAME, counts: z.literal('amount'), currency: CURRENCY }),
+]);
+
+/** A transcribed figure, with `null` for a unit or a currency that the source did not state. */
+const AnswerFigureSchema = z.union([
+  z.strictObject({ name: FIGURE_NAME, value: z.number(), counts: z.enum(COUNTS).nullable() }),
+  z.strictObject({ name: FIGURE_NAME, value: z.number(), counts: z.literal('amount'), currency: CURRENCY.nullable() }),
+]);
 
 const ContextItemSchema = z
   .strictObject({
@@ -102,7 +118,7 @@ export const QuestionPlanSchema = z.strictObject({
         text: TEXT,
         follows: QUESTION_ID.nullable(),
         window: WindowSchema,
-        expected: z.array(z.strictObject({ name: FIGURE_NAME, counts: z.enum(COUNTS) })),
+        expected: z.array(ExpectedFigureSchema),
       }),
     )
     .min(1),
@@ -125,7 +141,7 @@ export const AnswersSchema = z.strictObject({
       window: WindowSchema.nullable(),
       definitions: TEXT.nullable(),
       filters: TEXT.nullable(),
-      figures: z.array(z.strictObject({ name: FIGURE_NAME, value: z.number(), counts: z.enum(COUNTS).nullable() })),
+      figures: z.array(AnswerFigureSchema),
     }),
   ),
 });

@@ -146,9 +146,19 @@ function flagQuestion(question: Question, answer: Answer | undefined): Flag[] {
     if (figure === undefined) {
       flags.push(flag('figure-missing', `the answer lacks the figure ${expected.name}`));
     } else if (figure.counts === null) {
-      flags.push(flag('counts-unstated', `${expected.name} does not state whether it counts customers or users`));
+      flags.push(
+        flag('counts-unstated', `${expected.name} does not state whether it counts customers, users, or an amount`),
+      );
     } else if (figure.counts !== expected.counts) {
       flags.push(flag('counts-differ', `${expected.name} counts ${figure.counts}, asked for ${expected.counts}`));
+    } else if (figure.counts === 'amount' && expected.counts === 'amount') {
+      if (figure.currency === null) {
+        flags.push(flag('currency-unstated', `${expected.name} does not state its currency`));
+      } else if (figure.currency !== expected.currency) {
+        flags.push(
+          flag('currency-differs', `${expected.name} is in ${figure.currency}, asked for ${expected.currency}`),
+        );
+      }
     }
   }
   return flags;
