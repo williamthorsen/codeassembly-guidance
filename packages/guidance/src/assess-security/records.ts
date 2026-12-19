@@ -1,0 +1,330 @@
+/**
+ * Appends a run's records to `records.jsonl` and seals the run. Every rule on the sequence of records is checked
+ * before a line is appended, so that a run directory never contains an invalid sequence.
+ */
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+
+import { describeError } from '@williamthorsen/toolbelt.errors';
+
+import {
+  type ChainRun,
+  type FindingStatus,
+  foldChain,
+  planMint,
+  readChain,
+  UNRESOLVED_STATUSES,
+} from './chain-status.ts';
+import { CommandError } from './command-error.ts';
+import { readRunRecords, RECORDS_FILE, type RunIndex } from './records-file.ts';
+import type { RecordInput, StoredRecord, StoredRecordOf } from './records-schemas.ts';
+
+/** The file that a run holds while it appends, so that two appends never assign one record ID. */
+export const RECORDS_LOCK_FILE = 'records.lock';
+
+/** The file in a predecessor's directory that names the one run that follows it. */
+export const SUCCESSOR_FILE = 'successor.json';
+
+/** The author of a seal record: the helper. */
+const HELPER = { kind: 'agent', name: 'assess-security' } as const;
+
+/**
+ * Validates `input` against the run's records and its chain, and appends it with its ID and time. A run record's
+ * predecessor path is resolved and claimed before the append.
+ */
+export function appendRecord(runDir: string, input: RecordInput, now: Date): StoredRecord {
+  mkdirSync(runDir, { recursive: true });
+  return withRunLock(runDir, () => {
+    const records = existsSync(path.join(runDir, RECORDS_FILE)) ? readRunRecords(runDir) : [];
+    const id = `r-${records.length + 1}`;
+    const at = now.toISOString();
+    if (input.type === 'run') {
+      if (records.length > 0) throw new CommandError('invalid-input', 'the run already has its run record');
+      return appendRunRecord(runDir, input, { id, at });
+    }
+    if (records.length === 0) {
+      throw new CommandError('invalid-input', 'the first record of a run is its run record');
+    }
+    const chain = readChain(runDir);
+    const head = requireHead(chain);
+    if (head.index.seal !== undefined) throw new CommandError('sealed-run', `${runDir} is sealed`);
+    checkRecord(input, head, foldChain(chain.slice(0, -1)));
+    const record: StoredRecord = { id, at, ...input };
+    writeLine(runDir, record);
+    return record;
+  });
+}
+
+/**
+ * Seals the run: Refuses while an observation lacks a ruling, a follow-up's linked observation lacks the ruling that
+ * its outcome needs, or an unresolved finding of the chain lacks a follow-up, and otherwise appends the seal, which
+ * mints a finding for each confirmed observation that no follow-up cites.
+ */
+export function sealRun(runDir: string, now: Date): StoredRecordOf<'seal'> {
+  return withRunLock(runDir, () => {
+    const chain = readChain(runDir);
+    const head = requireHead(chain);
+    const { index } = head;
+    if (index.seal !== undefined) throw new CommandError('sealed-run', `${runDir} is sealed`);
+    const unruled = index.observations
+      .keys()
+      .filter((observation) => !index.rulings.has(observation))
+      .toArray();
+    if (unruled.length > 0) {
+      throw new CommandError('missing-rulings', `observations without a ruling: ${unruled.join(', ')}`, {
+        observations: unruled,
+      });
+    }
+    const contradicting = index.followUps
+      .values()
+      .filter((followUp) => findContradiction(followUp, index) !== undefined)
+      .map((followUp) => followUp.finding)
+      .toArray();
+    if (contradicting.length > 0) {
+      throw new CommandError(
+        'contradicting-follow-ups',
+        `follow-ups whose observation's ruling contradicts their outcome: ${contradicting.join(', ')}`,
+        { findings: contradicting },
+      );
+    }
+    const earlier = foldChain(chain.slice(0, -1));
+    const missing = earlier
+      .filter((finding) => UNRESOLVED_STATUSES.has(finding.status) && !index.followUps.has(finding.finding))
+      .map((finding) => finding.finding);
+    if (missing.length > 0) {
+      throw new CommandError('missing-follow-ups', `unresolved findings without a follow-up: ${missing.join(', ')}`, {
+        findings: missing,
+      });
+    }
+    const minted = planMint(
+      index,
+      earlier.map((finding) => finding.finding),
+    ).map(({ finding, observation }) => ({ finding, observation, evidence: copyEvidence(index, observation) }));
+    const seal: StoredRecordOf<'seal'> = {
+      id: `r-${head.records.length + 1}`,
+      at: now.toISOString(),
+      type: 'seal',
+      by: HELPER,
+      minted,
+    };
+    writeLine(runDir, seal);
+    return seal;
+  });
+}
+
+// region | Helpers
+
+/**
+ * Appends the run record, resolving its predecessor, which must be a sealed run, and claiming it in the predecessor's
+ * `successor.json`, so that a second run naming the same predecessor is refused as `forked-chain`.
+ */
+function appendRunRecord(
+  runDir: string,
+  input: Extract<RecordInput, { type: 'run' }>,
+  stored: { id: string; at: string },
+): StoredRecord {
+  const runId = randomUUID();
+  if (input.predecessor === null) {
+    const record: StoredRecord = { ...stored, ...input, runId, predecessor: null };
+    writeLine(runDir, record);
+    return record;
+  }
+  const predecessorDir = input.predecessor;
+  if (path.resolve(predecessorDir) === path.resolve(runDir)) {
+    throw new CommandError('invalid-input', 'a run cannot follow itself');
+  }
+  const predecessorHead = requireHead(readChain(predecessorDir));
+  if (predecessorHead.index.seal === undefined) {
+    throw new CommandError('unsealed-predecessor', `the predecessor ${predecessorDir} is not sealed`);
+  }
+  const predecessor = { path: predecessorDir, runId: predecessorHead.index.manifest.runId };
+  claimSuccession(predecessorDir, { path: runDir, runId });
+  const record: StoredRecord = { ...stored, ...input, runId, predecessor };
+  try {
+    writeLine(runDir, record);
+  } catch (error) {
+    rmSync(path.join(predecessorDir, SUCCESSOR_FILE), { force: true });
+    throw error;
+  }
+  return record;
+}
+
+/** Refuses an observation, an advisory record, a ruling, or a follow-up that the run or its chain contradicts. */
+function checkRecord(
+  input: Exclude<RecordInput, { type: 'run' }>,
+  head: ChainRun,
+  earlier: readonly FindingStatus[],
+): void {
+  const { index } = head;
+  const findings = new Map(earlier.map((finding) => [finding.finding, finding]));
+  switch (input.type) {
+    case 'observation':
+      if (index.observations.has(input.observation)) refuse(`the run already has observation ${input.observation}`);
+      if (input.carriedFrom !== null && !findings.has(input.carriedFrom)) {
+        refuse(`the chain does not contain finding ${input.carriedFrom}`);
+      }
+      return;
+    case 'refutation':
+    case 'recommendation':
+    case 'challenge':
+      requireObservation(index, input.observation);
+      return;
+    case 'observation-ruling':
+      requireObservation(index, input.observation);
+      checkSupersession(head.records, index, input, index.rulings.get(input.observation));
+      return;
+    case 'follow-up': {
+      const finding = findings.get(input.finding);
+      if (finding === undefined) refuse(`the chain does not contain finding ${input.finding}`);
+      if (finding.status === 'duplicate-of') refuse(`${input.finding} is a duplicate, which takes no follow-up`);
+      if (input.observation !== null) requireObservation(index, input.observation);
+      checkSupersession(head.records, index, input, index.followUps.get(input.finding));
+      if (input.duplicateOf !== null) checkDuplicate(input.finding, input.duplicateOf, findings, index);
+      const contradiction = findContradiction(input, index);
+      if (contradiction !== undefined) refuse(contradiction);
+    }
+  }
+}
+
+/** Refuses a duplicate link to a finding outside the chain, and one that closes a cycle of duplicate links. */
+function checkDuplicate(
+  finding: string,
+  target: string,
+  findings: ReadonlyMap<string, FindingStatus>,
+  index: RunIndex,
+): void {
+  if (!findings.has(target)) refuse(`the chain does not contain finding ${target}`);
+  const links = new Map(findings.values().map((state) => [state.finding, state.duplicateOf]));
+  for (const followUp of index.followUps.values()) links.set(followUp.finding, followUp.duplicateOf);
+  links.set(finding, target);
+  const seen = new Set<string>([finding]);
+  for (let current = links.get(target); current !== undefined && current !== null; current = links.get(current)) {
+    if (seen.has(current)) refuse(`${finding} as a duplicate of ${target} closes a cycle of duplicates`);
+    seen.add(current);
+  }
+}
+
+/**
+ * Refuses a ruling or follow-up that names a subject which already has a record in force without superseding it, and
+ * a `supersedes` that does not name the record in force for the same subject.
+ */
+function checkSupersession(
+  records: readonly StoredRecord[],
+  index: RunIndex,
+  input: Extract<RecordInput, { type: 'follow-up' | 'observation-ruling' }>,
+  inForce: StoredRecordOf<'follow-up' | 'observation-ruling'> | undefined,
+): void {
+  const subject = input.type === 'follow-up' ? input.finding : input.observation;
+  if (input.supersedes === null) {
+    if (inForce !== undefined) refuse(`${subject} already has ${inForce.id}; supersede it to replace it`);
+    return;
+  }
+  const target = records.find((record) => record.id === input.supersedes);
+  if (target === undefined || target.type !== input.type || index.superseded.has(target.id)) {
+    refuse(`${input.supersedes} is not a ${input.type} in force in this run`);
+  }
+  if (target.id !== inForce?.id) refuse(`${input.supersedes} does not concern ${subject}`);
+}
+
+/**
+ * Claims the predecessor for `successor` with an exclusive create, replacing a claim whose run directory no longer
+ * exists.
+ */
+function claimSuccession(predecessorDir: string, successor: { path: string; runId: string }): void {
+  const file = path.join(predecessorDir, SUCCESSOR_FILE);
+  const text = `${JSON.stringify(successor, null, 2)}\n`;
+  try {
+    writeFileSync(file, text, { flag: 'wx' });
+    return;
+  } catch (error) {
+    if (!isFileExistsError(error)) throw error;
+  }
+  const claimant = readClaimantPath(file);
+  if (claimant !== undefined && existsSync(claimant)) {
+    throw new CommandError('forked-chain', `${claimant} already follows ${predecessorDir}`, { successor: claimant });
+  }
+  writeFileSync(file, text);
+}
+
+/** Returns a copy of an observation's fields other than its record fields, as a minted finding's evidence. */
+function copyEvidence(index: RunIndex, observation: string): StoredRecordOf<'seal'>['minted'][number]['evidence'] {
+  const record = index.observations.get(observation);
+  if (record === undefined) throw new CommandError('invalid-records', `the run does not contain ${observation}`);
+  const { id: _id, at: _at, by: _by, type: _type, ...evidence } = record;
+  return evidence;
+}
+
+/** Returns why a follow-up's outcome disagrees with the ruling in force on its linked observation, or undefined. */
+function findContradiction(
+  followUp: Pick<StoredRecordOf<'follow-up'>, 'finding' | 'observation' | 'outcome'>,
+  index: RunIndex,
+): string | undefined {
+  if (followUp.observation === null) return undefined;
+  const decision = index.rulings.get(followUp.observation)?.ruling.decision;
+  if (decision === undefined) return undefined;
+  const needed = followUp.outcome === 'open' ? 'confirmed' : 'rejected';
+  if (decision === needed) return undefined;
+  return `\`${followUp.outcome}\` for ${followUp.finding} needs ${followUp.observation} ${needed}, but it is ${decision}`;
+}
+
+/** Returns whether a filesystem error reports that the file exists. */
+function isFileExistsError(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'EEXIST';
+}
+
+/** Returns the run directory that a successor claim names, or undefined for a claim that cannot be read. */
+function readClaimantPath(file: string): string | undefined {
+  try {
+    const claim: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    if (typeof claim === 'object' && claim !== null && 'path' in claim && typeof claim.path === 'string') {
+      return claim.path;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+/** Throws `invalid-input` with `message`. */
+function refuse(message: string): never {
+  throw new CommandError('invalid-input', message);
+}
+
+/** Returns the chain's head run. */
+function requireHead(chain: readonly ChainRun[]): ChainRun {
+  const head = chain.at(-1);
+  if (head === undefined) throw new CommandError('missing-records', 'the chain does not contain a run');
+  return head;
+}
+
+/** Refuses an observation ID that the run does not contain. */
+function requireObservation(index: RunIndex, observation: string): void {
+  if (!index.observations.has(observation)) refuse(`the run does not contain observation ${observation}`);
+}
+
+/** Runs `action` while holding the run's records lock, refusing a held lock as `locked-run`. */
+function withRunLock<Result>(runDir: string, action: () => Result): Result {
+  const lock = path.join(runDir, RECORDS_LOCK_FILE);
+  try {
+    writeFileSync(lock, `${process.pid}\n`, { flag: 'wx' });
+  } catch (error) {
+    if (isFileExistsError(error)) {
+      throw new CommandError('locked-run', `${lock} exists: another command is appending, or one stopped mid-append`);
+    }
+    throw new CommandError('command-failed', `cannot create ${lock}: ${describeError(error)}`);
+  }
+  try {
+    return action();
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
+/** Appends one record as a line of the run's `records.jsonl`. */
+function writeLine(runDir: string, record: StoredRecord): void {
+  appendFileSync(path.join(runDir, RECORDS_FILE), `${JSON.stringify(record)}\n`, 'utf8');
+}
+
+// endregion | Helpers
