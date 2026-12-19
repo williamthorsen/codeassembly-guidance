@@ -3,7 +3,7 @@
  * command. An entry holds IDs, rules, classes, locations, counts, and enums, and never a scanner's message, an agent's
  * text, or a reason.
  */
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { LensReportSchema } from './input-schemas.ts';
@@ -85,16 +85,12 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
   record: (_before, action, after) => {
     const record = readRunRecords(action.runDir).at(-1);
     if (record === undefined || record.type === 'seal') return [];
-    const subject = findRecordSubject(record);
-    return [
-      buildDraft('record-appended', subject === undefined ? [record.id] : [record.id, subject], {
-        stage: findStage(after),
-        recordType: record.type,
-        authorKind: record.by.kind,
-        reasonFile: RECORDS_FILE,
-      }),
-    ];
+    return [draftRecordAppended(record, after)];
   },
+  rule: (before, action, after) =>
+    readRunRecords(action.runDir)
+      .slice(before.recordCount)
+      .flatMap((record) => (record.type === 'seal' ? [] : [draftRecordAppended(record, after)])),
   'refuter-input': (_before, _action, after) => [
     buildDraft('refuter-input-written', [], {
       stage: findStage(after),
@@ -127,10 +123,20 @@ export function takeSnapshot(runDir: string): RunSnapshot {
     record,
     queue: existsSync(queueFile) ? readInput(queueFile, QueueFileSchema) : undefined,
     dismissedResults: listDismissedResults(runDir, record),
+    recordCount: countRecordLines(runDir),
   };
 }
 
 // region | Helpers
+
+/** Counts the lines of the run's `records.jsonl` without parsing them, so that a corrupt line fails only its reader. */
+function countRecordLines(runDir: string): number {
+  const file = path.join(runDir, RECORDS_FILE);
+  if (!existsSync(file)) return 0;
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '').length;
+}
 
 /** Derives the coverage that `coverage` or `merge` computed, and each lens report that no earlier coverage counted. */
 function deriveCoverage(before: RunSnapshot, action: CommandAction, after: RunSnapshot): Draft[] {
@@ -289,6 +295,17 @@ function deriveReport(_before: RunSnapshot, _action: CommandAction, after: RunSn
       counts: { dispositions: report.dispositions.length },
     }),
   ];
+}
+
+/** Drafts the entry of one appended record: its ID and the observation or finding that it concerns. */
+function draftRecordAppended(record: Exclude<StoredRecord, { type: 'seal' }>, after: RunSnapshot): Draft {
+  const subject = findRecordSubject(record);
+  return buildDraft('record-appended', subject === undefined ? [record.id] : [record.id, subject], {
+    stage: findStage(after),
+    recordType: record.type,
+    authorKind: record.by.kind,
+    reasonFile: RECORDS_FILE,
+  });
 }
 
 /** Returns the observation or finding that a record concerns, or undefined for a run record. */

@@ -1,4 +1,4 @@
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -12,6 +12,25 @@ import type { RecordInput } from '../records-schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { writeRecords } from '../test-utils/build-record-chain.ts';
 import { buildFollowUp, buildObservation, buildRuling, buildRunInput } from '../test-utils/build-records.ts';
+import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
+
+/** A disposition of every row of the queue that `queueReviewedRun` builds. */
+const DISPOSITIONS = [
+  { row: 'M01', disposition: 'confirmed', reason: 'The cookie is sent over HTTP.' },
+  { row: 'M02', disposition: 'rejected', reason: 'The refuter is right.' },
+  {
+    row: 'M03',
+    disposition: 'changed',
+    likelihood: 3,
+    impact: 3,
+    condition: null,
+    reason: 'Any user.',
+    reviewer: 'Bo',
+  },
+  { row: 'semgrep-01', disposition: 'confirmed', reason: 'A constant.' },
+  { row: 'U01', disposition: 'confirmed', reason: 'The queue is out of scope.' },
+  { row: 'G01', disposition: 'confirmed', reason: 'Build scripts do not ship.' },
+];
 
 describe('record, seal, and status', () => {
   it('records a first review and a retest, seals each, and prints each finding across the chain', () => {
@@ -147,7 +166,131 @@ describe('refusals', () => {
   });
 });
 
+describe('rule', () => {
+  it("appends each finding row's ruling by its reviewer, and leaves the other rows unruled", () => {
+    const runDir = queueReviewedRun(DISPOSITIONS);
+
+    const result = rule(runDir);
+
+    expect(result).toEqual({ ok: true, appended: ['r-5', 'r-6', 'r-7'], unchanged: 0 });
+    expect(listRulings(runDir)).toEqual([
+      {
+        observation: 'O01',
+        by: { kind: 'person', name: 'Ada' },
+        ruling: { decision: 'confirmed', likelihood: 2, impact: 3, condition: null },
+        reason: 'The cookie is sent over HTTP.',
+        supersedes: null,
+      },
+      {
+        observation: 'O02',
+        by: { kind: 'person', name: 'Ada' },
+        ruling: { decision: 'rejected' },
+        reason: 'The refuter is right.',
+        supersedes: null,
+      },
+      {
+        observation: 'O03',
+        by: { kind: 'person', name: 'Bo' },
+        ruling: { decision: 'confirmed', likelihood: 3, impact: 3, condition: null },
+        reason: 'Any user.',
+        supersedes: null,
+      },
+    ]);
+  });
+
+  it('appends nothing on a rerun, and supersedes only the ruling whose disposition changed', () => {
+    const runDir = queueReviewedRun(DISPOSITIONS);
+    rule(runDir);
+
+    const rerun = rule(runDir);
+    writeDispositions(
+      runDir,
+      DISPOSITIONS.map((entry) => (entry.row === 'M02' ? { ...entry, reason: 'The query is parameterized.' } : entry)),
+    );
+    const changed = rule(runDir);
+
+    expect(rerun).toEqual({ ok: true, appended: [], unchanged: 3 });
+    expect(changed).toEqual({ ok: true, appended: ['r-8'], unchanged: 2 });
+    expect(listRulings(runDir).at(-1)).toMatchObject({ observation: 'O02', supersedes: 'r-6' });
+  });
+
+  it('lets a first review seal, minting each confirmed observation as a finding', () => {
+    const runDir = queueReviewedRun(DISPOSITIONS);
+    rule(runDir);
+
+    const sealed = runCli(['seal', '--run-dir', runDir], buildContext('/nowhere'));
+    const status = runCli(['status', '--run-dir', runDir], buildContext('/nowhere'));
+
+    expect(sealed).toMatchObject({
+      ok: true,
+      minted: [
+        { finding: 'M01', observation: 'O01' },
+        { finding: 'M02', observation: 'O03' },
+      ],
+    });
+    expect(status).toMatchObject({ sealed: true, findings: [{ status: 'open' }, { status: 'open' }] });
+  });
+
+  it('journals each appended ruling with its observation', () => {
+    const runDir = queueReviewedRun(DISPOSITIONS);
+
+    rule(runDir);
+
+    const ruled = { recordType: 'observation-ruling', authorKind: 'person' };
+    expect(readJournal(runDir).slice(-3)).toEqual([
+      expect.objectContaining({
+        type: 'record-appended',
+        subjects: ['r-5', 'O01'],
+        data: expect.objectContaining(ruled),
+      }),
+      expect.objectContaining({
+        type: 'record-appended',
+        subjects: ['r-6', 'O02'],
+        data: expect.objectContaining(ruled),
+      }),
+      expect.objectContaining({
+        type: 'record-appended',
+        subjects: ['r-7', 'O03'],
+        data: expect.objectContaining(ruled),
+      }),
+    ]);
+  });
+
+  it('reports undisposed-items, sealed-run, and missing-records, and appends nothing', () => {
+    const undisposed = queueReviewedRun(DISPOSITIONS.filter(({ row }) => row !== 'U01'));
+    const sealed = queueReviewedRun(DISPOSITIONS);
+    rule(sealed);
+    runCli(['seal', '--run-dir', sealed], buildContext('/nowhere'));
+    const unrecorded = queueReviewedRun(DISPOSITIONS);
+    rmSync(path.join(unrecorded, RECORDS_FILE));
+
+    expect(rule(undisposed)).toMatchObject({ ok: false, error: 'undisposed-items', rows: ['U01'] });
+    expect(listRulings(undisposed)).toEqual([]);
+    expect(rule(sealed)).toMatchObject({ ok: false, error: 'sealed-run' });
+    expect(rule(unrecorded)).toMatchObject({ ok: false, error: 'missing-records' });
+  });
+});
+
 // region | Helpers
+
+/** Lists the run's observation rulings without the fields that `record` assigns. */
+function listRulings(runDir: string): Array<Record<string, unknown>> {
+  return readRunRecords(runDir).flatMap((stored) => {
+    if (stored.type !== 'observation-ruling') return [];
+    const { id: _id, at: _at, type: _type, ...ruling } = stored;
+    return [ruling];
+  });
+}
+
+/** Builds a reviewed run, queues it, and writes `dispositions.json` with the entries. */
+function queueReviewedRun(items: ReadonlyArray<Record<string, unknown>>): string {
+  const runDir = buildReviewedRun();
+  const flags = ['--sensitive', 'app/auth', '--unread-reason', 'scripts=Out of time.'];
+  const queued = runCli(['queue', '--run-dir', runDir, ...flags], buildContext('/nowhere'));
+  if (!queued.ok) throw new Error(`queue failed: ${queued.message}`);
+  writeDispositions(runDir, items);
+  return runDir;
+}
 
 /** Writes each record to a file and runs `record` on it in `runDir`, under `root`, returning each result. */
 function record(root: string, runDir: string, inputs: readonly RecordInput[]): CommandResult[] {
@@ -156,6 +299,16 @@ function record(root: string, runDir: string, inputs: readonly RecordInput[]): C
     writeFileSync(file, JSON.stringify(input));
     return runCli(['record', '--run-dir', runDir, '--file', file], buildContext(root));
   });
+}
+
+/** Runs `rule` on the run. */
+function rule(runDir: string): CommandResult {
+  return runCli(['rule', '--run-dir', runDir], buildContext('/nowhere'));
+}
+
+/** Writes `dispositions.json` with the entries, by the reviewer Ada unless an entry names another. */
+function writeDispositions(runDir: string, items: ReadonlyArray<Record<string, unknown>>): void {
+  writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', items }));
 }
 
 // endregion | Helpers
