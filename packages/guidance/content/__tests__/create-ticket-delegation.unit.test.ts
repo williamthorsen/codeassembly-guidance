@@ -11,7 +11,7 @@ import { readContentFile } from '../test-utils/read-content-file.ts';
 // added as a delegate rather than as another path through each step.
 
 /** Text that only a platform call or a platform rule contains. */
-const PLATFORM_TEXT: ReadonlyArray<string> = ['gh issue', 'acli', 'manage-jira-ticket', 'integrations.jira'];
+const PLATFORM_TEXT: ReadonlyArray<string> = ['gh issue', 'acli', 'manage-jira-ticket', 'integrations.jira', 'level-0'];
 
 const DELEGATES: ReadonlyArray<string> = ['create-gh-ticket', 'create-jira-ticket'];
 
