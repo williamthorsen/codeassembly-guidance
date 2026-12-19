@@ -103,6 +103,7 @@ The `?raw` query is Vite's; under Node, resolve the specifier to a path and read
 - [Findings triage helper](docs/triage-spike-findings-helper.md): the helper that the `triage-spike-findings` skill runs.
 - [Code-health helper](docs/assess-code-health-helper.md): the helper that the `assess-code-health` skill runs.
 - [Security-review helper](docs/assess-security-helper.md): the helper that the `assess-security` skill runs.
+- [Customer-insights helper](docs/assess-customer-insights-helper.md): the helper that the `assess-customer-insights` skill runs.
 - [Performance helper](docs/analyze-performance-helper.md): the helper that the `analyze-performance` skill runs.
 - [Feedback triage helpers](docs/triage-feedback-helper.md): the helpers that the `triage-feedback` skill runs.
 - [Feedback curation helper](docs/curate-feedback-helper.md): the helper that the `curate-feedback` skill runs.
