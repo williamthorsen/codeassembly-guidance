@@ -15,8 +15,8 @@ type RulingInput = Extract<RecordInput, { type: 'observation-ruling' }>;
  * Builds the follow-up that each entry of `dispositions.json`'s `followUps` states, by the entry's or the file's
  * reviewer, and returns those that differ from the follow-up in force, each superseding it, with the count already in
  * force as stated. An entry rests on its row's linked observation unless it names a finding row of its own. An entry
- * for a finding without a follow-up row, an observation that names a row other than a finding row, and an entry that
- * the follow-up record refuses are `invalid-input`.
+ * for a finding without a follow-up row, an observation that names a row other than a finding row, `not-retested` for
+ * a finding that a finding row retests, and an entry that the follow-up record refuses are `invalid-input`.
  */
 export function planFollowUps(
   queue: QueueFile,
@@ -32,6 +32,10 @@ export function planFollowUps(
     if (row?.type !== 'follow-up') refuse(`${entry.finding} is not a follow-up row of the queue`);
     if (entry.observation !== undefined && rowOf.get(entry.observation)?.type !== 'finding') {
       refuse(`the follow-up of ${entry.finding} names ${entry.observation}, which is not a finding row`);
+    }
+    const linked = row.link?.row ?? null;
+    if (entry.outcome === 'not-retested' && linked !== null) {
+      refuse(`${entry.finding} is retested by ${linked}, so its follow-up cannot be \`not-retested\``);
     }
     const followUp = buildFollowUp(entry, row, entry.reviewer ?? dispositions.reviewer);
     const inForce = index.followUps.get(entry.finding);

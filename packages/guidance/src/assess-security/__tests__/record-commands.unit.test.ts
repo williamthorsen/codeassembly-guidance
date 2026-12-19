@@ -321,6 +321,11 @@ describe('rule in a retest', () => {
       { finding: 'M01', outcome: 'open', observation: 'M02', reason: 'The same flaw.' },
     ],
     ['an outcome that contradicts its ruling', { finding: 'M02', outcome: 'fixed', reason: 'Bound now.' }],
+    ['`not-retested` for a retested finding', { finding: 'M02', outcome: 'not-retested', reason: 'Not checked.' }],
+    [
+      'an entry that the follow-up record refuses',
+      { finding: 'M03', outcome: 'not-retested', observation: 'M05', reason: 'app/gone.ts was deleted.' },
+    ],
   ])('refuses %s as invalid-input, and appends no ruling either', (_case, entry) => {
     const runDir = buildQueuedRetest();
     writeRetestDispositions(runDir, [entry]);
