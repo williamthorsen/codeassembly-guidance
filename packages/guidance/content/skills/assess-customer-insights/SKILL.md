@@ -50,7 +50,7 @@ Halt at a checkpoint: Show the items that the ticket settles, each with its valu
 `clock` the start. For each relay source, and only for those, write `relay/{source}/round-01/plan.json`, per `schema --kind question-plan`. For each lens and each entry, compose the questions from its `**Ask a relay source:**` field and `inputs.md`:
 
 - Number the questions `{lens prefix}-1-{nn}`, such as `RC-1-03`.
-- Set each question's `window` from the `window` item, and state in its `text` the window, the aggregates that it asks for, the fields of `protected-fields` that the answer must not contain, and the request that the source state the definitions and the filters that it used.
+- Set each question's `window` from the `window` item, or, for a question that asks for a snapshot on one date, to that date as both `from` and `to`, and state in its `text` the window, the aggregates that it asks for, the fields of `protected-fields` that the answer must not contain, and the request that the source state the definitions and the filters that it used.
 - List the figures that it expects, each with the `counts` that the entry states unless the question asks for another unit. A figure that sums money is an `amount` with the currency that the question asks for; ask for each currency in which the source bills as a figure of its own, never a conversion.
 - Add a question for each `open-question` item that names this source, with the question ID that `inputs.md` gives it.
 - Declare a `reconcile` relation for each total that the plan's other figures split, such as accounts per plan against all paying accounts, with a tolerance in the figures' units.
