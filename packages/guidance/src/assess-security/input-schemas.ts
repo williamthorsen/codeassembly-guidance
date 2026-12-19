@@ -282,9 +282,27 @@ export const ReadingGuideSchema = z
     }
   });
 
+/** The outcomes of a follow-up of an earlier finding. */
+export const FOLLOW_UP_OUTCOMES = ['open', 'fixed', 'false-positive', 'not-retested', 'duplicate-of'] as const;
+
+/** An earlier finding's ID, which is also the ID of its follow-up row. */
+const EarlierFindingIdSchema = z.string().regex(/^M\d{2,}$/, 'expected M followed by two or more digits');
+
+/** The reviewer's outcome for one follow-up row, which `rule` records as a follow-up. */
+const FollowUpEntrySchema = z.strictObject({
+  finding: EarlierFindingIdSchema.describe('The follow-up row: the earlier finding.'),
+  outcome: z.enum(FOLLOW_UP_OUTCOMES),
+  observation: EarlierFindingIdSchema.optional().describe(
+    "The finding row whose observation the outcome rests on, in place of the row's link.",
+  ),
+  duplicateOf: EarlierFindingIdSchema.optional().describe('The finding that `duplicate-of` names.'),
+  reason: z.string().trim().min(1),
+  reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this follow-up."),
+});
+
 /**
- * The reviewer's disposition of each queue row other than a sensitive-code row, and the sensitive files that the
- * reviewer read, `dispositions.json` in the run directory.
+ * The reviewer's disposition of each queue row other than a sensitive-code row or a follow-up row, the outcome of each
+ * follow-up row, and the sensitive files that the reviewer read, `dispositions.json` in the run directory.
  */
 export const DispositionsSchema = z
   .strictObject({
@@ -294,6 +312,10 @@ export const DispositionsSchema = z
         reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this row."),
       }),
     ),
+    followUps: z
+      .array(FollowUpEntrySchema)
+      .optional()
+      .describe('The outcome of each follow-up row; a row without one is listed before the seal.'),
     read: z
       .array(z.string().trim().min(1))
       .optional()
@@ -303,6 +325,7 @@ export const DispositionsSchema = z
   })
   .superRefine((file, context) => {
     checkEntries(file.items, context);
+    checkFollowUpEntries(file.followUps ?? [], context);
     checkReadEntries(file.read ?? [], context);
   });
 
@@ -408,6 +431,7 @@ export type ChallengeItem = z.infer<typeof ChallengeItemSchema>;
 export type Closure = z.infer<typeof ClosureSchema>;
 export type Confidence = (typeof CONFIDENCES)[number];
 export type Dispositions = z.infer<typeof DispositionsSchema>;
+export type FollowUpEntry = z.infer<typeof FollowUpEntrySchema>;
 export type Guide = z.infer<typeof GuideSchema>;
 export type LensFinding = z.infer<typeof FindingSchema>;
 export type LensReport = z.infer<typeof LensReportSchema>;
@@ -470,6 +494,17 @@ function checkEntries(entries: readonly QueueEntry[], context: z.RefinementCtx):
     rows.add(entry.row);
     const issue = findEntrySeverityIssue(entry);
     if (issue !== undefined) context.addIssue({ code: 'custom', path: ['items', index], message: issue });
+  }
+}
+
+/** Refuses a follow-up row answered twice. */
+function checkFollowUpEntries(entries: readonly FollowUpEntry[], context: z.RefinementCtx): void {
+  const seen = new Set<string>();
+  for (const [index, { finding }] of entries.entries()) {
+    if (seen.has(finding)) {
+      context.addIssue({ code: 'custom', path: ['followUps', index, 'finding'], message: `duplicate ${finding}` });
+    }
+    seen.add(finding);
   }
 }
 

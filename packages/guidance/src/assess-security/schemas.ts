@@ -4,18 +4,14 @@ import { z } from 'zod';
 import {
   ChallengeItemSchema,
   CONFIDENCES,
+  FOLLOW_UP_OUTCOMES,
   GuideSchema,
   QueueEntrySchema,
   RowIdSchema,
   ScoreSchema,
   SEVERITIES,
 } from './input-schemas.ts';
-import {
-  FindingIdSchema,
-  FOLLOW_UP_OUTCOMES,
-  ObservationEvidenceSchema,
-  ObservationIdSchema,
-} from './records-schemas.ts';
+import { FindingIdSchema, ObservationEvidenceSchema, ObservationIdSchema } from './records-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
 export const BRIEF_VERSION = 17;

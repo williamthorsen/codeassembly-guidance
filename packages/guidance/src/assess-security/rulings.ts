@@ -1,10 +1,48 @@
-/** Derives the observation rulings that the reviewer's dispositions of a run's finding rows state. */
+/**
+ * Derives the observation rulings that the reviewer's dispositions of a run's finding rows state, and the follow-ups
+ * that the reviewer's outcomes of its follow-up rows state.
+ */
 import { CommandError } from './command-error.ts';
+import type { Dispositions, FollowUpEntry } from './input-schemas.ts';
 import type { RunIndex } from './records-file.ts';
-import type { RecordInput, StoredRecordOf } from './records-schemas.ts';
-import type { ResolvedDisposition } from './schemas.ts';
+import { type RecordInput, RecordInputSchema, type StoredRecordOf } from './records-schemas.ts';
+import type { FollowUpRow, QueueFile, ResolvedDisposition } from './schemas.ts';
 
+type FollowUpInput = Extract<RecordInput, { type: 'follow-up' }>;
 type RulingInput = Extract<RecordInput, { type: 'observation-ruling' }>;
+
+/**
+ * Builds the follow-up that each entry of `dispositions.json`'s `followUps` states, by the entry's or the file's
+ * reviewer, and returns those that differ from the follow-up in force, each superseding it, with the count already in
+ * force as stated. An entry rests on its row's linked observation unless it names a finding row of its own. An entry
+ * for a finding without a follow-up row, an observation that names a row other than a finding row, and an entry that
+ * the follow-up record refuses are `invalid-input`.
+ */
+export function planFollowUps(
+  queue: QueueFile,
+  dispositions: Dispositions,
+  index: RunIndex,
+): { followUps: FollowUpInput[]; unchanged: number } {
+  const rowOf = new Map(queue.rows.map((row) => [row.id, row]));
+  const followUps: FollowUpInput[] = [];
+  let unchanged = 0;
+  const entries = dispositions.followUps ?? [];
+  for (const entry of entries) {
+    const row = rowOf.get(entry.finding);
+    if (row?.type !== 'follow-up') refuse(`${entry.finding} is not a follow-up row of the queue`);
+    if (entry.observation !== undefined && rowOf.get(entry.observation)?.type !== 'finding') {
+      refuse(`the follow-up of ${entry.finding} names ${entry.observation}, which is not a finding row`);
+    }
+    const followUp = buildFollowUp(entry, row, entry.reviewer ?? dispositions.reviewer);
+    const inForce = index.followUps.get(entry.finding);
+    if (inForce !== undefined && isSameFollowUp(followUp, inForce)) {
+      unchanged += 1;
+      continue;
+    }
+    followUps.push({ ...followUp, supersedes: inForce?.id ?? null });
+  }
+  return { followUps, unchanged };
+}
 
 /**
  * Builds the ruling of each finding row's observation, `O{nn}` for `M{nn}`, and returns those that differ from the
@@ -34,6 +72,45 @@ export function planRulings(
 
 // region | Helpers
 
+/** The outcomes that rest on an observation of the run. */
+const OBSERVED_OUTCOMES: ReadonlySet<string> = new Set(['open', 'fixed', 'false-positive']);
+
+/**
+ * Builds the follow-up that one entry states, without its `supersedes`, taking the row's linked observation for an
+ * outcome that rests on one when the entry names none.
+ */
+function buildFollowUp(entry: FollowUpEntry, row: FollowUpRow, reviewer: string): FollowUpInput {
+  const linked = row.link?.row ?? null;
+  const findingRow = entry.observation ?? (OBSERVED_OUTCOMES.has(entry.outcome) ? linked : null);
+  const parsed = RecordInputSchema.safeParse({
+    type: 'follow-up',
+    by: { kind: 'person', name: reviewer },
+    finding: entry.finding,
+    outcome: entry.outcome,
+    observation: findingRow === null ? null : `O${findingRow.slice(1)}`,
+    duplicateOf: entry.duplicateOf ?? null,
+    reason: entry.reason,
+    supersedes: null,
+  });
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((issue) => issue.message).join('; ');
+    refuse(`the follow-up of ${entry.finding}: ${issues}`);
+  }
+  if (parsed.data.type !== 'follow-up') throw new Error('a follow-up input parsed as another record type');
+  return parsed.data;
+}
+
+/** Returns whether a derived follow-up states what the follow-up in force states, by the same reviewer. */
+function isSameFollowUp(followUp: FollowUpInput, inForce: StoredRecordOf<'follow-up'>): boolean {
+  return (
+    followUp.outcome === inForce.outcome &&
+    followUp.observation === inForce.observation &&
+    followUp.duplicateOf === inForce.duplicateOf &&
+    followUp.reason === inForce.reason &&
+    followUp.by.name === inForce.by.name
+  );
+}
+
 /** Builds the ruling that one finding row's disposition states, without its `supersedes`. */
 function buildRuling(disposition: ResolvedDisposition): RulingInput {
   const observation = `O${disposition.row.slice(1)}`;
@@ -59,6 +136,11 @@ function isSameRuling(ruling: RulingInput, inForce: StoredRecordOf<'observation-
     derived.impact === recorded.impact &&
     derived.condition === recorded.condition
   );
+}
+
+/** Throws `invalid-input` with `message`. */
+function refuse(message: string): never {
+  throw new CommandError('invalid-input', message);
 }
 
 // endregion | Helpers

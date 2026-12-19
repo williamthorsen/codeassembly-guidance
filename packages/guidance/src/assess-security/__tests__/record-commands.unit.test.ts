@@ -10,6 +10,7 @@ import { RECORDS_LOCK_FILE } from '../records.ts';
 import { readRunRecords, RECORDS_FILE } from '../records-file.ts';
 import type { RecordInput } from '../records-schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
+import { buildQueuedRetest } from '../test-utils/build-match-retest.ts';
 import { writeRecords } from '../test-utils/build-record-chain.ts';
 import { buildFollowUp, buildObservation, buildRuling, buildRunInput } from '../test-utils/build-records.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
@@ -271,7 +272,83 @@ describe('rule', () => {
   });
 });
 
+describe('rule in a retest', () => {
+  /** A confirmation of each finding row of `buildQueuedRetest`'s retest. */
+  const CONFIRMED_ITEMS = ['M05', 'M06', 'M07'].map((row) => ({ row, disposition: 'confirmed', reason: 'Holds.' }));
+
+  it("records each follow-up on its row's link, or on the finding row that the entry names", () => {
+    const runDir = buildQueuedRetest();
+    writeRetestDispositions(runDir, [
+      { finding: 'M01', outcome: 'open', observation: 'M05', reason: 'M05 is the same missing check.' },
+      { finding: 'M02', outcome: 'open', reason: 'Still concatenated.', reviewer: 'Bo' },
+      { finding: 'M03', outcome: 'not-retested', reason: 'app/gone.ts was deleted.' },
+    ]);
+
+    const result = rule(runDir);
+
+    expect(result).toMatchObject({ ok: true, unchanged: 0 });
+    expect(result['appended']).toHaveLength(6);
+    expect(listFollowUps(runDir)).toEqual([
+      ['M01', 'open', 'O05', null, 'Ada'],
+      ['M02', 'open', 'O07', null, 'Bo'],
+      ['M03', 'not-retested', null, null, 'Ada'],
+    ]);
+  });
+
+  it('appends nothing on a rerun, and counts each follow-up in force as unchanged', () => {
+    const runDir = buildQueuedRetest();
+    writeRetestDispositions(runDir, [{ finding: 'M02', outcome: 'open', reason: 'Still concatenated.' }]);
+    rule(runDir);
+
+    expect(rule(runDir)).toEqual({ ok: true, appended: [], unchanged: 4 });
+  });
+
+  it('supersedes a follow-up in force whose outcome changed', () => {
+    const runDir = buildQueuedRetest();
+    writeRetestDispositions(runDir, [{ finding: 'M03', outcome: 'not-retested', reason: 'Deleted.' }]);
+    rule(runDir);
+    writeRetestDispositions(runDir, [{ finding: 'M03', outcome: 'duplicate-of', duplicateOf: 'M02', reason: 'Same.' }]);
+
+    expect(rule(runDir)).toMatchObject({ ok: true, unchanged: 3 });
+    expect(listFollowUps(runDir).at(-1)).toEqual(['M03', 'duplicate-of', null, 'M02', 'Ada']);
+    expect(readRunRecords(runDir).at(-1)).toMatchObject({ type: 'follow-up', supersedes: expect.any(String) });
+  });
+
+  it.each([
+    ['a finding without a follow-up row', { finding: 'M04', outcome: 'not-retested', reason: 'A duplicate.' }],
+    [
+      'an observation that is not a finding row',
+      { finding: 'M01', outcome: 'open', observation: 'M02', reason: 'The same flaw.' },
+    ],
+    ['an outcome that contradicts its ruling', { finding: 'M02', outcome: 'fixed', reason: 'Bound now.' }],
+  ])('refuses %s as invalid-input, and appends no ruling either', (_case, entry) => {
+    const runDir = buildQueuedRetest();
+    writeRetestDispositions(runDir, [entry]);
+    const before = readRunRecords(runDir).length;
+
+    expect(rule(runDir)).toMatchObject({ ok: false, error: 'invalid-input' });
+    expect(readRunRecords(runDir)).toHaveLength(before);
+  });
+
+  /** Writes `dispositions.json` confirming each finding row, with the follow-up entries, by Ada. */
+  function writeRetestDispositions(runDir: string, followUps: ReadonlyArray<Record<string, unknown>>): void {
+    const file = path.join(runDir, 'dispositions.json');
+    writeFileSync(file, JSON.stringify({ reviewer: 'Ada', items: CONFIRMED_ITEMS, followUps }));
+  }
+});
+
 // region | Helpers
+
+/** Lists the run's follow-ups in force as finding, outcome, observation, duplicate, and reviewer. */
+function listFollowUps(runDir: string): Array<[string, string, string | null, string | null, string]> {
+  const records = readRunRecords(runDir);
+  const superseded = new Set(records.map((stored) => (stored.type === 'follow-up' ? stored.supersedes : null)));
+  return records.flatMap((stored) =>
+    stored.type === 'follow-up' && !superseded.has(stored.id)
+      ? [[stored.finding, stored.outcome, stored.observation, stored.duplicateOf, stored.by.name]]
+      : [],
+  );
+}
 
 /** Lists the run's observation rulings without the fields that `record` assigns. */
 function listRulings(runDir: string): Array<Record<string, unknown>> {
