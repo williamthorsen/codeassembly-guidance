@@ -140,8 +140,8 @@ const SCORED_SEVERITY_PATTERN = /\b(critical|high|medium|low) \(L([1-3])×I([1-3
 const NUMBER_COLUMNS: ReadonlySet<string> = new Set(['Unread files']);
 
 /**
- * Renders the queue as one HTML document: the findings that need a ruling first, then a retest's earlier findings,
- * then the sensitive code to read, then one collapsed line per other class. Every value taken from the queue is escaped.
+ * Renders the queue as one HTML document: the findings that need a ruling first, then a retest's earlier findings, then
+ * the sensitive code to read, then one collapsed line per other class. Every value taken from the queue is escaped.
  */
 export function renderQueueHtml(queue: QueueFile): string {
   const view = buildQueueView(queue);

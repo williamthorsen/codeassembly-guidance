@@ -51,9 +51,9 @@ export interface QueueInputs {
 
 /**
  * Builds the queue: every merged item, with its challenge and whether it needs a ruling, in a retest each earlier final
- * finding that the merge did not carry, every dismissed scanner result, every untraced flow, each `--sensitive` path with each of its files' reading guide, and, in a run that
- * queues unread files, each group of them, with the run's recommendation for each row, or its reading note for a
- * sensitive-code row.
+ * finding that the merge did not carry, every dismissed scanner result, every untraced flow, each `--sensitive` path
+ * with each of its files' reading guide, and, in a run that queues unread files, each group of them, with the run's
+ * recommendation for each row, or its reading note for a sensitive-code row.
  */
 export function buildQueue(inputs: QueueInputs): QueueFile {
   const rows: QueueRow[] = [
