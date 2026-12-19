@@ -39,6 +39,15 @@ describe(relateIssue, () => {
     expect(calls).toEqual([['issue', 'edit', '12', '--add-blocked-by', '#7', '--repo', 'acme/docs']]);
   });
 
+  it('treats a relationship with an empty value as absent', async () => {
+    const { calls, deps } = makeFakeGh();
+
+    const outcome = await relateIssue({ ...REQUEST, blockedBy: '', blocking: ' ', parent: '#5' }, deps.gh);
+
+    expect(calls).toEqual([['issue', 'edit', '12', '--parent', '#5']]);
+    expect(outcome.output).toEqual({ applied: [{ relationship: 'parent', target: '#5' }], skipped: [] });
+  });
+
   it('does not call gh when the request does not name a relationship', async () => {
     const { calls, deps } = makeFakeGh();
 
