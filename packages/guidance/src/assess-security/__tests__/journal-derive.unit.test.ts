@@ -131,7 +131,7 @@ describe('a retest', () => {
     });
     const earlierDir = buildReportedRun();
     run('earlier-run', runDir, '--earlier', earlierDir, '--brief', BRIEF_FILE);
-    expect(run('merge', runDir, '--carry', 'M03=top10/F01')).toMatchObject({ ok: true });
+    expect(run('merge', runDir, '--brief', BRIEF_FILE, '--carry', 'M03=top10/F01')).toMatchObject({ ok: true });
     const entries = readJournal(runDir);
 
     expect(entries.find(({ type }) => type === 'earlier-run-recorded')?.data).toEqual({

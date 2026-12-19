@@ -9,7 +9,9 @@ import { type ParsedFlags, parseReadingDepth, readRequired } from './flags.ts';
 import { readLenses } from './lens-entries.ts';
 import { LENS_REPORTS_DIR, readLensReports } from './lens-reports.ts';
 import { mergeFindings, planDismissals } from './merge.ts';
+import { buildObservations } from './observations.ts';
 import { readInput } from './read-input.ts';
+import { appendRecords } from './records.ts';
 import { buildRefuterInput } from './refuter-input.ts';
 import { buildFinding, type ReportFinding } from './report.ts';
 import { readRunRecord, requireExport, RUN_RECORD_FILE, updateRunRecord } from './run-record.ts';
@@ -17,6 +19,7 @@ import {
   type EarlierFinding,
   type EarlierFindingsFile,
   MergedFileSchema,
+  RECORDS_BRIEF_VERSION,
   type ResolvedDisposition,
   type RunRecord,
   type ScoredSeverity,
@@ -107,15 +110,21 @@ export function runEarlierRun(runDir: string, earlierDir: string, brief: string)
 }
 
 /**
- * Merges the lens reports' findings into `merged.json`, and marks the leads that the reports dismiss. It first
- * replaces the run record's coverage section, and refuses with `incomplete-coverage` a review whose coverage is
+ * Merges the lens reports' findings into `merged.json`, marks the leads that the reports dismiss, and in a run begun
+ * under brief 15 or later records an observation per merged item, reading the lens files beside `options.brief`. It
+ * first replaces the run record's coverage section, and refuses with `incomplete-coverage` a review whose coverage is
  * incomplete unless the record has a risk-based reading depth.
  */
-export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
+export function runMerge(
+  runDir: string,
+  flags: ParsedFlags,
+  options: { brief: string | undefined; now: Date },
+): CommandSuccess {
   const record = readRunRecord(runDir);
   if (record.merge !== undefined) {
     throw new CommandError('invalid-args', 'the run record already has a merge; use a new run directory');
   }
+  const lensDir = readLensDir(record, options.brief);
   const decisions = {
     join: parseGroups(flags.get('join')),
     keepApart: parseGroups(flags.get('keep-apart')),
@@ -134,6 +143,9 @@ export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
   checkTraceClosure(runDir, record, flags.get('skip-trace') ?? []);
   const merged = mergeFindings(reports, decisions, record.earlierRun);
   const dismissals = planDismissals(runDir, record, reports);
+  const observations =
+    lensDir === undefined ? [] : buildObservations(merged.items, reports, readLenses(reports, lensDir));
+  if (lensDir !== undefined) appendRecords(runDir, observations, options.now);
   for (const { id, reason } of dismissals.dismiss) disposeLead(runDir, record, id, reason);
   writeFileSync(path.join(runDir, MERGED_FILE), `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
   const closedFlows = new Set(merged.items.flatMap((item) => (item.closedFlows ?? []).map(({ flow }) => flow))).size;
@@ -143,6 +155,7 @@ export function runMerge(runDir: string, flags: ParsedFlags): CommandSuccess {
     ok: true,
     output: MERGED_FILE,
     counts,
+    observations: observations.length,
     joined: merged.items.filter((item) => item.sources.length > 1).map(({ id, sources }) => ({ id, sources })),
     carried: merged.items
       .filter((item) => decisions.carry.some((entry) => entry.id === item.id))
@@ -282,6 +295,18 @@ function parseGroups(values: readonly string[] | undefined): string[][] {
       .map((reference) => reference.trim())
       .filter((reference) => reference !== ''),
   );
+}
+
+/**
+ * Returns the directory of the brief whose lens files a run begun under brief 15 or later reads at its merge, or
+ * undefined for an earlier run, which records nothing. Such a run without `--brief` is `invalid-args`.
+ */
+function readLensDir(record: RunRecord, brief: string | undefined): string | undefined {
+  if (record.briefVersion < RECORDS_BRIEF_VERSION) return undefined;
+  if (brief === undefined) {
+    throw new CommandError('invalid-args', `--brief is required in a run begun under brief ${RECORDS_BRIEF_VERSION}`);
+  }
+  return path.dirname(brief);
 }
 
 /** Reduces a report finding to the fields that a retest shows, with its sources' distinct fixes. */

@@ -94,7 +94,13 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
   'init-run': runInitRun,
   journal: runJournalCommand,
   'locate-run': runLocateRun,
-  merge: (flags, context) => runMerge(resolveRunDir(flags, context), flags),
+  merge: (flags, context) => {
+    const brief = readSingle(flags, 'brief');
+    return runMerge(resolveRunDir(flags, context), flags, {
+      brief: brief === undefined ? undefined : path.resolve(context.root, brief),
+      now: context.now(),
+    });
+  },
   'pii-scan': (flags, context) => runPiiScan(resolveRunDir(flags, context), flags.get('class') ?? []),
   preflight: runPreflightCommand,
   queue: (flags, context) => runQueue(resolveRunDir(flags, context), flags),
