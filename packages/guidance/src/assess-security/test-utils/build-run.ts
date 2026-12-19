@@ -15,12 +15,14 @@ export interface RunFixture {
   reports?: Record<string, LensReport | Record<string, unknown>>;
   results?: Record<string, ScanResult[]>;
   purpose?: Purpose;
+  /** The sealed run that the run follows up, which its manifest names. */
+  predecessor?: string;
 }
 
 /**
  * Writes an exported tree and a run directory whose record has that export, with each lens report under `lenses/`,
- * each tool's results as a baseline tool that ran, and the run's manifest in `records.jsonl`. Returns the run
- * directory.
+ * each tool's results as a baseline tool that ran, and the run's manifest in `records.jsonl`, naming the fixture's
+ * predecessor. Returns the run directory.
  */
 export function buildRun(fixture: RunFixture): string {
   const scratch = makeScratchDir('security-run-');
@@ -66,7 +68,14 @@ export function buildRun(fixture: RunFixture): string {
   }));
   appendRecord(
     runDir,
-    { type: 'run', by: HELPER, commit: 'a'.repeat(40), scope: ['.'], exclude: [], predecessor: null },
+    {
+      type: 'run',
+      by: HELPER,
+      commit: 'a'.repeat(40),
+      scope: ['.'],
+      exclude: [],
+      predecessor: fixture.predecessor ?? null,
+    },
     new Date('2026-01-01T00:00:00.000Z'),
   );
   return runDir;

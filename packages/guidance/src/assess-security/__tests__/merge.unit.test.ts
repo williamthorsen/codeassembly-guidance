@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { readChainStatus } from '../chain-status.ts';
 import { runCli } from '../cli.ts';
 import { readResults } from '../dispose.ts';
@@ -19,7 +20,8 @@ import {
   buildLensReport,
   SUPPLEMENTARY_LENS,
 } from '../test-utils/build-lens-report.ts';
-import { buildRuling } from '../test-utils/build-records.ts';
+import { buildRecordChain } from '../test-utils/build-record-chain.ts';
+import { buildObservation, buildRuling } from '../test-utils/build-records.ts';
 import { buildRun } from '../test-utils/build-run.ts';
 import { BRIEF_FILE } from '../test-utils/library-content.ts';
 
@@ -110,7 +112,6 @@ describe('merge', () => {
       counts: { items: 2, untracedFlows: 1, closedFlows: 0 },
       joined: [{ id: 'M02', sources: ['supplementary/F01', 'top10/F01'] }],
       observations: 2,
-      carried: [],
       leads: { dismissed: [], skipped: [] },
     });
     const merged = readMerged(runDir);
@@ -151,7 +152,7 @@ describe('merge', () => {
     expect(readRunRecord(runDir).merge).toEqual({
       output: 'merged.json',
       counts: { items: 2, untracedFlows: 1, closedFlows: 0 },
-      decisions: { join: [['top10/F01', 'supplementary/F01']], keepApart: [], carry: [] },
+      decisions: { join: [['top10/F01', 'supplementary/F01']], keepApart: [] },
     });
   });
 
@@ -340,91 +341,29 @@ describe('merge', () => {
 });
 
 describe('merge in a retest', () => {
-  it('gives each carried item its earlier ID and numbers the others after the earlier run', () => {
+  it("numbers the items after the chain's highest finding", () => {
     const runDir = buildRetestRun();
 
     const result = runCli(
-      [
-        'merge',
-        '--brief',
-        BRIEF_FILE,
-        '--run-dir',
-        runDir,
-        '--join',
-        'top10/F01,supplementary/F01',
-        '--carry',
-        'M04 = top10/F01',
-      ],
+      ['merge', '--brief', BRIEF_FILE, '--run-dir', runDir, '--keep-apart', 'top10/F01,supplementary/F01'],
       buildContext('/nowhere'),
     );
 
-    expect(result).toMatchObject({
-      ok: true,
-      joined: [{ id: 'M04', sources: ['supplementary/F01', 'top10/F01'] }],
-      carried: [{ id: 'M04', sources: ['supplementary/F01', 'top10/F01'] }],
-    });
-    const merged = readMerged(runDir);
-    expect(merged.items.map(({ id, file }) => [id, file])).toEqual([
-      ['M06', 'app/db.ts'],
-      ['M04', 'app/server.ts'],
-    ]);
-    expect(merged.untraced[0]?.items).toEqual(['M04']);
-    expect(merged.decisions.carry).toEqual([{ id: 'M04', reference: 'top10/F01' }]);
+    expect(result).toMatchObject({ ok: true });
+    expect(readMerged(runDir).items.map(({ id }) => id)).toEqual(['M08', 'M09', 'M10']);
+    const observations = readRunRecords(runDir).filter((record) => record.type === 'observation');
+    expect(observations.map(({ observation }) => observation)).toEqual(['O08', 'O09', 'O10']);
   });
 
-  it('numbers every item after the earlier run when nothing is carried', () => {
-    const runDir = buildRetestRun();
+  it('numbers the items of a first review from M01', () => {
+    const runDir = buildRun({ reports: REPORTS });
 
     runCli(
       ['merge', '--brief', BRIEF_FILE, '--run-dir', runDir, '--keep-apart', 'top10/F01,supplementary/F01'],
       buildContext('/nowhere'),
     );
 
-    expect(readMerged(runDir).items.map(({ id }) => id)).toEqual(['M06', 'M07', 'M08']);
-  });
-
-  it.each([
-    ['an ID that the earlier report does not list', ['--carry', 'M02=top10/F02']],
-    ['a reference that no report contains', ['--carry', 'M01=top10/F09']],
-    ['a value without an ID', ['--carry', '=top10/F02']],
-    ['a value without a separator', ['--carry', 'M01']],
-    ['one ID on two items', ['--carry', 'M01=top10/F01', '--carry', 'M01=supplementary/F01']],
-    [
-      'two IDs on one item',
-      ['--join', 'top10/F01,supplementary/F01', '--carry', 'M01=top10/F01', '--carry', 'M04=supplementary/F01'],
-    ],
-  ])('refuses %s and writes nothing', (_label, flags) => {
-    const runDir = buildRetestRun();
-    const decisions = flags.includes('--join') ? [] : ['--keep-apart', 'top10/F01,supplementary/F01'];
-
-    expect(
-      runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir, ...decisions, ...flags], buildContext('/nowhere')),
-    ).toMatchObject({
-      ok: false,
-      error: 'invalid-args',
-    });
-    expect(existsSync(path.join(runDir, 'merged.json'))).toBe(false);
-  });
-
-  it('refuses --carry in a run without an earlier run', () => {
-    const runDir = buildRun({ reports: REPORTS });
-
-    expect(
-      runCli(
-        [
-          'merge',
-          '--brief',
-          BRIEF_FILE,
-          '--run-dir',
-          runDir,
-          '--join',
-          'top10/F01,supplementary/F01',
-          '--carry',
-          'M01=top10/F01',
-        ],
-        buildContext('/nowhere'),
-      ),
-    ).toMatchObject({ ok: false, error: 'invalid-args' });
+    expect(readMerged(runDir).items.map(({ id }) => id)).toEqual(['M01', 'M02', 'M03']);
   });
 });
 
@@ -692,14 +631,16 @@ function buildResult(id: string, disposition: ScanResult['disposition']): ScanRe
   };
 }
 
-/** Builds a run of `REPORTS` whose earlier run reported M01 and M04 and merged items up to M05. */
+/** Builds a retest of `REPORTS` whose sealed predecessor minted findings up to M07. */
 function buildRetestRun(): string {
-  const runDir = buildRun({ reports: REPORTS });
-  updateRunRecord(runDir, (current) => ({
-    ...current,
-    earlierRun: { runDir: '/earlier', findings: ['M01', 'M04'], lastNumber: 5 },
-  }));
-  return runDir;
+  const [predecessor] = buildRecordChain(makeScratchDir('security-chain-'), [
+    {
+      records: [buildObservation({ observation: 'O07' })],
+      minted: [{ finding: 'M07', observation: 'O07' }],
+    },
+  ]);
+  if (predecessor === undefined) throw new Error('the chain fixture has no run');
+  return buildRun({ reports: REPORTS, predecessor });
 }
 
 /** Reads and validates the run directory's `merged.json`. */

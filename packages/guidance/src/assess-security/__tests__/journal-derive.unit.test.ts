@@ -14,7 +14,6 @@ import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
-import { buildReportedRun } from '../test-utils/build-reported-run.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
 import { buildRun } from '../test-utils/build-run.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
@@ -115,32 +114,6 @@ describe('pii-scan and dispose-lead', () => {
     const record = readFileSync(path.join(runDir, JOURNAL_FILE), 'utf8');
     expect(record).not.toContain('jane.doe');
     expect(record).not.toContain('constant');
-  });
-});
-
-describe('a retest', () => {
-  it('journals the earlier run by its counts and each carried finding', () => {
-    const runDir = buildRun({
-      files: { 'app/a.ts': 'export {};\n' },
-      reports: {
-        top10: buildLensReport({
-          filesRead: ['app/a.ts'],
-          findings: [buildFinding({ id: 'F01', file: 'app/a.ts', startLine: 2 })],
-        }),
-      },
-    });
-    const earlierDir = buildReportedRun();
-    run('earlier-run', runDir, '--earlier', earlierDir, '--brief', BRIEF_FILE);
-    expect(run('merge', runDir, '--brief', BRIEF_FILE, '--carry', 'M03=top10/F01')).toMatchObject({ ok: true });
-    const entries = readJournal(runDir);
-
-    expect(entries.find(({ type }) => type === 'earlier-run-recorded')?.data).toEqual({
-      stage: null,
-      counts: { findings: 2 },
-      lastNumber: 3,
-    });
-    expect(entries.find(({ type }) => type === 'finding-carried')?.subjects).toEqual(['M03', 'top10/F01']);
-    expect(readFileSync(path.join(runDir, JOURNAL_FILE), 'utf8')).not.toContain(earlierDir);
   });
 });
 

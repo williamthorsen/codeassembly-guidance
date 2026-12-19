@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { foldChain, parseFindingNumber, readChain } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import { computeCoverage } from './coverage.ts';
 import { disposeLead } from './dispose.ts';
@@ -128,7 +129,6 @@ export function runMerge(
   const decisions = {
     join: parseGroups(flags.get('join')),
     keepApart: parseGroups(flags.get('keep-apart')),
-    carry: parseCarries(flags.get('carry')),
   };
   const reports = readLensReports(runDir);
   const coverage = computeCoverage(requireExport(record), reports);
@@ -141,7 +141,7 @@ export function runMerge(
     );
   }
   checkTraceClosure(runDir, record, flags.get('skip-trace') ?? []);
-  const merged = mergeFindings(reports, decisions, record.earlierRun);
+  const merged = mergeFindings(reports, decisions, findLastFindingNumber(runDir, record));
   const dismissals = planDismissals(runDir, record, reports);
   const observations =
     lensDir === undefined ? [] : buildObservations(merged.items, reports, readLenses(reports, lensDir));
@@ -157,9 +157,6 @@ export function runMerge(
     counts,
     observations: observations.length,
     joined: merged.items.filter((item) => item.sources.length > 1).map(({ id, sources }) => ({ id, sources })),
-    carried: merged.items
-      .filter((item) => decisions.carry.some((entry) => entry.id === item.id))
-      .map(({ id, sources }) => ({ id, sources })),
     leads: { dismissed: dismissals.dismiss.map(({ id }) => id), skipped: dismissals.skipped },
   };
 }
@@ -267,24 +264,21 @@ function checkTraceClosure(runDir: string, record: RunRecord, skipped: readonly 
   }
 }
 
+/**
+ * Returns the highest finding number of the chain before the run, after which `merge` numbers the run's items: 0 for
+ * a first review, and for a run begun before brief 15, which has no records.
+ */
+function findLastFindingNumber(runDir: string, record: RunRecord): number {
+  if (record.briefVersion < RECORDS_BRIEF_VERSION) return 0;
+  const findings = foldChain(readChain(runDir).slice(0, -1));
+  return Math.max(0, ...findings.map(({ finding }) => parseFindingNumber(finding)));
+}
+
 /** Tells whether a resolved disposition makes its row a final finding: a finding row that keeps a severity. */
 function isFinalFinding(
   disposition: ResolvedDisposition,
 ): disposition is ResolvedDisposition & { severity: ScoredSeverity } {
   return disposition.type === 'finding' && disposition.severity !== null;
-}
-
-/** Parses each `--carry` value as one `<id>=<reference>` pair, split at its first `=`. */
-function parseCarries(values: readonly string[] | undefined): Array<{ id: string; reference: string }> {
-  return (values ?? []).map((value) => {
-    const separator = value.indexOf('=');
-    const id = value.slice(0, separator).trim();
-    const reference = value.slice(separator + 1).trim();
-    if (separator === -1 || id === '' || reference === '') {
-      throw new CommandError('invalid-args', `--carry expects <id>=<reference>, got "${value}"`);
-    }
-    return { id, reference };
-  });
 }
 
 /** Parses each value of a group flag as comma-separated references. */
