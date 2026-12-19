@@ -9,6 +9,7 @@ import { RecordInputSchema, StoredRecordSchema } from '../records-schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import {
   AGENT,
+  buildAcceptance,
   buildChallenge,
   buildFollowUp,
   buildMatch,
@@ -51,6 +52,8 @@ describe('RecordInputSchema', () => {
     ['a fixed follow-up', buildFollowUp({ outcome: 'fixed' })],
     ['a not-retested follow-up', buildFollowUp({ outcome: 'not-retested', observation: null })],
     ['a duplicate follow-up', buildFollowUp({ outcome: 'duplicate-of', observation: null, duplicateOf: 'M02' })],
+    ['an acceptance', buildAcceptance()],
+    ['a withdrawal', buildAcceptance({ decision: 'withdrawn', severity: null })],
   ])('accepts %s', (_label, record) => {
     expect(RecordInputSchema.safeParse(record).success).toBe(true);
   });
@@ -58,6 +61,10 @@ describe('RecordInputSchema', () => {
   it.each([
     ['a ruling by an agent', buildRuling({ by: AGENT }), 'only a person rules'],
     ['a follow-up by an agent', buildFollowUp({ by: AGENT }), 'only a person rules'],
+    ['an acceptance by an agent', buildAcceptance({ by: AGENT }), 'only a person rules'],
+    ['an acceptance without a severity', buildAcceptance({ severity: null }), '`accepted` needs the severity'],
+    ['a withdrawal with a severity', buildAcceptance({ decision: 'withdrawn' }), '`withdrawn` takes no severity'],
+    ['an acceptance dated with a time', buildAcceptance({ decidedOn: '2026-12-01T10:00:00Z' }), ''],
     ['`open` without an observation', buildFollowUp({ observation: null }), '`open` needs an observation'],
     [
       '`not-retested` with an observation',

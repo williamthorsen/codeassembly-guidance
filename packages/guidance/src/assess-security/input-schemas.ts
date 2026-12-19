@@ -282,6 +282,9 @@ export const ReadingGuideSchema = z
     }
   });
 
+/** The client's decisions on the risk of an earlier finding. */
+export const ACCEPTANCE_DECISIONS = ['accepted', 'withdrawn'] as const;
+
 /** The outcomes of a follow-up of an earlier finding. */
 export const FOLLOW_UP_OUTCOMES = ['open', 'fixed', 'false-positive', 'not-retested', 'duplicate-of'] as const;
 
@@ -300,9 +303,20 @@ const FollowUpEntrySchema = z.strictObject({
   reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this follow-up."),
 });
 
+/** The client's decision on the risk of one earlier finding, which `rule` records as an acceptance. */
+const AcceptanceEntrySchema = z.strictObject({
+  finding: EarlierFindingIdSchema.describe('The earlier finding whose risk the client decided on.'),
+  decision: z.enum(ACCEPTANCE_DECISIONS),
+  decidedBy: z.string().trim().min(1).describe('The person at the client who made the decision.'),
+  decidedOn: z.iso.date().describe('The date of the decision.'),
+  severity: z.enum(SEVERITIES).optional().describe('The severity accepted: required by `accepted` alone.'),
+  reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this acceptance."),
+});
+
 /**
  * The reviewer's disposition of each queue row other than a sensitive-code row or a follow-up row, the outcome of each
- * follow-up row, and the sensitive files that the reviewer read, `dispositions.json` in the run directory.
+ * follow-up row, the client's decisions on the risk of earlier findings, and the sensitive files that the reviewer
+ * read, `dispositions.json` in the run directory.
  */
 export const DispositionsSchema = z
   .strictObject({
@@ -316,6 +330,10 @@ export const DispositionsSchema = z
       .array(FollowUpEntrySchema)
       .optional()
       .describe('The outcome of each follow-up row; a row without one is listed before the seal.'),
+    acceptances: z
+      .array(AcceptanceEntrySchema)
+      .optional()
+      .describe("In a retest, each decision of the client to accept an earlier finding's risk, or to withdraw one."),
     read: z
       .array(z.string().trim().min(1))
       .optional()
@@ -324,6 +342,7 @@ export const DispositionsSchema = z
       ),
   })
   .superRefine((file, context) => {
+    checkAcceptanceEntries(file.acceptances ?? [], context);
     checkEntries(file.items, context);
     checkFollowUpEntries(file.followUps ?? [], context);
     checkReadEntries(file.read ?? [], context);
@@ -426,6 +445,7 @@ export const INPUT_KINDS = {
   'report-notes': ReportNotesSchema,
 } as const;
 
+export type AcceptanceEntry = z.infer<typeof AcceptanceEntrySchema>;
 export type Challenge = z.infer<typeof ChallengeSchema>;
 export type ChallengeItem = z.infer<typeof ChallengeItemSchema>;
 export type Closure = z.infer<typeof ClosureSchema>;
@@ -483,6 +503,23 @@ export function severityOf(likelihood: Score, impact: Score): Severity {
 }
 
 // region | Helpers
+
+/** Refuses a finding decided on twice, an `accepted` without a severity, and a `withdrawn` with one. */
+function checkAcceptanceEntries(entries: readonly AcceptanceEntry[], context: z.RefinementCtx): void {
+  const seen = new Set<string>();
+  for (const [index, { finding, decision, severity }] of entries.entries()) {
+    if (seen.has(finding)) {
+      context.addIssue({ code: 'custom', path: ['acceptances', index, 'finding'], message: `duplicate ${finding}` });
+    }
+    seen.add(finding);
+    if (decision === 'accepted' && severity === undefined) {
+      context.addIssue({ code: 'custom', path: ['acceptances', index, 'severity'], message: '`accepted` needs one' });
+    }
+    if (decision === 'withdrawn' && severity !== undefined) {
+      context.addIssue({ code: 'custom', path: ['acceptances', index, 'severity'], message: '`withdrawn` takes none' });
+    }
+  }
+}
 
 /** Refuses a row named twice, and a severity that disagrees with its disposition. */
 function checkEntries(entries: readonly QueueEntry[], context: z.RefinementCtx): void {

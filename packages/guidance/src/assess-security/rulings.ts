@@ -1,15 +1,41 @@
 /**
- * Derives the observation rulings that the reviewer's dispositions of a run's finding rows state, and the follow-ups
- * that the reviewer's outcomes of its follow-up rows state.
+ * Derives the observation rulings that the reviewer's dispositions of a run's finding rows state, the follow-ups that
+ * the reviewer's outcomes of its follow-up rows state, and the acceptances that the reviewer transcribes from the
+ * client.
  */
 import { CommandError } from './command-error.ts';
-import type { Dispositions, FollowUpEntry } from './input-schemas.ts';
+import type { AcceptanceEntry, Dispositions, FollowUpEntry } from './input-schemas.ts';
 import type { RunIndex } from './records-file.ts';
 import { type RecordInput, RecordInputSchema, type StoredRecordOf } from './records-schemas.ts';
 import type { FollowUpRow, QueueFile, ResolvedDisposition } from './schemas.ts';
 
+type AcceptanceInput = Extract<RecordInput, { type: 'acceptance' }>;
 type FollowUpInput = Extract<RecordInput, { type: 'follow-up' }>;
 type RulingInput = Extract<RecordInput, { type: 'observation-ruling' }>;
+
+/**
+ * Builds the acceptance that each entry of `dispositions.json`'s `acceptances` states, by the entry's or the file's
+ * reviewer, and returns those that differ from the acceptance in force in the run, each superseding it, with the count
+ * already in force as stated. An entry that the acceptance record refuses is `invalid-input`.
+ */
+export function planAcceptances(
+  dispositions: Dispositions,
+  index: RunIndex,
+): { acceptances: AcceptanceInput[]; unchanged: number } {
+  const acceptances: AcceptanceInput[] = [];
+  let unchanged = 0;
+  const entries = dispositions.acceptances ?? [];
+  for (const entry of entries) {
+    const acceptance = buildAcceptance(entry, entry.reviewer ?? dispositions.reviewer);
+    const inForce = index.acceptances.get(entry.finding);
+    if (inForce !== undefined && isSameAcceptance(acceptance, inForce)) {
+      unchanged += 1;
+      continue;
+    }
+    acceptances.push({ ...acceptance, supersedes: inForce?.id ?? null });
+  }
+  return { acceptances, unchanged };
+}
 
 /**
  * Builds the follow-up that each entry of `dispositions.json`'s `followUps` states, by the entry's or the file's
@@ -79,6 +105,26 @@ export function planRulings(
 /** The outcomes that rest on an observation of the run. */
 const OBSERVED_OUTCOMES: ReadonlySet<string> = new Set(['open', 'fixed', 'false-positive']);
 
+/** Builds the acceptance that one entry states, without its `supersedes`. */
+function buildAcceptance(entry: AcceptanceEntry, reviewer: string): AcceptanceInput {
+  const parsed = RecordInputSchema.safeParse({
+    type: 'acceptance',
+    by: { kind: 'person', name: reviewer },
+    finding: entry.finding,
+    decision: entry.decision,
+    decidedBy: entry.decidedBy,
+    decidedOn: entry.decidedOn,
+    severity: entry.severity ?? null,
+    supersedes: null,
+  });
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((issue) => issue.message).join('; ');
+    refuse(`the acceptance of ${entry.finding}: ${issues}`);
+  }
+  if (parsed.data.type !== 'acceptance') throw new Error('an acceptance input parsed as another record type');
+  return parsed.data;
+}
+
 /**
  * Builds the follow-up that one entry states, without its `supersedes`, taking the row's linked observation for an
  * outcome that rests on one when the entry names none.
@@ -102,6 +148,17 @@ function buildFollowUp(entry: FollowUpEntry, row: FollowUpRow, reviewer: string)
   }
   if (parsed.data.type !== 'follow-up') throw new Error('a follow-up input parsed as another record type');
   return parsed.data;
+}
+
+/** Returns whether a derived acceptance states what the acceptance in force states, by the same reviewer. */
+function isSameAcceptance(acceptance: AcceptanceInput, inForce: StoredRecordOf<'acceptance'>): boolean {
+  return (
+    acceptance.decision === inForce.decision &&
+    acceptance.decidedBy === inForce.decidedBy &&
+    acceptance.decidedOn === inForce.decidedOn &&
+    acceptance.severity === inForce.severity &&
+    acceptance.by.name === inForce.by.name
+  );
 }
 
 /** Returns whether a derived follow-up states what the follow-up in force states, by the same reviewer. */

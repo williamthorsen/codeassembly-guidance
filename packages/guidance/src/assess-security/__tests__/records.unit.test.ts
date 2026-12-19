@@ -10,6 +10,7 @@ import { indexRun, readRunRecords } from '../records-file.ts';
 import type { RecordInput } from '../records-schemas.ts';
 import { buildMatchRetest } from '../test-utils/build-match-retest.ts';
 import {
+  buildAcceptance,
   buildChallenge,
   buildFollowUp,
   buildMatch,
@@ -287,6 +288,94 @@ describe('follow-ups', () => {
     expect(() => appendRecord(next, buildFollowUp({ outcome: 'not-retested', observation: null }), NOW)).toThrow(
       expect.objectContaining({ message: expect.stringContaining('M01 is a duplicate') }),
     );
+  });
+});
+
+describe('acceptances', () => {
+  it('appends an acceptance of an unresolved earlier finding, and indexes the one in force', () => {
+    const retest = buildRetest(makeScratchDir('security-records-'));
+
+    appendRecord(retest, buildAcceptance(), NOW);
+    const corrected = appendRecord(retest, buildAcceptance({ severity: 'medium', supersedes: 'r-2' }), NOW);
+
+    expect(readChain(retest).at(-1)?.index.acceptances).toEqual(new Map([['M01', corrected]]));
+  });
+
+  it('lets a withdrawal supersede an acceptance of the same run, and withdraw one of an earlier run', () => {
+    const root = makeScratchDir('security-records-');
+    const retest = buildRetest(root);
+    appendRecord(retest, buildAcceptance(), NOW);
+    appendRecord(retest, buildAcceptance({ decision: 'withdrawn', severity: null, supersedes: 'r-2' }), NOW);
+    appendRecord(retest, buildAcceptance({ finding: 'M02' }), NOW);
+    for (const finding of ['M01', 'M02']) {
+      appendRecord(retest, buildFollowUp({ finding, outcome: 'not-retested', observation: null }), NOW);
+    }
+    sealRun(retest, NOW);
+    const next = path.join(root, 'next');
+    appendRecord(next, buildRunInput({ predecessor: retest }), NOW);
+
+    appendRecord(next, buildAcceptance({ finding: 'M02', decision: 'withdrawn', severity: null }), NOW);
+
+    expect(readChainStatus(next).findings.map(({ acceptance }) => acceptance)).toEqual([null, null]);
+  });
+
+  it.each<[string, RecordInput[], string]>([
+    ['an acceptance of a finding outside the chain', [buildAcceptance({ finding: 'M09' })], 'does not contain'],
+    [
+      'a second acceptance that does not supersede the first',
+      [buildAcceptance(), buildAcceptance()],
+      'already has r-2',
+    ],
+    [
+      'a supersession of an acceptance of another finding',
+      [buildAcceptance(), buildAcceptance({ finding: 'M02', supersedes: 'r-2' })],
+      'r-2 does not concern M02',
+    ],
+    [
+      'a withdrawal without an acceptance in force',
+      [buildAcceptance({ decision: 'withdrawn', severity: null })],
+      'M01 has no acceptance to withdraw',
+    ],
+  ])('refuses %s', (_label, inputs, message) => {
+    const retest = buildRetest(makeScratchDir('security-records-'));
+    const last = inputs.length - 1;
+    for (const input of inputs.slice(0, last)) appendRecord(retest, input, NOW);
+
+    expect(() => appendRecord(retest, inputs[last] ?? buildAcceptance(), NOW)).toThrow(
+      expect.objectContaining({ code: 'invalid-input', message: expect.stringContaining(message) }),
+    );
+  });
+
+  it('refuses an acceptance in a first review, and one of a finding that an earlier run resolved', () => {
+    const root = makeScratchDir('security-records-');
+    const retest = buildRetest(root);
+    for (const input of [
+      buildObservation({ sources: [], carriedFrom: 'M01' }),
+      buildRuling({ ruling: { decision: 'rejected' } }),
+      buildFollowUp({ outcome: 'fixed' }),
+      buildFollowUp({ finding: 'M02', outcome: 'not-retested', observation: null }),
+    ]) {
+      appendRecord(retest, input, NOW);
+    }
+    sealRun(retest, NOW);
+    const next = path.join(root, 'next');
+    appendRecord(next, buildRunInput({ predecessor: retest }), NOW);
+    const review = path.join(root, 'review');
+    appendRecord(review, buildRunInput(), NOW);
+
+    expect(() => appendRecord(next, buildAcceptance(), NOW)).toThrow(
+      expect.objectContaining({ code: 'invalid-input', message: expect.stringContaining('M01 is fixed') }),
+    );
+    expect(() => appendRecord(review, buildAcceptance(), NOW)).toThrow(
+      expect.objectContaining({ code: 'invalid-input', message: expect.stringContaining('does not contain') }),
+    );
+  });
+
+  it('leaves an accepted finding among those that the seal needs a follow-up for', () => {
+    const retest = buildRetest(makeScratchDir('security-records-'));
+    appendRecord(retest, buildAcceptance(), NOW);
+
+    expect(listSealGaps(readChain(retest)).missing).toEqual(['M01', 'M02']);
   });
 });
 

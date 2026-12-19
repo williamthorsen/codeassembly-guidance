@@ -20,11 +20,12 @@ Each run directory contains `records.jsonl`, an append-only file of records. Eac
 | Advisory records   | the refuter, the run, and the challenger     | a refutation, a recommendation, or a challenge on an observation; none of them decides                     |
 | Observation ruling | the reviewer                                 | the observation confirmed at a likelihood × impact, with an optional condition, or rejected, with a reason |
 | Follow-up          | the reviewer                                 | one outcome per earlier finding, with the linked observation or duplicate target and a reason              |
+| Acceptance         | the reviewer, from the client                | the client's decision to accept an earlier finding's risk at a severity, or to withdraw an acceptance      |
 | Seal               | the helper                                   | the run's rulings and follow-ups are final, and the findings that the run mints                            |
 
 **A linear chain.** A run names at most one predecessor, and the helper refuses a second run that names a predecessor which another run already follows. A fork would give one finding two histories, and the status of the finding would then depend on which branch a reader followed. A predecessor must be sealed before a run can follow it.
 
-**Drafts until the seal.** Before the seal, the reviewer may supersede a ruling or a follow-up with a later record that names it, and both lines stay in the file. The seal makes the run's rulings and follow-ups final. A correction after the seal is a later run's follow-up, with its own reason.
+**Drafts until the seal.** Before the seal, the reviewer may supersede a ruling, a follow-up, or an acceptance with a later record that names it, and both lines stay in the file. The seal makes the run's rulings and follow-ups final. A correction after the seal is a later run's follow-up, with its own reason.
 
 **The seal mints the new findings.** A confirmed observation that no follow-up cites becomes a new finding when the run is sealed. The seal record lists each one with a copy of its observation, which is the finding's evidence at its origin commit, so that a later run can show the evidence without reading this run's commit. Minting in the seal gives the finding IDs a single writer, and the run's new findings exist exactly when its rulings become final.
 
@@ -65,7 +66,13 @@ The helper's `status` command folds the chain into each finding's current state,
 
 ## Risk acceptance
 
-Risk acceptance is the client's business decision, not a verification result, so it is not an outcome. The reviewer transcribes it from the client into an acceptance record that names the finding, the decision, who made it, the date, and the severity accepted. A finding is displayed as risk accepted while its status is `open` or `not-retested` and an acceptance holds at its current severity. It still counts as risk. The acceptance is shown as stale when the finding's severity changes, and it lapses when the finding is fixed. #466 implements it as an overlay on the status, without changing the set of unresolved findings.
+Risk acceptance is the client's business decision, not a verification result, so it is not an outcome. The reviewer transcribes it from the client into an acceptance record that names the finding, the decision (`accepted` or `withdrawn`), who made it, the date, and for `accepted` the severity level accepted.
+
+**Recorded in the next run.** The client decides after reading a sealed run's report, so the record goes into the retest that follows that run, before its seal. An append to the sealed run would change a delivered report, and the statuses of a run that already follows it. The record therefore names a finding that the chain before the run leaves open or not retested, and a first review takes none.
+
+**An overlay on the status.** The fold derives the acceptance beside the status and stores nothing. In each run it applies the run's acceptances and then its follow-ups: The latest decision for a finding is in force, a `withdrawn` removes it, and a follow-up that resolves the finding ends it for good, so that a regression is not shown as accepted. An acceptance in force is held while the finding's current severity level is the one accepted, and stale while the two differ. The comparison is of levels, not of likelihood × impact, because the level is the rating that the client accepted. An acceptance does not change the set of unresolved findings, so the seal still needs a follow-up for an accepted finding, and the finding still counts as risk.
+
+**Not in the queue.** A follow-up row does not show the acceptance, because the reviewer's outcome is a verification result, which the client's decision must not influence.
 
 ## The reviewer's flow
 
@@ -73,7 +80,7 @@ Before ruling, the reviewer sees which observations concern earlier findings, wh
 
 ## The report
 
-A retest's report is rendered only after the seal, and names each finding by its ID in the chain. Its summary of findings lists every finding of the chain, and its detailed findings cover each one that is unresolved or that the run resolved. Both show the finding's status (open, risk accepted, not retested, fixed, false positive, or duplicate), a regression label, and the earlier and the current severity. The earlier severity is the last one that the finding had in an earlier run, not the previous run's, so that a regression shows its severity before the fix. Fixed, false-positive, and duplicate findings do not count as current risk in the risk matrix, the most urgent findings, or the overall risk. An open finding that no lens observed says so, and shows its location at its origin commit, its attack path, and its fix. A first review has no follow-ups and renders as before. #465 implements the report.
+A retest's report is rendered only after the seal, and names each finding by its ID in the chain. Its summary of findings lists every finding of the chain, and its detailed findings cover each one that is unresolved or that the run resolved. Both show the finding's status (open, risk accepted, not retested, fixed, false positive, or duplicate), a regression label, and the earlier and the current severity. A finding with a stale acceptance keeps its status, marked as such, and a detailed entry states the severity accepted, who decided, and when. The earlier severity is the last one that the finding had in an earlier run, not the previous run's, so that a regression shows its severity before the fix. Fixed, false-positive, and duplicate findings do not count as current risk in the risk matrix, the most urgent findings, or the overall risk. An open finding that no lens observed says so, and shows its location at its origin commit, its attack path, and its fix. A first review has no follow-ups and renders as before. #465 implements the report.
 
 ## Earlier runs
 

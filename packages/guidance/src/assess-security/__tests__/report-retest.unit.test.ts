@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { runCli } from '../cli.ts';
 import { buildContext } from '../test-utils/build-context.ts';
@@ -14,6 +15,9 @@ import {
 } from '../test-utils/build-match-retest.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
+
+/** The client's decision of an acceptance entry, without its finding and severity. */
+const ACCEPTED = { decision: 'accepted', decidedBy: 'Client CISO', decidedOn: '2026-12-01' };
 
 /** Matches a severity that an earlier run rated high. */
 const high: unknown = expect.objectContaining({ severity: 'high' });
@@ -198,25 +202,8 @@ describe('report in a retest', () => {
 
   it('states the status and the severity pair in the condensed findings', () => {
     const runDir = buildSealedRetest(FIXED_RULINGS);
-    const template = path.join(runDir, 'report-template.md');
-    writeFileSync(
-      template,
-      [
-        '---',
-        'variant: default',
-        '---',
-        '',
-        '# Findings',
-        '',
-        '<!-- report:detailed-findings condensed -->',
-        '',
-        '## Full findings',
-        '',
-        '<!-- report:detailed-findings -->',
-      ].join('\n'),
-    );
 
-    expect(report(runDir, {}, template)).toMatchObject({ ok: true });
+    expect(report(runDir, {}, writeCondensedTemplate(runDir))).toMatchObject({ ok: true });
 
     const rendered = readFileSync(path.join(runDir, 'report.md'), 'utf8');
     expect(rendered).toContain(
@@ -224,6 +211,67 @@ describe('report in a retest', () => {
     );
     expect(rendered).toContain('- **M06** A05 Injection, open, — → medium (L2×I2), `app/db.ts:3`:');
     expect(rendered).toContain('- **M02** A03, fixed, high (L2×I3) → —: The query binds its parameter.');
+  });
+
+  it('shows a held acceptance as risk accepted and a stale one beside the status, both still counted as risk', () => {
+    const runDir = buildSealedRetest({
+      ...OPEN_RULINGS,
+      acceptances: [
+        { finding: 'M02', ...ACCEPTED, severity: 'high' },
+        { finding: 'M03', ...ACCEPTED, severity: 'high' },
+      ],
+    });
+
+    const result = report(runDir);
+
+    expect(result).toMatchObject({
+      ok: true,
+      findings: [
+        { id: 'M02', followUp: { status: 'open', acceptance: { state: 'stale', severity: 'high', draft: false } } },
+        { id: 'M01', followUp: { acceptance: null } },
+        { id: 'M03', followUp: { status: 'not-retested', acceptance: { state: 'held', severity: 'high' } } },
+        { id: 'M06', followUp: { acceptance: null } },
+      ],
+    });
+    expect(readSummaryRows(runDir).map((row) => row.split(' | ', 3)[2])).toEqual([
+      'open, risk acceptance stale',
+      'open (regression)',
+      'risk accepted (not retested)',
+      'open',
+      'duplicate of M02',
+    ]);
+    expect(readEntry(runDir, 'M02')).toContain(
+      '- **Status**: open, risk acceptance stale\n- **Risk acceptance**: accepted at high by Client CISO on 2026-12-01; stale, because the finding is now critical\n',
+    );
+    expect(readEntry(runDir, 'M03')).toContain(
+      '- **Status**: risk accepted (not retested)\n- **Risk acceptance**: accepted at high by Client CISO on 2026-12-01\n',
+    );
+    expect(readEntry(runDir, 'M01')).not.toContain('Risk acceptance');
+  });
+
+  it('states a held acceptance as the status in the condensed findings', () => {
+    const acceptances = [{ finding: 'M03', ...ACCEPTED, severity: 'high' }];
+    const runDir = buildSealedRetest({ ...FIXED_RULINGS, acceptances });
+
+    expect(report(runDir, {}, writeCondensedTemplate(runDir))).toMatchObject({ ok: true });
+
+    expect(readFileSync(path.join(runDir, 'report.md'), 'utf8')).toContain(
+      '- **M03** A03, risk accepted (not retested), high (L2×I3) → high (L2×I3), `app/gone.ts:1` at `aaaaaaaaaaaa`:',
+    );
+  });
+
+  it('leaves the risk matrix and the findings as they are without the acceptance', () => {
+    const accepted = report(
+      buildSealedRetest({ ...OPEN_RULINGS, acceptances: [{ finding: 'M02', ...ACCEPTED, severity: 'critical' }] }),
+    );
+    const plain = report(buildSealedRetest());
+
+    expect(accepted).toMatchObject({
+      findings: [{ id: 'M02', followUp: { acceptance: { state: 'held' } } }, {}, {}, {}],
+    });
+    expect(accepted['matrix']).toEqual(plain['matrix']);
+    expect(listIds(accepted['findings'])).toEqual(listIds(plain['findings']));
+    expect(listIds(accepted['resolved'])).toEqual(listIds(plain['resolved']));
   });
 
   it('refuses an unsealed retest, and writes nothing', () => {
@@ -241,6 +289,14 @@ describe('report in a retest', () => {
 
 type CliResult = ReturnType<typeof runCli>;
 
+/** Returns the IDs of a result's findings, in their order. */
+function listIds(findings: unknown): string[] {
+  return z
+    .array(z.looseObject({ id: z.string() }))
+    .parse(findings)
+    .map(({ id }) => id);
+}
+
 /** Returns the rendered report's full entry of a finding: the text from its heading to the next heading. */
 function readEntry(runDir: string, id: string): string {
   const rendered = readFileSync(path.join(runDir, 'report.md'), 'utf8');
@@ -253,6 +309,28 @@ function readSummaryRows(runDir: string): string[] {
   const rendered = readFileSync(path.join(runDir, 'report.md'), 'utf8');
   const [, rest = ''] = rendered.split('\n## Summary of findings\n', 2);
   return (rest.split('\n## ', 1)[0] ?? '').split('\n').filter((line) => /^\| M\d/.test(line));
+}
+
+/** Writes a template with the condensed and the full detailed findings into the run, and returns its path. */
+function writeCondensedTemplate(runDir: string): string {
+  const template = path.join(runDir, 'report-template.md');
+  writeFileSync(
+    template,
+    [
+      '---',
+      'variant: default',
+      '---',
+      '',
+      '# Findings',
+      '',
+      '<!-- report:detailed-findings condensed -->',
+      '',
+      '## Full findings',
+      '',
+      '<!-- report:detailed-findings -->',
+    ].join('\n'),
+  );
+  return template;
 }
 
 /** Writes the report notes, with any field replaced, and runs `report` through a template, by default the default. */
