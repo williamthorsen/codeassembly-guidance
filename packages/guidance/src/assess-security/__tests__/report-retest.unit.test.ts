@@ -233,7 +233,7 @@ describe('report in a retest', () => {
         { id: 'M06', followUp: { acceptance: null } },
       ],
     });
-    expect(readSummaryRows(runDir).map((row) => row.split(' | ')[2])).toEqual([
+    expect(readSummaryRows(runDir).map((row) => row.split(' | ', 3)[2])).toEqual([
       'open, risk acceptance stale',
       'open (regression)',
       'risk accepted (not retested)',

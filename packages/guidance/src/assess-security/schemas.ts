@@ -14,7 +14,7 @@ import {
 import { FindingIdSchema, ObservationEvidenceSchema, ObservationIdSchema } from './records-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 19;
+export const BRIEF_VERSION = 20;
 
 /** The first brief version whose runs record their manifest and observations in `records.jsonl`. */
 export const RECORDS_BRIEF_VERSION = 15;

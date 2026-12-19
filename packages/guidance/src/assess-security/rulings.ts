@@ -24,7 +24,8 @@ export function planAcceptances(
 ): { acceptances: AcceptanceInput[]; unchanged: number } {
   const acceptances: AcceptanceInput[] = [];
   let unchanged = 0;
-  for (const entry of dispositions.acceptances ?? []) {
+  const entries = dispositions.acceptances ?? [];
+  for (const entry of entries) {
     const acceptance = buildAcceptance(entry, entry.reviewer ?? dispositions.reviewer);
     const inForce = index.acceptances.get(entry.finding);
     if (inForce !== undefined && isSameAcceptance(acceptance, inForce)) {

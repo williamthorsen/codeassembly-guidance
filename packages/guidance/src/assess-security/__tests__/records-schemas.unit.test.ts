@@ -8,8 +8,8 @@ import { runCli } from '../cli.ts';
 import { RecordInputSchema, StoredRecordSchema } from '../records-schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import {
-  buildAcceptance,
   AGENT,
+  buildAcceptance,
   buildChallenge,
   buildFollowUp,
   buildMatch,

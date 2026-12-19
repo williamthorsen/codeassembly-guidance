@@ -210,9 +210,67 @@ function appendRunRecord(
 }
 
 /**
+ * Refuses an acceptance of a finding that the earlier chain does not contain or has resolved, and a withdrawal of a
+ * finding without an acceptance in force, there or as the record that the withdrawal supersedes.
+ */
+function checkAcceptance(
+  input: Extract<RecordInput, { type: 'acceptance' }>,
+  head: ChainRun,
+  finding: FindingStatus | undefined,
+): void {
+  if (finding === undefined) refuse(`the chain does not contain finding ${input.finding}`);
+  if (!UNRESOLVED_STATUSES.has(finding.status)) {
+    refuse(`${input.finding} is ${finding.status}, and only an unresolved finding takes an acceptance`);
+  }
+  const inForce = head.index.acceptances.get(input.finding);
+  checkSupersession(head.records, head.index, input, inForce);
+  if (input.decision === 'withdrawn' && finding.acceptance === null && inForce?.decision !== 'accepted') {
+    refuse(`${input.finding} has no acceptance to withdraw`);
+  }
+}
+
+/** Refuses a duplicate link to a finding outside the chain, and one that closes a cycle of duplicate links. */
+function checkDuplicate(
+  finding: string,
+  target: string,
+  findings: ReadonlyMap<string, FindingStatus>,
+  index: RunIndex,
+): void {
+  if (!findings.has(target)) refuse(`the chain does not contain finding ${target}`);
+  const links = new Map(findings.values().map((state) => [state.finding, state.duplicateOf]));
+  for (const followUp of index.followUps.values()) links.set(followUp.finding, followUp.duplicateOf);
+  links.set(finding, target);
+  const seen = new Set<string>([finding]);
+  for (let current = links.get(target); current !== undefined && current !== null; current = links.get(current)) {
+    if (seen.has(current)) refuse(`${finding} as a duplicate of ${target} closes a cycle of duplicates`);
+    seen.add(current);
+  }
+}
+
+/**
+ * Refuses a follow-up of a finding that the earlier chain does not contain or found a duplicate, one that does not
+ * supersede the follow-up in force, a duplicate link that the chain refuses, and an outcome that contradicts the
+ * ruling on its observation.
+ */
+function checkFollowUp(
+  input: Extract<RecordInput, { type: 'follow-up' }>,
+  head: ChainRun,
+  findings: ReadonlyMap<string, FindingStatus>,
+): void {
+  const { index } = head;
+  const finding = findings.get(input.finding);
+  if (finding === undefined) refuse(`the chain does not contain finding ${input.finding}`);
+  if (finding.status === 'duplicate-of') refuse(`${input.finding} is a duplicate, which takes no follow-up`);
+  if (input.observation !== null) requireObservation(index, input.observation);
+  checkSupersession(head.records, index, input, index.followUps.get(input.finding));
+  if (input.duplicateOf !== null) checkDuplicate(input.finding, input.duplicateOf, findings, index);
+  const contradiction = findContradiction(input, index);
+  if (contradiction !== undefined) refuse(contradiction);
+}
+
+/**
  * Refuses an observation, an advisory record, a ruling, a follow-up, an acceptance, or a match that the run or its
- * chain contradicts. An acceptance names a finding that the earlier chain leaves unresolved, and a withdrawal one whose
- * acceptance is in force there or is the record that it supersedes.
+ * chain contradicts.
  */
 function checkRecord(input: AppendableRecordInput, head: ChainRun, earlier: readonly FindingStatus[]): void {
   const { index } = head;
@@ -244,47 +302,11 @@ function checkRecord(input: AppendableRecordInput, head: ChainRun, earlier: read
       requireObservation(index, input.observation);
       checkSupersession(head.records, index, input, index.rulings.get(input.observation));
       return;
-    case 'acceptance': {
-      const finding = findings.get(input.finding);
-      if (finding === undefined) refuse(`the chain does not contain finding ${input.finding}`);
-      if (!UNRESOLVED_STATUSES.has(finding.status)) {
-        refuse(`${input.finding} is ${finding.status}, and only an unresolved finding takes an acceptance`);
-      }
-      const inForce = index.acceptances.get(input.finding);
-      checkSupersession(head.records, index, input, inForce);
-      if (input.decision === 'withdrawn' && finding.acceptance === null && inForce?.decision !== 'accepted') {
-        refuse(`${input.finding} has no acceptance to withdraw`);
-      }
+    case 'acceptance':
+      checkAcceptance(input, head, findings.get(input.finding));
       return;
-    }
-    case 'follow-up': {
-      const finding = findings.get(input.finding);
-      if (finding === undefined) refuse(`the chain does not contain finding ${input.finding}`);
-      if (finding.status === 'duplicate-of') refuse(`${input.finding} is a duplicate, which takes no follow-up`);
-      if (input.observation !== null) requireObservation(index, input.observation);
-      checkSupersession(head.records, index, input, index.followUps.get(input.finding));
-      if (input.duplicateOf !== null) checkDuplicate(input.finding, input.duplicateOf, findings, index);
-      const contradiction = findContradiction(input, index);
-      if (contradiction !== undefined) refuse(contradiction);
-    }
-  }
-}
-
-/** Refuses a duplicate link to a finding outside the chain, and one that closes a cycle of duplicate links. */
-function checkDuplicate(
-  finding: string,
-  target: string,
-  findings: ReadonlyMap<string, FindingStatus>,
-  index: RunIndex,
-): void {
-  if (!findings.has(target)) refuse(`the chain does not contain finding ${target}`);
-  const links = new Map(findings.values().map((state) => [state.finding, state.duplicateOf]));
-  for (const followUp of index.followUps.values()) links.set(followUp.finding, followUp.duplicateOf);
-  links.set(finding, target);
-  const seen = new Set<string>([finding]);
-  for (let current = links.get(target); current !== undefined && current !== null; current = links.get(current)) {
-    if (seen.has(current)) refuse(`${finding} as a duplicate of ${target} closes a cycle of duplicates`);
-    seen.add(current);
+    case 'follow-up':
+      checkFollowUp(input, head, findings);
   }
 }
 
