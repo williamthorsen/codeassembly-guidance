@@ -18,8 +18,9 @@ export interface RunFixture {
 }
 
 /**
- * Writes an exported tree and a run directory whose record has that export, with each lens report under `lenses/` and
- * each tool's results as a baseline tool that ran, and the run's manifest in `records.jsonl`. Returns the run directory.
+ * Writes an exported tree and a run directory whose record has that export, with each lens report under `lenses/`,
+ * each tool's results as a baseline tool that ran, and the run's manifest in `records.jsonl`. Returns the run
+ * directory.
  */
 export function buildRun(fixture: RunFixture): string {
   const scratch = makeScratchDir('security-run-');
