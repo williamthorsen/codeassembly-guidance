@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { readChainStatus } from '../chain-status.ts';
-import { appendRecord, RECORDS_LOCK_FILE, sealRun, SUCCESSOR_FILE } from '../records.ts';
+import { appendRecord, appendRecords, RECORDS_LOCK_FILE, sealRun, SUCCESSOR_FILE } from '../records.ts';
 import { readRunRecords } from '../records-file.ts';
 import type { RecordInput } from '../records-schemas.ts';
 import {
@@ -106,6 +106,43 @@ describe('appendRecord', () => {
     writeFileSync(path.join(runDir, RECORDS_LOCK_FILE), '1\n');
 
     expect(() => appendRecord(runDir, buildRunInput(), NOW)).toThrow(expect.objectContaining({ code: 'locked-run' }));
+  });
+});
+
+describe('appendRecords', () => {
+  it('appends every record of a batch in order, each with its own ID', () => {
+    const runDir = path.join(makeScratchDir('security-records-'), 'run');
+    appendRecord(runDir, buildRunInput(), NOW);
+
+    const appended = appendRecords(
+      runDir,
+      [buildObservation(), buildObservation({ observation: 'O02' }), buildRuling({ observation: 'O02' })],
+      NOW,
+    );
+
+    expect(appended.map(({ id, type }) => [id, type])).toEqual([
+      ['r-2', 'observation'],
+      ['r-3', 'observation'],
+      ['r-4', 'observation-ruling'],
+    ]);
+    expect(readRunRecords(runDir).slice(1)).toEqual(appended);
+  });
+
+  it.each<[string, Parameters<typeof appendRecords>[1], string]>([
+    ['a record that the run refuses', [buildObservation(), buildChallenge({ observation: 'O09' })], 'does not contain'],
+    ['an observation ID that the batch uses twice', [buildObservation(), buildObservation()], 'already has'],
+  ])('appends nothing for a batch with %s', (_case, inputs, message) => {
+    const runDir = path.join(makeScratchDir('security-records-'), 'run');
+    appendRecord(runDir, buildRunInput(), NOW);
+
+    expect(() => appendRecords(runDir, inputs, NOW)).toThrow(message);
+    expect(readRunRecords(runDir)).toHaveLength(1);
+  });
+
+  it('refuses a batch for a run without its run record', () => {
+    const runDir = path.join(makeScratchDir('security-records-'), 'run');
+
+    expect(() => appendRecords(runDir, [buildObservation()], NOW)).toThrow('the first record of a run');
   });
 });
 
