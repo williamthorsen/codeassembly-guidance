@@ -137,7 +137,7 @@
         },
         "linear": {
           "type": "object",
-          "description": "Linear integration configuration, read by `ticket-source-resolution` to resolve and read the project's tickets as Linear issues.",
+          "description": "Linear integration configuration, read by `ticket-source-resolution` to resolve and read the project's tickets as Linear issues, and by `create-ticket` to create them.",
           "properties": {
             "enabled": {
               "type": "boolean",

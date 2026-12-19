@@ -13,16 +13,16 @@ Create a ticket on the appropriate platform. The remote platform (e.g., GitHub) 
 
 ## Arguments
 
-| Argument              | Effect                                                                                                                                                                                                                                                                             |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--parent <ref>`      | Make the new ticket a child of the referenced ticket. One reference; a ticket has one parent. On Jira, a child of a level-0 parent, such as a `Task`, is created as a subtask, at the issue type that `integrations.jira.subtask_issue_type` sets (`Subtask` by default).          |
-| `--blocked-by <refs>` | Mark the new ticket as blocked by the referenced tickets.                                                                                                                                                                                                                          |
-| `--blocking <refs>`   | Mark the new ticket as blocking the referenced tickets.                                                                                                                                                                                                                            |
-| `--label <labels>`    | Apply these labels with the ones that step 5 resolves. GitHub only.                                                                                                                                                                                                                |
-| `--repo <OWNER/REPO>` | File the ticket in this GitHub repository. See [Another repository](#another-repository).                                                                                                                                                                                          |
-| `--umbrella`          | Create the ticket as an umbrella, whose children do its work. On Jira, it takes the issue type that `integrations.jira.umbrella_issue_type` sets (`Epic` by default) in place of the work type's, so that Jira accepts it as its children's parent. On GitHub, it changes nothing. |
+| Argument              | Effect                                                                                                                                                                                                                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--parent <ref>`      | Make the new ticket a child of the referenced ticket. One reference; a ticket has one parent. On Jira, a child of a level-0 parent, such as a `Task`, is created as a subtask, at the issue type that `integrations.jira.subtask_issue_type` sets (`Subtask` by default).                     |
+| `--blocked-by <refs>` | Mark the new ticket as blocked by the referenced tickets.                                                                                                                                                                                                                                     |
+| `--blocking <refs>`   | Mark the new ticket as blocking the referenced tickets.                                                                                                                                                                                                                                       |
+| `--label <labels>`    | Apply these labels with the ones that step 5 resolves. GitHub and Linear; Jira reports them skipped.                                                                                                                                                                                          |
+| `--repo <OWNER/REPO>` | File the ticket in this GitHub repository. See [Another repository](#another-repository).                                                                                                                                                                                                     |
+| `--umbrella`          | Create the ticket as an umbrella, whose children do its work. On Jira, it takes the issue type that `integrations.jira.umbrella_issue_type` sets (`Epic` by default) in place of the work type's, so that Jira accepts it as its children's parent. On GitHub and Linear, it changes nothing. |
 
-The three relationship arguments take ticket references in the project's own form (`#123`, `ABC-123`), comma-separated when more than one applies. Each is optional, and each overrides the inference in step 4 for its own relationship. `--label` takes label names, comma-separated, exactly as the repository spells them.
+The three relationship arguments take ticket references in the project's own form (`#123`, or `ABC-123` for a Jira key or a Linear identifier), comma-separated when more than one applies. Each is optional, and each overrides the inference in step 4 for its own relationship. `--label` takes label names, comma-separated, exactly as the repository spells them.
 
 ### Another repository
 
@@ -98,7 +98,10 @@ Determine where to create the remote ticket:
 
 3. **Ask**: If platform cannot be determined
 
-When the platform resolves to Linear, by the single enabled integration or by the user's answer, stop and report that this skill cannot create a Linear issue. Do not fall back to another platform.
+When the platform resolves to Linear, by the single enabled integration or by the user's answer, read `integrations.linear.team` from the repository's `.agents/preferences.yaml`. It is the key of the team in which every Linear call below creates or changes the issue, as `docs/preferences.md` in the guidance package states. Never create the issue on another platform. Take the [no-remote fallback](#fallback-no-remote-platform) instead, with the warning that names the cause:
+
+- The key is not set: `integrations.linear.team is not set; remote ticket not created.`
+- The Linear MCP tools are not connected: `Linear tools are not connected; remote ticket not created.` When the harness lists them as deferred, load them first, as [ticket source resolution](../_data/ticket-source-resolution.md#linear) states for reading.
 
 ### 4. Decide relationships
 
@@ -109,6 +112,8 @@ Three relationships are available, each stated from the new ticket's side:
 - **blocking**: An existing ticket cannot proceed until the work of the new ticket is merged.
 
 Decide which apply from the reason this ticket is being created, narrowed by `branch_ticket_id` (step 1): Work split out of the current branch's ticket relates to it, and a backlog idea raised in passing does not. An argument supplied by the caller replaces the inference for its own relationship.
+
+On Linear, a purely numeric `branch_ticket_id` names the issue `{team}-{branch_ticket_id}`, with `team` from step 3, because the deriver does not read the team key; reference the branch's ticket in that form.
 
 For a [target repository](#another-repository), do not infer any relationship from `branch_ticket_id`, which identifies a ticket in the session's repository; apply only those that the arguments state. A reference resolves in the target, so pass a ticket in any other repository as its URL.
 
@@ -122,9 +127,9 @@ When one or more apply, state each relationship and its target in the project's 
 
 <!-- include: ../_partials/action-items.md / -->
 
-### 5. Resolve labels (GitHub only)
+### 5. Resolve labels (GitHub and Linear)
 
-If the platform resolved in step 3 is GitHub, resolve the labels from the scope and type decided in step 2:
+If the platform resolved in step 3 is GitHub or Linear, resolve the labels from the scope and type decided in step 2:
 
 ```bash
 node {harness_home_dir}/scripts/describe-change.mjs resolve-labels --scope "{scope}" --type "{type}"
@@ -134,13 +139,15 @@ For a [target repository](#another-repository), add `--project-root "{projectRoo
 
 Read `labels` from the output, `{"labels":["feature","breaking","scope:agents"]}`; [`resolve-labels`](../_data/title-templates.md#resolve-labels) states what it contains. When the list is empty, the create call does not apply any labels. Relay any warning that the run writes to stderr.
 
-Append the labels given through `--label` to the returned list; they add to the resolved scope and type labels and never replace them. `gh issue create` fails on a label that the repository does not have, so the caller of `--label` checks that each label exists before invoking this skill. On the Jira path, `--label` is not applied: Report it skipped in the completion output.
+Append the labels given through `--label` to the returned list; they add to the resolved scope and type labels and never replace them. On the Jira path, `--label` is not applied: Report it skipped in the completion output.
 
-Render one `--label "{label_name}"` flag per label in the combined list, and write them into the create call in step 6 as literal text. Because a shell variable does not survive the Bash invocation that assigns it, a call that reads one from an earlier call does not apply any labels at all.
+On the GitHub path, `gh issue create` fails on a label that the repository does not have, so the caller of `--label` checks that each label exists before invoking this skill. Render one `--label "{label_name}"` flag per label in the combined list, and write them into the create call in step 6 as literal text. Because a shell variable does not survive the Bash invocation that assigns it, a call that reads one from an earlier call does not apply any labels at all.
+
+On the Linear path, the label names are those that the project's label map declares, so a Linear project spells its team's labels there. Do not render flags: Step 6 applies each label after the issue exists, and reports a label that the team does not have as skipped, so the caller of `--label` need not check the labels first.
 
 ### 6. Create remote ticket
 
-The title and the branch association are the same for both platforms; only creation itself differs. Render the title, follow the path resolved in step 3, then finish at [Persist the branch association](#persist-the-branch-association).
+The title and the branch association are the same on every platform; only creation itself differs. Render the title, follow the path resolved in step 3, then finish at [Persist the branch association](#persist-the-branch-association).
 
 #### Render the ticket title
 
@@ -231,6 +238,30 @@ node {harness_home_dir}/scripts/manage-jira-ticket.mjs record-repo --key {ticket
 
 The helper names the repository after its `origin` remote, runs `thor-jira repo set` once, and prints JSON naming the repo that it recorded, the reason that it skipped the record (`skipped`), or the error from `thor-jira` (`error`, with a non-zero exit). Report the result in the completion output. Run it once and never again: Its result, a failure included, does not change the work item or stop the run. Skip it on the [no-remote fallback](#fallback-no-remote-platform) and whenever a key was not returned.
 
+#### Linear path
+
+##### Create the issue
+
+Identify the Linear tools by their parameters, as [ticket source resolution](../_data/ticket-source-resolution.md#linear) does for reading. Create the issue through the tool that creates an issue when called without an issue identifier, such as `save_issue`, passing only:
+
+- `team`: `integrations.linear.team` (step 3)
+- `title`: the rendered `ticket_title`
+- `description`: the step-2 body as Markdown, with literal newlines. Linear keeps task-list syntax as checkboxes, so do not flatten it.
+
+Labels and relationships are applied after the issue exists, so that a label or a reference that Linear rejects fails only itself. Call the creation tool once. When the call fails without saying whether the issue was created, check Linear for an issue with the rendered title in the team rather than calling again: A second call creates a second issue.
+
+##### Apply the labels
+
+For each label in step 5's combined list, call the same tool with the new issue's identifier as `id` and the label as `addLabels`, one call per label: A team may hold labels in a single-select group, which accepts one label per issue, and a call that carried several would fail or succeed as a whole.
+
+After the last call, read the issue's labels: from the last response, when it contains the full label set, and otherwise once through the read tool that [ticket source resolution](../_data/ticket-source-resolution.md#linear) names. Report each label skipped in the completion output, with its reason: the error message when Linear rejected the call, or `not applied by Linear` when the label is absent from the issue's labels.
+
+##### Record the identifiers
+
+`ticket_id` is the returned `identifier` verbatim (e.g. `ABC-123`). The identifier already contains the team key, so the `ticket_ref_prefix` reconstruction performed by the GitHub path does not apply here.
+
+`url` is the returned `url`. If the tool returns none, the issue still exists: Report it created by identifier without a URL, and skip the persist below.
+
 #### Persist the branch association
 
 For a [target repository](#another-repository), skip this section and report the skip, e.g. `Ticket {target_repo}#{number} filed in another repository; skipped branch-manifest association.` The `ticket_id` comparison below would match a target issue whose number equals the branch's ticket ID.
@@ -249,7 +280,9 @@ Persist the new ticket's URL into the branch manifest so that later sessions reu
 
 The deriver refuses the write on the default branch regardless, per [Stored ticket URL](../_data/ticket-source-resolution.md#stored-ticket-url). Deciding it here produces the reported skip rather than a stderr diagnostic that never appears in the completion output.
 
-Compare `ticket_id` rather than a bare issue number. `branch_ticket_id` comes from the same deriver logic that the GitHub path's construction mirrors, so the two agree in form on every project: bare when `ticket_ref_prefix` is `#` or absent, prefixed when it is a project key. Comparing a bare number works only in the first case and silently skips every persist in the second.
+Compare `ticket_id` rather than a bare issue number. `branch_ticket_id` comes from the same deriver logic that the GitHub path's construction mirrors, so the two agree in form on every GitHub or Jira project: bare when `ticket_ref_prefix` is `#` or absent, prefixed when it is a project key. Comparing a bare number works only in the first case and silently skips every persist in the second.
+
+On the Linear path, the deriver does not read `integrations.linear.team`, so a bare-number branch such as `357` yields a bare `branch_ticket_id`. When `branch_ticket_id` is purely numeric, compare `{team}-{branch_ticket_id}` with `ticket_id` in its place. When `ticket_ref_prefix` names the team's prefix, `branch_ticket_id` already has the form `ABC-357`, and the comparison above applies as written.
 
 Skip this section entirely when step 6 did not resolve a URL; there is nothing to store.
 
@@ -301,6 +334,10 @@ acli jira workitem link create --out "{blocked}" --in "{blocker}" --type Blocks 
 
 If the available clients do not offer a link surface, report each link as skipped, naming the client.
 
+#### Linear path
+
+Apply each relationship through the tool that created the issue, called with the new issue's identifier as `id`, and make one call per reference: `parentId` for the parent, and `blockedBy` or `blocks` naming one referenced identifier. A reference that Linear rejects then fails only its own link. Pass the references as given, without checking their form, because Linear rejects a malformed or unknown identifier itself. Do not retry a call that fails: Record the relationship as skipped, with the error, per [When a relationship cannot be established](#when-a-relationship-cannot-be-established).
+
 #### Other platforms
 
 Use whatever the platform's own tooling offers for parent and blocking relationships.
@@ -311,8 +348,9 @@ A relationship that the platform cannot express, and a call that fails, are each
 
 ### 8. Save local artifacts
 
-Compute `ticket_ref` for the heading from `ticket_id` and `ticket_ref_prefix` (both already in scope from step 1) using the same logic applied by the bundled deriver:
+Compute `ticket_ref` for the heading from `ticket_id` and `ticket_ref_prefix` (both already in scope from step 1). The last two rules are the logic that the bundled deriver applies:
 
+- If step 6 took the Jira or the Linear path: `ticket_ref = ticket_id`, because the key or the identifier already contains its prefix
 - If `ticket_ref_prefix == '#'`: `ticket_ref = '#' + ticket_id`
 - Otherwise: `ticket_ref = ticket_id`
 
@@ -372,6 +410,8 @@ adf_path="{absolute path from the write step}"
 acli jira workitem comment create --key "{ticket_id}" --body-file "$adf_path"
 ```
 
+**Linear.** Comment through the tool that comments on an issue, such as `save_comment`, with the new issue's identifier as `issueId` and the comment as Markdown.
+
 **Neither.** When the client does not offer a comment surface, or the [no-remote fallback](#fallback-no-remote-platform) left nothing to comment on, the plan is saved locally alone. Report that in the completion output rather than passing over the attachment in silence.
 
 Plan comment format:
@@ -402,7 +442,7 @@ Plan saved: {plan artifact path}           <- only if plan existed
 Plan comment skipped: {reason}             <- only if a plan was saved but not attached
 Relationships: {list}                      <- only if any were created
 Relationships skipped: {list with reasons} <- only if any were skipped
-Labels skipped: {labels}                   <- only when `--label` was given on the Jira path
+Labels skipped: {labels with reasons}      <- when `--label` was given on the Jira path, or the Linear path skipped a label
 Repo recorded: {repo}                      <- Jira path, when `record-repo` recorded the repo
 Repo record skipped: {reason}              <- Jira path, when `record-repo` skipped the record
 Repo record failed: {error}                <- Jira path, when `thor-jira` failed
