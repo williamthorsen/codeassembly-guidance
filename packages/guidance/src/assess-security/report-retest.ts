@@ -2,7 +2,7 @@
  * A retest's findings: each finding of the chain, with its status at the head and its evidence, split into those that
  * count as current risk and those that a run resolved.
  */
-import { type ChainRun, type FindingStatus, foldChain } from './chain-status.ts';
+import { type ChainRun, type FindingAcceptance, type FindingStatus, foldChain } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import { findMintedEvidence } from './follow-up-rows.ts';
 import type { LensEntries } from './lens-entries.ts';
@@ -32,6 +32,8 @@ export interface FindingFollowUp {
   origin: FindingOrigin;
   /** Whether a lens reported the flaw in this run: false for a carried observation and for a finding not retested. */
   observedByLens: boolean;
+  /** The client's acceptance of the finding's risk, held or stale; null without one in force. */
+  acceptance: FindingAcceptance | null;
 }
 
 /** A finding of the chain that is fixed, a false positive, or a duplicate, which does not count as current risk. */
@@ -166,6 +168,7 @@ function buildOpenFinding(
       reason: latest?.run === head ? latest.followUp.reason : null,
       origin,
       observedByLens: built.observedByLens,
+      acceptance: status.acceptance,
     },
   };
 }
@@ -206,6 +209,7 @@ function buildUnretestedFinding(
       reason: latest.followUp.reason,
       origin,
       observedByLens: false,
+      acceptance: status.acceptance,
     },
   };
 }

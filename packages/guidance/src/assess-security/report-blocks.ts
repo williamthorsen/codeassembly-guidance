@@ -1,5 +1,6 @@
 /** The Markdown of each block that a report template places. */
 import { formatFilesRead } from './attestation.ts';
+import type { FindingAcceptance } from './chain-status.ts';
 import { type Score, severityOf } from './input-schemas.ts';
 import { formatLocation, renderTable } from './markdown.ts';
 import type { ReportFinding, ReportResult } from './report.ts';
@@ -51,6 +52,15 @@ export function renderBlock(block: ReportBlock, condensed: boolean, context: Blo
 /** Ends a sentence with a period, unless it already ends with terminal punctuation. */
 function endSentence(text: string): string {
   return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+/**
+ * Formats the client's acceptance of a finding's risk: the severity accepted, who decided, and when. A stale one also
+ * states the finding's current severity.
+ */
+function formatAcceptance(acceptance: FindingAcceptance, finding: ReportFinding): string {
+  const decision = `accepted at ${acceptance.severity} by ${acceptance.decidedBy} on ${acceptance.decidedOn}`;
+  return acceptance.state === 'held' ? decision : `${decision}; stale, because the finding is now ${finding.severity}`;
 }
 
 /** Formats a finding's category as `{label} {entry}: {name}`, without the name when the finding has none. */
@@ -119,11 +129,18 @@ function formatSourceField(finding: ReportFinding, field: 'attackPath' | 'fix'):
   return finding.sources.map((source) => `- ${source.reference}: ${source[field]}`).join('\n');
 }
 
-/** Formats the status of a finding that counts as current risk, marking a regression; undefined in a first review. */
+/**
+ * Formats the status of a finding that counts as current risk, marking a regression; undefined in a first review. A
+ * finding whose risk the client accepted at its current severity is `risk accepted`, and one whose severity has
+ * changed since keeps its status, marked as a stale acceptance.
+ */
 function formatStatus({ followUp }: ReportFinding): string | undefined {
   if (followUp === null) return undefined;
-  if (followUp.status === 'not-retested') return 'not retested';
-  return followUp.regressed ? 'open (regression)' : 'open';
+  const retested = followUp.status !== 'not-retested';
+  if (followUp.acceptance?.state === 'held') return retested ? 'risk accepted' : 'risk accepted (not retested)';
+  const regression = followUp.regressed ? ' (regression)' : '';
+  const status = retested ? `open${regression}` : 'not retested';
+  return followUp.acceptance === null ? status : `${status}, risk acceptance stale`;
 }
 
 /**
@@ -141,6 +158,9 @@ function renderFullFinding(finding: ReportFinding): string {
       ? [`- **Severity**: ${finding.severity}, likelihood ${finding.likelihood} × impact ${finding.impact}`]
       : [
           `- **Status**: ${formatStatus(finding)}`,
+          ...(followUp.acceptance === null
+            ? []
+            : [`- **Risk acceptance**: ${formatAcceptance(followUp.acceptance, finding)}`]),
           `- **Severity**: ${formatSeverityPair(followUp.earlierSeverity, finding)}`,
         ]),
     ...(retested ? [`- **Location**: ${location}`] : []),

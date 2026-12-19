@@ -185,8 +185,9 @@ export function requeue(runDir: string): QueueFile {
   return QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
 }
 
-/** The dispositions and the follow-ups of a retest's `dispositions.json`. */
+/** The dispositions, the follow-ups, and the acceptances of a retest's `dispositions.json`. */
 interface RetestRulings {
   items: ReadonlyArray<Record<string, unknown>>;
   followUps: ReadonlyArray<Record<string, unknown>>;
+  acceptances?: ReadonlyArray<Record<string, unknown>>;
 }
