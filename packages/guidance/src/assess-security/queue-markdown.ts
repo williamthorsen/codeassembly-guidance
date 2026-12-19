@@ -12,6 +12,7 @@ import {
   type FindingRow,
   formatClassSummary,
   formatDepth,
+  formatEarlierCategory,
   formatRange,
   formatReaders,
   formatReplyGuide,
@@ -79,7 +80,7 @@ function renderEarlierFinding(row: EarlierRow): string {
   const list = listEarlierFields(row)
     .map(([label, value]) => `- ${label}: ${foldLines(value)}`)
     .join('\n');
-  return `### ${row.id}: ${foldLines(row.finding.label)}\n\n${list}`;
+  return `### ${row.id}: ${foldLines(formatEarlierCategory(row))}\n\n${list}`;
 }
 
 /** Renders one file's reading guide: its purpose, then its decisions and the checks on which other files rely. */

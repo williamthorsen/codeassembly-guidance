@@ -284,7 +284,6 @@ export function formatTally({ rows, tally }: QueueClass): string {
 export function listEarlierFields(row: EarlierRow): Array<[string, string]> {
   const { finding, earlierCommit, inExport } = row;
   return [
-    ['Category', formatEarlierCategory(row)],
     ['Earlier severity', formatSeverity(finding)],
     ['Location at the earlier commit', `${locateRow(row)} (\`${earlierCommit.slice(0, 12)}\`)`],
     ['File in this export', inExport ? 'yes' : 'no'],

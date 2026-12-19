@@ -34,7 +34,6 @@ describe('buildQueueView', () => {
     expect(view.rulings.map(({ row }) => row.id)).not.toContain('M09');
     expect(view.classes.flatMap(({ rows }) => rows).map(({ id }) => id)).not.toContain('M09');
     expect(listEarlierFields(EARLIER_ROW)).toEqual([
-      ['Category', 'OWASP Top 10:2025 A01: Broken Access Control'],
       ['Earlier severity', 'high (L2×I3)'],
       ['Location at the earlier commit', 'app/admin.ts:12-18 (`abcdef012345`)'],
       ['File in this export', 'no'],
