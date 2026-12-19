@@ -104,6 +104,34 @@ export function checkPredecessor(runDir: string, predecessorDir: string): { path
   return { path: predecessorDir, runId: predecessorHead.index.manifest.runId };
 }
 
+/** What a chain's head run lacks before its seal. */
+export interface SealGaps {
+  /** The observations without a ruling in force. */
+  unruled: string[];
+  /** The findings whose follow-up's linked observation lacks the ruling that the outcome needs. */
+  contradicting: string[];
+  /** The unresolved findings of the chain before the head without a follow-up in force. */
+  missing: string[];
+}
+
+/** Lists what the head run of `chain` lacks before `sealRun` accepts it, as `sealRun` checks it. */
+export function listSealGaps(chain: readonly ChainRun[]): SealGaps {
+  const { index } = requireHead(chain);
+  const unruled = index.observations
+    .keys()
+    .filter((observation) => !index.rulings.has(observation))
+    .toArray();
+  const contradicting = index.followUps
+    .values()
+    .filter((followUp) => findContradiction(followUp, index) !== undefined)
+    .map((followUp) => followUp.finding)
+    .toArray();
+  const missing = foldChain(chain.slice(0, -1))
+    .filter((finding) => UNRESOLVED_STATUSES.has(finding.status) && !index.followUps.has(finding.finding))
+    .map((finding) => finding.finding);
+  return { unruled, contradicting, missing };
+}
+
 /**
  * Seals the run: Refuses while an observation lacks a ruling, a follow-up's linked observation lacks the ruling that
  * its outcome needs, or an unresolved finding of the chain lacks a follow-up, and otherwise appends the seal, which
@@ -115,20 +143,12 @@ export function sealRun(runDir: string, now: Date): StoredRecordOf<'seal'> {
     const head = requireHead(chain);
     const { index } = head;
     if (index.seal !== undefined) throw new CommandError('sealed-run', `${runDir} is sealed`);
-    const unruled = index.observations
-      .keys()
-      .filter((observation) => !index.rulings.has(observation))
-      .toArray();
+    const { unruled, contradicting, missing } = listSealGaps(chain);
     if (unruled.length > 0) {
       throw new CommandError('missing-rulings', `observations without a ruling: ${unruled.join(', ')}`, {
         observations: unruled,
       });
     }
-    const contradicting = index.followUps
-      .values()
-      .filter((followUp) => findContradiction(followUp, index) !== undefined)
-      .map((followUp) => followUp.finding)
-      .toArray();
     if (contradicting.length > 0) {
       throw new CommandError(
         'contradicting-follow-ups',
@@ -136,15 +156,12 @@ export function sealRun(runDir: string, now: Date): StoredRecordOf<'seal'> {
         { findings: contradicting },
       );
     }
-    const earlier = foldChain(chain.slice(0, -1));
-    const missing = earlier
-      .filter((finding) => UNRESOLVED_STATUSES.has(finding.status) && !index.followUps.has(finding.finding))
-      .map((finding) => finding.finding);
     if (missing.length > 0) {
       throw new CommandError('missing-follow-ups', `unresolved findings without a follow-up: ${missing.join(', ')}`, {
         findings: missing,
       });
     }
+    const earlier = foldChain(chain.slice(0, -1));
     const minted = planMint(
       index,
       earlier.map((finding) => finding.finding),

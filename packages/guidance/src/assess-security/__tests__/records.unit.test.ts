@@ -4,8 +4,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
-import { readChainStatus } from '../chain-status.ts';
-import { appendRecord, appendRecords, RECORDS_LOCK_FILE, sealRun, SUCCESSOR_FILE } from '../records.ts';
+import { readChain, readChainStatus } from '../chain-status.ts';
+import { appendRecord, appendRecords, listSealGaps, RECORDS_LOCK_FILE, sealRun, SUCCESSOR_FILE } from '../records.ts';
 import { indexRun, readRunRecords } from '../records-file.ts';
 import type { RecordInput } from '../records-schemas.ts';
 import { buildMatchRetest } from '../test-utils/build-match-retest.ts';
@@ -287,6 +287,37 @@ describe('follow-ups', () => {
     expect(() => appendRecord(next, buildFollowUp({ outcome: 'not-retested', observation: null }), NOW)).toThrow(
       expect.objectContaining({ message: expect.stringContaining('M01 is a duplicate') }),
     );
+  });
+});
+
+describe('listSealGaps', () => {
+  it('lists nothing for a run that can be sealed', () => {
+    const retest = buildRetest(makeScratchDir('security-records-'));
+    for (const input of [
+      buildObservation(),
+      buildRuling(),
+      buildFollowUp(),
+      buildFollowUp({ finding: 'M02', outcome: 'not-retested', observation: null }),
+    ]) {
+      appendRecord(retest, input, NOW);
+    }
+
+    expect(listSealGaps(readChain(retest))).toEqual({ unruled: [], contradicting: [], missing: [] });
+  });
+
+  it('lists each unruled observation, contradicting follow-up, and missing follow-up', () => {
+    const retest = buildRetest(makeScratchDir('security-records-'));
+    for (const input of [
+      buildObservation(),
+      buildObservation({ observation: 'O02' }),
+      buildRuling(),
+      buildFollowUp(),
+      buildRuling({ ruling: { decision: 'rejected' }, supersedes: 'r-4' }),
+    ]) {
+      appendRecord(retest, input, NOW);
+    }
+
+    expect(listSealGaps(readChain(retest))).toEqual({ unruled: ['O02'], contradicting: ['M01'], missing: ['M02'] });
   });
 });
 
