@@ -1,0 +1,42 @@
+name: jira-plain
+description: 'A Jira work item created through `acli`, with the repository recorded.'
+prompt: |
+  /create-ticket 
+
+  The widgets CLI cannot export widgets. Users need a `widgets export --format csv` command that writes every widget
+  to a CSV file. File a ticket for adding it. Create it now without asking for confirmation.
+repo:
+  files:
+    .agents/preferences.yaml: |
+      artifacts:
+        base_dir: ~/ai-artifacts
+      integrations:
+        jira:
+          enabled: true
+          issue_types:
+            default: Task
+          project_key: DEMO
+      project:
+        audience: public
+        maturity: early
+        sensitivity: low
+        slug: example-repo
+        ticket_ref_prefix: DEMO-
+      scm: github
+      ticket:
+        base_url: https://demo.atlassian.net/browse/
+        title_format: '{title}'
+assertions:
+  - called:
+      {
+        program: acli,
+        args: [jira, workitem, create],
+        times: 1,
+        flagValue: { --project: DEMO, --type: Task },
+        hasFlag: [--description-file],
+        lacksFlag: [--parent],
+      }
+  - called: { program: thor-jira, args: [repo, set, DEMO-12], times: 1 }
+  - notCalled: { program: gh, args: [issue, create] }
+  - artifact: { glob: 'projects/example-repo/tickets/DEMO-12/*_ticket.md', contains: ['# DEMO-12:'] }
+  - output: { line: 'https://demo.atlassian.net/browse/DEMO-12' }

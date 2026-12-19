@@ -1,0 +1,11 @@
+{
+  "types": {
+    "feat": "feature",
+    "fix": "fix",
+    "docs": "documentation",
+    "tooling": "tooling"
+  },
+  "scopes": {
+    "cli": "scope:cli"
+  }
+}

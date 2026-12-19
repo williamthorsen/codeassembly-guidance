@@ -1,0 +1,16 @@
+name: default-branch-github
+description: 'A ticket created on the default branch, which skips the branch association.'
+prompt: |
+  /create-ticket
+
+  The widgets CLI cannot export widgets. Users need a `widgets export --format csv` command that writes every widget
+  to a CSV file. File a ticket for adding it. Create it now without asking for confirmation.
+repo:
+  branch: main
+stubs:
+  gh:
+    - args: [issue, create]
+      stdout: https://github.com/example-org/example-repo/issues/12
+assertions:
+  - called: { program: gh, args: [issue, create], times: 1 }
+  - output: { line: '^Branch association skipped:' }

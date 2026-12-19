@@ -1,0 +1,20 @@
+name: no-remote
+description: 'A repository without a remote and without an enabled integration takes the no-remote fallback.'
+prompt: |
+  /create-ticket
+
+  The widgets CLI cannot export widgets. Users need a `widgets export --format csv` command that writes every widget
+  to a CSV file. File a ticket for adding it. Create it now without asking for confirmation.
+  If no remote platform is available, take the skill's fallback.
+repo:
+  origin: null
+stubs:
+  gh:
+    - args: [repo, view]
+      stderr: |
+        no git remotes found
+      exitCode: 1
+assertions:
+  - notCalled: { program: gh, args: [issue, create] }
+  - artifact: { glob: 'projects/example-repo/tickets/2*/*_ticket.md' }
+  - output: { line: '^Remote ticket created:', present: false }

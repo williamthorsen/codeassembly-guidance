@@ -1,0 +1,25 @@
+name: repo-github
+description: '`--repo` files the ticket in another repository, resolved through resolve-ticket-target.'
+prompt: |
+  /create-ticket --repo other-org/widget-docs
+
+  The widget docs site does not document the `widgets list` command. File a ticket in the docs repository for
+  documenting it. Create it now without asking for confirmation.
+stubs:
+  gh:
+    - args: [api, repos/other-org/widget-docs, --jq]
+      stdout: other-org/widget-docs
+    - args: [api, repos/other-org/widget-docs/contents/.meta/label-map.json]
+      stdout: '{"types": {"docs": "documentation", "feat": "feature"}, "scopes": {}}'
+    - args: [api, repos/other-org/widget-docs/contents/.agents/preferences.yaml]
+      stdout: |
+        project:
+          slug: widget-docs
+          ticket_ref_prefix: '#'
+    - args: [issue, create]
+      stdout: https://github.com/other-org/widget-docs/issues/40
+assertions:
+  - called: { program: gh, args: [issue, create], times: 1, flagValue: { --repo: other-org/widget-docs } }
+  - artifact: { glob: 'projects/widget-docs/tickets/40/*_ticket.md' }
+  - output: { line: 'other-org/widget-docs' }
+  - output: { line: 'another repository' }

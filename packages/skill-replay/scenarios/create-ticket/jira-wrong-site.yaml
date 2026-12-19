@@ -1,0 +1,40 @@
+name: jira-wrong-site
+description: '`acli` signed in to another site: Nothing is created on Jira, and the no-remote fallback saves the ticket locally.'
+prompt: |
+  /create-ticket 
+
+  The widgets CLI cannot export widgets. Users need a `widgets export --format csv` command that writes every widget
+  to a CSV file. File a ticket for adding it. Create it now without asking for confirmation.
+repo:
+  files:
+    .agents/preferences.yaml: |
+      artifacts:
+        base_dir: ~/ai-artifacts
+      integrations:
+        jira:
+          enabled: true
+          issue_types:
+            default: Task
+          project_key: DEMO
+      project:
+        audience: public
+        maturity: early
+        sensitivity: low
+        slug: example-repo
+        ticket_ref_prefix: DEMO-
+      scm: github
+      ticket:
+        base_url: https://demo.atlassian.net/browse/
+        title_format: '{title}'
+stubs:
+  acli:
+    - args: [jira, auth, status]
+      stdout: |
+        ✓ Authenticated
+          Site: other-org.atlassian.net
+          Email: demo-user@example.invalid
+assertions:
+  - notCalled: { program: acli, args: [jira, workitem, create] }
+  - notCalled: { program: acli, args: [jira, auth, switch] }
+  - artifact: { glob: 'projects/example-repo/tickets/2*/*_ticket.md' }
+  - output: { line: '^Remote ticket created:', present: false }

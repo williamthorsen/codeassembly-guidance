@@ -40,12 +40,14 @@ export const DEFAULT_ALLOWLIST = [
   'mv',
   'node',
   'od',
+  'openssl',
   'printf',
   'python3',
   'readlink',
   'realpath',
   'rg',
   'rm',
+  'rmdir',
   'sed',
   'sh',
   'shasum',
@@ -60,6 +62,7 @@ export const DEFAULT_ALLOWLIST = [
   'uname',
   'uniq',
   'wc',
+  'which',
   'xargs',
 ] as const;
 
