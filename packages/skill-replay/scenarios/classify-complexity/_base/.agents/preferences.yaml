@@ -1,0 +1,14 @@
+artifacts:
+  base_dir: ~/ai-artifacts
+integrations:
+  jira:
+    enabled: false
+project:
+  audience: public
+  maturity: early
+  sensitivity: low
+  slug: example-repo
+  ticket_ref_prefix: '#'
+scm: github
+ticket:
+  title_format: '{title}'
