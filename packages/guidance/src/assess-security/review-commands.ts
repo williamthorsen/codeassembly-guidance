@@ -22,6 +22,7 @@ import {
 } from './input-schemas.ts';
 import { readLenses } from './lens-entries.ts';
 import { readLensReports } from './lens-reports.ts';
+import { readEarlierMatches } from './match.ts';
 import { buildQueue, isUnder, type QueueInputs, queuesUnreadFiles } from './queue.ts';
 import { renderQueueHtml } from './queue-html.ts';
 import { renderQueue } from './queue-markdown.ts';
@@ -137,9 +138,10 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
   const guides = readReadingGuides(runDir, record);
   const recommendationsFile = path.join(runDir, RECOMMENDATIONS_FILE);
   const hasRecommendations = existsSync(recommendationsFile);
+  const merged = readInput(path.join(runDir, merge.output), MergedFileSchema);
   const queue = buildQueue({
     briefVersion: record.briefVersion,
-    merged: readInput(path.join(runDir, merge.output), MergedFileSchema),
+    merged,
     refutation: readInput(refutationFile, RefutationSchema),
     results: (record.baseline?.tools ?? []).flatMap((tool) =>
       tool.output === null ? [] : readResults(path.join(runDir, tool.output)).results,
@@ -155,6 +157,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     challenges: readChallenges(runDir, record),
     guides: guides === undefined ? undefined : new Map(guides.map(({ file, ...guide }) => [file, guide])),
     earlier: readEarlierFindings(runDir, record, merge),
+    matches: readEarlierMatches(runDir, record, merged),
   });
   if (guides !== undefined) {
     checkGuideCoverage(guides, listGuidedFiles(queue.rows, excludedFiles(record)), `${READING_GUIDES_DIR}/`);
@@ -266,7 +269,11 @@ export function runReport(
     coverage,
     exported,
     tools: record.baseline?.tools ?? [],
-    lenses: readLenses(reports, briefDir),
+    lenses: readLenses(
+      reports,
+      briefDir,
+      queue.rows.flatMap((row) => (row.type === 'finding' ? (row.item.carried?.lens ?? []) : [])),
+    ),
     notes,
     template,
     baseTemplate,

@@ -11,40 +11,17 @@ import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { type MergedFile, MergedFileSchema, QueueFileSchema } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
-import { buildMatchRetest } from '../test-utils/build-match-retest.ts';
+import {
+  buildMatchRetest,
+  CARRIED_M02,
+  CARRYING_MATCH,
+  LINK_M01,
+  LINK_M02,
+  OUTSIDE_M03,
+} from '../test-utils/build-match-retest.ts';
 import { writeRecommendations } from '../test-utils/build-recommended-run.ts';
 import { buildRun } from '../test-utils/build-run.ts';
 import { BRIEF_FILE } from '../test-utils/library-content.ts';
-
-/** The link of the fixed finding M01 to M06, a possible regression. */
-const LINK_M01 = { item: 'M06', finding: 'M01', reason: 'The owner check is missing again.' };
-
-/** The link of M02 to M05. */
-const LINK_M02 = { item: 'M05', finding: 'M02', reason: 'The same unparameterized query.' };
-
-/** M03, whose file the retest does not export. */
-const OUTSIDE_M03 = { finding: 'M03', reason: 'app/gone.ts was deleted.' };
-
-/** M02, carried as a critical observation against the current code. */
-const CARRIED_M02 = {
-  finding: 'M02',
-  label: 'OWASP Top 10:2025 A05',
-  lens: 'lenses/owasp-top-10.md',
-  entry: 'A05',
-  file: 'app/db.ts',
-  startLine: 3,
-  endLine: null,
-  flaw: 'The query concatenates the search term.',
-  attackPath: 'A user submits a crafted term.',
-  fix: 'Bind the term as a parameter.',
-  likelihood: 3,
-  impact: 3,
-  condition: null,
-  reason: 'No lens reported the query, and it is unchanged.',
-};
-
-/** A match that links M01, carries M02, and lists M03 as outside the export. */
-const CARRYING_MATCH = { links: [LINK_M01], carried: [CARRIED_M02], outside: [OUTSIDE_M03] };
 
 describe('match-input', () => {
   it("lists every chain finding with its evidence and whether its file is exported, and the run's items", () => {

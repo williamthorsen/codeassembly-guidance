@@ -10,6 +10,7 @@ import {
   ScoreSchema,
   SEVERITIES,
 } from './input-schemas.ts';
+import { FOLLOW_UP_OUTCOMES } from './records-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
 export const BRIEF_VERSION = 16;
@@ -344,6 +345,15 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
       .strictObject({ needed: z.boolean(), reasons: z.array(z.enum(RULING_REASONS)) })
       .optional()
       .describe('Whether the finding needs a ruling and why; absent from an earlier queue.'),
+    earlier: z
+      .array(
+        z.strictObject({
+          finding: z.string().regex(/^M\d{2,}$/),
+          kind: z.enum(['link', 'carried']),
+          status: z.enum(FOLLOW_UP_OUTCOMES).describe("The finding's status before this run."),
+        }),
+      )
+      .describe('Each earlier finding that `match` linked to the item or carried into it; empty when there is none.'),
   }),
   z.strictObject({
     type: z.literal('earlier-finding'),

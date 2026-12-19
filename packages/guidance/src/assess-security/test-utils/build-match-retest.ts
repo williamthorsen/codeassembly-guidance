@@ -1,7 +1,11 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
 import { buildContext } from './build-context.ts';
 import { buildFinding, buildLensReport } from './build-lens-report.ts';
+import { writeRecommendations } from './build-recommended-run.ts';
 import { buildRecordChain } from './build-record-chain.ts';
 import { buildFollowUp, buildObservation, buildRuling } from './build-records.ts';
 import { buildRun } from './build-run.ts';
@@ -9,6 +13,36 @@ import { BRIEF_FILE } from './library-content.ts';
 
 /** The files of the retest's export: `app/gone.ts`, where M03's flaw was, is no longer exported. */
 export const MATCH_FILES = { 'app/db.ts': 'export {};\n', 'app/server.ts': 'export {};\n' };
+
+/** The link of the fixed finding M01 to M06, a possible regression. */
+export const LINK_M01 = { item: 'M06', finding: 'M01', reason: 'The owner check is missing again.' };
+
+/** The link of M02 to M05. */
+export const LINK_M02 = { item: 'M05', finding: 'M02', reason: 'The same unparameterized query.' };
+
+/** M03, whose file the retest does not export. */
+export const OUTSIDE_M03 = { finding: 'M03', reason: 'app/gone.ts was deleted.' };
+
+/** M02, carried as a critical observation against the current code. */
+export const CARRIED_M02 = {
+  finding: 'M02',
+  label: 'OWASP Top 10:2025 A05',
+  lens: 'lenses/owasp-top-10.md',
+  entry: 'A05',
+  file: 'app/db.ts',
+  startLine: 3,
+  endLine: null,
+  flaw: 'The query concatenates the search term.',
+  attackPath: 'A user submits a crafted term.',
+  fix: 'Bind the term as a parameter.',
+  likelihood: 3,
+  impact: 3,
+  condition: null,
+  reason: 'No lens reported the query, and it is unchanged.',
+};
+
+/** A match that links M01, carries M02, and lists M03 as outside the export. */
+export const CARRYING_MATCH = { links: [LINK_M01], carried: [CARRIED_M02], outside: [OUTSIDE_M03] };
 
 /**
  * Builds a chain of two sealed runs and a retest that follows them, merged into M05 at `app/db.ts:3` and M06 at
@@ -60,5 +94,36 @@ export function buildMatchRetest(): string {
   });
   const merged = runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir], buildContext('/nowhere'));
   if (!merged.ok) throw new Error(`the retest fixture did not merge: ${merged.message}`);
+  return runDir;
+}
+
+/**
+ * Builds `buildMatchRetest`'s retest, matches it by `CARRYING_MATCH`, which carries M02 into M07, and queues it with a
+ * refutation that upholds every item at 3×3 and a recommendation that confirms each one. Returns the run directory.
+ */
+export function buildQueuedRetest(): string {
+  const runDir = buildMatchRetest();
+  const file = path.join(runDir, 'match.json');
+  writeFileSync(file, JSON.stringify(CARRYING_MATCH));
+  const context = buildContext('/nowhere');
+  const matched = runCli(['match', '--run-dir', runDir, '--file', file, '--brief', BRIEF_FILE], context);
+  if (!matched.ok) throw new Error(`the retest fixture did not match: ${matched.message}`);
+  const items = ['M05', 'M06', 'M07'];
+  const refutation = items.map((item) => ({
+    item,
+    verdict: 'upheld',
+    argument: 'The flaw holds.',
+    fromMemory: false,
+    likelihood: 3,
+    impact: 3,
+    condition: null,
+  }));
+  writeFileSync(path.join(runDir, 'refutation.json'), JSON.stringify({ items: refutation }));
+  writeRecommendations(
+    runDir,
+    items.map((row) => ({ row, disposition: 'confirmed', reason: 'The flaw holds.' })),
+  );
+  const queued = runCli(['queue', '--run-dir', runDir], context);
+  if (!queued.ok) throw new Error(`the retest fixture did not queue: ${queued.message}`);
   return runDir;
 }

@@ -100,14 +100,24 @@ export function buildClassTable({ type, rows }: QueueClass): ClassTable {
     case 'finding': {
       const findings = rows.flatMap((row) => (row.type === 'finding' ? [row] : []));
       const hasClosures = findings.some(({ item }) => item.closedFlows !== undefined);
+      const hasEarlier = findings.some(({ earlier }) => earlier.length > 0);
       return buildTable(
-        ['Row', 'Label', 'Location', 'Lens severity', ...(hasClosures ? ['Closed traces'] : []), 'Recommendation'],
+        [
+          'Row',
+          'Label',
+          'Location',
+          'Lens severity',
+          ...(hasClosures ? ['Closed traces'] : []),
+          ...(hasEarlier ? ['Earlier findings'] : []),
+          'Recommendation',
+        ],
         findings.map((row) => [
           row.id,
           row.item.label,
           locateRow(row),
           formatLensSeverities(row),
           ...(hasClosures ? [formatClosedFlows(row) || '—'] : []),
+          ...(hasEarlier ? [formatEarlierMatches(row) || '—'] : []),
           formatEntry(row.recommendation),
         ]),
       );
@@ -229,6 +239,18 @@ export function formatDepth(readingDepth: QueueFile['readingDepth']): string {
   return readingDepth === undefined ? '' : `, reading depth: ${readingDepth.depth} (${readingDepth.reason})`;
 }
 
+/**
+ * Formats each earlier finding of a finding row as `{finding} linked` or `{finding} carried`, with its status before
+ * this run, so that a link to a fixed finding reads as a possible regression.
+ */
+export function formatEarlierMatches({ earlier }: FindingRow): string {
+  return earlier
+    .map(
+      ({ finding, kind, status }) => `${finding} ${kind === 'link' ? 'linked' : 'carried'}, ${status} before this run`,
+    )
+    .join('; ');
+}
+
 /** Formats an earlier finding's category as `{label} {entry}: {entry name}`. */
 export function formatEarlierCategory({ finding }: EarlierRow): string {
   return `${finding.label} ${finding.entry}: ${finding.entryName}`;
@@ -296,11 +318,14 @@ export function listEarlierFields(row: EarlierRow): Array<[string, string]> {
 export function listFindingFields(row: FindingRow): Array<[string, string]> {
   const closedTraces: Array<[string, string]> =
     row.item.closedFlows === undefined ? [] : [['Closed traces', formatClosedFlows(row)]];
+  const earlier: Array<[string, string]> =
+    row.earlier.length === 0 ? [] : [['Earlier findings', formatEarlierMatches(row)]];
   return [
     ['Location', locateRow(row)],
     ['Flaw', row.item.flaw],
     ['Lens severity', formatLensSeverities(row)],
     ...closedTraces,
+    ...earlier,
     ['Confidence', formatConfidence(row)],
     ['Refuter', formatRefutation(row)],
     ['Recommendation', formatEntry(row.recommendation)],

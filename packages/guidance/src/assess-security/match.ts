@@ -16,6 +16,7 @@ import {
 import { CommandError } from './command-error.ts';
 import { severityOf } from './input-schemas.ts';
 import { readLensEntries } from './lens-entries.ts';
+import type { EarlierMatch } from './queue.ts';
 import { readInput } from './read-input.ts';
 import { type AppendableRecordInput, appendRecords, HELPER } from './records.ts';
 import type { FollowUpOutcome } from './records-schemas.ts';
@@ -23,9 +24,11 @@ import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import {
   type MatchFile,
   MatchFileSchema,
+  type MergedFile,
   MergedFileSchema,
   type MergedItem,
   type MergeRecord,
+  RECORDS_BRIEF_VERSION,
   type RunRecord,
   type ScoredSeverity,
 } from './schemas.ts';
@@ -76,6 +79,32 @@ export interface MatchInput {
   commit: string;
   items: MatchInputItem[];
   findings: MatchInputFinding[];
+}
+
+/**
+ * Returns, by item ID, each earlier finding that the run's `match` linked to an item or carried into one, with the
+ * finding's status before the run. A run that follows no predecessor, or that has no records, has none.
+ */
+export function readEarlierMatches(runDir: string, record: RunRecord, merged: MergedFile): Map<string, EarlierMatch[]> {
+  const matches = new Map<string, EarlierMatch[]>();
+  if (record.briefVersion < RECORDS_BRIEF_VERSION) return matches;
+  const chain = readChain(runDir);
+  const head = chain.at(-1);
+  if (head === undefined || chain.length < 2) return matches;
+  const statusOf = new Map(foldChain(chain.slice(0, -1)).map(({ finding, status }) => [finding, status]));
+  function add(item: string, finding: string, kind: EarlierMatch['kind']): void {
+    const status = statusOf.get(finding);
+    if (status === undefined)
+      throw new CommandError('invalid-records', `the chain does not contain finding ${finding}`);
+    matches.set(item, [...(matches.get(item) ?? []), { finding, kind, status }]);
+  }
+  for (const { kind, finding, observation } of head.index.matches) {
+    if (kind === 'link' && observation !== null) add(`M${observation.slice(1)}`, finding, 'link');
+  }
+  for (const item of merged.items) {
+    if (item.carried !== undefined) add(item.id, item.carried.finding, 'carried');
+  }
+  return matches;
 }
 
 /**

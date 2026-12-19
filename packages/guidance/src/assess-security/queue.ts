@@ -47,7 +47,12 @@ export interface QueueInputs {
   guides: ReadonlyMap<string, Guide> | undefined;
   /** In a retest, the earlier run's saved final findings and the IDs that the merge carried to its items. */
   earlier: { saved: EarlierFindingsFile; carried: ReadonlySet<string> } | undefined;
+  /** In a retest, each item's earlier findings, as `match` linked or carried them, by item ID. */
+  matches: ReadonlyMap<string, EarlierMatch[]>;
 }
+
+/** An earlier finding that `match` linked to a finding row's item or carried into it. */
+export type EarlierMatch = Extract<QueueRow, { type: 'finding' }>['earlier'][number];
 
 /**
  * Builds the queue: every merged item, with its challenge and whether it needs a ruling, in a retest each earlier final
@@ -57,7 +62,7 @@ export interface QueueInputs {
  */
 export function buildQueue(inputs: QueueInputs): QueueFile {
   const rows: QueueRow[] = [
-    ...buildFindingRows(inputs.merged, inputs.refutation),
+    ...buildFindingRows(inputs.merged, inputs.refutation, inputs.matches),
     ...buildEarlierRows(inputs.earlier, inputs.exported),
     ...inputs.results
       .filter((result) => result.disposition === 'dismissed')
@@ -215,8 +220,15 @@ function buildEarlierRows(earlier: QueueInputs['earlier'], exported: ExportRecor
     }));
 }
 
-/** Builds a finding row per merged item, each with the refuter's verdict; the refutation must cover each item once. */
-function buildFindingRows(merged: MergedFile, refutation: Refutation): QueueRow[] {
+/**
+ * Builds a finding row per merged item, each with the refuter's verdict and its earlier findings; the refutation must
+ * cover each item once.
+ */
+function buildFindingRows(
+  merged: MergedFile,
+  refutation: Refutation,
+  matches: ReadonlyMap<string, EarlierMatch[]>,
+): QueueRow[] {
   const verdictOf = new Map<string, Refutation['items'][number]>();
   const ids = new Set(merged.items.map((item) => item.id));
   for (const verdict of refutation.items) {
@@ -245,6 +257,7 @@ function buildFindingRows(merged: MergedFile, refutation: Refutation): QueueRow[
         severity: { likelihood, impact, severity: severityOf(likelihood, impact), condition },
       },
       recommendation: null,
+      earlier: matches.get(item.id) ?? [],
     };
     return [row];
   });
