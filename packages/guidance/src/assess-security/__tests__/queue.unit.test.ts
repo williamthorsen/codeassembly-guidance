@@ -40,7 +40,6 @@ describe('queue', () => {
       counts: {
         rowsByType: {
           finding: 3,
-          'earlier-finding': 0,
           'dismissed-lead': 1,
           'untraced-flow': 1,
           'sensitive-code': 1,
@@ -91,7 +90,6 @@ describe('queue', () => {
       counts: {
         rowsByType: {
           finding: 3,
-          'earlier-finding': 0,
           'dismissed-lead': 1,
           'untraced-flow': 1,
           'sensitive-code': 1,

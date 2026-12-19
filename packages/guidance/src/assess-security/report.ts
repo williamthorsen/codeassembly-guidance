@@ -29,6 +29,7 @@ import {
 import type {
   CoverageRecord,
   ExportRecord,
+  MergedItem,
   Purpose,
   QueueFile,
   QueueRow,
@@ -150,7 +151,11 @@ const QUESTION_CITING_BLOCKS: readonly ReportBlock[] = ['summary-of-findings', '
 
 const SEVERITY_RANK: Readonly<Record<Severity, number>> = { critical: 0, high: 1, medium: 2, low: 3 };
 
-/** Builds a report finding from a merged item, its disposition, its sources, and its lens entry. */
+/**
+ * Builds a report finding from a merged item, its disposition, its sources, and its lens entry. A carried item, which
+ * has no lens sources, takes its lens entry, attack path, and fix from the evidence that `match` stored on it, as one
+ * source named by its earlier finding.
+ */
 export function buildFinding(
   item: Extract<QueueRow, { type: 'finding' }>['item'],
   severity: ScoredSeverity,
@@ -159,11 +164,12 @@ export function buildFinding(
   lenses: ReadonlyMap<string, LensEntries>,
   questionsOf: ReadonlyMap<string, string[]>,
 ): ReportFinding {
-  const { sources, labelSource } = resolveItemSources(item.id, item.sources, reports);
-  const { entry, name, references } = resolveLensEntry(labelSource, lenses);
+  const evidence =
+    item.carried === undefined ? resolveLensEvidence(item, reports, lenses) : resolveCarried(item.carried, lenses);
+  const { label, entry, name, references, sources } = evidence;
   return {
     id: item.id,
-    label: labelSource.report.lens.label,
+    label,
     entry,
     entryName: name,
     severity: severity.severity,
@@ -175,7 +181,7 @@ export function buildFinding(
     endLine: item.endLine,
     flaw: item.flaw,
     disposition: disposition.disposition === 'changed' ? 'changed' : 'confirmed',
-    sources: sources.map(({ reference, finding }) => ({ reference, attackPath: finding.attackPath, fix: finding.fix })),
+    sources,
     closedTraces: (item.closedFlows ?? []).map(({ outcome }) => outcome),
     references,
     questions: questionsOf.get(item.id) ?? [],
@@ -432,10 +438,6 @@ function describeRow(row: QueueRow): string {
   switch (row.type) {
     case 'finding':
       return `${row.item.label} at ${formatLocation(row.item.file, row.item.startLine, row.item.endLine)}`;
-    case 'earlier-finding': {
-      const { label, entry, entryName, file, startLine, endLine, severity } = row.finding;
-      return `${label} ${entry}: ${entryName} at ${formatLocation(file, startLine, endLine)}, earlier severity ${severity}`;
-    }
     case 'dismissed-lead':
       return `${row.tool} ${row.rule} at ${formatLocation(row.file, row.startLine)}`;
     case 'untraced-flow':
@@ -478,6 +480,52 @@ function listLenses(reports: readonly NamedLensReport[]): ReportResult['scope'][
       lenses.set(key, { standard, edition, label, categories: report.categories, passing: report.passing });
   }
   return lenses.values().toArray();
+}
+
+/** A report finding's lens label and entry, its references, and the attack path and fix of each of its sources. */
+interface FindingEvidence {
+  label: string;
+  entry: string;
+  name: string;
+  references: string[];
+  sources: ReportFinding['sources'];
+}
+
+/** Resolves a carried item's evidence from the lens entry that `match` stored on it. */
+function resolveCarried(
+  carried: NonNullable<MergedItem['carried']>,
+  lenses: ReadonlyMap<string, LensEntries>,
+): FindingEvidence {
+  const lens = lenses.get(carried.lens);
+  if (lens === undefined) throw new Error(`the lens ${carried.lens} was not read`);
+  const lensEntry = lens.entries.get(carried.entry);
+  if (lensEntry === undefined) {
+    throw new CommandError('invalid-input', `the lens ${carried.lens} has no entry ${carried.entry}`);
+  }
+  return {
+    label: lens.label,
+    entry: carried.entry,
+    name: lensEntry.name,
+    references: [...lens.sources, ...lensEntry.cwes],
+    sources: [{ reference: carried.finding, attackPath: carried.attackPath, fix: carried.fix }],
+  };
+}
+
+/** Resolves a lens item's evidence from its label source and its sources. */
+function resolveLensEvidence(
+  item: MergedItem,
+  reports: readonly NamedLensReport[],
+  lenses: ReadonlyMap<string, LensEntries>,
+): FindingEvidence {
+  const { sources, labelSource } = resolveItemSources(item.id, item.sources, reports);
+  const { entry, name, references } = resolveLensEntry(labelSource, lenses);
+  return {
+    label: labelSource.report.lens.label,
+    entry,
+    name,
+    references,
+    sources: sources.map(({ reference, finding }) => ({ reference, attackPath: finding.attackPath, fix: finding.fix })),
+  };
 }
 
 /** Returns a finding row's final severity: its one lens severity when confirmed, the new one when changed. */

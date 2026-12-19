@@ -1,0 +1,269 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { runCli } from '../cli.ts';
+import { JOURNAL_FILE } from '../journal.ts';
+import { JournalEntrySchema } from '../journal-schemas.ts';
+import { readRunRecords } from '../records-file.ts';
+import { readRunRecord, updateRunRecord } from '../run-record.ts';
+import { type MergedFile, MergedFileSchema, QueueFileSchema } from '../schemas.ts';
+import { buildContext } from '../test-utils/build-context.ts';
+import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
+import {
+  buildMatchRetest,
+  CARRIED_M02,
+  CARRYING_MATCH,
+  LINK_M01,
+  LINK_M02,
+  OUTSIDE_M03,
+} from '../test-utils/build-match-retest.ts';
+import { writeRecommendations } from '../test-utils/build-recommended-run.ts';
+import { buildRun } from '../test-utils/build-run.ts';
+import { BRIEF_FILE } from '../test-utils/library-content.ts';
+
+describe('match-input', () => {
+  it("lists every chain finding with its evidence and whether its file is exported, and the run's items", () => {
+    const runDir = buildMatchRetest();
+
+    const result = run('match-input', runDir);
+
+    expect(result).toMatchObject({ ok: true, output: 'match-input.json' });
+    const input: unknown = JSON.parse(readFileSync(path.join(runDir, 'match-input.json'), 'utf8'));
+    expect(input).toMatchObject({
+      commit: 'a'.repeat(40),
+      items: [
+        { id: 'M05', file: 'app/db.ts', startLine: 3, attackPath: expect.any(String), fix: expect.any(String) },
+        { id: 'M06', file: 'app/server.ts', startLine: 10 },
+      ],
+      findings: [
+        { finding: 'M01', status: 'fixed', severity: null, inExport: true, evidence: { observation: 'O05' } },
+        { finding: 'M02', status: 'not-retested', inExport: true, evidence: { observation: 'O02', file: 'app/db.ts' } },
+        { finding: 'M03', status: 'not-retested', inExport: false, evidence: { file: 'app/gone.ts' } },
+        { finding: 'M04', status: 'duplicate-of', duplicateOf: 'M02' },
+      ],
+    });
+    expect(readRunRecord(runDir).matchInput).toEqual({ output: 'match-input.json' });
+  });
+
+  it('is refused before the merge, so that a lens never reads the earlier findings', () => {
+    const runDir = buildRun({ reports: { top10: buildLensReport() } });
+
+    expect(run('match-input', runDir)).toMatchObject({ ok: false, error: 'missing-merge' });
+  });
+
+  it('is refused in a run that follows no predecessor', () => {
+    const runDir = buildRun({ reports: { top10: buildLensReport({ findings: [buildFinding()] }) } });
+    run('merge', runDir, '--brief', BRIEF_FILE);
+
+    expect(run('match-input', runDir)).toMatchObject({ ok: false, error: 'invalid-args' });
+  });
+});
+
+describe('match', () => {
+  it('links, carries, and lists as outside, appending the carried item, its observation, and the match records', () => {
+    const runDir = buildMatchRetest();
+    run('match-input', runDir);
+
+    const result = runMatch(runDir, CARRYING_MATCH);
+
+    expect(result).toEqual({
+      ok: true,
+      output: 'match.json',
+      counts: { links: 1, carried: 1, outside: 1 },
+      carried: [{ finding: 'M02', id: 'M07' }],
+    });
+    const merged = readMerged(runDir);
+    expect(merged.items.map(({ id }) => id)).toEqual(['M05', 'M06', 'M07']);
+    expect(merged.items[2]).toMatchObject({
+      sources: [],
+      severities: [{ likelihood: 3, impact: 3, severity: 'critical', sources: [] }],
+      carried: { finding: 'M02', lens: 'lenses/owasp-top-10.md', entry: 'A05' },
+    });
+    const appended = readRunRecords(runDir).filter(({ type }) => type === 'match' || type === 'observation');
+    expect(appended.slice(-3)).toMatchObject([
+      { type: 'observation', observation: 'O07', carriedFrom: 'M02', sources: [], references: expect.any(Array) },
+      { type: 'match', kind: 'link', finding: 'M01', observation: 'O06' },
+      { type: 'match', kind: 'outside-export', finding: 'M03', observation: null },
+    ]);
+    expect(readRunRecord(runDir).match).toEqual({ output: 'match.json', counts: { links: 1, carried: 1, outside: 1 } });
+    expect(readJournalTypes(runDir)).toEqual(
+      expect.arrayContaining([
+        ['finding-carried', ['M02', 'M07']],
+        ['finding-linked', ['M01', 'M06']],
+        ['finding-outside-export', ['M03']],
+      ]),
+    );
+  });
+
+  it('sends a carried item through the refuter, the recommendations, the challenge, and the severity rule', () => {
+    const runDir = buildMatchRetest();
+    runMatch(runDir, CARRYING_MATCH);
+
+    const refuterInput = run('refuter-input', runDir);
+    expect(refuterInput).toMatchObject({ ok: true, items: [{ id: 'M05' }, { id: 'M06' }, { id: 'M07' }] });
+    const upheld = (item: string) => ({
+      item,
+      verdict: 'upheld',
+      argument: 'It holds.',
+      fromMemory: false,
+      likelihood: 3,
+      impact: 3,
+      condition: null,
+    });
+    writeFileSync(path.join(runDir, 'refutation.json'), JSON.stringify({ items: ['M05', 'M06', 'M07'].map(upheld) }));
+    writeRecommendations(
+      runDir,
+      ['M05', 'M06', 'M07'].map((row) => ({ row, disposition: 'confirmed', reason: 'The flaw holds.' })),
+    );
+    expect(run('queue', runDir)).toMatchObject({ ok: true });
+    const queue = QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
+    const row = queue.rows.find(({ id }) => id === 'M07');
+    expect(row).toMatchObject({
+      type: 'finding',
+      recommendation: { disposition: 'confirmed' },
+      ruling: { needed: true, reasons: expect.arrayContaining(['severity']) },
+    });
+
+    expect(run('challenge-input', runDir)).toMatchObject({ ok: true });
+    const batch: unknown = JSON.parse(readFileSync(path.join(runDir, 'challenges/batch-01.json'), 'utf8'));
+    expect(batch).toMatchObject({ rows: expect.arrayContaining([expect.objectContaining({ row: 'M07' })]) });
+  });
+
+  it('refuses refuter-input in a retest until the run has matched', () => {
+    const runDir = buildMatchRetest();
+
+    expect(run('refuter-input', runDir)).toMatchObject({ ok: false, error: 'missing-match' });
+  });
+
+  it.each([
+    ['leaves an unresolved finding uncovered', { links: [LINK_M01], carried: [], outside: [OUTSIDE_M03] }, 'M02'],
+    [
+      'covers one finding twice',
+      {
+        links: [LINK_M01, { item: 'M05', finding: 'M02', reason: 'The same query.' }],
+        carried: [CARRIED_M02],
+        outside: [OUTSIDE_M03],
+      },
+      'M02 appears twice',
+    ],
+    [
+      'carries a resolved finding',
+      {
+        links: [LINK_M02],
+        carried: [{ ...CARRIED_M02, finding: 'M01', file: 'app/server.ts' }],
+        outside: [OUTSIDE_M03],
+      },
+      'M01 is fixed',
+    ],
+    [
+      'links a duplicate',
+      {
+        links: [LINK_M01, LINK_M02, { item: 'M05', finding: 'M04', reason: 'The same query.' }],
+        carried: [],
+        outside: [OUTSIDE_M03],
+      },
+      'M04 is a duplicate',
+    ],
+    [
+      'names an unknown item',
+      {
+        links: [LINK_M01, { item: 'M09', finding: 'M02', reason: 'The same query.' }],
+        carried: [],
+        outside: [OUTSIDE_M03],
+      },
+      'M09',
+    ],
+    [
+      'names an unknown finding',
+      {
+        links: [LINK_M01, LINK_M02, { item: 'M05', finding: 'M99', reason: 'The same query.' }],
+        carried: [],
+        outside: [OUTSIDE_M03],
+      },
+      'M99',
+    ],
+    [
+      'lists as outside a finding whose file is in the export',
+      { links: [LINK_M01], carried: [], outside: [OUTSIDE_M03, { finding: 'M02', reason: 'Gone.' }] },
+      'M02 is in the export',
+    ],
+    [
+      'carries a flaw at a file outside the export',
+      { links: [LINK_M01, LINK_M02], carried: [{ ...CARRIED_M02, finding: 'M03', file: 'app/gone.ts' }], outside: [] },
+      'not in the export',
+    ],
+    [
+      'names an entry absent from its lens',
+      { links: [LINK_M01], carried: [{ ...CARRIED_M02, entry: 'A99' }], outside: [OUTSIDE_M03] },
+      'has no entry A99',
+    ],
+  ])('refuses a file that %s, and writes nothing', (_label, match, message) => {
+    const runDir = buildMatchRetest();
+    const records = readFileSync(path.join(runDir, 'records.jsonl'), 'utf8');
+    const merged = readFileSync(path.join(runDir, 'merged.json'), 'utf8');
+
+    expect(runMatch(runDir, match)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining(message),
+    });
+    expect(readFileSync(path.join(runDir, 'records.jsonl'), 'utf8')).toBe(records);
+    expect(readFileSync(path.join(runDir, 'merged.json'), 'utf8')).toBe(merged);
+    expect(readRunRecord(runDir).match).toBeUndefined();
+  });
+
+  it('is refused a second time and after refuter-input', () => {
+    const runDir = buildMatchRetest();
+    runMatch(runDir, CARRYING_MATCH);
+
+    expect(runMatch(runDir, CARRYING_MATCH)).toMatchObject({ ok: false, error: 'invalid-args' });
+
+    const other = buildMatchRetest();
+    updateRunRecord(other, (record) => ({ ...record, refuterInput: { output: 'refuter-input.json' } }));
+    expect(runMatch(other, CARRYING_MATCH)).toMatchObject({ ok: false, error: 'invalid-args' });
+  });
+
+  it('is refused before the merge and in a run that follows no predecessor', () => {
+    expect(runMatch(buildRun({ reports: { top10: buildLensReport() } }), CARRYING_MATCH)).toMatchObject({
+      ok: false,
+      error: 'missing-merge',
+    });
+    const firstReview = buildRun({ reports: { top10: buildLensReport({ findings: [buildFinding()] }) } });
+    run('merge', firstReview, '--brief', BRIEF_FILE);
+    expect(runMatch(firstReview, CARRYING_MATCH)).toMatchObject({ ok: false, error: 'invalid-args' });
+  });
+});
+
+// region | Helpers
+
+/** Writes `match` as the run's `match.json` and runs `match` on it. */
+function runMatch(runDir: string, match: unknown): ReturnType<typeof runCli> {
+  const file = path.join(runDir, 'match.json');
+  writeFileSync(file, JSON.stringify(match));
+  return run('match', runDir, '--file', file, '--brief', BRIEF_FILE);
+}
+
+/** Reads and validates the run's `merged.json`. */
+function readMerged(runDir: string): MergedFile {
+  return MergedFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'merged.json'), 'utf8')));
+}
+
+/** Returns the type and subjects of each journal entry. */
+function readJournalTypes(runDir: string): Array<[string, unknown]> {
+  return readFileSync(path.join(runDir, JOURNAL_FILE), 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => {
+      const entry = JournalEntrySchema.parse(JSON.parse(line));
+      return [entry.type, entry.subjects];
+    });
+}
+
+/** Runs a helper command against the run directory. */
+function run(command: string, runDir: string, ...flags: string[]): ReturnType<typeof runCli> {
+  return runCli([command, '--run-dir', runDir, ...flags], buildContext('/nowhere'));
+}
+
+// endregion | Helpers

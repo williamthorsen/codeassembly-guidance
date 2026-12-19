@@ -19,7 +19,7 @@ import {
 } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import { indexRun, readRunRecords, RECORDS_FILE, type RunIndex } from './records-file.ts';
-import type { RecordInput, StoredRecord, StoredRecordOf } from './records-schemas.ts';
+import type { MatchRecordInput, RecordInput, StoredRecord, StoredRecordOf } from './records-schemas.ts';
 
 /** The file that a run holds while it appends, so that two appends never assign one record ID. */
 export const RECORDS_LOCK_FILE = 'records.lock';
@@ -27,8 +27,14 @@ export const RECORDS_LOCK_FILE = 'records.lock';
 /** The file in a predecessor's directory that names the one run that follows it. */
 export const SUCCESSOR_FILE = 'successor.json';
 
-/** The author of every record that the helper writes itself: the run manifest, the observations, and the seal. */
+/**
+ * The author of every record that the helper writes itself: the run manifest, the observations, the matches, and the
+ * seal.
+ */
 export const HELPER = { kind: 'agent', name: 'assess-security' } as const;
+
+/** A record that an append after the manifest takes: one that `record` appends, or a match that `match` appends. */
+export type AppendableRecordInput = Exclude<RecordInput, { type: 'run' }> | MatchRecordInput;
 
 /**
  * Validates `input` against the run's records and its chain, and appends it with its ID and time. A run record's
@@ -52,11 +58,7 @@ export function appendRecord(runDir: string, input: RecordInput, now: Date): Sto
  * Validates each input against the run's records, its chain, and the inputs before it, and appends them all in one
  * write, or none when any is refused.
  */
-export function appendRecords(
-  runDir: string,
-  inputs: ReadonlyArray<Exclude<RecordInput, { type: 'run' }>>,
-  now: Date,
-): StoredRecord[] {
+export function appendRecords(runDir: string, inputs: readonly AppendableRecordInput[], now: Date): StoredRecord[] {
   mkdirSync(runDir, { recursive: true });
   return withRunLock(runDir, () => {
     const file = path.join(runDir, RECORDS_FILE);
@@ -189,21 +191,30 @@ function appendRunRecord(
   return record;
 }
 
-/** Refuses an observation, an advisory record, a ruling, or a follow-up that the run or its chain contradicts. */
-function checkRecord(
-  input: Exclude<RecordInput, { type: 'run' }>,
-  head: ChainRun,
-  earlier: readonly FindingStatus[],
-): void {
+/**
+ * Refuses an observation, an advisory record, a ruling, a follow-up, or a match that the run or its chain contradicts.
+ */
+function checkRecord(input: AppendableRecordInput, head: ChainRun, earlier: readonly FindingStatus[]): void {
   const { index } = head;
   const findings = new Map(earlier.map((finding) => [finding.finding, finding]));
   switch (input.type) {
     case 'observation':
       if (index.observations.has(input.observation)) refuse(`the run already has observation ${input.observation}`);
-      if (input.carriedFrom !== null && !findings.has(input.carriedFrom)) {
-        refuse(`the chain does not contain finding ${input.carriedFrom}`);
+      if (input.carriedFrom !== null) {
+        const carried = findings.get(input.carriedFrom);
+        if (carried === undefined) refuse(`the chain does not contain finding ${input.carriedFrom}`);
+        if (!UNRESOLVED_STATUSES.has(carried.status)) {
+          refuse(`${input.carriedFrom} is ${carried.status}, and only an unresolved finding is carried`);
+        }
       }
       return;
+    case 'match': {
+      const finding = findings.get(input.finding);
+      if (finding === undefined) refuse(`the chain does not contain finding ${input.finding}`);
+      if (finding.status === 'duplicate-of') refuse(`${input.finding} is a duplicate, which takes no match`);
+      if (input.observation !== null) requireObservation(index, input.observation);
+      return;
+    }
     case 'refutation':
     case 'recommendation':
     case 'challenge':

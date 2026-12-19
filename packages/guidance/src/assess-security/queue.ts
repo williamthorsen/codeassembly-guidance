@@ -14,7 +14,6 @@ import {
 import type { NamedLensReport } from './lens-reports.ts';
 import type {
   CoverageRecord,
-  EarlierFindingsFile,
   ExportRecord,
   MergedFile,
   MergedItem,
@@ -45,20 +44,22 @@ export interface QueueInputs {
   challenges: readonly ChallengeItem[] | undefined;
   /** Each sensitive file's reading guide once the run has reached the reading-guide step, and undefined before it. */
   guides: ReadonlyMap<string, Guide> | undefined;
-  /** In a retest, the earlier run's saved final findings and the IDs that the merge carried to its items. */
-  earlier: { saved: EarlierFindingsFile; carried: ReadonlySet<string> } | undefined;
+  /** In a retest, each item's earlier findings, as `match` linked or carried them, by item ID. */
+  matches: ReadonlyMap<string, EarlierMatch[]>;
 }
 
+/** An earlier finding that `match` linked to a finding row's item or carried into it. */
+export type EarlierMatch = Extract<QueueRow, { type: 'finding' }>['earlier'][number];
+
 /**
- * Builds the queue: every merged item, with its challenge and whether it needs a ruling, in a retest each earlier final
- * finding that the merge did not carry, every dismissed scanner result, every untraced flow, each `--sensitive` path
- * with each of its files' reading guide, and, in a run that queues unread files, each group of them, with the run's
- * recommendation for each row, or its reading note for a sensitive-code row.
+ * Builds the queue: every merged item, with its challenge, whether it needs a ruling, and in a retest its earlier
+ * findings, every dismissed scanner result, every untraced flow, each `--sensitive` path with each of its files'
+ * reading guide, and, in a run that queues unread files, each group of them, with the run's recommendation for each
+ * row, or its reading note for a sensitive-code row.
  */
 export function buildQueue(inputs: QueueInputs): QueueFile {
   const rows: QueueRow[] = [
-    ...buildFindingRows(inputs.merged, inputs.refutation),
-    ...buildEarlierRows(inputs.earlier, inputs.exported),
+    ...buildFindingRows(inputs.merged, inputs.refutation, inputs.matches),
     ...inputs.results
       .filter((result) => result.disposition === 'dismissed')
       .map((result): QueueRow => ({
@@ -85,7 +86,6 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
   ];
   const entries = inputs.recommendations?.items ?? [];
   checkEntries(entries, rows, 'recommendations.json');
-  checkUnrecommendedRows(entries, rows);
   const notes = inputs.recommendations?.reading ?? [];
   checkReadingRows(notes, rows);
   const challengeOf = readChallenges(inputs.challenges, rows);
@@ -97,7 +97,6 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
     purpose: inputs.purpose,
     ...(inputs.readingDepth !== undefined && { readingDepth: inputs.readingDepth }),
     rows: rows.map((row): QueueRow => {
-      if (row.type === 'earlier-finding') return row;
       if (row.type === 'sensitive-code') {
         const byFile = row.byFile?.map((entry) => ({ ...entry, guide: inputs.guides?.get(entry.file) ?? null }));
         return { ...row, byFile, reading: noteOf.get(row.id) ?? null };
@@ -199,24 +198,15 @@ function buildCoverageRows(coverage: CoverageRecord, unreadReasons: ReadonlyMap<
   }));
 }
 
-/** Builds an earlier-finding row per saved earlier finding that the merge did not carry, in the saved order. */
-function buildEarlierRows(earlier: QueueInputs['earlier'], exported: ExportRecord): QueueRow[] {
-  if (earlier === undefined) return [];
-  const files = new Set(exported.files);
-  return earlier.saved.findings
-    .filter(({ id }) => !earlier.carried.has(id))
-    .map((finding) => ({
-      type: 'earlier-finding',
-      id: finding.id,
-      finding,
-      earlierCommit: earlier.saved.commit,
-      inExport: files.has(finding.file),
-      recommendation: null,
-    }));
-}
-
-/** Builds a finding row per merged item, each with the refuter's verdict; the refutation must cover each item once. */
-function buildFindingRows(merged: MergedFile, refutation: Refutation): QueueRow[] {
+/**
+ * Builds a finding row per merged item, each with the refuter's verdict and its earlier findings; the refutation must
+ * cover each item once.
+ */
+function buildFindingRows(
+  merged: MergedFile,
+  refutation: Refutation,
+  matches: ReadonlyMap<string, EarlierMatch[]>,
+): QueueRow[] {
   const verdictOf = new Map<string, Refutation['items'][number]>();
   const ids = new Set(merged.items.map((item) => item.id));
   for (const verdict of refutation.items) {
@@ -245,6 +235,7 @@ function buildFindingRows(merged: MergedFile, refutation: Refutation): QueueRow[
         severity: { likelihood, impact, severity: severityOf(likelihood, impact), condition },
       },
       recommendation: null,
+      earlier: matches.get(item.id) ?? [],
     };
     return [row];
   });
@@ -281,18 +272,6 @@ function checkReadingRows(notes: readonly ReadingNote[], rows: readonly QueueRow
   const ids = new Set(rows.map((row) => row.id));
   for (const { row } of notes) {
     if (!ids.has(row)) throw new CommandError('invalid-input', `recommendations.json: the queue has no row ${row}`);
-  }
-}
-
-/** Refuses a recommendation for an earlier finding, on which the reviewer alone rules. */
-function checkUnrecommendedRows(entries: readonly QueueEntry[], rows: readonly QueueRow[]): void {
-  const earlier = new Set(rows.filter(({ type }) => type === 'earlier-finding').map(({ id }) => id));
-  const recommended = entries.filter(({ row }) => earlier.has(row)).map(({ row }) => row);
-  if (recommended.length > 0) {
-    throw new CommandError(
-      'invalid-input',
-      `recommendations.json: ${recommended.join(', ')} are earlier findings, which take no recommendation`,
-    );
   }
 }
 

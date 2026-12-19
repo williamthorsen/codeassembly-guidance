@@ -22,7 +22,8 @@ import {
 } from './input-schemas.ts';
 import { readLenses } from './lens-entries.ts';
 import { readLensReports } from './lens-reports.ts';
-import { buildQueue, isUnder, type QueueInputs, queuesUnreadFiles } from './queue.ts';
+import { readEarlierMatches } from './match.ts';
+import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
 import { renderQueueHtml } from './queue-html.ts';
 import { renderQueue } from './queue-markdown.ts';
 import { listSensitiveFiles } from './queue-view.ts';
@@ -31,14 +32,7 @@ import { buildReadingGuideBatches, checkGuideCoverage, listGuidedFiles } from '.
 import { buildReport, readSeverityDefinitions, renderReport, resolveDispositions } from './report.ts';
 import { readReportTemplate } from './report-template.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
-import {
-  EarlierFindingsFileSchema,
-  MergedFileSchema,
-  type MergeRecord,
-  QueueFileSchema,
-  type QueueRowType,
-  type RunRecord,
-} from './schemas.ts';
+import { MergedFileSchema, QueueFileSchema, type QueueRowType, type RunRecord } from './schemas.ts';
 
 /** The file, inside the run directory, in which the refuter writes its verdicts. */
 export const REFUTATION_FILE = 'refutation.json';
@@ -137,9 +131,10 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
   const guides = readReadingGuides(runDir, record);
   const recommendationsFile = path.join(runDir, RECOMMENDATIONS_FILE);
   const hasRecommendations = existsSync(recommendationsFile);
+  const merged = readInput(path.join(runDir, merge.output), MergedFileSchema);
   const queue = buildQueue({
     briefVersion: record.briefVersion,
-    merged: readInput(path.join(runDir, merge.output), MergedFileSchema),
+    merged,
     refutation: readInput(refutationFile, RefutationSchema),
     results: (record.baseline?.tools ?? []).flatMap((tool) =>
       tool.output === null ? [] : readResults(path.join(runDir, tool.output)).results,
@@ -154,7 +149,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     recommendations: hasRecommendations ? readInput(recommendationsFile, RecommendationsSchema) : undefined,
     challenges: readChallenges(runDir, record),
     guides: guides === undefined ? undefined : new Map(guides.map(({ file, ...guide }) => [file, guide])),
-    earlier: readEarlierFindings(runDir, record, merge),
+    matches: readEarlierMatches(runDir, record, merged),
   });
   if (guides !== undefined) {
     checkGuideCoverage(guides, listGuidedFiles(queue.rows, excludedFiles(record)), `${READING_GUIDES_DIR}/`);
@@ -266,7 +261,11 @@ export function runReport(
     coverage,
     exported,
     tools: record.baseline?.tools ?? [],
-    lenses: readLenses(reports, briefDir),
+    lenses: readLenses(
+      reports,
+      briefDir,
+      queue.rows.flatMap((row) => (row.type === 'finding' ? (row.item.carried?.lens ?? []) : [])),
+    ),
     notes,
     template,
     baseTemplate,
@@ -322,7 +321,6 @@ function countLines(content: string): number {
 function countRows(types: readonly QueueRowType[]): Record<QueueRowType, number> {
   const counts: Record<QueueRowType, number> = {
     finding: 0,
-    'earlier-finding': 0,
     'dismissed-lead': 0,
     'untraced-flow': 0,
     'sensitive-code': 0,
@@ -383,26 +381,6 @@ function readChallenges(runDir: string, record: RunRecord): ChallengeItem[] | un
     }
     return readInput(file, ChallengeSchema).items;
   });
-}
-
-/**
- * Reads, in a retest, the earlier run's saved final findings and the IDs that the merge carried, or returns undefined
- * for a run that follows up no earlier run. A record from before `earlier-run` saved the findings is
- * `missing-earlier-findings`.
- */
-function readEarlierFindings(runDir: string, record: RunRecord, merge: MergeRecord): QueueInputs['earlier'] {
-  const { earlierRun } = record;
-  if (earlierRun === undefined) return undefined;
-  if (earlierRun.findingsFile === undefined) {
-    throw new CommandError(
-      'missing-earlier-findings',
-      "the run record's earlierRun section lacks the saved findings; start a new run directory and run `earlier-run`",
-    );
-  }
-  return {
-    saved: readInput(path.join(runDir, earlierRun.findingsFile), EarlierFindingsFileSchema),
-    carried: new Set((merge.decisions.carry ?? []).map(({ id }) => id)),
-  };
 }
 
 /**

@@ -17,14 +17,7 @@ import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { listSecrets, runBaseline } from './baseline.ts';
 import { validateChallenge } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
-import {
-  runCoverage,
-  runEarlierRun,
-  runMerge,
-  runReadingDepth,
-  runRefuterInput,
-  runTraceInput,
-} from './data-commands.ts';
+import { runCoverage, runMerge, runReadingDepth, runRefuterInput, runTraceInput } from './data-commands.ts';
 import { disposeLead } from './dispose.ts';
 import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
 import { FILE_KINDS } from './file-kinds.ts';
@@ -41,6 +34,7 @@ import {
 } from './flags.ts';
 import { runJournalCommand, runJournaled } from './journal-command.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
+import { runMatch, runMatchInput } from './match.ts';
 import { runPiiScan } from './pii-scan-command.ts';
 import { runPreflight } from './preflight.ts';
 import { readInput } from './read-input.ts';
@@ -84,16 +78,17 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
   clock: runClock,
   coverage: (flags, context) => runCoverage(resolveRunDir(flags, context)),
   'dispose-lead': runDisposeLead,
-  'earlier-run': (flags, context) =>
-    runEarlierRun(
-      resolveRunDir(flags, context),
-      resolveRequiredPath(flags, 'earlier', context),
-      resolveRequiredPath(flags, 'brief', context),
-    ),
   export: runExport,
   'init-run': runInitRun,
   journal: runJournalCommand,
   'locate-run': runLocateRun,
+  match: (flags, context) =>
+    runMatch(resolveRunDir(flags, context), {
+      file: resolveRequiredPath(flags, 'file', context),
+      brief: resolveRequiredPath(flags, 'brief', context),
+      now: context.now(),
+    }),
+  'match-input': (flags, context) => runMatchInput(resolveRunDir(flags, context)),
   merge: (flags, context) => {
     const brief = readSingle(flags, 'brief');
     return runMerge(resolveRunDir(flags, context), flags, {

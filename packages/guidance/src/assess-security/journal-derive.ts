@@ -6,6 +6,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+import { z } from 'zod';
+
 import { LensReportSchema } from './input-schemas.ts';
 import {
   buildDraft,
@@ -18,6 +20,7 @@ import {
 } from './journal-drafts.ts';
 import { deriveDismissals, deriveScans, listDismissedResults } from './journal-scan-derivations.ts';
 import { LENS_REPORTS_DIR } from './lens-reports.ts';
+import { MATCH_FILE, MATCH_INPUT_FILE } from './match.ts';
 import { readInput } from './read-input.ts';
 import { readRunRecords, RECORDS_FILE } from './records-file.ts';
 import type { StoredRecord } from './records-schemas.ts';
@@ -41,14 +44,6 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
   },
   coverage: deriveCoverage,
   'dispose-lead': deriveDismissals,
-  'earlier-run': (_before, _action, after) => {
-    const earlierRun = after.record.earlierRun;
-    if (earlierRun === undefined) return [];
-    const counts = { findings: earlierRun.findings.length };
-    return [
-      buildDraft('earlier-run-recorded', [], { stage: findStage(after), counts, lastNumber: earlierRun.lastNumber }),
-    ];
-  },
   export: (_before, _action, after) => {
     const exportRecord = after.record.export;
     if (exportRecord === undefined) return [];
@@ -63,6 +58,25 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
         revealFlagged: after.record.revealFlagged === true,
       }),
     ];
+  },
+  match: (before, action, after) => {
+    const stage = findStage(after);
+    const data = { stage, reasonFile: MATCH_FILE };
+    return readRunRecords(action.runDir)
+      .slice(before.recordCount)
+      .flatMap((record): Draft[] => {
+        if (record.type === 'observation' && record.carriedFrom !== null) {
+          return [buildDraft('finding-carried', [record.carriedFrom, `M${record.observation.slice(1)}`], data)];
+        }
+        if (record.type !== 'match') return [];
+        if (record.kind === 'outside-export') return [buildDraft('finding-outside-export', [record.finding], data)];
+        return [buildDraft('finding-linked', [record.finding, `M${(record.observation ?? '').slice(1)}`], data)];
+      });
+  },
+  'match-input': (_before, action, after) => {
+    const input = readInput(path.join(action.runDir, MATCH_INPUT_FILE), MatchInputCountsSchema);
+    const counts = { items: input.items.length, findings: input.findings.length };
+    return [buildDraft('match-input-written', [], { stage: findStage(after), counts })];
   },
   merge: (before, action, after) => [
     ...deriveCoverage(before, action, after),
@@ -84,13 +98,13 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
   },
   record: (_before, action, after) => {
     const record = readRunRecords(action.runDir).at(-1);
-    if (record === undefined || record.type === 'seal') return [];
+    if (record === undefined || !isAppendedByRecord(record)) return [];
     return [draftRecordAppended(record, after)];
   },
   rule: (before, action, after) =>
     readRunRecords(action.runDir)
       .slice(before.recordCount)
-      .flatMap((record) => (record.type === 'seal' ? [] : [draftRecordAppended(record, after)])),
+      .flatMap((record) => (isAppendedByRecord(record) ? [draftRecordAppended(record, after)] : [])),
   'refuter-input': (_before, _action, after) => [
     buildDraft('refuter-input-written', [], {
       stage: findStage(after),
@@ -128,6 +142,12 @@ export function takeSnapshot(runDir: string): RunSnapshot {
 }
 
 // region | Helpers
+
+/** A record that `record` or `rule` appends. */
+type RecordAppended = Exclude<StoredRecord, { type: 'match' | 'seal' }>;
+
+/** The parts of `match-input.json` that its journal entry counts. */
+const MatchInputCountsSchema = z.looseObject({ items: z.array(z.unknown()), findings: z.array(z.unknown()) });
 
 /** Counts the lines of the run's `records.jsonl` without parsing them, so that a corrupt line fails only its reader. */
 function countRecordLines(runDir: string): number {
@@ -193,9 +213,6 @@ function deriveMerge(action: CommandAction, after: RunSnapshot): Draft[] {
   return [
     ...merge.decisions.join.map((group) => buildDraft('overlap-joined', group, { stage })),
     ...merge.decisions.keepApart.map((group) => buildDraft('overlap-kept-apart', group, { stage })),
-    ...(merge.decisions.carry ?? []).map(({ id, reference }) =>
-      buildDraft('finding-carried', [id, reference], { stage }),
-    ),
     ...mergedFile.items.map((item) =>
       buildDraft('item-merged', [item.id, locate(item.file, item.startLine)], {
         stage,
@@ -298,7 +315,7 @@ function deriveReport(_before: RunSnapshot, _action: CommandAction, after: RunSn
 }
 
 /** Drafts the entry of one appended record: its ID and the observation or finding that it concerns. */
-function draftRecordAppended(record: Exclude<StoredRecord, { type: 'seal' }>, after: RunSnapshot): Draft {
+function draftRecordAppended(record: RecordAppended, after: RunSnapshot): Draft {
   const subject = findRecordSubject(record);
   return buildDraft('record-appended', subject === undefined ? [record.id] : [record.id, subject], {
     stage: findStage(after),
@@ -309,9 +326,14 @@ function draftRecordAppended(record: Exclude<StoredRecord, { type: 'seal' }>, af
 }
 
 /** Returns the observation or finding that a record concerns, or undefined for a run record. */
-function findRecordSubject(record: Exclude<StoredRecord, { type: 'seal' }>): string | undefined {
+function findRecordSubject(record: RecordAppended): string | undefined {
   if (record.type === 'run') return undefined;
   return record.type === 'follow-up' ? record.finding : record.observation;
+}
+
+/** Returns whether `record` or `rule` appended the record, rather than the helper's `match` or `seal`. */
+function isAppendedByRecord(record: StoredRecord): record is RecordAppended {
+  return record.type !== 'match' && record.type !== 'seal';
 }
 
 /** Returns the files of a sensitive-code row that have a reading guide. */

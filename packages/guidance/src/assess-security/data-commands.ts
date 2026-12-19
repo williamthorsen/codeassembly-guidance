@@ -1,7 +1,8 @@
 /** The stage 3 and 4 commands, which turn the lens reports into coverage, merged findings, and the refuter's input. */
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { foldChain, parseFindingNumber, readChain } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import { computeCoverage } from './coverage.ts';
 import { disposeLead } from './dispose.ts';
@@ -12,25 +13,14 @@ import { mergeFindings, planDismissals } from './merge.ts';
 import { buildObservations } from './observations.ts';
 import { readInput } from './read-input.ts';
 import { appendRecords } from './records.ts';
+import { readRunRecords } from './records-file.ts';
 import { buildRefuterInput } from './refuter-input.ts';
-import { buildFinding, type ReportFinding } from './report.ts';
-import { readRunRecord, requireExport, RUN_RECORD_FILE, updateRunRecord } from './run-record.ts';
-import {
-  type EarlierFinding,
-  type EarlierFindingsFile,
-  MergedFileSchema,
-  RECORDS_BRIEF_VERSION,
-  type ResolvedDisposition,
-  type RunRecord,
-  type ScoredSeverity,
-} from './schemas.ts';
+import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
+import { MergedFileSchema, RECORDS_BRIEF_VERSION, type RunRecord } from './schemas.ts';
 import { buildTraceGroups, TRACE_INPUT_DIR } from './trace-input.ts';
 
 /** A command's success payload. */
 export type CommandSuccess = { ok: true } & Record<string, unknown>;
-
-/** The file, inside a retest's run directory, into which `earlier-run` saves the earlier run's final findings. */
-export const EARLIER_FINDINGS_FILE = 'earlier-findings.json';
 
 /** The file, inside the run directory, into which `merge` writes the merged findings. */
 export const MERGED_FILE = 'merged.json';
@@ -64,52 +54,6 @@ export function runCoverage(runDir: string): CommandSuccess {
 }
 
 /**
- * Records the finished run that a retest follows up: the IDs of its final findings, which `merge --carry` may give to
- * the retest's items, and the highest number among its merged items, after which `merge` numbers the rest. It saves
- * each final finding, with its category taken from the lens files beside `brief`, to `earlier-findings.json`, so that
- * the retest does not read the earlier run's directory again. It is refused once the run has merged, and refuses with
- * `unfinished-earlier-run` a run whose record has no report.
- */
-export function runEarlierRun(runDir: string, earlierDir: string, brief: string): CommandSuccess {
-  const record = readRunRecord(runDir);
-  if (record.merge !== undefined) {
-    throw new CommandError('invalid-args', 'the run record already has a merge, which numbered its items');
-  }
-  if (!existsSync(path.join(earlierDir, RUN_RECORD_FILE))) {
-    throw new CommandError('invalid-args', `${earlierDir} does not contain a run record`);
-  }
-  if (existsSync(runDir) && realpathSync(earlierDir) === realpathSync(runDir)) {
-    throw new CommandError('invalid-args', 'the earlier run is the run itself');
-  }
-  const earlier = readRunRecord(earlierDir);
-  if (earlier.report === undefined || earlier.merge === undefined) {
-    throw new CommandError('unfinished-earlier-run', `the run record in ${earlierDir} has no report`);
-  }
-  const merged = readInput(path.join(earlierDir, earlier.merge.output), MergedFileSchema);
-  const finals = earlier.report.dispositions.filter(isFinalFinding);
-  const findings = finals.map(({ row }) => row);
-  const lastNumber = Math.max(0, ...merged.items.map(({ id }) => Number(id.slice(1))));
-  const reports = readLensReports(earlierDir);
-  const lenses = readLenses(reports, path.dirname(brief));
-  const itemOf = new Map(merged.items.map((item) => [item.id, item]));
-  const saved: EarlierFindingsFile = {
-    commit: requireExport(earlier).commit,
-    findings: finals.map((disposition) => {
-      const item = itemOf.get(disposition.row);
-      if (item === undefined) {
-        throw new CommandError('invalid-input', `the earlier run's merged findings lack ${disposition.row}`);
-      }
-      return toEarlierFinding(buildFinding(item, disposition.severity, disposition, reports, lenses, new Map()));
-    }),
-  };
-  mkdirSync(runDir, { recursive: true });
-  writeFileSync(path.join(runDir, EARLIER_FINDINGS_FILE), `${JSON.stringify(saved, null, 2)}\n`, 'utf8');
-  const earlierRun = { runDir: earlierDir, findings, lastNumber, findingsFile: EARLIER_FINDINGS_FILE };
-  updateRunRecord(runDir, (current) => ({ ...current, earlierRun }));
-  return { ok: true, ...earlierRun };
-}
-
-/**
  * Merges the lens reports' findings into `merged.json`, marks the leads that the reports dismiss, and in a run begun
  * under brief 15 or later records an observation per merged item, reading the lens files beside `options.brief`. It
  * first replaces the run record's coverage section, and refuses with `incomplete-coverage` a review whose coverage is
@@ -128,7 +72,6 @@ export function runMerge(
   const decisions = {
     join: parseGroups(flags.get('join')),
     keepApart: parseGroups(flags.get('keep-apart')),
-    carry: parseCarries(flags.get('carry')),
   };
   const reports = readLensReports(runDir);
   const coverage = computeCoverage(requireExport(record), reports);
@@ -141,7 +84,7 @@ export function runMerge(
     );
   }
   checkTraceClosure(runDir, record, flags.get('skip-trace') ?? []);
-  const merged = mergeFindings(reports, decisions, record.earlierRun);
+  const merged = mergeFindings(reports, decisions, findLastFindingNumber(runDir, record));
   const dismissals = planDismissals(runDir, record, reports);
   const observations =
     lensDir === undefined ? [] : buildObservations(merged.items, reports, readLenses(reports, lensDir));
@@ -157,9 +100,6 @@ export function runMerge(
     counts,
     observations: observations.length,
     joined: merged.items.filter((item) => item.sources.length > 1).map(({ id, sources }) => ({ id, sources })),
-    carried: merged.items
-      .filter((item) => decisions.carry.some((entry) => entry.id === item.id))
-      .map(({ id, sources }) => ({ id, sources })),
     leads: { dismissed: dismissals.dismiss.map(({ id }) => id), skipped: dismissals.skipped },
   };
 }
@@ -195,11 +135,17 @@ export function runReadingDepth(runDir: string, flags: ParsedFlags): CommandSucc
   };
 }
 
-/** Writes the refuter's input from `merged.json` and prints it. */
+/**
+ * Writes the refuter's input from `merged.json` and prints it. In a retest it is refused with `missing-match` until
+ * `match` has added the carried items, so that every carried item reaches the refuter.
+ */
 export function runRefuterInput(runDir: string): CommandSuccess {
   const record = readRunRecord(runDir);
   if (record.merge === undefined)
     throw new CommandError('missing-merge', 'the run record has no merge; run `merge` first');
+  if (record.match === undefined && isRetest(runDir, record)) {
+    throw new CommandError('missing-match', 'a retest matches its items to the earlier findings first; run `match`');
+  }
   if (record.refuterInput !== undefined) {
     throw new CommandError('invalid-args', 'the run record already has a refuter input; use a new run directory');
   }
@@ -267,24 +213,21 @@ function checkTraceClosure(runDir: string, record: RunRecord, skipped: readonly 
   }
 }
 
-/** Tells whether a resolved disposition makes its row a final finding: a finding row that keeps a severity. */
-function isFinalFinding(
-  disposition: ResolvedDisposition,
-): disposition is ResolvedDisposition & { severity: ScoredSeverity } {
-  return disposition.type === 'finding' && disposition.severity !== null;
+/**
+ * Returns the highest finding number of the chain before the run, after which `merge` numbers the run's items: 0 for
+ * a first review, and for a run begun before brief 15, which has no records.
+ */
+function findLastFindingNumber(runDir: string, record: RunRecord): number {
+  if (record.briefVersion < RECORDS_BRIEF_VERSION) return 0;
+  const findings = foldChain(readChain(runDir).slice(0, -1));
+  return Math.max(0, ...findings.map(({ finding }) => parseFindingNumber(finding)));
 }
 
-/** Parses each `--carry` value as one `<id>=<reference>` pair, split at its first `=`. */
-function parseCarries(values: readonly string[] | undefined): Array<{ id: string; reference: string }> {
-  return (values ?? []).map((value) => {
-    const separator = value.indexOf('=');
-    const id = value.slice(0, separator).trim();
-    const reference = value.slice(separator + 1).trim();
-    if (separator === -1 || id === '' || reference === '') {
-      throw new CommandError('invalid-args', `--carry expects <id>=<reference>, got "${value}"`);
-    }
-    return { id, reference };
-  });
+/** Tells whether a run begun under brief 15 or later follows a predecessor, as its manifest states. */
+function isRetest(runDir: string, record: RunRecord): boolean {
+  if (record.briefVersion < RECORDS_BRIEF_VERSION) return false;
+  const [manifest] = readRunRecords(runDir);
+  return manifest?.type === 'run' && manifest.predecessor !== null;
 }
 
 /** Parses each value of a group flag as comma-separated references. */
@@ -307,29 +250,6 @@ function readLensDir(record: RunRecord, brief: string | undefined): string | und
     throw new CommandError('invalid-args', `--brief is required in a run begun under brief ${RECORDS_BRIEF_VERSION}`);
   }
   return path.dirname(brief);
-}
-
-/** Reduces a report finding to the fields that a retest shows, with its sources' distinct fixes. */
-function toEarlierFinding(finding: ReportFinding): EarlierFinding {
-  const { id, label, entry, entryName, likelihood, impact, severity, condition } = finding;
-  const { file, startLine, endLine, flaw, references } = finding;
-  const fixes = [...new Set(finding.sources.map(({ fix }) => fix))];
-  return {
-    id,
-    label,
-    entry,
-    entryName,
-    likelihood,
-    impact,
-    severity,
-    condition,
-    file,
-    startLine,
-    endLine,
-    flaw,
-    fixes,
-    references,
-  };
 }
 
 // endregion | Helpers

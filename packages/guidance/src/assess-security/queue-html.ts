@@ -7,20 +7,15 @@ import {
   buildQueueView,
   CLASS_GUIDES,
   CLASS_TITLES,
-  EARLIER_GUIDE,
-  EARLIER_TITLE,
-  type EarlierRow,
   type FindingRow,
   formatClassSummary,
   formatDepth,
-  formatEarlierCategory,
   formatRange,
   formatReaders,
-  formatReplyGuide,
-  listEarlierFields,
   listFindingFields,
   listRowFiles,
   type QueueClass,
+  REPLY_GUIDE,
   RULING_GUIDE,
   SENSITIVE_GUIDE,
   type SensitiveRow,
@@ -140,8 +135,8 @@ const SCORED_SEVERITY_PATTERN = /\b(critical|high|medium|low) \(L([1-3])×I([1-3
 const NUMBER_COLUMNS: ReadonlySet<string> = new Set(['Unread files']);
 
 /**
- * Renders the queue as one HTML document: the findings that need a ruling first, then a retest's earlier findings, then
- * the sensitive code to read, then one collapsed line per other class. Every value taken from the queue is escaped.
+ * Renders the queue as one HTML document: the findings that need a ruling first, then the sensitive code to read, then
+ * one collapsed line per other class. Every value taken from the queue is escaped.
  */
 export function renderQueueHtml(queue: QueueFile): string {
   const view = buildQueueView(queue);
@@ -153,15 +148,6 @@ export function renderQueueHtml(queue: QueueFile): string {
   const sensitive =
     view.sensitive.length === 0 ? '<p>None.</p>' : view.sensitive.map((row) => renderSensitiveCard(row)).join('\n');
   const classes = view.classes.map((queueClass) => renderClass(queueClass)).join('\n');
-  const earlier =
-    view.earlier.length === 0
-      ? ''
-      : `<section aria-labelledby="earlier">
-<h2 id="earlier">${EARLIER_TITLE} (${view.earlier.length})</h2>
-<p class="guide">${renderInline(EARLIER_GUIDE)}</p>
-${view.earlier.map((row) => renderEarlierCard(row)).join('\n')}
-</section>
-`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -176,14 +162,14 @@ ${view.earlier.map((row) => renderEarlierCard(row)).join('\n')}
 <header>
 <h1>${PAGE_TITLE}</h1>
 <p class="secondary">${escapeHtml(header)}</p>
-<p>${renderInline(formatReplyGuide(view))}</p>
+<p>${renderInline(REPLY_GUIDE)}</p>
 </header>
 <section aria-labelledby="rulings">
 <h2 id="rulings">Findings that need a ruling (${view.rulings.length})</h2>
 <p class="guide">${renderInline(RULING_GUIDE)}</p>
 ${rulings}
 </section>
-${earlier}<section aria-labelledby="sensitive">
+<section aria-labelledby="sensitive">
 <h2 id="sensitive">Sensitive code to read (${view.sensitive.length})</h2>
 <p class="guide">${renderInline(SENSITIVE_GUIDE)}</p>
 ${sensitive}
@@ -229,19 +215,6 @@ function renderClass(queueClass: QueueClass): string {
     .join('\n');
   const table = `<div class="table-wrap"><table><thead><tr>${headCells}</tr></thead><tbody>\n${bodyRows}\n</tbody></table></div>`;
   return `<details>\n<summary>${summary}</summary>\n<div class="details-body">${guide}${table}</div>\n</details>`;
-}
-
-/** Renders one earlier finding as a card: its ID and category, its earlier severity, and its fields. */
-function renderEarlierCard(row: EarlierRow): string {
-  const { severity } = row.finding;
-  const fields = listEarlierFields(row)
-    .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${renderInline(value)}</dd>`)
-    .join('');
-  return `<article class="card" id="${escapeHtml(row.id)}">
-<h3>${escapeHtml(row.id)}: ${renderInline(formatEarlierCategory(row))}</h3>
-<ul class="tags" aria-label="Earlier severity"><li class="tag severity severity-${severity}">${escapeHtml(severity)}</li></ul>
-<dl>${fields}</dl>
-</article>`;
 }
 
 /** Renders one file's reading guide: its purpose, then its decisions and the checks on which other files rely. */

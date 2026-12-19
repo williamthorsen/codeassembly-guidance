@@ -10,7 +10,6 @@ import type { QueueFile, QueueRow, RulingReason } from './schemas.ts';
 /** The row types that the view collapses into one line each: the findings without a ruling and the bookkeeping. */
 export type ClassType = 'finding' | 'dismissed-lead' | 'untraced-flow' | 'coverage';
 
-export type EarlierRow = Extract<QueueRow, { type: 'earlier-finding' }>;
 export type FindingRow = Extract<QueueRow, { type: 'finding' }>;
 export type SensitiveRow = Extract<QueueRow, { type: 'sensitive-code' }>;
 
@@ -33,13 +32,6 @@ export const CLASS_GUIDES: Readonly<Record<ClassType, string>> = {
   coverage:
     'Groups of files that the run did not read. `confirmed` accepts a group unread, and `rejected` records that it needs reading.',
 };
-
-/** The heading of a retest's earlier findings. */
-export const EARLIER_TITLE = 'Earlier findings to recheck';
-
-/** The line under a retest's earlier findings. */
-export const EARLIER_GUIDE =
-  'Findings of the earlier run that this retest did not report again. Reply `confirmed` if you read the current code and the flaw is gone, or `rejected` if it is still there, with a reason. These rows take no recommendation.';
 
 /** The line under the findings that need a ruling. */
 export const RULING_GUIDE =
@@ -74,8 +66,6 @@ export interface QueueView {
   rowCount: number;
   /** The findings that need a ruling, in row order, each with the reasons. */
   rulings: Array<{ row: FindingRow; reasons: RulingReason[] }>;
-  /** In a retest, the earlier findings that the retest did not report again, in row order. */
-  earlier: EarlierRow[];
   sensitive: SensitiveRow[];
   /** The collapsed classes, in the order other findings, dismissed leads, untraced flows, unread files. */
   classes: QueueClass[];
@@ -100,14 +90,24 @@ export function buildClassTable({ type, rows }: QueueClass): ClassTable {
     case 'finding': {
       const findings = rows.flatMap((row) => (row.type === 'finding' ? [row] : []));
       const hasClosures = findings.some(({ item }) => item.closedFlows !== undefined);
+      const hasEarlier = findings.some(({ earlier }) => earlier.length > 0);
       return buildTable(
-        ['Row', 'Label', 'Location', 'Lens severity', ...(hasClosures ? ['Closed traces'] : []), 'Recommendation'],
+        [
+          'Row',
+          'Label',
+          'Location',
+          'Lens severity',
+          ...(hasClosures ? ['Closed traces'] : []),
+          ...(hasEarlier ? ['Earlier findings'] : []),
+          'Recommendation',
+        ],
         findings.map((row) => [
           row.id,
           row.item.label,
           locateRow(row),
           formatLensSeverities(row),
           ...(hasClosures ? [formatClosedFlows(row) || '—'] : []),
+          ...(hasEarlier ? [formatEarlierMatches(row) || '—'] : []),
           formatEntry(row.recommendation),
         ]),
       );
@@ -167,9 +167,8 @@ export function buildClassTable({ type, rows }: QueueClass): ClassTable {
 }
 
 /**
- * Builds the reviewer's view of a queue: the findings that need a ruling, then a retest's earlier findings, then the
- * sensitive code, then one class per remaining kind of row. A queue written before rulings were recorded takes each
- * finding's ruling from `decideRuling`.
+ * Builds the reviewer's view of a queue: the findings that need a ruling, then the sensitive code, then one class per
+ * remaining kind of row. A queue written before rulings were recorded takes each finding's ruling from `decideRuling`.
  */
 export function buildQueueView(queue: QueueFile): QueueView {
   const findings = queue.rows.filter((row) => row.type === 'finding');
@@ -183,7 +182,6 @@ export function buildQueueView(queue: QueueFile): QueueView {
     readingDepth: queue.readingDepth,
     rowCount: queue.rows.length,
     rulings: withReasons.filter(({ needed }) => needed).map(({ row, reasons }) => ({ row, reasons })),
-    earlier: queue.rows.filter((row) => row.type === 'earlier-finding'),
     sensitive: queue.rows.filter((row) => row.type === 'sensitive-code'),
     classes: classTypes.map((type) =>
       buildClass(
@@ -229,9 +227,16 @@ export function formatDepth(readingDepth: QueueFile['readingDepth']): string {
   return readingDepth === undefined ? '' : `, reading depth: ${readingDepth.depth} (${readingDepth.reason})`;
 }
 
-/** Formats an earlier finding's category as `{label} {entry}: {entry name}`. */
-export function formatEarlierCategory({ finding }: EarlierRow): string {
-  return `${finding.label} ${finding.entry}: ${finding.entryName}`;
+/**
+ * Formats each earlier finding of a finding row as `{finding} linked` or `{finding} carried`, with its status before
+ * this run, so that a link to a fixed finding reads as a possible regression.
+ */
+export function formatEarlierMatches({ earlier }: FindingRow): string {
+  return earlier
+    .map(
+      ({ finding, kind, status }) => `${finding} ${kind === 'link' ? 'linked' : 'carried'}, ${status} before this run`,
+    )
+    .join('; ');
 }
 
 /** Formats a finding's lens severities, separated by semicolons. */
@@ -265,12 +270,6 @@ export function formatRefutation({ refutation }: FindingRow): string {
   return `${refutation.verdict} at ${formatSeverity(refutation.severity)}: ${refutation.argument}${memory}`;
 }
 
-/** Formats how the reviewer replies, adding that each earlier finding takes its own disposition when there is one. */
-export function formatReplyGuide(view: QueueView): string {
-  if (view.earlier.length === 0) return REPLY_GUIDE;
-  return `${REPLY_GUIDE} Each earlier finding to recheck takes its own \`confirmed\` or \`rejected\`.`;
-}
-
 /** Formats a class's collapsed line as `{count}: {n} {disposition}, …`, or `none` for an empty class. */
 export function formatTally({ rows, tally }: QueueClass): string {
   if (rows.length === 0) return 'none';
@@ -280,27 +279,18 @@ export function formatTally({ rows, tally }: QueueClass): string {
   return `${rows.length}: ${parts.join(', ')}`;
 }
 
-/** Lists the fields of an earlier finding that the reviewer rechecks, as label and text. */
-export function listEarlierFields(row: EarlierRow): Array<[string, string]> {
-  const { finding, earlierCommit, inExport } = row;
-  return [
-    ['Earlier severity', formatSeverity(finding)],
-    ['Location at the earlier commit', `${locateRow(row)} (\`${earlierCommit.slice(0, 12)}\`)`],
-    ['File in this export', inExport ? 'yes' : 'no'],
-    ['Flaw', finding.flaw],
-    ['Fix', finding.fixes.join(' ')],
-  ];
-}
-
 /** Lists the fields of a finding that the reviewer rules on, as label and text. */
 export function listFindingFields(row: FindingRow): Array<[string, string]> {
   const closedTraces: Array<[string, string]> =
     row.item.closedFlows === undefined ? [] : [['Closed traces', formatClosedFlows(row)]];
+  const earlier: Array<[string, string]> =
+    row.earlier.length === 0 ? [] : [['Earlier findings', formatEarlierMatches(row)]];
   return [
     ['Location', locateRow(row)],
     ['Flaw', row.item.flaw],
     ['Lens severity', formatLensSeverities(row)],
     ...closedTraces,
+    ...earlier,
     ['Confidence', formatConfidence(row)],
     ['Refuter', formatRefutation(row)],
     ['Recommendation', formatEntry(row.recommendation)],
@@ -335,8 +325,6 @@ export function locateRow(row: QueueRow): string {
   switch (row.type) {
     case 'finding':
       return formatLocation(row.item.file, row.item.startLine, row.item.endLine);
-    case 'earlier-finding':
-      return formatLocation(row.finding.file, row.finding.startLine, row.finding.endLine);
     case 'dismissed-lead':
       return formatLocation(row.file, row.startLine);
     case 'untraced-flow':

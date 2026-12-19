@@ -8,10 +8,12 @@ import { z } from 'zod';
 import { CommandError } from './command-error.ts';
 import type { NamedLensReport } from './lens-reports.ts';
 
-/** A lens file's standard, edition, and source URLs, with each entry's name and CWE IDs by entry ID. */
+/** A lens file's standard, edition, label, and source URLs, with each entry's name and CWE IDs by entry ID. */
 export interface LensEntries {
   standard: string;
   edition: string;
+  /** The text with which a finding's label starts. */
+  label: string;
   sources: string[];
   entries: Map<string, { name: string; cwes: string[] }>;
 }
@@ -19,25 +21,30 @@ export interface LensEntries {
 const LensFrontmatterSchema = z.looseObject({
   standard: z.string().min(1),
   edition: z.string().min(1),
+  label: z.string().min(1),
   source: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]),
 });
 
 /**
- * Reads the lens file that each lens report names, once per path, resolving a relative path against the brief's
- * directory, which contains `lenses/`.
+ * Reads the lens file that each lens report names, and each of `otherPaths`, such as a carried item's lens, once per
+ * path, resolving a relative path against the brief's directory, which contains `lenses/`.
  */
-export function readLenses(reports: readonly NamedLensReport[], briefDir: string): Map<string, LensEntries> {
+export function readLenses(
+  reports: readonly NamedLensReport[],
+  briefDir: string,
+  otherPaths: readonly string[] = [],
+): Map<string, LensEntries> {
   const lenses = new Map<string, LensEntries>();
-  for (const { report } of reports) {
-    const lensPath = report.lens.path;
+  for (const lensPath of [...reports.map(({ report }) => report.lens.path), ...otherPaths]) {
     if (!lenses.has(lensPath)) lenses.set(lensPath, readLensEntries(path.resolve(briefDir, lensPath)));
   }
   return lenses;
 }
 
 /**
- * Reads a lens file into its standard, edition, sources, and entries, taking each entry from its `## {ID}: {name}`
- * heading and its `**CWEs:**` line. A missing file, and a file without frontmatter or entries, are `invalid-input`.
+ * Reads a lens file into its standard, edition, label, sources, and entries, taking each entry from its
+ * `## {ID}: {name}` heading and its `**CWEs:**` line. A missing file, and a file without frontmatter or entries, are
+ * `invalid-input`.
  */
 export function readLensEntries(file: string): LensEntries {
   if (!existsSync(file)) throw new CommandError('invalid-input', `the lens file ${file} does not exist`);
@@ -46,12 +53,12 @@ export function readLensEntries(file: string): LensEntries {
   if (match === null) throw new CommandError('invalid-input', `the lens file ${file} has no frontmatter`);
   const parsed = LensFrontmatterSchema.safeParse(parseYaml(match[1] ?? ''));
   if (!parsed.success) {
-    throw new CommandError('invalid-input', `the lens file ${file} lacks a standard, an edition, or a source`);
+    throw new CommandError('invalid-input', `the lens file ${file} lacks a standard, an edition, a label, or a source`);
   }
   const entries = parseEntries(content.slice(match[0].length));
   if (entries.size === 0) throw new CommandError('invalid-input', `the lens file ${file} has no entries`);
-  const { standard, edition, source } = parsed.data;
-  return { standard, edition, sources: typeof source === 'string' ? [source] : source, entries };
+  const { standard, edition, label, source } = parsed.data;
+  return { standard, edition, label, sources: typeof source === 'string' ? [source] : source, entries };
 }
 
 // region | Helpers

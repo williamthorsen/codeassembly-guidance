@@ -110,6 +110,11 @@ export function foldChain(chain: readonly ChainRun[]): FindingStatus[] {
     .toSorted((left, right) => compareFindingIds(left.finding, right.finding));
 }
 
+/** Returns the number of an ID such as `M07` or `O12`. */
+export function parseFindingNumber(id: string): number {
+  return Number(id.slice(1));
+}
+
 /**
  * Returns the findings that sealing a run would mint: each confirmed observation that no follow-up in force cites, in
  * observation order, numbered after the highest ID in `usedIds`.
@@ -222,11 +227,6 @@ function isRegressed(outcomes: readonly FollowUpOutcome[]): boolean {
   if (outcomes.at(-1) !== 'open') return false;
   const earlier = outcomes.slice(0, -1).findLast((outcome) => outcome !== 'not-retested');
   return earlier === 'fixed';
-}
-
-/** Returns the number of an ID such as `M07` or `O12`. */
-function parseFindingNumber(id: string): number {
-  return Number(id.slice(1));
 }
 
 // endregion | Helpers
