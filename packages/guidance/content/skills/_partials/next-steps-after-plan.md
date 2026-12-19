@@ -9,11 +9,11 @@
 | 3   | 🚀    | Implement         | Work the plan's tasks, then choose a review pass                |
 | 4   | ⏸️    | Start the blocker | Open the blocker's work first; this ticket waits for it         |
 
-Option 4 renders only when the ticket has an open blocker, per rule 3 below, so options 1–3 keep their numbers in every menu.
+Option 4 renders only when the ticket has an open blocker, per the blocker read under [Recommendation rules](#recommendation-rules), so options 1–3 keep their numbers in every menu.
 
 ### Output format
 
-Present the three options, and the fourth when rule 3's condition holds, as a numbered list per [option format](#option-format). Each option has a strength marker (■■■/■■□/■□□/□□□); the recommendation rules below determine which option takes the strongest marker. Pros and cons are omitted by default; add a `➕` or `➖` line only when the specific plan presents a tradeoff that survives the option-format tests bearing on which option fits (e.g., "the schema change ships and is verifiable before the reader that consumes it," "every task follows the sibling table's established pattern"). Generic option properties ("structured review pass," "longer wall time") are noise and must be omitted. Include all known paths (plan, ticket) in each option line; omit paths that are not available in the current context. Use `~/`-relative paths when possible and absolute paths otherwise. Every line subordinate to an option (invocation guidance as much as a pro or con) is a nested list item, never a whitespace-indented continuation.
+Present the three options, and the fourth when the ticket has an open blocker, as a numbered list per [option format](#option-format). Each option has a strength marker (■■■/■■□/■□□/□□□); the recommendation rules below determine which option takes the strongest marker. Pros and cons are omitted by default; add a `➕` or `➖` line only when the specific plan presents a tradeoff that survives the option-format tests bearing on which option fits (e.g., "the schema change ships and is verifiable before the reader that consumes it," "every task follows the sibling table's established pattern"). Generic option properties ("structured review pass," "longer wall time") are noise and must be omitted. Include all known paths (plan, ticket) in each option line; omit paths that are not available in the current context. Use `~/`-relative paths when possible and absolute paths otherwise. Every line subordinate to an option (invocation guidance as much as a pro or con) is a nested list item, never a whitespace-indented continuation.
 
 **The ticket and plan are the complete handoff.** Every option assumes that a fresh session acts on the saved artifacts alone, whether or not one does, so nothing that only this session knows distinguishes one option from another. A pro or con never cites the conversation, session-held context, or what is "already in context", and neither does the invocation guidance of any option, the spike's 🔬 Investigate included. When a fact that an option needs exists only in the session, the artifact is incomplete: Add the fact to the ticket or the plan before rendering the menu, rather than citing the session.
 
@@ -65,6 +65,8 @@ Skill names for each option:
 
 ### Recommendation rules
 
+Before checking the rules, read the ticket's open blockers when a ticket governs the plan, per [Open blockers](../_data/ticket-source-resolution.md#open-blockers), even when the resolve step already read them: A split earlier in the session can have created one. Also count as open each blocker of this ticket that the same turn's split records outside the tracker, which is each `--edge` that the split passes to the [implementation-order list](#implementation-order-list); the split knows its edges before either the menu or the list renders. When the ticket has an open blocker, option 4 renders whichever rule is selected. When the read fails, the menu is preceded by the line that [Open blockers](../_data/ticket-source-resolution.md#open-blockers) states for a failed read. When a ticket does not govern the plan, or it resolved from a source that [Open blockers](../_data/ticket-source-resolution.md#open-blockers) does not check, the read does not run.
+
 Select the recommended option by checking these rules in order and stopping at the first match.
 
 1. **Refine plan**: Recommend only when you can name a load-bearing decision that the plan leaves unsettled and that a refine pass would raise.
@@ -93,11 +95,11 @@ Select the recommended option by checking these rules in order and stopping at t
 
    When rule 2 matches, the rendered option must name the size and the pieces on a `➕` line. Being unable to write the line means rule 2 did not match.
 
-3. **Start the blocker**: When a ticket governs the plan, read its open blockers when the menu renders, per [Open blockers](../_data/ticket-source-resolution.md#open-blockers), even when the resolve step already read them: A split earlier in the session can have created one. Also count as open each blocker of this ticket that the same turn's split records outside the tracker, which is each `--edge` that the split passes to the [implementation-order list](#implementation-order-list); the split knows its edges before either the menu or the list renders. When the ticket has an open blocker, select Start the blocker, and Implement (or Investigate) does not take the strongest marker. The menu then agrees with an implementation-order list printed in the same turn, which puts the blocker first.
+3. **Start the blocker**: When the blocker read before these rules finds an open blocker, select Start the blocker, and Implement (or Investigate) does not take the strongest marker. The menu then agrees with an implementation-order list printed in the same turn, which puts the blocker first.
 
    Read which tasks are independent of a blocker from the plan's `## Dependencies` alone, never by inference from the task list; a plan whose section does not name independent tasks, or that does not have one, has none. When it names some, Implement takes ■□□ and the mandatory `➕` line naming those tasks and the task before which the work must stop. Otherwise Implement takes □□□, with a `➖` naming the blocker.
 
-   When the blocker read fails, rule 3 does not match, Implement takes at most ■■□, and the menu is preceded by the line that [Open blockers](../_data/ticket-source-resolution.md#open-blockers) states for a failed read. When a ticket does not govern the plan, or it resolved from a source that [Open blockers](../_data/ticket-source-resolution.md#open-blockers) does not check, rule 3 does not match and the menu is unchanged.
+   When the blocker read fails, rule 3 does not match and Implement takes at most ■■□. When the read does not run, rule 3 does not match and the menu is unchanged.
 
 4. **Implement**: All other cases (default), whatever the number of modules or packages that the plan touches. `implement-plan`'s closing menu re-decides the review depth from the realized diff, and it offers a split when the diff proves too large for one review pass, so a plan sent here is not committed to a single pull request.
 

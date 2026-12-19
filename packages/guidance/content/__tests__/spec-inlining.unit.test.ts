@@ -198,10 +198,12 @@ const NEXT_STEPS_AFTER_PLAN: Spec = {
     // `implement-plan` then contradicts by asking to confirm the blocker.
     '| 4   | ⏸️    | Start the blocker |',
     "⏸️ **Start the blocker** -> `start-ticket`, invoked without arguments in the blocker's worktree",
-    // The read on which rule 3 rests, made when the menu renders. Without it the cascade selects Implement without
-    // reading the blockers, or relies on the resolve step's read, which a split earlier in the session makes stale.
-    'read its open blockers when the menu renders',
-    'When the ticket has an open blocker, select Start the blocker, and Implement (or Investigate) does not take the strongest marker',
+    // The read on which rule 3 rests, made before the cascade. Without it the cascade selects Implement without reading
+    // the blockers, relies on the resolve step's read, which a split earlier in the session makes stale, or skips the
+    // read when rule 1 or 2 matches first and leaves the blocker unnamed.
+    "Before checking the rules, read the ticket's open blockers",
+    'When the ticket has an open blocker, option 4 renders whichever rule is selected',
+    'When the blocker read before these rules finds an open blocker, select Start the blocker, and Implement (or Investigate) does not take the strongest marker',
     // A dependency that the tracker does not record. Without it a split outside GitHub creates a blocker that the menu
     // does not see, and the menu contradicts the implementation-order list printed in the same turn.
     'each `--edge` that the split passes to the [implementation-order list]',
