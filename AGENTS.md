@@ -6,9 +6,10 @@ This repository is public. Anything committed here is world-readable, so it must
 
 ## Packages
 
-A pnpm workspace holding the guidance library that the `codeassembly` CLI deploys.
+A pnpm workspace holding the guidance library that the `codeassembly` CLI deploys, and the tooling that tests it.
 
 - **guidance** (`packages/guidance/`): The `codeassembly-guidance` library of rulebooks, skills, and subagents, with the helpers that its skills run. See `packages/guidance/README.md`.
+- **skill-replay** (`packages/skill-replay/`): A private replay harness that runs a skill headless against stubbed trackers and compares pass rates between refs. `nmr check` does not run it, because a run costs model usage. See `packages/skill-replay/README.md`.
 
 The `codeassembly` CLI, `codeassembly/api`, and `@williamthorsen/kb` live in [williamthorsen/codeassembly](https://github.com/williamthorsen/codeassembly), and this repository consumes them from npm at the versions that `pnpm-workspace.yaml` and `packages/guidance/package.json` pin. A guidance change that needs a change to one of them waits for that package's release there, then upgrades the pin here.
 

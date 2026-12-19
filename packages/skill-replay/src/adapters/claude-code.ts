@@ -19,13 +19,15 @@ const DISALLOWED_TOOLS = ['WebFetch', 'WebSearch'];
 export class ClaudeCodeAdapter implements HarnessAdapter {
   readonly name = 'claude-code';
   readonly codeassemblyHarness = 'claude';
+  private readonly command: string;
+  private readonly leadingArgs: ReadonlyArray<string>;
   private version: Promise<string | undefined> | undefined;
 
   /** Takes the command that launches Claude Code and any arguments before its own, which a test replaces. */
-  constructor(
-    private readonly command = 'claude',
-    private readonly leadingArgs: ReadonlyArray<string> = [],
-  ) {}
+  constructor(command = 'claude', leadingArgs: ReadonlyArray<string> = []) {
+    this.command = command;
+    this.leadingArgs = leadingArgs;
+  }
 
   /**
    * Places the deployed skills, subagents, and global guidance in the repository's `.claude/`, the only place that
