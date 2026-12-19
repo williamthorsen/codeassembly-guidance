@@ -67,6 +67,7 @@ export async function runScenarioSet(options: RunOptions): Promise<Report> {
       repoRoot: options.repoRoot,
       ref: options.ref,
       skill: set.skill,
+      collections: set.collections,
       harness: options.adapter.codeassemblyHarness,
       workDir,
       nodePath,

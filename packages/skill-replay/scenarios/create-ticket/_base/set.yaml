@@ -1,5 +1,7 @@
 # The create-ticket scenarios. Each scenario's own stub rules match before these.
 skill: create-ticket
+# The Jira scenarios need the Jira delegate, which only the opt-in collection deploys.
+collections: [atlassian]
 stubs:
   gh:
     # check-public-references reads the viewer and the target's visibility.
