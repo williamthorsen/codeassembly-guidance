@@ -2,6 +2,9 @@
 name: create-jira-ticket
 description: Create a Jira work item using the delegate interface from create-ticket
 user-invocable: false
+delegate:
+  slot: ticket-creation
+  platform: jira
 ---
 
 # Create Jira ticket

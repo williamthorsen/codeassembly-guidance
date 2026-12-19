@@ -2,6 +2,9 @@
 name: create-gh-ticket
 description: Create a GitHub issue using the delegate interface from create-ticket
 user-invocable: false
+delegate:
+  slot: ticket-creation
+  platform: github
 ---
 
 # Create GitHub ticket

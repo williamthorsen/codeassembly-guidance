@@ -4,6 +4,7 @@ description: Create a ticket on the appropriate platform from conversation conte
 user-invocable: true
 dependencies:
   skills:
+    - create-gh-ticket
     - testing-conventions
 ---
 
@@ -82,32 +83,27 @@ For a [target repository](#another-repository), the scope is a key of the `scope
 
 ### 3. Resolve platform
 
-For a [target repository](#another-repository), the platform is GitHub: Skip the resolution below, and invoke its delegate.
+For a [target repository](#another-repository), the platform is `github`: Skip the resolution below, and invoke its delegate.
 
 Determine where to create the remote ticket:
 
 1. **Preferences**: Check `.agents/preferences.yaml` → `integrations`:
 
-- If exactly one integration is enabled → use it
+- If exactly one integration is enabled → its key, such as `jira`
 - If multiple enabled → ask
 
 2. **Git remote**: If the preferences do not explicitly enable any integration:
 
-- `git remote get-url origin` pointing to `github.com` → GitHub
+- `git remote get-url origin` pointing to `github.com` → `github`
 - Other hosts → ask
 
 3. **Ask**: If platform cannot be determined
 
-When the platform resolves to Linear, by the single enabled integration or by the user's answer, stop and report that this skill cannot create a Linear issue. Do not fall back to another platform.
+Once the platform resolves, invoke the delegate that its line below names, and follow the line when it says to stop. Do not fall back to another platform.
 
-Once the platform resolves, invoke its delegate:
+<!-- delegate-slot: ticket-creation [github, jira, linear] -->
 
-| Platform | Delegate                    |
-| -------- | --------------------------- |
-| GitHub   | {skill:create-gh-ticket}    |
-| Jira     | {skill?:create-jira-ticket} |
-
-Invoke it once. Each later step performs one of its parts, per the [delegate interface](#delegate-interface), without invoking it again. Read its constraints now, for steps 4 and 5. When the delegate is not deployed, take the [no-remote fallback](#fallback-no-remote-platform), naming the absent delegate in the warning.
+Invoke it once. Each later step performs one of its parts, per the [delegate interface](#delegate-interface), without invoking it again. Read its constraints now, for steps 4 and 5.
 
 ### 4. Decide relationships
 

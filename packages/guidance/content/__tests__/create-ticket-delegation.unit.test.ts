@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CONTENT_ROOT } from '../test-utils/content-root.ts';
 import { readContentFile } from '../test-utils/read-content-file.ts';
+import { splitFrontmatter } from '../test-utils/split-frontmatter.ts';
 
 // `create-ticket` makes every decision and its platform delegates make every platform call, so that a platform is
 // added as a delegate rather than as another path through each step.
@@ -13,7 +14,11 @@ import { readContentFile } from '../test-utils/read-content-file.ts';
 /** Text that only a platform call or a platform rule contains. */
 const PLATFORM_TEXT: ReadonlyArray<string> = ['gh issue', 'acli', 'manage-jira-ticket', 'integrations.jira', 'level-0'];
 
-const DELEGATES: ReadonlyArray<string> = ['create-gh-ticket', 'create-jira-ticket'];
+/** Each delegate with the platform that it declares for the `ticket-creation` slot. */
+const DELEGATES: ReadonlyArray<[string, string]> = [
+  ['create-gh-ticket', 'github'],
+  ['create-jira-ticket', 'jira'],
+];
 
 const INTERFACE = 'skills/_partials/ticket-delegate-interface.md';
 
@@ -26,14 +31,30 @@ describe('create-ticket delegation', () => {
     expect(found, message).toEqual([]);
   });
 
-  it.each(['create-ticket', ...DELEGATES])('inlines the delegate interface in %s', async (skill) => {
-    const partial = (await readFile(path.join(CONTENT_ROOT, INTERFACE), 'utf8')).trim();
-    const content = await readContentFile(`skills/${skill}/SKILL.md`);
+  it('names its delegates only through the delegate slot', async () => {
+    const { body } = splitFrontmatter(await readContentFile('skills/create-ticket/SKILL.md'));
 
-    expect(content).toContain(partial);
+    expect(body).toContain('<!-- delegate-slot: ticket-creation [');
+    expect(body).not.toMatch(/create-[a-z]+-ticket/);
   });
 
-  it('pulls the GitHub delegate into the closure and leaves the Jira delegate optional', async () => {
+  it.each(DELEGATES)('declares %s as the %s delegate of the ticket-creation slot', async (skill, platform) => {
+    const { lines } = splitFrontmatter(await readContentFile(`skills/${skill}/SKILL.md`));
+
+    expect(lines).toEqual(expect.arrayContaining(['delegate:', '  slot: ticket-creation', `  platform: ${platform}`]));
+  });
+
+  it.each(['create-ticket', ...DELEGATES.map(([skill]) => skill)])(
+    'inlines the delegate interface in %s',
+    async (skill) => {
+      const partial = (await readFile(path.join(CONTENT_ROOT, INTERFACE), 'utf8')).trim();
+      const content = await readContentFile(`skills/${skill}/SKILL.md`);
+
+      expect(content).toContain(partial);
+    },
+  );
+
+  it('pulls the GitHub delegate into the closure and leaves the Jira delegate to its collection', async () => {
     const closure = await resolveClosure(CONTENT_ROOT, { skill: ['create-ticket'] });
 
     expect(closure.skill).toContain('create-gh-ticket');
