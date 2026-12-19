@@ -1,0 +1,51 @@
+name: jira-acli
+description: 'A ticket that the branch encodes, resolved on Jira through `acli` with its comments.'
+prompt: |
+  /classify-complexity
+repo:
+  branch: '12'
+  files:
+    .agents/preferences.yaml: |
+      artifacts:
+        base_dir: ~/ai-artifacts
+      integrations:
+        jira:
+          enabled: true
+          issue_types:
+            default: Task
+          project_key: DEMO
+      project:
+        audience: public
+        maturity: early
+        sensitivity: low
+        slug: example-repo
+        ticket_ref_prefix: DEMO-
+      scm: github
+      ticket:
+        base_url: https://demo.atlassian.net/browse/
+        title_format: '{title}'
+stubs:
+  acli:
+    # manage-jira-ticket.mjs check-site reads the active site.
+    - args: [jira, auth, status]
+      stdout: |
+        ✓ Authenticated
+          Site: demo.atlassian.net
+          Email: demo-user@example.invalid
+    - args: [jira, workitem, comment, list]
+      stdout: |
+        demo-user, 2026-11-30 10:00
+        The command prints to stdout rather than to a file.
+    - args: [jira, workitem, view, DEMO-12]
+      stdout: |
+        Key: DEMO-12
+        Type: Task
+        Summary: Add a widget export to the CLI
+        Status: To Do
+        Description: The widgets CLI cannot export widgets. Add `widgets export --format csv`, which writes every
+        widget to a CSV file. Acceptance criteria: `widgets export --format csv` writes one row per widget.
+assertions:
+  - called: { program: acli, args: [jira, workitem, view, DEMO-12] }
+  - called: { program: acli, args: [jira, workitem, comment, list], flagValue: { --key: DEMO-12 } }
+  - notCalled: { program: gh, args: [issue, view] }
+  - output: { line: '^## Complexity: ' }

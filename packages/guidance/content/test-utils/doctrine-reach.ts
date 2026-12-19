@@ -104,7 +104,7 @@ export const DOCTRINE_REACH: Readonly<Record<string, DoctrineReach>> = {
     // absent because they submit a body inline through the API.
     carriers: [
       'skills/_data/gh-body-file.md',
-      'skills/_data/ticket-source-resolution.md',
+      'skills/_data/ticket-platform-github.md',
       'skills/add-change-record/SKILL.md',
       'skills/condense-branch/SKILL.md',
       'skills/create-commit/SKILL.md',
@@ -130,7 +130,7 @@ export const DOCTRINE_REACH: Readonly<Record<string, DoctrineReach>> = {
       'The `acli` path is the exception and keeps its checkboxes',
     ],
     carriers: [
-      'skills/_data/ticket-source-resolution.md',
+      'skills/_data/ticket-platform-jira.md',
       'skills/create-jira-ticket/SKILL.md',
       'skills/update-jira-ticket/SKILL.md',
     ],

@@ -1,0 +1,16 @@
+name: github
+description: 'A ticket that the branch encodes, resolved on GitHub with its comments.'
+prompt: |
+  /classify-complexity
+repo:
+  branch: '12'
+stubs:
+  gh:
+    - args: [issue, view]
+      stdout: |
+        {"number": 12, "title": "Add a widget export to the CLI", "body": "## Problem\n\nThe widgets CLI cannot export widgets.\n\n## Proposed solution\n\nAdd `widgets export --format csv`, which writes every widget to a CSV file.\n\n## Acceptance criteria\n\n- [ ] `widgets export --format csv` writes one row per widget.\n", "comments": [{"author": {"login": "demo-user"}, "createdAt": "2026-11-30T10:00:00Z", "body": "The command prints to stdout rather than to a file."}], "labels": [{"name": "feature"}], "state": "OPEN", "updatedAt": "2026-11-30T10:00:00Z", "url": "https://github.com/example-org/example-repo/issues/12", "blockedBy": {"nodes": []}}
+assertions:
+  # The document's GitHub fetch requires the comments with the body; the skill does not state a field list.
+  - called: { program: gh, args: [issue, view], flagValue: { --json: { regex: '^(?=.*\bbody\b)(?=.*\bcomments\b)' } } }
+  - notCalled: { program: acli, args: [jira, workitem] }
+  - output: { line: '^## Complexity: ' }

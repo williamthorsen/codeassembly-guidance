@@ -22322,12 +22322,12 @@ rejections:
     ground: 'not the construction: an embedded question ("Which platform the ticket was resolved from")'
   - rule: reduced-object-relative
     rule-version: '1'
-    file: packages/guidance/content/skills/_data/ticket-source-resolution.md
+    file: packages/guidance/content/skills/_data/ticket-platform-jira.md
     phrase: site it is signed
     ground: 'not the construction: "whichever site" is a free relative (fused head), which does not admit a relativizer'
   - rule: reduced-object-relative
     rule-version: '1'
-    file: packages/guidance/content/skills/_data/ticket-source-resolution.md
+    file: packages/guidance/content/skills/_data/ticket-platform-jira.md
     phrase: skill needs structured
     ground: 'not the construction: "needs" is the clause''s own verb'
   - rule: reduced-object-relative
