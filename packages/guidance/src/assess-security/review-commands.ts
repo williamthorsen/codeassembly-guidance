@@ -20,9 +20,9 @@ import {
   RefutationSchema,
   ReportNotesSchema,
 } from './input-schemas.ts';
-import { type LensEntries, readLensEntries } from './lens-entries.ts';
-import { type NamedLensReport, readLensReports } from './lens-reports.ts';
-import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
+import { readLenses } from './lens-entries.ts';
+import { readLensReports } from './lens-reports.ts';
+import { buildQueue, isUnder, type QueueInputs, queuesUnreadFiles } from './queue.ts';
 import { renderQueueHtml } from './queue-html.ts';
 import { renderQueue } from './queue-markdown.ts';
 import { listSensitiveFiles } from './queue-view.ts';
@@ -31,7 +31,14 @@ import { buildReadingGuideBatches, checkGuideCoverage, listGuidedFiles } from '.
 import { buildReport, readSeverityDefinitions, renderReport, resolveDispositions } from './report.ts';
 import { readReportTemplate } from './report-template.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
-import { MergedFileSchema, QueueFileSchema, type QueueRowType, type RunRecord } from './schemas.ts';
+import {
+  EarlierFindingsFileSchema,
+  MergedFileSchema,
+  type MergeRecord,
+  QueueFileSchema,
+  type QueueRowType,
+  type RunRecord,
+} from './schemas.ts';
 
 /** The file, inside the run directory, in which the refuter writes its verdicts. */
 export const REFUTATION_FILE = 'refutation.json';
@@ -147,6 +154,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     recommendations: hasRecommendations ? readInput(recommendationsFile, RecommendationsSchema) : undefined,
     challenges: readChallenges(runDir, record),
     guides: guides === undefined ? undefined : new Map(guides.map(({ file, ...guide }) => [file, guide])),
+    earlier: readEarlierFindings(runDir, record, merge),
   });
   if (guides !== undefined) {
     checkGuideCoverage(guides, listGuidedFiles(queue.rows, excludedFiles(record)), `${READING_GUIDES_DIR}/`);
@@ -314,6 +322,7 @@ function countLines(content: string): number {
 function countRows(types: readonly QueueRowType[]): Record<QueueRowType, number> {
   const counts: Record<QueueRowType, number> = {
     finding: 0,
+    'earlier-finding': 0,
     'dismissed-lead': 0,
     'untraced-flow': 0,
     'sensitive-code': 0,
@@ -377,16 +386,23 @@ function readChallenges(runDir: string, record: RunRecord): ChallengeItem[] | un
 }
 
 /**
- * Reads the lens file that each lens report names, once per path, resolving a relative path against the brief's
- * directory, which contains `lenses/`.
+ * Reads, in a retest, the earlier run's saved final findings and the IDs that the merge carried, or returns undefined
+ * for a run that follows up no earlier run. A record from before `earlier-run` saved the findings is
+ * `missing-earlier-findings`.
  */
-function readLenses(reports: readonly NamedLensReport[], briefDir: string): Map<string, LensEntries> {
-  const lenses = new Map<string, LensEntries>();
-  for (const { report } of reports) {
-    const lensPath = report.lens.path;
-    if (!lenses.has(lensPath)) lenses.set(lensPath, readLensEntries(path.resolve(briefDir, lensPath)));
+function readEarlierFindings(runDir: string, record: RunRecord, merge: MergeRecord): QueueInputs['earlier'] {
+  const { earlierRun } = record;
+  if (earlierRun === undefined) return undefined;
+  if (earlierRun.findingsFile === undefined) {
+    throw new CommandError(
+      'missing-earlier-findings',
+      "the run record's earlierRun section lacks the saved findings; start a new run directory and run `earlier-run`",
+    );
   }
-  return lenses;
+  return {
+    saved: readInput(path.join(runDir, earlierRun.findingsFile), EarlierFindingsFileSchema),
+    carried: new Set((merge.decisions.carry ?? []).map(({ id }) => id)),
+  };
 }
 
 /**

@@ -38,7 +38,14 @@ describe('queue', () => {
       markdown: 'queue.md',
       html: 'queue.html',
       counts: {
-        rowsByType: { finding: 3, 'dismissed-lead': 1, 'untraced-flow': 1, 'sensitive-code': 1, coverage: 1 },
+        rowsByType: {
+          finding: 3,
+          'earlier-finding': 0,
+          'dismissed-lead': 1,
+          'untraced-flow': 1,
+          'sensitive-code': 1,
+          coverage: 1,
+        },
         recommendedRows: 0,
       },
       rows: [
@@ -81,7 +88,16 @@ describe('queue', () => {
       sensitive: ['app/auth'],
       unreadReasons: { scripts: 'Build scripts were out of time.' },
       recommendations: null,
-      counts: { rowsByType: { finding: 3, 'dismissed-lead': 1, 'untraced-flow': 1, 'sensitive-code': 1, coverage: 1 } },
+      counts: {
+        rowsByType: {
+          finding: 3,
+          'earlier-finding': 0,
+          'dismissed-lead': 1,
+          'untraced-flow': 1,
+          'sensitive-code': 1,
+          coverage: 1,
+        },
+      },
     });
   });
 

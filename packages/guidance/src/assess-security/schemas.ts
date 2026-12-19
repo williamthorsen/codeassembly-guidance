@@ -12,7 +12,7 @@ import {
 } from './input-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 13;
+export const BRIEF_VERSION = 14;
 
 /** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */
 const BriefVersionSchema = z.union([
@@ -27,6 +27,7 @@ const BriefVersionSchema = z.union([
   z.literal(10),
   z.literal(11),
   z.literal(12),
+  z.literal(13),
   z.literal(BRIEF_VERSION),
 ]);
 
@@ -108,6 +109,11 @@ export const EarlierRunRecordSchema = z.strictObject({
   runDir: z.string().min(1),
   findings: z.array(RowIdSchema),
   lastNumber: CountSchema,
+  findingsFile: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("The saved copy of the earlier run's final findings; absent from a record of an earlier helper."),
 });
 
 /** The run record's coverage section: the last coverage computed over the lens reports. */
@@ -200,7 +206,14 @@ export const MergeRecordSchema = z.strictObject({
   decisions: MergeDecisionsSchema,
 });
 
-export const QUEUE_ROW_TYPES = ['finding', 'dismissed-lead', 'untraced-flow', 'sensitive-code', 'coverage'] as const;
+export const QUEUE_ROW_TYPES = [
+  'finding',
+  'earlier-finding',
+  'dismissed-lead',
+  'untraced-flow',
+  'sensitive-code',
+  'coverage',
+] as const;
 
 /** A severity on the brief's scale, with the condition on which it depends. */
 export const ScoredSeveritySchema = z.strictObject({
@@ -208,6 +221,27 @@ export const ScoredSeveritySchema = z.strictObject({
   impact: ScoreSchema,
   severity: z.enum(SEVERITIES),
   condition: z.string().min(1).nullable(),
+});
+
+/** One final finding of the run that a retest follows up, as `earlier-run` saves it. */
+export const EarlierFindingSchema = z.strictObject({
+  id: RowIdSchema,
+  label: z.string().min(1),
+  entry: z.string().min(1),
+  entryName: z.string().min(1),
+  ...ScoredSeveritySchema.shape,
+  file: z.string().min(1),
+  startLine: z.number().int().positive(),
+  endLine: z.number().int().positive().nullable(),
+  flaw: z.string().min(1),
+  fixes: z.array(z.string().min(1)).min(1),
+  references: z.array(z.string().min(1)),
+});
+
+/** The file that `earlier-run` writes, `earlier-findings.json` in the retest's run directory. */
+export const EarlierFindingsFileSchema = z.strictObject({
+  commit: z.string().min(1),
+  findings: z.array(EarlierFindingSchema),
 });
 
 const RecommendationSchema = QueueEntrySchema.omit({ row: true }).nullable();
@@ -244,6 +278,14 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
       .strictObject({ needed: z.boolean(), reasons: z.array(z.enum(RULING_REASONS)) })
       .optional()
       .describe('Whether the finding needs a ruling and why; absent from an earlier queue.'),
+  }),
+  z.strictObject({
+    type: z.literal('earlier-finding'),
+    id: RowIdSchema,
+    finding: EarlierFindingSchema,
+    earlierCommit: z.string().min(1),
+    inExport: z.boolean().describe("Whether the finding's file is among the files of the retest's export."),
+    recommendation: z.null().describe('Always null: the reviewer rules on each earlier finding.'),
   }),
   z.strictObject({
     type: z.literal('dismissed-lead'),
@@ -384,7 +426,11 @@ export const QueueRecordSchema = z.strictObject({
   sensitive: z.array(z.string().min(1)),
   unreadReasons: z.record(z.string().min(1), z.string().min(1)),
   recommendations: z.string().min(1).nullable(),
-  counts: z.strictObject({ rowsByType: z.record(z.enum(QUEUE_ROW_TYPES), CountSchema) }),
+  counts: z.strictObject({
+    rowsByType: z
+      .partialRecord(z.enum(QUEUE_ROW_TYPES), CountSchema)
+      .describe('The rows of each type; a record of an earlier helper lacks the types that it did not queue.'),
+  }),
 });
 
 /** A reviewer's disposition of one queue row, as `report` resolves and records it. */
@@ -457,6 +503,8 @@ export type ChallengeInputRecord = z.infer<typeof ChallengeInputRecordSchema>;
 export type CoverageExclusion = (typeof COVERAGE_EXCLUSIONS)[number];
 export type CoverageRecord = z.infer<typeof CoverageRecordSchema>;
 export type Disposition = (typeof DISPOSITIONS)[number];
+export type EarlierFinding = z.infer<typeof EarlierFindingSchema>;
+export type EarlierFindingsFile = z.infer<typeof EarlierFindingsFileSchema>;
 export type EarlierRunRecord = z.infer<typeof EarlierRunRecordSchema>;
 export type ExportRecord = z.infer<typeof ExportRecordSchema>;
 export type MergedFile = z.infer<typeof MergedFileSchema>;

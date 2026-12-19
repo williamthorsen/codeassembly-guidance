@@ -151,6 +151,46 @@ const QUESTION_CITING_BLOCKS: readonly ReportBlock[] = ['summary-of-findings', '
 
 const SEVERITY_RANK: Readonly<Record<Severity, number>> = { critical: 0, high: 1, medium: 2, low: 3 };
 
+/** Builds a report finding from a merged item, its disposition, its sources, and its lens entry. */
+export function buildFinding(
+  item: Extract<QueueRow, { type: 'finding' }>['item'],
+  severity: ScoredSeverity,
+  disposition: ResolvedDisposition,
+  reports: readonly NamedLensReport[],
+  lenses: ReadonlyMap<string, LensEntries>,
+  questionsOf: ReadonlyMap<string, string[]>,
+): ReportFinding {
+  const sources = item.sources.map((reference) => findSource(reference, reports));
+  const labelSource = sources.find(({ report }) => !isSupplementary(report)) ?? sources[0];
+  if (labelSource === undefined) throw new Error(`${item.id} has no source`);
+  const { entry } = labelSource.finding;
+  const lens = lenses.get(labelSource.report.lens.path);
+  if (lens === undefined) throw new Error(`the lens ${labelSource.report.lens.path} was not read`);
+  const lensEntry = lens.entries.get(entry);
+  if (lensEntry === undefined) {
+    throw new CommandError('invalid-input', `the lens ${labelSource.report.lens.path} has no entry ${entry}`);
+  }
+  return {
+    id: item.id,
+    label: labelSource.report.lens.label,
+    entry,
+    entryName: lensEntry.name,
+    severity: severity.severity,
+    likelihood: severity.likelihood,
+    impact: severity.impact,
+    condition: severity.condition,
+    file: item.file,
+    startLine: item.startLine,
+    endLine: item.endLine,
+    flaw: item.flaw,
+    disposition: disposition.disposition === 'changed' ? 'changed' : 'confirmed',
+    sources: sources.map(({ reference, finding }) => ({ reference, attackPath: finding.attackPath, fix: finding.fix })),
+    closedTraces: (item.closedFlows ?? []).map(({ outcome }) => outcome),
+    references: [...lens.sources, ...lensEntry.cwes],
+    questions: questionsOf.get(item.id) ?? [],
+  };
+}
+
 /**
  * Builds the report from the queue and its resolved dispositions and attestations, and checks the notes against it.
  * Each finding takes its lens label and entry from the source that gave the merged item its label, and its attack
@@ -302,46 +342,6 @@ export function resolveDispositions(queue: QueueFile, dispositions: Dispositions
 
 // region | Helpers
 
-/** Builds a report finding from a merged item, its disposition, its sources, and its lens entry. */
-function buildFinding(
-  item: Extract<QueueRow, { type: 'finding' }>['item'],
-  severity: ScoredSeverity,
-  disposition: ResolvedDisposition,
-  reports: readonly NamedLensReport[],
-  lenses: ReadonlyMap<string, LensEntries>,
-  questionsOf: ReadonlyMap<string, string[]>,
-): ReportFinding {
-  const sources = item.sources.map((reference) => findSource(reference, reports));
-  const labelSource = sources.find(({ report }) => !isSupplementary(report)) ?? sources[0];
-  if (labelSource === undefined) throw new Error(`${item.id} has no source`);
-  const { entry } = labelSource.finding;
-  const lens = lenses.get(labelSource.report.lens.path);
-  if (lens === undefined) throw new Error(`the lens ${labelSource.report.lens.path} was not read`);
-  const lensEntry = lens.entries.get(entry);
-  if (lensEntry === undefined) {
-    throw new CommandError('invalid-input', `the lens ${labelSource.report.lens.path} has no entry ${entry}`);
-  }
-  return {
-    id: item.id,
-    label: labelSource.report.lens.label,
-    entry,
-    entryName: lensEntry.name,
-    severity: severity.severity,
-    likelihood: severity.likelihood,
-    impact: severity.impact,
-    condition: severity.condition,
-    file: item.file,
-    startLine: item.startLine,
-    endLine: item.endLine,
-    flaw: item.flaw,
-    disposition: disposition.disposition === 'changed' ? 'changed' : 'confirmed',
-    sources: sources.map(({ reference, finding }) => ({ reference, attackPath: finding.attackPath, fix: finding.fix })),
-    closedTraces: (item.closedFlows ?? []).map(({ outcome }) => outcome),
-    references: [...lens.sources, ...lensEntry.cwes],
-    questions: questionsOf.get(item.id) ?? [],
-  };
-}
-
 /** Places each finding's ID in the cell of its likelihood and impact. */
 function buildMatrix(findings: readonly ReportFinding[]): Record<MatrixCell, string[]> {
   const matrix: Record<MatrixCell, string[]> = {
@@ -441,6 +441,10 @@ function describeRow(row: QueueRow): string {
   switch (row.type) {
     case 'finding':
       return `${row.item.label} at ${formatLocation(row.item.file, row.item.startLine, row.item.endLine)}`;
+    case 'earlier-finding': {
+      const { label, entry, entryName, file, startLine, endLine, severity } = row.finding;
+      return `${label} ${entry}: ${entryName} at ${formatLocation(file, startLine, endLine)}, earlier severity ${severity}`;
+    }
     case 'dismissed-lead':
       return `${row.tool} ${row.rule} at ${formatLocation(row.file, row.startLine)}`;
     case 'untraced-flow':

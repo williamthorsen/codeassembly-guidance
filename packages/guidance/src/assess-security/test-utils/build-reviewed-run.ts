@@ -8,6 +8,7 @@ import type { Purpose, ScanResult } from '../schemas.ts';
 import { buildContext } from './build-context.ts';
 import { buildClosure, buildFinding, buildLensReport, SUPPLEMENTARY_LENS } from './build-lens-report.ts';
 import { buildRun } from './build-run.ts';
+import { BRIEF_FILE } from './library-content.ts';
 
 /** The refutation of the three merged items that `buildReviewedRun` produces. */
 export const REFUTATION: Refutation = {
@@ -48,7 +49,8 @@ export const REFUTATION: Refutation = {
  * only), `M02` (`app/db.ts`, one severity), and `M03` (`app/server.ts`, joined, two severities), with one untraced
  * flow `U01`, a dismissed lead `semgrep-01`, an out-of-scope result `gitleaks-01`, `osv-scanner` not run, and
  * `scripts/build.ts` unread. With `closeFlow`, a closing report closes that flow instead, restating `top10/F01` and
- * leaving no untraced flow.
+ * leaving no untraced flow. With `earlier`, it records that run as the earlier run before the merge and passes each
+ * `carry` value to `merge --carry`.
  */
 export function buildReviewedRun(
   options: {
@@ -56,6 +58,7 @@ export function buildReviewedRun(
     readingDepth?: 'risk-based';
     refutation?: Refutation | null;
     closeFlow?: boolean;
+    earlier?: { runDir: string; carry: readonly string[] };
   } = {},
 ): string {
   const runDir = buildRun({
@@ -120,7 +123,13 @@ export function buildReviewedRun(
     const depth = ['--depth', options.readingDepth, '--reason', 'Out of time.', '--reviewer', 'Ada'];
     runCli(['reading-depth', '--run-dir', runDir, ...depth], context);
   }
-  runCli(['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01'], context);
+  if (options.earlier !== undefined) {
+    const earlierFlags = ['--earlier', options.earlier.runDir, '--brief', BRIEF_FILE];
+    const recorded = runCli(['earlier-run', '--run-dir', runDir, ...earlierFlags], context);
+    if (!recorded.ok) throw new Error(`earlier-run failed: ${recorded.message}`);
+  }
+  const carry = (options.earlier?.carry ?? []).flatMap((value) => ['--carry', value]);
+  runCli(['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01', ...carry], context);
   if (options.refutation !== null) {
     writeFileSync(path.join(runDir, 'refutation.json'), JSON.stringify(options.refutation ?? REFUTATION));
   }

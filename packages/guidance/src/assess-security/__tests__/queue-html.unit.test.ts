@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { renderQueueHtml } from '../queue-html.ts';
 import { type QueueFile, QueueFileSchema } from '../schemas.ts';
+import { addEarlierRow } from '../test-utils/add-earlier-row.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 
 /** A value that breaks out of its element or attribute unless the page escapes it. */
@@ -22,6 +23,7 @@ const ENUM_VALUES: ReadonlySet<string> = new Set([
   'disagree',
   'dismissed-lead',
   'disputed',
+  'earlier-finding',
   'finding',
   'full',
   'high',
@@ -40,7 +42,7 @@ const ENUM_VALUES: ReadonlySet<string> = new Set([
 
 describe('renderQueueHtml', () => {
   it('escapes every value taken from the queue', () => {
-    const probed = probeStrings(readQueue(buildCompleteQueueRun()));
+    const probed = probeStrings(addEarlierRow(readQueue(buildCompleteQueueRun())));
 
     const document = parsePage(renderQueueHtml(probed));
 
@@ -61,6 +63,23 @@ describe('renderQueueHtml', () => {
     expect(m02Tags).toEqual(['medium', 'challenged']);
     expect(cards[2]?.querySelector('.tag.severity-critical')?.textContent).toBe('critical');
     expect(document.querySelector('#C01')?.textContent).toContain('Relied on by M03, L1: The session lookup.');
+  });
+
+  it("puts a retest's earlier findings after the rulings, each with its earlier severity and what to reply", () => {
+    const document = parsePage(renderQueueHtml(addEarlierRow(readQueue(buildCompleteQueueRun()))));
+
+    const headings = Array.from(document.querySelectorAll('h2'), (heading) => heading.textContent);
+    expect(headings).toEqual([
+      'Findings that need a ruling (3)',
+      'Earlier findings to recheck (1)',
+      'Sensitive code to read (1)',
+      'Other rows',
+    ]);
+    const card = document.querySelector('section[aria-labelledby="earlier"] article#M09');
+    expect(card?.querySelector('h3')?.textContent).toBe('M09: OWASP Top 10:2025 A01: Broken Access Control');
+    expect(card?.querySelector('.tag.severity-high')?.textContent).toBe('high');
+    expect(card?.textContent).toContain('File in this export');
+    expect(document.querySelector('header')?.textContent).toContain('Each earlier finding to recheck takes its own');
   });
 
   it("states a sensitive file's findings and its lenses on separate lines, each lens by its label and batch", () => {
