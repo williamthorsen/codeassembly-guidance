@@ -4,10 +4,9 @@
  */
 import { buildSensitive, resolveAttestations, type ResolvedReview, type SensitiveReportRow } from './attestation.ts';
 import { CommandError } from './command-error.ts';
+import { resolveItemSources, resolveLensEntry } from './finding-evidence.ts';
 import {
   type Dispositions,
-  type LensFinding,
-  type LensReport,
   type QueueEntry,
   type ReportNotes,
   type Score,
@@ -160,21 +159,13 @@ export function buildFinding(
   lenses: ReadonlyMap<string, LensEntries>,
   questionsOf: ReadonlyMap<string, string[]>,
 ): ReportFinding {
-  const sources = item.sources.map((reference) => findSource(reference, reports));
-  const labelSource = sources.find(({ report }) => !isSupplementary(report)) ?? sources[0];
-  if (labelSource === undefined) throw new Error(`${item.id} has no source`);
-  const { entry } = labelSource.finding;
-  const lens = lenses.get(labelSource.report.lens.path);
-  if (lens === undefined) throw new Error(`the lens ${labelSource.report.lens.path} was not read`);
-  const lensEntry = lens.entries.get(entry);
-  if (lensEntry === undefined) {
-    throw new CommandError('invalid-input', `the lens ${labelSource.report.lens.path} has no entry ${entry}`);
-  }
+  const { sources, labelSource } = resolveItemSources(item.id, item.sources, reports);
+  const { entry, name, references } = resolveLensEntry(labelSource, lenses);
   return {
     id: item.id,
     label: labelSource.report.lens.label,
     entry,
-    entryName: lensEntry.name,
+    entryName: name,
     severity: severity.severity,
     likelihood: severity.likelihood,
     impact: severity.impact,
@@ -186,7 +177,7 @@ export function buildFinding(
     disposition: disposition.disposition === 'changed' ? 'changed' : 'confirmed',
     sources: sources.map(({ reference, finding }) => ({ reference, attackPath: finding.attackPath, fix: finding.fix })),
     closedTraces: (item.closedFlows ?? []).map(({ outcome }) => outcome),
-    references: [...lens.sources, ...lensEntry.cwes],
+    references,
     questions: questionsOf.get(item.id) ?? [],
   };
 }
@@ -456,22 +447,6 @@ function describeRow(row: QueueRow): string {
   }
 }
 
-/** Finds the lens finding that a `{report}/{id}` reference names. */
-function findSource(
-  reference: string,
-  reports: readonly NamedLensReport[],
-): { reference: string; report: LensReport; finding: LensFinding } {
-  const separator = reference.indexOf('/');
-  const name = reference.slice(0, separator);
-  const id = reference.slice(separator + 1);
-  const report = reports.find((candidate) => candidate.name === name)?.report;
-  const finding = report?.findings.find((candidate) => candidate.id === id);
-  if (report === undefined || finding === undefined) {
-    throw new CommandError('invalid-input', `no lens report contains the finding ${reference}`);
-  }
-  return { reference, report, finding };
-}
-
 /** Maps each finding ID to the IDs of the questions that list it, in question order. */
 function indexQuestions(questions: ReportNotes['questions']): Map<string, string[]> {
   const index = new Map<string, string[]>();
@@ -491,11 +466,6 @@ function isSameEntry(entry: QueueEntry, recommendation: Omit<QueueEntry, 'row'>)
     entry.impact === recommendation.impact &&
     (entry.condition ?? null) === (recommendation.condition ?? null)
   );
-}
-
-/** Returns whether a lens report is the supplementary lens's. */
-function isSupplementary(report: LensReport): boolean {
-  return report.lens.standard === 'Supplementary';
 }
 
 /** Lists each lens that the reports read, once per category limit, in the reports' order. */

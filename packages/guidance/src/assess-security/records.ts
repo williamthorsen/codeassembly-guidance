@@ -18,7 +18,7 @@ import {
   UNRESOLVED_STATUSES,
 } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
-import { readRunRecords, RECORDS_FILE, type RunIndex } from './records-file.ts';
+import { indexRun, readRunRecords, RECORDS_FILE, type RunIndex } from './records-file.ts';
 import type { RecordInput, StoredRecord, StoredRecordOf } from './records-schemas.ts';
 
 /** The file that a run holds while it appends, so that two appends never assign one record ID. */
@@ -27,34 +27,79 @@ export const RECORDS_LOCK_FILE = 'records.lock';
 /** The file in a predecessor's directory that names the one run that follows it. */
 export const SUCCESSOR_FILE = 'successor.json';
 
-/** The author of a seal record: the helper. */
-const HELPER = { kind: 'agent', name: 'assess-security' } as const;
+/** The author of every record that the helper writes itself: the run manifest, the observations, and the seal. */
+export const HELPER = { kind: 'agent', name: 'assess-security' } as const;
 
 /**
  * Validates `input` against the run's records and its chain, and appends it with its ID and time. A run record's
  * predecessor path is resolved and claimed before the append.
  */
 export function appendRecord(runDir: string, input: RecordInput, now: Date): StoredRecord {
+  if (input.type !== 'run') {
+    const [record] = appendRecords(runDir, [input], now);
+    if (record === undefined) throw new Error('appendRecords returned no record for one input');
+    return record;
+  }
   mkdirSync(runDir, { recursive: true });
   return withRunLock(runDir, () => {
     const records = existsSync(path.join(runDir, RECORDS_FILE)) ? readRunRecords(runDir) : [];
-    const id = `r-${records.length + 1}`;
-    const at = now.toISOString();
-    if (input.type === 'run') {
-      if (records.length > 0) throw new CommandError('invalid-input', 'the run already has its run record');
-      return appendRunRecord(runDir, input, { id, at });
-    }
-    if (records.length === 0) {
+    if (records.length > 0) throw new CommandError('invalid-input', 'the run already has its run record');
+    return appendRunRecord(runDir, input, { id: `r-${records.length + 1}`, at: now.toISOString() });
+  });
+}
+
+/**
+ * Validates each input against the run's records, its chain, and the inputs before it, and appends them all in one
+ * write, or none when any is refused.
+ */
+export function appendRecords(
+  runDir: string,
+  inputs: ReadonlyArray<Exclude<RecordInput, { type: 'run' }>>,
+  now: Date,
+): StoredRecord[] {
+  mkdirSync(runDir, { recursive: true });
+  return withRunLock(runDir, () => {
+    const file = path.join(runDir, RECORDS_FILE);
+    if (!existsSync(file) || readRunRecords(runDir).length === 0) {
       throw new CommandError('invalid-input', 'the first record of a run is its run record');
     }
     const chain = readChain(runDir);
-    const head = requireHead(chain);
+    let head = requireHead(chain);
     if (head.index.seal !== undefined) throw new CommandError('sealed-run', `${runDir} is sealed`);
-    checkRecord(input, head, foldChain(chain.slice(0, -1)));
-    const record: StoredRecord = { id, at, ...input };
-    writeLine(runDir, record);
-    return record;
+    const earlier = foldChain(chain.slice(0, -1));
+    const at = now.toISOString();
+    const appended: StoredRecord[] = [];
+    for (const input of inputs) {
+      checkRecord(input, head, earlier);
+      const record: StoredRecord = { id: `r-${head.records.length + 1}`, at, ...input };
+      const records = [...head.records, record];
+      head = { ...head, records, index: indexRun(records, file) };
+      appended.push(record);
+    }
+    const lines = appended.map((record) => `${JSON.stringify(record)}\n`).join('');
+    if (lines !== '') appendFileSync(file, lines, 'utf8');
+    return appended;
   });
+}
+
+/**
+ * Refuses a predecessor that a run in `runDir` cannot follow, without claiming it: the run itself, a directory without
+ * records, an unsealed run, or one that another existing run already follows. Returns its path and run ID.
+ */
+export function checkPredecessor(runDir: string, predecessorDir: string): { path: string; runId: string } {
+  if (path.resolve(predecessorDir) === path.resolve(runDir)) {
+    throw new CommandError('invalid-input', 'a run cannot follow itself');
+  }
+  const predecessorHead = requireHead(readChain(predecessorDir));
+  if (predecessorHead.index.seal === undefined) {
+    throw new CommandError('unsealed-predecessor', `the predecessor ${predecessorDir} is not sealed`);
+  }
+  const claimFile = path.join(predecessorDir, SUCCESSOR_FILE);
+  const claimant = existsSync(claimFile) ? readClaimantPath(claimFile) : undefined;
+  if (claimant !== undefined && existsSync(claimant) && path.resolve(claimant) !== path.resolve(runDir)) {
+    throw new CommandError('forked-chain', `${claimant} already follows ${predecessorDir}`, { successor: claimant });
+  }
+  return { path: predecessorDir, runId: predecessorHead.index.manifest.runId };
 }
 
 /**
@@ -132,14 +177,7 @@ function appendRunRecord(
     return record;
   }
   const predecessorDir = input.predecessor;
-  if (path.resolve(predecessorDir) === path.resolve(runDir)) {
-    throw new CommandError('invalid-input', 'a run cannot follow itself');
-  }
-  const predecessorHead = requireHead(readChain(predecessorDir));
-  if (predecessorHead.index.seal === undefined) {
-    throw new CommandError('unsealed-predecessor', `the predecessor ${predecessorDir} is not sealed`);
-  }
-  const predecessor = { path: predecessorDir, runId: predecessorHead.index.manifest.runId };
+  const predecessor = checkPredecessor(runDir, predecessorDir);
   claimSuccession(predecessorDir, { path: runDir, runId });
   const record: StoredRecord = { ...stored, ...input, runId, predecessor };
   try {

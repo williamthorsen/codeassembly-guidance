@@ -129,7 +129,10 @@ export function buildReviewedRun(
     if (!recorded.ok) throw new Error(`earlier-run failed: ${recorded.message}`);
   }
   const carry = (options.earlier?.carry ?? []).flatMap((value) => ['--carry', value]);
-  runCli(['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01', ...carry], context);
+  runCli(
+    ['merge', '--brief', BRIEF_FILE, '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01', ...carry],
+    context,
+  );
   if (options.refutation !== null) {
     writeFileSync(path.join(runDir, 'refutation.json'), JSON.stringify(options.refutation ?? REFUTATION));
   }
