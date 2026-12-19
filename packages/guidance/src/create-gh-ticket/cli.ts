@@ -37,9 +37,10 @@ one reference or several separated by commas, each an issue number, a '#'-prefix
 create and comment first check the text for references to repositories that GitHub does not report as public, as
 check-public-references does, and write nothing when a public target would receive one.
 
-create creates each label that the repository lacks, then runs 'gh issue create' once.
-  exit 0  {"ticketId", "number", "url", "labelsCreated": [<name>], "labelsSkipped": [{"label", "reason"}]}
-          labelsSkipped names a label that could not be created; the issue was created without it.
+create runs 'gh issue create' once, with every label given. It does not create a label: gh fails on a label that the
+repository lacks, and create then returns create-failed.
+  exit 0  {"ticketId", "number", "url", "labelsSkipped": []}
+          labelsSkipped is always empty, because gh applies every label or creates nothing.
   exit 1  {"refused": [<owner>/<name>]}: the check refused, with a line per reference on stderr; nothing was created.
           {"fallback": "target-unreadable" | "create-failed", "warning"}: nothing was created.
           {"number": null, "url": null, "rawOutput", ...}: gh did not print the issue's URL. The issue may exist, so

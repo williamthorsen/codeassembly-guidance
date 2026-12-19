@@ -22,7 +22,7 @@ describe(createIssue, () => {
 
     expect(outcome).toEqual({
       exitCode: 0,
-      output: { labelsCreated: [], labelsSkipped: [], number: 12, ticketId: '12', url: ISSUE_URL },
+      output: { labelsSkipped: [], number: 12, ticketId: '12', url: ISSUE_URL },
       stderr: '',
     });
     expect(listWrites(calls)).toEqual([
@@ -30,10 +30,8 @@ describe(createIssue, () => {
     ]);
   });
 
-  it('passes each label once and the target repository to gh', async () => {
-    const { calls, deps } = makeFakeGh(
-      (args) => answerCreate(args) ?? (args[1] === 'list' ? { stdout: 'feature\nScope:CLI\n' } : undefined),
-    );
+  it('passes each label once and the target repository to gh, without any other call', async () => {
+    const { calls, deps } = makeFakeGh(answerCreate);
 
     await createIssue({ ...REQUEST, labels: ['feature', 'scope:cli', 'feature'], repo: 'acme/docs' }, deps);
 
@@ -42,45 +40,17 @@ describe(createIssue, () => {
         .concat(['--label', 'feature', '--label', 'scope:cli'])
         .concat(['--repo', 'acme/docs']),
     ]);
-    expect(calls.find((args) => args[0] === 'label')).toEqual(expect.arrayContaining(['--repo', 'acme/docs']));
   });
 
-  it('creates a label that the repository lacks before it creates the issue', async () => {
-    const { calls, deps } = makeFakeGh(
-      (args) => answerCreate(args) ?? (args[1] === 'list' ? { stdout: 'feature\n' } : undefined),
-    );
-
-    const outcome = await createIssue({ ...REQUEST, labels: ['feature', 'triage'] }, deps);
-
-    expect(outcome.output).toMatchObject({ labelsCreated: ['triage'], labelsSkipped: [] });
-    expect(listWrites(calls).map((args) => args.slice(0, 3))).toEqual([
-      ['label', 'create', 'triage'],
-      ['issue', 'create', '--title'],
-    ]);
-  });
-
-  it('creates the issue without a label that it could not create, and reports the label skipped', async () => {
-    const { calls, deps } = makeFakeGh(
-      (args) =>
-        answerCreate(args) ?? (args[1] === 'create' ? { exitCode: 1, stderr: 'HTTP 403: forbidden\n' } : undefined),
+  it('returns a fallback without creating the label when the repository lacks one', async () => {
+    const { calls, deps } = makeFakeGh((args) =>
+      args[0] === 'issue' ? { exitCode: 1, stderr: "could not add label: 'triage' not found\n" } : undefined,
     );
 
     const outcome = await createIssue({ ...REQUEST, labels: ['triage'] }, deps);
 
-    expect(outcome.exitCode).toBe(0);
-    expect(outcome.output).toMatchObject({ labelsSkipped: [{ label: 'triage', reason: 'HTTP 403: forbidden' }] });
-    expect(calls.find((args) => args[0] === 'issue')).not.toContain('--label');
-  });
-
-  it('applies every label as given when the labels cannot be listed', async () => {
-    const { calls, deps } = makeFakeGh(
-      (args) => answerCreate(args) ?? (args[0] === 'label' ? { exitCode: 1 } : undefined),
-    );
-
-    await createIssue({ ...REQUEST, labels: ['triage'] }, deps);
-
-    expect(listWrites(calls).map((args) => args.slice(0, 2))).toEqual([['issue', 'create']]);
-    expect(calls.find((args) => args[0] === 'issue')).toEqual(expect.arrayContaining(['--label', 'triage']));
+    expect(outcome).toMatchObject({ exitCode: 1, output: { fallback: 'create-failed' } });
+    expect(calls.some((args) => args[0] === 'label')).toBe(false);
   });
 
   it.each([
@@ -143,9 +113,9 @@ function answerCreate(args: readonly string[]): { stdout: string } | undefined {
   return args[0] === 'issue' ? { stdout: `${ISSUE_URL}\n` } : undefined;
 }
 
-/** Returns the calls that write to GitHub: every call but the check's lookups and the label listing. */
+/** Returns the calls that write to GitHub: every call but the check's lookups. */
 function listWrites(calls: readonly string[][]): string[][] {
-  return calls.filter((args) => args[0] !== 'api' && args[1] !== 'list');
+  return calls.filter((args) => args[0] !== 'api');
 }
 
 // endregion | Helpers
