@@ -3,8 +3,8 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { appendRecords } from '../records.ts';
 import { buildClassTable, buildQueueView, formatTally, listFindingFields, listFollowUpFields } from '../queue-view.ts';
+import { appendRecords } from '../records.ts';
 import { QueueFileSchema } from '../schemas.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 import { buildQueuedRetest, requeue } from '../test-utils/build-match-retest.ts';
