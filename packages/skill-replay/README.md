@@ -19,7 +19,19 @@ A run costs model usage and gives a different answer from trial to trial, so `nm
 
 The report goes to stdout, as text or with `--json`; progress goes to stderr. Each trial's raw output, such as the harness's event stream, the call log, and every command that the trial shell received, is in the `--output` directory, under `trials/<scenario>/<trial>/`.
 
+## Scoping a run
+
+Every trial runs a real agent, and its cost counts against whatever account the harness's login uses. Run the smallest set that answers the question about the change:
+
+1. Check what costs nothing first: the deployed skill's rendered text, and the package's tests. Do not replay what they already assert.
+2. Run only the scenarios whose path the change can affect, each named with `--scenario`, and pass `--trials 1` while iterating.
+3. Run every scenario at its full trial count only when the change can affect every path, such as a rewrite of the steps that all scenarios share.
+
+State the scenarios, the trial count, and the expected cost when asking for a run.
+
 ## Recording and comparing a baseline
+
+A full run of a set, as below, is the comparison for a change that can affect every scenario. A scoped run compares the same way: `compare` reports a fall only for a scenario in both reports, and lists each scenario that the branch's report lacks as `only in` the baseline's ref.
 
 ```bash
 # Record the baseline on main.
