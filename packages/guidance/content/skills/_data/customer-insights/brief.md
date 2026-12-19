@@ -29,7 +29,7 @@ Every figure in an answer and every metric in a finding states which one it coun
 | `decisions`          | The decisions that the research informs                                        |
 | `business-model`     | The account types, the plans, and whether billing is per seat                  |
 | `window`             | The time window that the research covers                                       |
-| `sources`            | Each source, its kind, and how it is accessed                                  |
+| `sources`            | Each source, its kind (file or relay), and how it is accessed                  |
 | `terms-and-consent`  | The terms and the consent that govern the data, such as a provider's agreement |
 | `protected-fields`   | The fields that must not appear in any answer or output, such as an email      |
 | `metric-definitions` | The definitions already in use, such as what counts as an active account       |
@@ -54,6 +54,12 @@ The library provides five lenses:
 ## Source kinds
 
 A source is any system that records evidence about the customers. Each kind states how the run gets the evidence and how it checks what it reads. A new kind adds a subsection here and does not change the stages.
+
+The kind follows from how the run can access the source, not from what the source is: A production database is a file source when its dump is on the machine that runs the skill, and a relay source when only the developer can query it. Take the kind from the ticket, and ask the developer when the ticket does not state how the source is accessed; never assume it.
+
+### File
+
+A file source is one that the run can read itself, such as a database dump or an export on the machine. This version of the procedure does not read a file source: The run records it in its inputs with its path, does not write a question plan for it, and lists it in the report's limitations as set aside.
 
 ### Relay
 

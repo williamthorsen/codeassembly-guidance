@@ -62,7 +62,36 @@ export function makeRunDir(): string {
   const runDir = path.join(makeScratchDir('customer-insights-'), 'run');
   mkdirSync(path.join(runDir, 'lenses'), { recursive: true });
   writeJsonFile(path.join(runDir, 'run.json'), { briefVersion: 1, createdAt: '2026-12-18T00:00:00.000Z', stages: {} });
+  writeInputs(runDir);
   return runDir;
+}
+
+/** Writes an `inputs.md` that settles every context item and lists the relay source `billing` and any extra sources. */
+export function writeInputs(runDir: string, extraSources: readonly string[] = []): void {
+  writeFileSync(
+    path.join(runDir, 'inputs.md'),
+    [
+      '# Inputs',
+      '',
+      '```yaml',
+      'ticket: "#1"',
+      'lenses: [lenses/retention-and-churn.md]',
+      'sampleThreshold: 30',
+      'sources:',
+      '  - { id: billing, kind: relay, name: Billing agent, access: The developer asks it in chat }',
+      ...extraSources.map((source) => `  - ${source}`),
+      'context:',
+      '  decisions: { value: Whether to push annual plans, source: ticket }',
+      '  business-model: { value: Monthly and annual plans, source: developer }',
+      '  window: { value: 2026-01-01 to 2026-06-30, source: ticket }',
+      '  sources: { value: The billing agent, source: ticket }',
+      '  terms-and-consent: { value: Aggregates only, source: developer }',
+      '  protected-fields: { value: Emails and names, source: developer }',
+      '  metric-definitions: { value: null, source: open-question, openQuestion: { source: billing, question: RC-1-01 } }',
+      '```',
+      '',
+    ].join('\n'),
+  );
 }
 
 /**

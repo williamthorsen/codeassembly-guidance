@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { isIngested } from './ingest.ts';
-import { getRoundDir, listRounds, listSources, readJsonFile, writeJsonFile } from './run-files.ts';
+import { getRoundDir, listRounds, listSources, readJsonFile, requireRelaySource, writeJsonFile } from './run-files.ts';
 import {
   type Answers,
   AnswersSchema,
@@ -40,6 +40,7 @@ export function checkAnswers(input: { runDir: string; source: string; round: num
   flags: Flag[];
   open: OpenFlag[];
 } {
+  requireRelaySource(input.runDir, input.source);
   const roundDir = getRoundDir(input.runDir, input.source, input.round);
   if (!isIngested(roundDir)) {
     throw new CommandError('not-ingested', `run ingest for ${input.source} round ${input.round} first`);

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ingestAnswers, isIngested } from '../ingest.ts';
 import { getRoundDir } from '../run-files.ts';
-import { buildAnswer, buildQuestion, makeRunDir, writeRound } from '../test-utils/run-fixture.ts';
+import { buildAnswer, buildQuestion, makeRunDir, writeInputs, writeRound } from '../test-utils/run-fixture.ts';
 
 const NOW = new Date('2026-12-18T12:00:00.000Z');
 
@@ -47,6 +47,18 @@ describe(ingestAnswers, () => {
       ingested: true,
       hits: [],
     });
+  });
+
+  it.each([
+    ['a file source', 'app-dump', 'not-relay-source'],
+    ['a source that the inputs do not list', 'support', 'unknown-source'],
+  ])('refuses %s', (_case, source, code) => {
+    const runDir = makeRunDir();
+    writeInputs(runDir, ['{ id: app-dump, kind: file, name: App database dump, access: ~/dumps/app.pgsql }']);
+
+    expect(() => ingestAnswers({ runDir, source, round: 1, acceptVisible: false, now: NOW })).toThrow(
+      expect.objectContaining({ code }),
+    );
   });
 
   it('refuses a round without saved answers', () => {

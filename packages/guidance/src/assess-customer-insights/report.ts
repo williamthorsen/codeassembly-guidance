@@ -189,7 +189,11 @@ function renderLimitations(data: ReportData): string {
   const questions = data.notes.openQuestions.map(
     (entry) => `${entry.question}${entry.findings.length === 0 ? '' : ` (affects ${entry.findings.join(', ')})`}`,
   );
+  const setAside = data.inputs.sources
+    .filter((source) => source.kind !== 'relay')
+    .map((source) => `${source.name} (${source.kind}, ${source.access}): this brief version does not read it.`);
   const sections = [
+    ['Sources set aside', setAside],
     ['Open answer flags', flags],
     ['Unsettled context', unsettled],
     ['Open questions', questions],

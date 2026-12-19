@@ -38,16 +38,16 @@ The helper's commands, flags, results, and file schemas are documented in the gu
 
 ### Stage 0: Reconcile the inputs
 
-`clock` the start. Read each item of the brief's required-context checklist from the ticket's body and comments, and the relay sources that the ticket names. Write `inputs.md` in the run directory:
+`clock` the start. Read each item of the brief's required-context checklist from the ticket's body and comments, and the sources that the ticket names, each with its kind per the brief's "Source kinds": `file` when the skill can read it on this machine, such as a database dump, and `relay` when only the developer can query it, such as a billing provider's agent. Never infer the kind from what the source is. Write `inputs.md` in the run directory:
 
-- A fenced `yaml` block with `ticket` (the ticket's reference), `lenses`, `sampleThreshold` (the brief's default unless the ticket or the developer sets one), `sources` (one entry per relay source: a kebab-case `id`, `kind: relay`, `name`, and `access`, how the developer queries it), and `context`, one entry per checklist item with its `value` and `source`, and `openQuestion` for an item that only a source can settle. Quote any value that YAML would read as a number or a date. [Resume](#resume) parses this block.
+- A fenced `yaml` block with `ticket` (the ticket's reference), `lenses`, `sampleThreshold` (the brief's default unless the ticket or the developer sets one), `sources` (one entry per source: a kebab-case `id`, `kind`, `name`, and `access`, the file's path for a file source or how the developer queries a relay source), and `context`, one entry per checklist item with its `value` and `source`, and `openQuestion` for an item that only a source can settle. Quote any value that YAML would read as a number or a date. [Resume](#resume) parses this block.
 - **Conflicts**: each item on which the developer's answer and the ticket disagree, with the side that won.
 
-Halt at a checkpoint: Show the items that the ticket settles, each with its value. Ask in one action-items block for each item that the ticket lacks, and only for those, naming the brief's default when the brief has one. When the developer cannot settle an item that a source can, record it with `source: open-question` and the source and the question ID that will ask it at stage 1. Write the answers into `inputs.md` with `source: developer`, then run `validate --kind inputs --file {run dir}/inputs.md`, and `clock` the end.
+Halt at a checkpoint: Show the items that the ticket settles, each with its value. Ask in one action-items block for each item that the ticket lacks, and only for those, including the kind of each source whose access the ticket does not state, naming the brief's default when the brief has one. When the developer cannot settle an item that a source can, record it with `source: open-question` and the source and the question ID that will ask it at stage 1. Write the answers into `inputs.md` with `source: developer`, then run `validate --kind inputs --file {run dir}/inputs.md`, and `clock` the end.
 
 ### Stage 1: Question plans
 
-`clock` the start. For each relay source, write `relay/{source}/round-01/plan.json`, per `schema --kind question-plan`. For each lens and each entry, compose the questions from its `**Ask a relay source:**` field and `inputs.md`:
+`clock` the start. For each relay source, and only for those, write `relay/{source}/round-01/plan.json`, per `schema --kind question-plan`. For each lens and each entry, compose the questions from its `**Ask a relay source:**` field and `inputs.md`:
 
 - Number the questions `{lens prefix}-1-{nn}`, such as `RC-1-03`.
 - Set each question's `window` from the `window` item, and state in its `text` the window, the aggregates that it asks for, the fields of `protected-fields` that the answer must not contain, and the request that the source state the definitions and the filters that it used.

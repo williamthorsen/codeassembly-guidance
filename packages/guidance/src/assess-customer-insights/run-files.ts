@@ -61,21 +61,37 @@ export function readInputs(runDir: string): Inputs {
   return parseInputsMarkdown(readFileSync(file, 'utf8'), file);
 }
 
-/** Parses the first fenced `yaml` block of an `inputs.md` text, and checks each open question against the sources. */
+/** Parses the first fenced `yaml` block of an `inputs.md` text, and checks that each open question names a relay source. */
 export function parseInputsMarkdown(content: string, file: string): Inputs {
   const block = /^```yaml\n([\s\S]*?)\n```$/m.exec(content)?.[1];
   if (block === undefined) throw new CommandError('invalid-input', `${file} does not contain a fenced yaml block`);
   const inputs = parseWith(InputsSchema, parseYaml(block), file);
-  const sourceIds = new Set(inputs.sources.map((source) => source.id));
   for (const [item, entry] of Object.entries(inputs.context)) {
-    if (entry.openQuestion !== null && !sourceIds.has(entry.openQuestion.source)) {
+    if (entry.openQuestion === null) continue;
+    const named = inputs.sources.find((source) => source.id === entry.openQuestion?.source);
+    if (named === undefined) {
       throw new CommandError(
         'invalid-input',
         `${file}: ${item} names the source "${entry.openQuestion.source}", which sources does not list`,
       );
     }
+    if (named.kind !== 'relay') {
+      throw new CommandError(
+        'invalid-input',
+        `${file}: ${item} names the ${named.kind} source "${named.id}"; only a relay source answers a question`,
+      );
+    }
   }
   return inputs;
+}
+
+/** Throws unless the run's inputs list the source as a relay source, the only kind that has rounds. */
+export function requireRelaySource(runDir: string, source: string): void {
+  const listed = readInputs(runDir).sources.find((entry) => entry.id === source);
+  if (listed === undefined) throw new CommandError('unknown-source', `inputs.md does not list the source "${source}"`);
+  if (listed.kind !== 'relay') {
+    throw new CommandError('not-relay-source', `"${source}" is a ${listed.kind} source, which does not have rounds`);
+  }
 }
 
 /** Reads the run record. */

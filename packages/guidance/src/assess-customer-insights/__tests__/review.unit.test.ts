@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -8,7 +8,14 @@ import { writeQueue } from '../queue.ts';
 import { renderReport } from '../report.ts';
 import { writeJsonFile } from '../run-files.ts';
 import type { Finding } from '../schemas.ts';
-import { buildAnswer, buildFinding, buildQuestion, makeRunDir, writeRound } from '../test-utils/run-fixture.ts';
+import {
+  buildAnswer,
+  buildFinding,
+  buildQuestion,
+  makeRunDir,
+  writeInputs,
+  writeRound,
+} from '../test-utils/run-fixture.ts';
 
 const BRIEF = path.join(import.meta.dirname, '../../../content/skills/_data/customer-insights/brief.md');
 const TEMPLATE = path.join(
@@ -130,6 +137,27 @@ describe(renderReport, () => {
     expect(report).toContain('**Customer**: the paying account.');
   });
 
+  it('lists a file source among the limitations as set aside', () => {
+    const runDir = makeReviewedRun();
+    writeInputs(runDir, ['{ id: app-dump, kind: file, name: App database dump, access: ~/dumps/app.pgsql }']);
+    writeJsonFile(path.join(runDir, 'dispositions.json'), {
+      reviewer: 'Reviewer',
+      dispositions: ['MP01', 'RC01'].map((finding) => ({
+        finding,
+        disposition: 'confirmed',
+        reason: 'Checked.',
+        asRecommended: true,
+      })),
+    });
+
+    const report = readFileSync(
+      renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW }).path,
+      'utf8',
+    );
+
+    expect(report).toContain('- App database dump (file, ~/dumps/app.pgsql): this brief version does not read it.');
+  });
+
   it('orders by priority, then by decision impact', () => {
     const runDir = makeReviewedRun([
       buildFinding({ id: 'RC01', strength: 'moderate', impact: { decision: 'D', level: 'high' } }),
@@ -164,28 +192,6 @@ function makeAnsweredRun(findings: Finding[]): string {
   const question = buildQuestion();
   writeRound({ runDir, questions: [question], answers: [buildAnswer(question)] });
   writeJsonFile(path.join(runDir, 'lenses', 'findings.json'), { lens: 'Retention and churn', findings });
-  writeFileSync(
-    path.join(runDir, 'inputs.md'),
-    [
-      '# Inputs',
-      '',
-      '```yaml',
-      'ticket: "#1"',
-      'lenses: [lenses/retention-and-churn.md]',
-      'sampleThreshold: 30',
-      'sources: [{ id: billing, kind: relay, name: Billing agent, access: The developer asks it in chat }]',
-      'context:',
-      '  decisions: { value: Whether to push annual plans, source: ticket }',
-      '  business-model: { value: Monthly and annual plans, source: developer }',
-      '  window: { value: 2026-01-01 to 2026-06-30, source: ticket }',
-      '  sources: { value: The billing agent, source: ticket }',
-      '  terms-and-consent: { value: Aggregates only, source: developer }',
-      '  protected-fields: { value: Emails and names, source: developer }',
-      '  metric-definitions: { value: null, source: open-question, openQuestion: { source: billing, question: RC-1-01 } }',
-      '```',
-      '',
-    ].join('\n'),
-  );
   return runDir;
 }
 

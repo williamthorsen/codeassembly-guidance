@@ -39,6 +39,9 @@ export const REFUTATION_TESTS = [
   'customers-and-users',
 ] as const;
 
+/** How the run reaches a source: it reads a file itself, or the developer relays its questions and answers. */
+export const SOURCE_KINDS = ['file', 'relay'] as const;
+
 export const STAGE_NUMBERS = ['0', '1', '2', '3', '4', '5', '6'] as const;
 
 export const STRENGTHS = ['strong', 'moderate', 'weak'] as const;
@@ -73,7 +76,7 @@ export const InputsSchema = z.strictObject({
   ticket: TEXT,
   lenses: z.array(TEXT).min(1),
   sampleThreshold: z.int().positive(),
-  sources: z.array(z.strictObject({ id: SLUG, kind: z.literal('relay'), name: TEXT, access: TEXT })).min(1),
+  sources: z.array(z.strictObject({ id: SLUG, kind: z.enum(SOURCE_KINDS), name: TEXT, access: TEXT })).min(1),
   context: z.strictObject({
     decisions: ContextItemSchema,
     'business-model': ContextItemSchema,

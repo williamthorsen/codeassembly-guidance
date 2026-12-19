@@ -86,6 +86,20 @@ describe(runCli, () => {
     expect(result['message']).toContain('names the source "support"');
   });
 
+  it('refuses inputs whose open question names a file source', () => {
+    const root = makeScratchDir('customer-insights-cli-');
+    const text = buildInputs('app-dump').replace(
+      'sources: [{ id: billing, kind: relay, name: Billing agent, access: The developer asks it in chat }]',
+      'sources: [{ id: billing, kind: relay, name: Billing agent, access: The developer asks it in chat }, { id: app-dump, kind: file, name: App dump, access: ~/app.pgsql }]',
+    );
+    writeFileSync(path.join(root, 'inputs.md'), text);
+
+    const result = runCli(['validate', '--kind', 'inputs', '--file', 'inputs.md'], { root, now: () => NOW });
+
+    expect(result).toMatchObject({ ok: false, error: 'invalid-input' });
+    expect(result['message']).toContain('only a relay source answers a question');
+  });
+
   it('accepts inputs whose every item names its source', () => {
     const root = makeScratchDir('customer-insights-cli-');
     writeFileSync(path.join(root, 'inputs.md'), buildInputs('billing'));

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { findClasses, PERSONAL_DATA_CLASSES, type PersonalDataClass } from '../assess-security/personal-data.ts';
-import { getRoundDir, writeJsonFile } from './run-files.ts';
+import { getRoundDir, requireRelaySource, writeJsonFile } from './run-files.ts';
 
 /** The result of a scan, which `ingest.json` records. Hits name a line and a class, never a value. */
 export interface IngestRecord {
@@ -25,6 +25,7 @@ export function ingestAnswers(input: {
   acceptVisible: boolean;
   now: Date;
 }): IngestRecord {
+  requireRelaySource(input.runDir, input.source);
   const roundDir = getRoundDir(input.runDir, input.source, input.round);
   const answersPath = path.join(roundDir, 'answers.md');
   if (!existsSync(answersPath)) throw new CommandError('missing-answers', `${answersPath} does not exist`);
