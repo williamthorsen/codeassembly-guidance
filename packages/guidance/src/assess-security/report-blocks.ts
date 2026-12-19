@@ -420,7 +420,6 @@ function renderSeverityScale({ severityDefinitions }: BlockContext, condensed: b
 function renderSummaryOfFindings({ report }: BlockContext): string {
   const hasQuestions = report.findings.some(({ questions }) => questions.length > 0);
   const isRetest = report.resolved.length > 0 || report.findings.some(({ followUp }) => followUp !== null);
-  const questionCells = (questions: readonly string[]): string[] => (hasQuestions ? [questions.join(', ') || '—'] : []);
   return renderTableOrNone(
     [
       'Item',
@@ -439,7 +438,7 @@ function renderSummaryOfFindings({ report }: BlockContext): string {
           ? formatScoredSeverity(finding)
           : formatSeverityPair(finding.followUp.earlierSeverity, finding),
         formatLocation(finding.file, finding.startLine, finding.endLine),
-        ...questionCells(finding.questions),
+        ...(hasQuestions ? [finding.questions.join(', ') || '—'] : []),
       ]),
       ...report.resolved.map((finding) => [
         finding.id,
@@ -447,7 +446,7 @@ function renderSummaryOfFindings({ report }: BlockContext): string {
         formatResolvedStatus(finding),
         formatSeverityPair(finding.earlierSeverity, null),
         formatLocation(finding.origin.file, finding.origin.startLine, finding.origin.endLine),
-        ...questionCells([]),
+        ...(hasQuestions ? ['—'] : []),
       ]),
     ],
   );
