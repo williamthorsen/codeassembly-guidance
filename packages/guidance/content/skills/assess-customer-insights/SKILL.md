@@ -1,0 +1,127 @@
+---
+name: assess-customer-insights
+description: Study a product's customers through every stage of the customer-insights brief -- take the required context from a ticket and ask only for what it lacks, write question plans for each relay source, check the answers that the developer relays, read them through independent lenses, refute the findings, put every finding before the developer, and render the report. Use when asked for customer research, customer insights, or an analysis of churn, retention, activation, pricing, or segments from billing or product data.
+user-invocable: true
+supported-harnesses: [claude]
+dependencies:
+  skills:
+    - review-skill-run
+---
+
+# Assess customer insights
+
+Run the procedure in [the brief](../_data/customer-insights/brief.md) from stage 0 to stage 6. The brief states what each stage produces, the terms, the required-context checklist, and the scales; this skill states how you perform each stage. A bundled helper does every mechanical step and every check that a script can make, and you do the judgment: reading the context from the ticket, composing the questions, transcribing the answers, merging the findings, the recommendations, and the developer's dispositions. The {subagent:customer-insights-assessor} and {subagent:customer-insights-refuter} subagents read the evidence.
+
+The skill does not write anything remote other than a ticket about this skill's own text, which the closing review files only on approval, and it does not commit. A finding is not final before the developer disposes of it at stage 5.
+
+## Inputs
+
+- **The ticket**: the issue that states the research. Required: Without one in the invocation or encoded by the branch, ask for its reference, and do not start without it.
+- **Lenses**: lens files relative to the brief, by default the four that the brief lists.
+- **Run directory**: an unfinished run to resume, optional.
+
+Every helper command prints one JSON result. When a result has `ok: false`, stop and report its `error` and `message`. Invoke the helper as:
+
+```bash
+node {harness_home_dir}/skills/assess-customer-insights/assess-customer-insights.mjs {command} {flags}
+```
+
+The helper's commands, flags, results, and file schemas are documented in the guidance package's `docs/assess-customer-insights-helper.md`. Every stage opens with `clock --stage {n} --event start` and closes with `clock --stage {n} --event end`.
+
+## Process
+
+### Resolve the run
+
+1. **Ticket.** Resolve the ticket per [ticket source resolution](../_data/ticket-source-resolution.md), with its comments. Read `ticket_dir` from the manifest that `node {harness_home_dir}/skills/derive-session-context/derive-session-context.mjs` prints; when it is null, resolve the ticket directory per {skill:save-artifact}.
+2. **Resume.** When the invocation names a run directory, resume it, per [Resume](#resume). Otherwise run `locate-run --ticket-dir {ticket_dir}`: When `found` is true and `finished` is false, resume `runDir`; otherwise start a new run.
+3. **New run.** The run directory is `{ticket_dir}/customer-insights/{run id}/`, with the run ID `{timestamp}_{slug}`, the timestamp from `date -u +%Y%m%d-%H%M%SZ`, and the slug a kebab-cased summary of the ticket's title in at most four words. Create it with `init-run --run-dir {run dir} --brief {absolute path of the brief}`.
+
+### Stage 0: Reconcile the inputs
+
+`clock` the start. Read each item of the brief's required-context checklist from the ticket's body and comments, and the relay sources that the ticket names. Write `inputs.md` in the run directory:
+
+- A fenced `yaml` block with `ticket` (the ticket's reference), `lenses`, `sampleThreshold` (the brief's default unless the ticket or the developer sets one), `sources` (one entry per relay source: a kebab-case `id`, `kind: relay`, `name`, and `access`, how the developer queries it), and `context`, one entry per checklist item with its `value` and `source`, and `openQuestion` for an item that only a source can settle. Quote any value that YAML would read as a number or a date. [Resume](#resume) parses this block.
+- **Conflicts**: each item on which the developer's answer and the ticket disagree, with the side that won.
+
+Halt at a checkpoint: Show the items that the ticket settles, each with its value. Ask in one action-items block for each item that the ticket lacks, and only for those, naming the brief's default when the brief has one. When the developer cannot settle an item that a source can, record it with `source: open-question` and the source and the question ID that will ask it at stage 1. Write the answers into `inputs.md` with `source: developer`, then run `validate --kind inputs --file {run dir}/inputs.md`, and `clock` the end.
+
+### Stage 1: Question plans
+
+`clock` the start. For each relay source, write `relay/{source}/round-01/plan.json`, per `schema --kind question-plan`. For each lens and each entry, compose the questions from its `**Ask a relay source:**` field and `inputs.md`:
+
+- Number the questions `{lens prefix}-1-{nn}`, such as `RC-1-03`.
+- Set each question's `window` from the `window` item, and state in its `text` the window, the aggregates that it asks for, the fields of `protected-fields` that the answer must not contain, and the request that the source state the definitions and the filters that it used.
+- List the figures that it expects, each with the `counts` that the entry states unless the question asks for the other unit.
+- Add a question for each `open-question` item that names this source, with the question ID that `inputs.md` gives it.
+- Declare a `reconcile` relation for each total that the plan's other figures split, such as accounts per plan against all paying accounts, with a tolerance in the figures' units.
+
+Run `validate --kind question-plan` on each plan. Render `plan.md` beside it: the questions in order, each with its ID and text, written so that the developer can paste it into the source as it is. `clock` the end.
+
+### Stage 2: Collection
+
+`clock` the start once. For each round of each source:
+
+1. Give the developer the absolute path of `plan.md` and the absolute path of `answers.md` in the same round directory, ask the developer to save the source's answers there, and halt. When the developer pastes the answers into the chat instead, write them to `answers.md` yourself, and run the steps below on that file.
+2. Run `ingest --run-dir {run dir} --source {source} --round {n}`. When `ingested` is false, do not read `answers.md`: Name each hit by line and class, never by value, and offer in the action-items block to redact the file and run `ingest` again, which is recommended, or to accept the hits with `--accept-visible`. Never pass `--accept-visible` without the developer's word.
+3. Read `answers.md` and transcribe it into `answers.json`, per `schema --kind answers`, one entry per question of the plan. Quote the source's stated definitions and filters verbatim, and record its stated window and each figure's stated `counts`. Record `null` for each of them that the source did not state: Never infer one from the question, from another answer, or from what the source probably meant. Run `validate --kind answers`.
+4. Run `check-answers --run-dir {run dir} --source {source} --round {n}`. For each flag in its `flags`, write a follow-up question into `relay/{source}/round-{n+1}/plan.json`, numbered `{lens prefix}-{n+1}-{nn}`, with `follows` naming the flagged question, that asks the source for exactly what the flag names. Validate the plan and render its `plan.md`.
+5. Halt at the round's checkpoint: Show the flags and the open flags of earlier rounds, and offer another round with the follow-up plan, or proceeding to stage 3 with the open flags recorded. Recommend another round while a flag remains open on a figure that a decision depends on.
+
+`clock` the end when the developer proceeds. A follow-up plan of a round that the developer did not run stays in its directory without answers, and the report's question log shows its questions as not transcribed.
+
+### Stage 3: Lens passes
+
+`clock` the start. Dispatch one {subagent:customer-insights-assessor} per lens, all in one message, with this block and nothing else composed into it:
+
+```dispatch
+brief: {absolute path of the brief}
+run-dir: {run dir}
+lens: {absolute path of the lens file}
+inputs: {run dir}/inputs.md
+answers: {run dir}/relay/
+output: {run dir}/lenses/{lens slug}.json
+```
+
+`{lens slug}` is the lens file's basename without `.md`. Never pass one lens's findings, or anything learned from them, to another lens.
+
+**A reply that lacks its `Phase:` line is a subagent stopped by its turn limit.** Resume it once, asking only for its output; on Claude Code, send it a message with `SendMessage`, addressed by the agent ID that its dispatch returned. When it still does not return, dispatch it again once, and otherwise report the lens as not reported and continue without it.
+
+Run `merge --run-dir {run dir}`, adding `--join {ID},{ID}` for each group of findings that report one insight, which you decide by the claim and the metric. `clock` the end.
+
+### Stage 4: Refutation
+
+`clock` the start. Run `refuter-input --run-dir {run dir}`, then dispatch one {subagent:customer-insights-refuter} with this block and nothing else composed into it:
+
+```dispatch
+brief: {absolute path of the brief}
+run-dir: {run dir}
+input: {run dir}/refuter-input.json
+answers: {run dir}/relay/
+output: {run dir}/refutation.json
+```
+
+Handle a reply without its `Phase:` line as at stage 3; when it still does not return, report it and halt, because `queue` refuses a finding without a refutation. `clock` the end.
+
+### Stage 5: Human review
+
+`clock` the start. Write `recommendations.json`, per `schema --kind recommendations`, with a recommended disposition and its reason for each finding. Weigh the refuter's verdict and evidence strength against the lens's: Recommend `changed` with the lower strength when a refutation test fails, and `rejected` when the claim does not survive it. Run `validate --kind recommendations`, then `queue --run-dir {run dir}`, give the developer the absolute path of `queue.md`, and halt.
+
+Take the developer's dispositions from the reply: "as recommended" accepts every recommendation that the reply does not override. Write `dispositions.json`, per `schema --kind dispositions`, with `reviewer` from `git config user.name` and `asRecommended` on each entry, run `validate --kind dispositions`, and `clock` the end.
+
+### Stage 6: Report
+
+`clock` the start, then:
+
+1. Write `report-notes.json`, per `schema --kind report-notes`: the executive summary in plain language, the recommendations, and one open question per `open-question` item that collection did not answer and per unknown on which a finding depends, each listing the findings that depend on it.
+2. Run `validate --kind report-notes`.
+3. Run `report --run-dir {run dir} --template {absolute path of report-templates/default.md beside the brief} --brief {absolute path of the brief}`.
+
+`clock` the end. Give the developer the run directory, the report's path, and one line of counts: findings confirmed or changed, findings rejected, and answer flags left open.
+
+Then run {skill:review-skill-run} with `--skill assess-customer-insights --exclude "the product's customer data: its figures, answers, and findings"`.
+
+## Resume
+
+Parse the YAML block of `inputs.md` and read `run.json`. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint. A stage 2 without one resumes, for each source, at its newest round: at step 1 when `answers.md` does not exist, at step 2 when `ingest.json` does not record `ingested: true`, at step 3 when `answers.json` does not exist, at step 4 when `flags.json` does not exist, and otherwise at step 5. A stage 3 runs each lens whose output does not exist, then `merge`. A stage 5 resumes at its first step whose output does not exist, among `recommendations.json`, `queue.md`, and `dispositions.json`.
+
+<!-- include: ../_partials/action-items.md / -->

@@ -28,6 +28,7 @@ const BLOCK_SCALAR_VALUE = /^[a-z][a-z0-9-]*: [|>][+-]?$/;
  * the drafter exactly as the block form does, so the closed set makes the check a guard rather than a formality.
  */
 const DECLARED_KEYS: ReadonlySet<string> = new Set([
+  'answers',
   'assignment',
   'batch',
   'brief',
@@ -41,6 +42,7 @@ const DECLARED_KEYS: ReadonlySet<string> = new Set([
   'id',
   'idea',
   'input',
+  'inputs',
   'inventory',
   'layer',
   'leads',
