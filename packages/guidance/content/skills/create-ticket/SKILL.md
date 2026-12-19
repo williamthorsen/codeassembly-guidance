@@ -13,14 +13,14 @@ Create a ticket on the appropriate platform. The remote platform (e.g., GitHub) 
 
 ## Arguments
 
-| Argument              | Effect                                                                                                                                                                                                                                                                             |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--parent <ref>`      | Make the new ticket a child of the referenced ticket. One reference; a ticket has one parent. On Jira, a child of a level-0 parent, such as a `Task`, is created as a subtask, at the issue type that `integrations.jira.subtask_issue_type` sets (`Subtask` by default).          |
-| `--blocked-by <refs>` | Mark the new ticket as blocked by the referenced tickets.                                                                                                                                                                                                                          |
-| `--blocking <refs>`   | Mark the new ticket as blocking the referenced tickets.                                                                                                                                                                                                                            |
-| `--label <labels>`    | Apply these labels with the ones that step 5 resolves. GitHub only.                                                                                                                                                                                                                |
-| `--repo <OWNER/REPO>` | File the ticket in this GitHub repository. See [Another repository](#another-repository).                                                                                                                                                                                          |
-| `--umbrella`          | Create the ticket as an umbrella, whose children do its work. On Jira, it takes the issue type that `integrations.jira.umbrella_issue_type` sets (`Epic` by default) in place of the work type's, so that Jira accepts it as its children's parent. On GitHub, it changes nothing. |
+| Argument              | Effect                                                                                                                                                                        |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--parent <ref>`      | Make the new ticket a child of the referenced ticket. One reference; a ticket has one parent. A platform's delegate states how a parent decides the child's issue type there. |
+| `--blocked-by <refs>` | Mark the new ticket as blocked by the referenced tickets.                                                                                                                     |
+| `--blocking <refs>`   | Mark the new ticket as blocking the referenced tickets.                                                                                                                       |
+| `--label <labels>`    | Apply these labels with the ones that step 5 resolves. A delegate that does not apply labels reports them skipped.                                                            |
+| `--repo <OWNER/REPO>` | File the ticket in this GitHub repository. See [Another repository](#another-repository).                                                                                     |
+| `--umbrella`          | Create the ticket as an umbrella, whose children do its work. A platform's delegate states what it changes there, such as the issue type.                                     |
 
 The three relationship arguments take ticket references in the project's own form (`#123`, `ABC-123`), comma-separated when more than one applies. Each is optional, and each overrides the inference in step 4 for its own relationship. `--label` takes label names, comma-separated, exactly as the repository spells them.
 
@@ -82,7 +82,7 @@ For a [target repository](#another-repository), the scope is a key of the `scope
 
 ### 3. Resolve platform
 
-For a [target repository](#another-repository), the platform is GitHub: Skip this step.
+For a [target repository](#another-repository), the platform is GitHub: Skip the resolution below, and invoke its delegate.
 
 Determine where to create the remote ticket:
 
@@ -100,6 +100,15 @@ Determine where to create the remote ticket:
 
 When the platform resolves to Linear, by the single enabled integration or by the user's answer, stop and report that this skill cannot create a Linear issue. Do not fall back to another platform.
 
+Once the platform resolves, invoke its delegate:
+
+| Platform | Delegate                    |
+| -------- | --------------------------- |
+| GitHub   | {skill:create-gh-ticket}    |
+| Jira     | {skill?:create-jira-ticket} |
+
+Invoke it once. Each later step performs one of its parts, per the [delegate interface](#delegate-interface), without invoking it again. Read its constraints now, for steps 4 and 5. When the delegate is not deployed, take the [no-remote fallback](#fallback-no-remote-platform), naming the absent delegate in the warning.
+
 ### 4. Decide relationships
 
 Three relationships are available, each stated from the new ticket's side:
@@ -112,19 +121,17 @@ Decide which apply from the reason this ticket is being created, narrowed by `br
 
 For a [target repository](#another-repository), do not infer any relationship from `branch_ticket_id`, which identifies a ticket in the session's repository; apply only those that the arguments state. A reference resolves in the target, so pass a ticket in any other repository as its URL.
 
-On Jira, an `--umbrella` ticket does not take a parent that this step infers: An umbrella is an epic by default, and Jira rejects a level-0 work item or another epic as an epic's parent, which would fail the creation itself. Report the inferred parent skipped in the completion output. A parent given through `--parent` is passed through, because the caller may name a higher-level item, such as an initiative.
-
-On Jira, a parent decides the child's issue type, because Jira places a child exactly one level below its parent: Under a level-0 parent, such as a `Task`, the child is created as a subtask, at the type that `integrations.jira.subtask_issue_type` sets (`Subtask` by default). This applies to an inferred parent and a passed one alike. A parent at a level that cannot take the child, such as a subtask, is skipped and reported, and the ticket is created without it. Step 6 states how each client applies this.
+Apply the delegate's constraints to the decision: Each rule that they state for a relationship changes the decision here, before the confirmation, and a skip that a rule names is reported in the completion output.
 
 **Most tickets have none, and for those, say nothing.** When nothing applies, continue to step 5 without asking.
 
-When one or more apply, state each relationship and its target in the project's own reference form and confirm before anything is created, so that a wrong target is visible while it is still free to correct. A relationship supplied through an argument is one that the caller has already confirmed: State it in the completion output and do not ask about it; the confirmation covers the inferred relationships alone. If the platform resolved in step 3 cannot express one of them, say so here rather than reporting it as a skip in step 7.
+When one or more apply, state each relationship and its target in the project's own reference form and confirm before anything is created, so that a wrong target is visible while it is still free to correct. A relationship supplied through an argument is one that the caller has already confirmed: State it in the completion output and do not ask about it; the confirmation covers the inferred relationships alone. If the delegate's constraints say that the platform cannot express one of them, say so here rather than reporting it as a skip in step 7.
 
 <!-- include: ../_partials/action-items.md / -->
 
-### 5. Resolve labels (GitHub only)
+### 5. Resolve labels
 
-If the platform resolved in step 3 is GitHub, resolve the labels from the scope and type decided in step 2:
+When the delegate's constraints say that the platform applies labels, resolve them from the scope and type decided in step 2:
 
 ```bash
 node {harness_home_dir}/scripts/describe-change.mjs resolve-labels --scope "{scope}" --type "{type}"
@@ -134,13 +141,11 @@ For a [target repository](#another-repository), add `--project-root "{projectRoo
 
 Read `labels` from the output, `{"labels":["feature","breaking","scope:agents"]}`; [`resolve-labels`](../_data/title-templates.md#resolve-labels) states what it contains. When the list is empty, the create call does not apply any labels. Relay any warning that the run writes to stderr.
 
-Append the labels given through `--label` to the returned list; they add to the resolved scope and type labels and never replace them. `gh issue create` fails on a label that the repository does not have, so the caller of `--label` checks that each label exists before invoking this skill. On the Jira path, `--label` is not applied: Report it skipped in the completion output.
-
-Render one `--label "{label_name}"` flag per label in the combined list, and write them into the create call in step 6 as literal text. Because a shell variable does not survive the Bash invocation that assigns it, a call that reads one from an earlier call does not apply any labels at all.
+When the platform does not apply labels, skip the command, and `labels` is an empty list. Either way, pass `labels` and the labels given through `--label`, as `caller_labels`, to the create part in step 6 as two lists: A delegate that cannot apply `caller_labels` reports them skipped.
 
 ### 6. Create remote ticket
 
-The title and the branch association are the same for both platforms; only creation itself differs. Render the title, follow the path resolved in step 3, then finish at [Persist the branch association](#persist-the-branch-association).
+The title and the branch association are the same on every platform; only creation itself differs. Render the title, create through the delegate, then finish at [Persist the branch association](#persist-the-branch-association).
 
 #### Render the ticket title
 
@@ -155,87 +160,19 @@ For a [target repository](#another-repository), add `--project-root "{projectRoo
 
 Use a JSON parser (python3 above; `jq -r '.ticket_title'` if `jq` is available) instead of `grep`/`cut` because rendered titles may contain backslash-escaped double quotes (`\"`), which a regex extractor would silently truncate.
 
-The pipeline prints the rendered title. Read it from the command's output and write it into the create call below as literal text, as the GitHub issue title or the Jira summary; it already includes any prefix (per the configured `ticket.title_format`) and the bare title text. Assigning the parse instead prints nothing, and a shell variable does not survive to the create call, so a call that reads `$ticket_title` submits an empty title. If the script is not found, fall back to the bare `{title}`.
+The pipeline prints the rendered title. Read it from the command's output and pass it to the create part below as `ticket_title`, as literal text; it already includes any prefix (per the configured `ticket.title_format`) and the bare title text. Assigning the parse instead prints nothing, and a shell variable does not survive to the create call, so a call that reads `$ticket_title` submits an empty title. If the script is not found, fall back to the bare `{title}`.
 
-#### GitHub path
+#### Create through the delegate
 
-Write the body to a scratch file per [gh body file](#gh-body-file), naming it `gh-body-issue-{timestamp}.md`, since the issue does not have a number until this step returns one; do not inline the body into the shell command. Include `--label` flags if labels were resolved in step 5:
+Perform the delegate's create part with `ticket_title`, the step-2 body, `labels` and `caller_labels` (step 5), the work type and `--umbrella`, the parent that step 4 decided, `target_repo` for a [target repository](#another-repository), and `ticket_ref_prefix` and `ticket_base_url` (step 1).
 
-```bash
-body_path="{absolute path from the write step}"
-node {harness_home_dir}/scripts/check-public-references.mjs --title "{ticket_title}" --body-file "$body_path" {repo_flag} >/dev/null || exit 1
-gh issue create --title "{ticket_title}" --body-file "$body_path" {label_flags} {repo_flag}
-```
-
-`{repo_flag}` is `--repo {target_repo}` for a [target repository](#another-repository), and empty otherwise; steps 7 and 9 pass it to `gh` the same way.
-
-`gh issue create` prints the issue URL. Read it from the command's output; the issue number is its final path segment. Never capture either into a shell variable.
-
-Construct the ticket ID from `ticket_ref_prefix` (step 1) and `number`:
-
-- If `ticket_ref_prefix` is `#`: `ticket_id` = `{number}`; the `#` is display-only and is added only when forming `ticket_ref` (step 8), e.g. `123` → `#123`
-- If `ticket_ref_prefix` is any other value (e.g., `ABC-`): `ticket_id` = `{ticket_ref_prefix}{number}` (e.g., `ABC-` + `123` → `ABC-123`)
-- If `ticket_ref_prefix` is empty: `ticket_id` = `{number}` (e.g., `123`)
-
-#### Jira path
-
-##### Resolve the target
-
-```bash
-node {harness_home_dir}/scripts/manage-jira-ticket.mjs resolve-target --work-type {type} {umbrella_flag}
-```
-
-`{type}` is the work type decided in step 2, and `{umbrella_flag}` is `--umbrella` when the caller passed it, and empty otherwise. The helper reads `integrations.jira` and `project.ticket_ref_prefix` from the repository's `.agents/preferences.yaml`, never from the global file, and prints `{"projectKey": "...", "issueType": "..."}`. Use both values as printed: Never infer a key from the repository name or from a ticket reference seen elsewhere in the session, and never choose an issue type from the ticket's content, because a project need not define `Story` or `Bug`.
-
-When the preferences do not name a project, the helper prints `{"fallback": "no-project-key", "warning": "..."}` instead. Take the [no-remote fallback](#fallback-no-remote-platform) with that warning.
-
-##### Create the work item
-
-Identify the client per {skill?:update-jira-ticket}, which ranks the three client shapes and states the description format that each one takes. If it identifies none, take the [no-remote fallback](#fallback-no-remote-platform), naming the absent client in the warning.
-
-<!-- include: ../_partials/jira-task-list-flattening.md / -->
-
-**A parent on a connected tool.** When step 4 decided a parent, read its `issuetype.hierarchyLevel` before creating, through the Jira read tool that [ticket source resolution](../_data/ticket-source-resolution.md#platform-specific-fetch) ranks for Jira, asked for the `issuetype` field. Pass it to `resolve-target` as `--parent-level {level}`, which then also prints `parentAllowed`, and create with the `issueType` that it prints. When it prints `parentAllowed: false`, or the read fails, report the parent skipped per step 7. When the type is a subtask, pass the parent in the creation call, because a subtask cannot exist without one; a tool that does not take a parent at creation cannot create the child, so report the parent skipped and create at the type that `resolve-target` prints without `--parent-level`.
-
-- **`contentFormat` tool** (e.g. `createJiraIssue`): `projectKey`, `issueTypeName`, `summary` (`ticket_title`), and the step-2 body as a top-level `description` with `contentFormat: "markdown"`. Take any further required argument from the tool's own schema, which a connected server may extend.
-- **HTML tool** (e.g. `create_jira_issue`): The same target and summary, with the body as `description_html`, rendered to the allowlist and passed through that skill's pre-flight checker before the call.
-- **`acli`**: Write the step-2 body as Markdown to a scratch file per [gh body file](#gh-body-file), naming it `jira-body-{timestamp}.md`, and run the helper once:
-
-  ```bash
-  node {harness_home_dir}/scripts/manage-jira-ticket.mjs create --summary "{ticket_title}" --body-file {absolute body path} --work-type {type} {parent_flag} {umbrella_flag}
-  ```
-
-  `{parent_flag}` is `--parent {parent}` when step 4 decided a parent, and empty otherwise; `{umbrella_flag}` is as for `resolve-target`. Pass the body path as the literal absolute path, unquoted, without a shell variable or a guard: The helper refuses a missing or empty file before it calls `acli`.
-
-  When `ticket.base_url` is set, in the repository's preferences or the global file, the helper first compares `acli`'s active site with the base URL's host, because `acli` creates on whichever site it is signed in to. It then converts the body to ADF, reads a parent's hierarchy level with `acli jira workitem view`, and runs `acli jira workitem create` exactly once. It prints `{"issueType": "Task", "key": "ABC-123", "rawOutput": "...", "parentSkipped": false, "activeSite": "..."}`, in which `issueType` is the type with which the work item was created and `activeSite` is null when `ticket.base_url` is unset. `parentSkipped: true` means that Jira rejected the parent reference, or that the parent's level could not be read or cannot take the work item, and the work item was created without it; report the parent skipped per step 7, with the reason that stderr states. Report a child created at the subtask type as a subtask.
-
-  On a non-zero exit, read what it printed:
-  - `{"fallback": "no-project-key"}`: As under [Resolve the target](#resolve-the-target), and `acli` was not called.
-  - `{"fallback": "wrong-site"}` or `{"fallback": "site-unreadable"}`: `acli` is signed in to another site, or its site could not be read, and nothing was created. Create through the next client that {skill?:update-jira-ticket} ranks, including a client that the machine adds. When none remains, take the [no-remote fallback](#fallback-no-remote-platform) with the helper's warning, which names both sites and the `acli jira auth switch` command. Never run that command, because the active site is shared by every session on the machine.
-  - `"key": null`: The create call ran, and stderr says why the key is missing. Read the key from `rawOutput` when it contains one, and otherwise check Jira for the work item. Never run `create` again: A second call creates a second work item.
-  - Nothing: An argument or the body file was rejected before any `acli` call, as stderr states. Fix it and run the helper again.
-
-##### Record the identifiers
-
-`ticket_id` is the returned key verbatim (e.g. `ABC-123`). The key already includes its project prefix, so the `ticket_ref_prefix` reconstruction performed by the GitHub path does not apply here.
-
-`url` is the URL returned by the client. If the client returns none, join `ticket_base_url` (step 1) to the key. If neither yields one, the work item still exists: Report it created by key without a URL, and skip the persist below.
-
-##### Record the repo
-
-Once a client has returned a key, whichever client created the work item, record the repository that the work item concerns, so that `thor-jira issue list` shows and filters it:
-
-```bash
-node {harness_home_dir}/scripts/manage-jira-ticket.mjs record-repo --key {ticket_id}
-```
-
-The helper names the repository after its `origin` remote, runs `thor-jira repo set` once, and prints JSON naming the repo that it recorded, the reason that it skipped the record (`skipped`), or the error from `thor-jira` (`error`, with a non-zero exit). Report the result in the completion output. Run it once and never again: Its result, a failure included, does not change the work item or stop the run. Skip it on the [no-remote fallback](#fallback-no-remote-platform) and whenever a key was not returned.
+Use the `ticket_id` and `url` that it returns in the steps below. When it returns `fallback`, take the [no-remote fallback](#fallback-no-remote-platform) with its warning. Keep its skipped labels, its skipped parent, and its `completion_lines` for the completion output.
 
 #### Persist the branch association
 
 For a [target repository](#another-repository), skip this section and report the skip, e.g. `Ticket {target_repo}#{number} filed in another repository; skipped branch-manifest association.` The `ticket_id` comparison below would match a target issue whose number equals the branch's ticket ID.
 
-Persist the new ticket's URL into the branch manifest so that later sessions reuse it (see [ticket source resolution](../_data/ticket-source-resolution.md#stored-ticket-url)), but only when the new ticket belongs to the current branch. Compare `branch_ticket_id` (step 1) against the `ticket_id` produced by the path above, and `branch_name` against `default_branch` (both step 1). The second comparison strips `default_branch`'s remote first, taking everything after its first `/`, since `default_branch` is remote-qualified (`origin/main`) whereas `branch_name` is bare (`main`). Comparing the two as written does not match on any branch and silently disables the guard.
+Persist the new ticket's URL into the branch manifest so that later sessions reuse it (see [ticket source resolution](../_data/ticket-source-resolution.md#stored-ticket-url)), but only when the new ticket belongs to the current branch. Compare `branch_ticket_id` (step 1) against the `ticket_id` that the create part returned, and `branch_name` against `default_branch` (both step 1). The second comparison strips `default_branch`'s remote first, taking everything after its first `/`, since `default_branch` is remote-qualified (`origin/main`) whereas `branch_name` is bare (`main`). Comparing the two as written does not match on any branch and silently disables the guard.
 
 - When the branch is not the default branch, and `branch_ticket_id` is either empty (the branch name does not encode a ticket) or equal to `ticket_id` (the branch is already linked to this ticket), persist:
 
@@ -249,7 +186,7 @@ Persist the new ticket's URL into the branch manifest so that later sessions reu
 
 The deriver refuses the write on the default branch regardless, per [Stored ticket URL](../_data/ticket-source-resolution.md#stored-ticket-url). Deciding it here produces the reported skip rather than a stderr diagnostic that never appears in the completion output.
 
-Compare `ticket_id` rather than a bare issue number. `branch_ticket_id` comes from the same deriver logic that the GitHub path's construction mirrors, so the two agree in form on every project: bare when `ticket_ref_prefix` is `#` or absent, prefixed when it is a project key. Comparing a bare number works only in the first case and silently skips every persist in the second.
+Compare `ticket_id` rather than a bare issue number. `branch_ticket_id` comes from the same deriver logic that a delegate's construction of `ticket_id` mirrors, so the two agree in form on every project: bare when `ticket_ref_prefix` is `#` or absent, prefixed when it is a project key. Comparing a bare number works only in the first case and silently skips every persist in the second.
 
 Skip this section entirely when step 6 did not resolve a URL; there is nothing to store.
 
@@ -259,51 +196,11 @@ Skip this step when step 4 decided none.
 
 When step 6 did not create a remote ticket (the [no-remote fallback](#fallback-no-remote-platform)), there is nothing to link. Skip every relationship that step 4 decided, each with that as its reason, and report them. Never drop a relationship confirmed by the user without a line in the completion output.
 
-Otherwise apply relationships after the ticket exists rather than as part of creating it. A reference rejected by the platform then fails only the link; the same reference passed to the creation call would fail the creation of the ticket. Jira's clients force an exception for the parent, and the Jira path below states what replaces the guarantee there.
+Otherwise apply relationships after the ticket exists rather than as part of creating it. A reference rejected by the platform then fails only the link; the same reference passed to the creation call would fail the creation of the ticket. A platform whose clients must set the parent at creation is the exception: Its create part sets the parent and returns `parent_applied`, and its delegate states what replaces the guarantee there.
 
-#### GitHub path
+#### Relate through the delegate
 
-One call applies every relationship decided:
-
-```bash
-gh issue edit {number} --parent "{parent}" --add-blocked-by "{blocked_by}" --add-blocking "{blocking}" {repo_flag}
-```
-
-Omit the flag for any relationship that step 4 did not decide. Each takes issue numbers or URLs, comma-separated for the two that accept several.
-
-These flags are native to `gh` 2.94 and later. They are not the REST dependencies endpoint, which takes an issue's database `id` rather than its number; using that endpoint is the mistake that this note exists to prevent.
-
-#### Jira path
-
-**Parent.** On a connected tool the parent is set here, after the work item exists, through the update tool's `fields`, which takes it as an object rather than a bare key: `"parent": { "key": "{parent}" }`. A reference rejected by Jira then fails only the relationship, as this step's general rule intends. Report the parent skipped when the update tool does not expose a parent field. A subtask is the exception: Its parent is set in the creation call, per step 6.
-
-`acli` is the exception, and the only one: `acli jira workitem edit` does not have a `--parent` flag, so the step-6 helper sets the parent in the creation call, after checking the reference. Report the parent skipped when the helper printed `parentSkipped: true`.
-
-**blocked-by and blocking.** Both are Jira links, and the client that creates them is ranked as step 6 ranks the creation clients: a connected issue-link tool when one is available, `acli` next, a reported skip only when neither is. The link client need not be the one that created the work item, because a link call does not include a description and the creation client's format contract does not apply to it.
-
-Through a connected tool, use the link type named `Blocks`, falling back to a type whose outward description reads `blocks` when the site does not define a type of that name; `getIssueLinkTypes` lists them. Place the blocker in `inwardIssue` and the blocked work item in `outwardIssue`, the mapping stated by the tool's own argument documentation and confirmed by a live call.
-
-The two clients take opposite argument orders for the same relationship: `acli --out` names the blocker, whereas a connected tool's `inwardIssue` does. A link type's inward and outward descriptions describe how Jira stores the link, and only `acli`'s argument names follow that orientation, so take each client's mapping from its own documentation and the descriptions only to select the type.
-
-After a create through `acli`, the work item is on the active site; link through `acli` without a further check. After a create through another client, first compare the active site with `ticket_base_url` (step 1) when it is set, and report each link skipped with the helper's stderr line when it exits non-zero:
-
-```bash
-node {harness_home_dir}/scripts/manage-jira-ticket.mjs check-site --target {ticket_base_url}
-```
-
-Then:
-
-```bash
-acli jira workitem link create --out "{blocked}" --in "{blocker}" --type Blocks --yes
-```
-
-`--in` names the blocker, although the confirmation that `acli` prints names the `--out` side as the blocker. The two relationships differ only in which side the new key occupies: blocked-by puts the referenced key in `--in`, and blocking puts the new key there.
-
-If the available clients do not offer a link surface, report each link as skipped, naming the client.
-
-#### Other platforms
-
-Use whatever the platform's own tooling offers for parent and blocking relationships.
+Perform the delegate's relate part with `ticket_id`, each relationship that step 4 decided, `target_repo`, and `ticket_base_url`. Leave the parent out when the create part returned `parent_applied`. Report what it applied and what it skipped.
 
 #### When a relationship cannot be established
 
@@ -352,27 +249,9 @@ If a plan exists in conversation context, save it as a ticket-scoped artifact in
 {YYYYMMDD-HHMMSSZ}_{slug}_plan.md
 ```
 
-Then attach it as a comment on the remote ticket, through the platform resolved in step 3.
+Then compose the comment in the plan comment format below, and attach it to the remote ticket through the delegate's comment part, with `ticket_id` and `target_repo`.
 
-**GitHub.** Write the comment body to a scratch file per [gh body file](#gh-body-file), naming it `gh-body-issue{number}-{timestamp}.md`; do not inline the comment into the shell command:
-
-```bash
-body_path="{absolute path from the write step}"
-node {harness_home_dir}/scripts/check-public-references.mjs --body-file "$body_path" {repo_flag} >/dev/null || exit 1
-gh issue comment {number} --body-file "$body_path" {repo_flag}
-```
-
-**Jira.** Comment through the client that created the work item, in the format assigned to that client by {skill?:update-jira-ticket}: a connected tool's own comment surface, or `acli` reading the comment as ADF from a scratch file. Flatten task lists for a connected tool as [Create the work item](#create-the-work-item) states.
-
-The scratch file follows [gh body file](#gh-body-file), whose rules are about the path rather than the platform: `acli` reads a file the same way `gh` does, and a path passed between Bash invocations resolves to nothing either way.
-
-```bash
-adf_path="{absolute path from the write step}"
-[ -s "$adf_path" ] || { echo "Comment file missing or empty: $adf_path" >&2; exit 1; }
-acli jira workitem comment create --key "{ticket_id}" --body-file "$adf_path"
-```
-
-**Neither.** When the client does not offer a comment surface, or the [no-remote fallback](#fallback-no-remote-platform) left nothing to comment on, the plan is saved locally alone. Report that in the completion output rather than passing over the attachment in silence.
+**Neither.** When the comment part returns the comment skipped, or the [no-remote fallback](#fallback-no-remote-platform) left nothing to comment on, the plan is saved locally alone. Report that in the completion output rather than passing over the attachment in silence.
 
 Plan comment format:
 
@@ -402,10 +281,8 @@ Plan saved: {plan artifact path}           <- only if plan existed
 Plan comment skipped: {reason}             <- only if a plan was saved but not attached
 Relationships: {list}                      <- only if any were created
 Relationships skipped: {list with reasons} <- only if any were skipped
-Labels skipped: {labels}                   <- only when `--label` was given on the Jira path
-Repo recorded: {repo}                      <- Jira path, when `record-repo` recorded the repo
-Repo record skipped: {reason}              <- Jira path, when `record-repo` skipped the record
-Repo record failed: {error}                <- Jira path, when `thor-jira` failed
+Labels skipped: {labels}                   <- only when the create part skipped any
+{completion_lines}                         <- the delegate's lines, verbatim and in order; nothing when empty
 Branch association skipped: {reason}       <- only when the step-6 guard skipped the persist
 Start in its worktree: {skill?:start-ticket} <- omitted for a ticket in another repository
 Target configuration missing: {files}      <- only when the target's default branch lacks a file in `missing`
@@ -417,4 +294,4 @@ Nothing else, with one exception. When all three conditions below hold, close th
 - The developer invoked this skill directly. When a step of another skill invoked it, that skill's report closes the turn.
 - Step 6 persisted the branch association, so the new ticket is the branch's own.
 
-<!-- include: ../_partials/gh-body-file.md / -->
+<!-- include: ../_partials/ticket-delegate-interface.md / -->
