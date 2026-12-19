@@ -43,9 +43,12 @@ export function composeManifest(input: {
   const { preferences, projectStage, subdirectoryStages, branchName, cwd, home, now, remoteUrl = null } = input;
 
   const ticketRefPrefix = preferences.project?.ticket_ref_prefix;
-  const ticketResult = extractTicketId(
-    ticketRefPrefix === undefined ? { branchName } : { branchName, ticketRefPrefix },
-  );
+  const linearTeam = preferences.linear_team;
+  const ticketResult = extractTicketId({
+    branchName,
+    ...(ticketRefPrefix !== undefined && { ticketRefPrefix }),
+    ...(linearTeam !== undefined && { linearTeam }),
+  });
 
   const projectSlug = resolveProjectSlug(preferences, input.mainWorktreeDir ?? cwd);
 

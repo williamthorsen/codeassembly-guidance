@@ -12,11 +12,16 @@ const BARE_NUMERIC_ID_PATTERN = /^[0-9]+$/;
 const PR_IDENTIFIER_PATTERN = /^PR-[0-9]+$/;
 
 /**
- * Returns the ticket ID and display ref for `branchName`, given the resolved `project.ticket_ref_prefix`. The two
- * differ only under a `#` prefix, a GitHub display convention that never appears in a returned ID. Both are null when
- * an ID cannot be derived from `branchName`.
+ * Returns the ticket ID and display ref for `branchName`, given the resolved `project.ticket_ref_prefix` and the
+ * Linear team. The two differ only under a `#` prefix, a GitHub display convention that never appears in a returned
+ * ID. Both are null when an ID cannot be derived from `branchName`. A bare number on a Linear project names the
+ * issue `{linearTeam}-{number}` unless the prefix is a project key, which already names it.
  */
-export function extractTicketId(input: { branchName: string; ticketRefPrefix?: string }): TicketIdResult {
+export function extractTicketId(input: {
+  branchName: string;
+  ticketRefPrefix?: string;
+  linearTeam?: string;
+}): TicketIdResult {
   const ref = parseTicketRef(input.branchName);
   if (ref === undefined) {
     return { ticket_id: null, ticket_ref: null };
@@ -26,10 +31,15 @@ export function extractTicketId(input: { branchName: string; ticketRefPrefix?: s
   }
 
   const prefix = input.ticketRefPrefix;
+  const isProjectKey = prefix !== undefined && prefix !== '' && prefix !== '#';
+  if (input.linearTeam !== undefined && !isProjectKey) {
+    const id = `${input.linearTeam}-${ref.ticketId}`;
+    return { ticket_id: id, ticket_ref: id };
+  }
   if (prefix === '#') {
     return { ticket_id: ref.ticketId, ticket_ref: `#${ref.ticketId}` };
   }
-  if (prefix !== undefined && prefix !== '') {
+  if (isProjectKey) {
     const id = `${prefix}${ref.ticketId}`;
     return { ticket_id: id, ticket_ref: id };
   }

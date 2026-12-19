@@ -37,7 +37,10 @@ export async function readPreferences(input: { cwd: string; home?: string }): Pr
   validateFile(globalPath, global);
 
   const merged = mergeSections(global?.value, project?.value);
-  const preferences: ResolvedPreferences = projectPreferences(merged, { warn: true });
+  const preferences: ResolvedPreferences = {
+    ...projectPreferences(merged, { warn: true }),
+    ...projectLinearTeam(project?.value),
+  };
 
   const sources: PreferencesReadResult['sources'] = {
     ...(project !== null && { project: projectPath }),
@@ -186,6 +189,33 @@ function projectPreferences(merged: Record<string, unknown>, options: { warn: bo
   return result;
 }
 
+/**
+ * Projects `integrations.linear.team` from the repository's own preferences, as the platform resolution cascade reads
+ * them, when Linear is the one integration that they enable. Returns an empty object otherwise, and throws when that
+ * key is not a non-empty string.
+ */
+function projectLinearTeam(value: unknown): Pick<WritablePreferences, 'linear_team'> {
+  if (!isRecord(value) || !isRecord(value['integrations'])) {
+    return {};
+  }
+  const enabled = Object.entries(value['integrations']).filter(
+    ([, integration]) => isRecord(integration) && integration['enabled'] === true,
+  );
+  const [only] = enabled;
+  if (enabled.length !== 1 || only === undefined || only[0] !== 'linear' || !isRecord(only[1])) {
+    return {};
+  }
+  const team = only[1]['team'];
+  if (team === undefined) {
+    return {};
+  }
+  const key = expectString(team, 'integrations.linear.team');
+  if (key === '') {
+    throw new Error("preferences: 'integrations.linear.team' must not be empty");
+  }
+  return { linear_team: key };
+}
+
 /** Projects the `merge` section, returning an empty object when the section does not set a consumed key. */
 function projectMerge(value: unknown): Pick<WritablePreferences, 'merge'> {
   if (value === undefined) {
@@ -270,6 +300,7 @@ interface WritablePreferences {
   triage_feedback?: {
     defer_days?: number;
   };
+  linear_team?: string;
 }
 
 /**

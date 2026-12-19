@@ -42,6 +42,11 @@ export interface ResolvedPreferences {
     /** The days for which `triage-feedback` leaves a deferred cluster out of a run. */
     readonly defer_days?: number;
   };
+  /**
+   * `integrations.linear.team`, set only when Linear is the one integration that the repository's own preferences
+   * enable, so that a bare-number branch names the Linear issue `{team}-{number}`.
+   */
+  readonly linear_team?: string;
 }
 
 /** Whether `merge-pr` asks before merging, or merges a clean run without asking. */
