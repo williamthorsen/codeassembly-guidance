@@ -22,7 +22,10 @@ export interface FindingOrigin {
 export interface FindingFollowUp {
   status: 'not-retested' | 'open';
   regressed: boolean;
-  /** The severity at the end of the run before this one; null for a finding that this run mints. */
+  /**
+   * The last severity that the finding had in an earlier run, so that a regression states its severity before the
+   * fix; null for a finding that this run mints.
+   */
   earlierSeverity: ScoredSeverity | null;
   /** The reviewer's reason for the status; null for a finding that this run mints. */
   reason: string | null;
@@ -41,7 +44,7 @@ export interface ResolvedFinding {
   flaw: string;
   status: 'duplicate-of' | 'false-positive' | 'fixed';
   duplicateOf: string | null;
-  /** The severity at the end of the run before this one; null when an earlier run resolved the finding. */
+  /** The last severity that the finding had in an earlier run; null for a finding that never had one. */
   earlierSeverity: ScoredSeverity | null;
   reason: string;
   reviewer: string;
@@ -90,7 +93,9 @@ export function buildRetestFindings(inputs: RetestInputs): RetestFindings {
   if (head === undefined) throw new Error('the chain is empty');
   const findings: ReportFinding[] = [];
   const resolved: ResolvedFinding[] = [];
-  for (const status of foldChain(chain)) {
+  const lastSeverityOf = indexLastSeverities(chain.slice(0, -1));
+  for (const folded of foldChain(chain)) {
+    const status = { ...folded, earlierSeverity: lastSeverityOf.get(folded.finding) ?? null };
     const evidence = findMintedEvidence(status, chain);
     const origin = {
       commit: status.originCommit,
@@ -212,6 +217,22 @@ function findLatestFollowUp(chain: readonly ChainRun[], finding: string): Latest
     if (followUp !== undefined) return { followUp, run };
   }
   return undefined;
+}
+
+/**
+ * Maps each finding of the runs before the head to the last severity that it had at the end of one of them. The
+ * chain's own `earlierSeverity` is the severity at the end of the previous run, which is null for a finding that the
+ * run found fixed.
+ */
+function indexLastSeverities(earlier: readonly ChainRun[]): Map<string, ScoredSeverity> {
+  const lastSeverityOf = new Map<string, ScoredSeverity>();
+  for (const position of earlier.keys()) {
+    const statuses = foldChain(earlier.slice(0, position + 1));
+    for (const { finding, severity } of statuses) {
+      if (severity !== null) lastSeverityOf.set(finding, severity);
+    }
+  }
+  return lastSeverityOf;
 }
 
 /**

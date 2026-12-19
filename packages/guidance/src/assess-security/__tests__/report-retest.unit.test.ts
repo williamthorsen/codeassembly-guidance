@@ -15,11 +15,13 @@ import {
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
 
+/** Matches a severity that an earlier run rated high. */
+const high: unknown = expect.objectContaining({ severity: 'high' });
+
 describe('report in a retest', () => {
   it('names each finding by its ID in the chain, with its status, earlier severity, and regression', () => {
     const result = report(buildSealedRetest());
 
-    const high = expect.objectContaining({ severity: 'high' });
     expect(result).toMatchObject({
       ok: true,
       findings: [
@@ -29,7 +31,7 @@ describe('report in a retest', () => {
           followUp: {
             status: 'open',
             regressed: true,
-            earlierSeverity: null,
+            earlierSeverity: high,
             reason: 'The owner check is missing again.',
             observedByLens: true,
           },
@@ -93,7 +95,7 @@ describe('report in a retest', () => {
     expect(result).toMatchObject({
       findings: [{ id: 'M03' }, { id: 'M06' }],
       resolved: [
-        { id: 'M01', status: 'fixed', reason: 'The owner check is still in place.', setByThisRun: true },
+        { id: 'M01', status: 'fixed', earlierSeverity: high, setByThisRun: true },
         {
           id: 'M02',
           status: 'fixed',
@@ -101,7 +103,7 @@ describe('report in a retest', () => {
           reviewer: 'Ada',
           setByThisRun: true,
         },
-        { id: 'M04', status: 'duplicate-of', duplicateOf: 'M02', earlierSeverity: null, setByThisRun: false },
+        { id: 'M04', status: 'duplicate-of', duplicateOf: 'M02', earlierSeverity: high, setByThisRun: false },
       ],
     });
     const matrix = JSON.stringify(result.ok ? result['matrix'] : null);
@@ -142,10 +144,10 @@ describe('report in a retest', () => {
 
     expect(readSummaryRows(runDir)).toEqual([
       '| M02 | OWASP Top 10:2025 A05: Injection | open | high (L2×I3) → critical (L3×I3) | app/db.ts:3 |',
-      '| M01 | OWASP Top 10:2025 A01: Broken Access Control | open (regression) | — → high (L2×I3) | app/server.ts:10-12 |',
+      '| M01 | OWASP Top 10:2025 A01: Broken Access Control | open (regression) | high (L2×I3) → high (L2×I3) | app/server.ts:10-12 |',
       '| M03 | SQL injection in the search query A03 | not retested | high (L2×I3) → high (L2×I3) | app/gone.ts:1 |',
       '| M06 | OWASP Top 10:2025 A05: Injection | open | — → medium (L2×I2) | app/db.ts:3 |',
-      '| M04 | SQL injection in the search query A03 | duplicate of M02 | — | app/db.ts:3 |',
+      '| M04 | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | app/db.ts:3 |',
     ]);
   });
 
@@ -159,7 +161,7 @@ describe('report in a retest', () => {
     expect(entry).toContain('- **Location**: `app/db.ts:3`');
     expect(entry).toContain('- **Location at its origin commit**: `app/db.ts:3` at `aaaaaaaaaaaa`');
     expect(entry).toContain('**Not observed again**: No lens reported this flaw in this retest.');
-    expect(readEntry(runDir, 'M01')).toContain('- **Status**: open (regression)');
+    expect(readEntry(runDir, 'M01')).toContain('- **Status**: open (regression)\n- **Severity**: high (L2×I3) → high');
     expect(readEntry(runDir, 'M06')).not.toContain('origin commit');
   });
 
@@ -188,9 +190,9 @@ describe('report in a retest', () => {
     expect(entry).not.toContain('**Attack path**');
     expect(readFileSync(path.join(runDir, 'report.md'), 'utf8')).not.toContain('### M04');
     expect(readSummaryRows(runDir).slice(-3)).toEqual([
-      '| M01 | SQL injection in the search query A03 | fixed | — | app/server.ts:10-12 |',
+      '| M01 | SQL injection in the search query A03 | fixed | high (L2×I3) → — | app/server.ts:10-12 |',
       '| M02 | SQL injection in the search query A03 | fixed | high (L2×I3) → — | app/db.ts:3 |',
-      '| M04 | SQL injection in the search query A03 | duplicate of M02 | — | app/db.ts:3 |',
+      '| M04 | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | app/db.ts:3 |',
     ]);
   });
 
