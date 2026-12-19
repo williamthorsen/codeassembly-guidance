@@ -149,7 +149,9 @@ function findOnPath(name: string, searchPath: string): string | undefined {
   return undefined;
 }
 
-/** Returns the real executable for `name`, or undefined when the machine lacks one outside a version manager's shims. */
+/**
+ * Returns the real executable for `name`, or undefined when the machine lacks one outside a version manager's shims.
+ */
 function resolveReal(name: string, searchPath: string, nodePath: string): string | undefined {
   if (name === 'node') return nodePath;
   if (name === 'bash') return resolveBash(searchPath);
