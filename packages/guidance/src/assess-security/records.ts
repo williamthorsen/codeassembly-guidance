@@ -27,8 +27,8 @@ export const RECORDS_LOCK_FILE = 'records.lock';
 /** The file in a predecessor's directory that names the one run that follows it. */
 export const SUCCESSOR_FILE = 'successor.json';
 
-/** The author of a seal record: the helper. */
-const HELPER = { kind: 'agent', name: 'assess-security' } as const;
+/** The author of every record that the helper writes itself: the run manifest, the observations, and the seal. */
+export const HELPER = { kind: 'agent', name: 'assess-security' } as const;
 
 /**
  * Validates `input` against the run's records and its chain, and appends it with its ID and time. A run record's
@@ -80,6 +80,26 @@ export function appendRecords(
     if (lines !== '') appendFileSync(file, lines, 'utf8');
     return appended;
   });
+}
+
+/**
+ * Refuses a predecessor that a run in `runDir` cannot follow, without claiming it: the run itself, a directory without
+ * records, an unsealed run, or one that another existing run already follows. Returns its path and run ID.
+ */
+export function checkPredecessor(runDir: string, predecessorDir: string): { path: string; runId: string } {
+  if (path.resolve(predecessorDir) === path.resolve(runDir)) {
+    throw new CommandError('invalid-input', 'a run cannot follow itself');
+  }
+  const predecessorHead = requireHead(readChain(predecessorDir));
+  if (predecessorHead.index.seal === undefined) {
+    throw new CommandError('unsealed-predecessor', `the predecessor ${predecessorDir} is not sealed`);
+  }
+  const claimFile = path.join(predecessorDir, SUCCESSOR_FILE);
+  const claimant = existsSync(claimFile) ? readClaimantPath(claimFile) : undefined;
+  if (claimant !== undefined && existsSync(claimant) && path.resolve(claimant) !== path.resolve(runDir)) {
+    throw new CommandError('forked-chain', `${claimant} already follows ${predecessorDir}`, { successor: claimant });
+  }
+  return { path: predecessorDir, runId: predecessorHead.index.manifest.runId };
 }
 
 /**
@@ -157,14 +177,7 @@ function appendRunRecord(
     return record;
   }
   const predecessorDir = input.predecessor;
-  if (path.resolve(predecessorDir) === path.resolve(runDir)) {
-    throw new CommandError('invalid-input', 'a run cannot follow itself');
-  }
-  const predecessorHead = requireHead(readChain(predecessorDir));
-  if (predecessorHead.index.seal === undefined) {
-    throw new CommandError('unsealed-predecessor', `the predecessor ${predecessorDir} is not sealed`);
-  }
-  const predecessor = { path: predecessorDir, runId: predecessorHead.index.manifest.runId };
+  const predecessor = checkPredecessor(runDir, predecessorDir);
   claimSuccession(predecessorDir, { path: runDir, runId });
   const record: StoredRecord = { ...stored, ...input, runId, predecessor };
   try {

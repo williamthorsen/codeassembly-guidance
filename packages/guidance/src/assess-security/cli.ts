@@ -46,11 +46,13 @@ import { runPreflight } from './preflight.ts';
 import { readInput } from './read-input.ts';
 import { validateReadingGuide } from './reading-guide-input.ts';
 import { runRecord, runSeal, runStatus } from './record-commands.ts';
+import { appendRecord, checkPredecessor, HELPER } from './records.ts';
 import { runChallengeInput, runQueue, runReadingGuideInput, runReport } from './review-commands.ts';
 import { DEFAULT_RULES_DIR_SEGMENTS } from './rules-manifest.ts';
 import { initRun, locateRun, realRunFiles, type RunFiles } from './run-location.ts';
 import { readRunRecord, requireExport, stampStage, updateRunRecord } from './run-record.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
+import { RECORDS_BRIEF_VERSION } from './schemas.ts';
 import { stageSemgrepRules } from './stage-rules.ts';
 import { realToolDependencies, SCANNER_NAMES } from './tools.ts';
 
@@ -228,13 +230,26 @@ function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
   }
   const scope = flags.get('scope') ?? [];
   if (scope.length === 0 || scope.includes('')) throw new CommandError('invalid-args', '--scope is required');
-  if (readRunRecord(runDir).export !== undefined) {
+  const current = readRunRecord(runDir);
+  if (current.export !== undefined) {
     throw new CommandError('invalid-args', 'the run record already has an export; use a new run directory');
   }
-  const exported = exportTree(
-    { root, commit: readRequired(flags, 'commit'), scope, exclude: flags.get('exclude') ?? [], out },
-    context.tree,
-  );
+  const writesRecords = current.briefVersion >= RECORDS_BRIEF_VERSION;
+  const predecessorFlag = readSingle(flags, 'predecessor');
+  if (predecessorFlag !== undefined && !writesRecords) {
+    throw new CommandError('invalid-args', `--predecessor needs a run begun under brief ${RECORDS_BRIEF_VERSION}`);
+  }
+  const predecessor = predecessorFlag === undefined ? null : path.resolve(context.root, predecessorFlag);
+  if (predecessor !== null) checkPredecessor(runDir, predecessor);
+  const exclude = flags.get('exclude') ?? [];
+  const exported = exportTree({ root, commit: readRequired(flags, 'commit'), scope, exclude, out }, context.tree);
+  const manifest = writesRecords
+    ? appendRecord(
+        runDir,
+        { type: 'run', by: HELPER, commit: exported.commit, scope: [...scope], exclude: [...exclude], predecessor },
+        context.now(),
+      )
+    : undefined;
   const revealFlagged = flags.has('reveal-flagged');
   updateRunRecord(runDir, (record) => ({
     ...record,
@@ -242,7 +257,15 @@ function runExport(flags: ParsedFlags, context: CommandContext): CommandResult {
     ...(revealFlagged && { revealFlagged }),
     export: exported,
   }));
-  return { ok: true, commit: exported.commit, out, counts: { files: exported.files.length }, purpose, revealFlagged };
+  return {
+    ok: true,
+    commit: exported.commit,
+    out,
+    counts: { files: exported.files.length },
+    purpose,
+    revealFlagged,
+    runId: manifest?.type === 'run' ? manifest.runId : null,
+  };
 }
 
 /** Creates a run directory and, for a run in a knowledge base, the ticket's pointer to it. */

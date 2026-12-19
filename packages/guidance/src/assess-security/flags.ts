@@ -35,6 +35,7 @@ export type FlagName =
   | 'kind'
   | 'note'
   | 'out'
+  | 'predecessor'
   | 'probe-write'
   | 'purpose'
   | 'reason'
@@ -93,6 +94,7 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'kind', takesValue: true },
   { name: 'note', takesValue: true },
   { name: 'out', takesValue: true },
+  { name: 'predecessor', takesValue: true },
   { name: 'probe-write', takesValue: false },
   { name: 'purpose', takesValue: true },
   { name: 'reason', takesValue: true },
