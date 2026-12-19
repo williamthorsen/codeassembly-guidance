@@ -16,6 +16,7 @@ Each run directory contains `records.jsonl`, an append-only file of records. Eac
 | ------------------ | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Run manifest       | the run, first                               | the commit, the scope, and exactly one predecessor run, or none for a first review                         |
 | Observation        | the lens merge, or the run for a carried one | a flaw at this run's commit, with its location, attack path, fix, and sources                              |
+| Match              | the run                                      | a lens observation linked to an earlier finding, or an earlier finding outside this run's export           |
 | Advisory records   | the refuter, the run, and the challenger     | a refutation, a recommendation, or a challenge on an observation; none of them decides                     |
 | Observation ruling | the reviewer                                 | the observation confirmed at a likelihood × impact, with an optional condition, or rejected, with a reason |
 | Follow-up          | the reviewer                                 | one outcome per earlier finding, with the linked observation or duplicate target and a reason              |
@@ -50,7 +51,7 @@ The helper refuses any other combination: when the follow-up is appended, for wh
 
 ## Every earlier finding gets an observation
 
-The absence of a report does not show a fix, because a lens may miss a flaw. Each unresolved earlier finding therefore gets an observation in the retest. The matcher links lens observations to the findings of the chain by the flaw and the code rather than by the location, because a fix moves and rewrites code. Each unresolved finding that no lens observation matches gets a carried observation, the earlier flaw restated against the current code. Every observation, carried or not, then passes through the refuter, the recommendation, the challenger, and the queue's priority for a high or critical severity, so that a finding that is still present gets the same second checks as a new one. The lenses do not see the earlier findings, so that they report what the current code shows. #463 records each run's manifest and the lens observations, and #471 implements the matching.
+The absence of a report does not show a fix, because a lens may miss a flaw. Each unresolved earlier finding therefore gets an observation in the retest. The matcher links lens observations to the findings of the chain by the flaw and the code rather than by the location, because a fix moves and rewrites code. Each unresolved finding that no lens observation matches gets a carried observation, the earlier flaw restated against the current code. Every observation, carried or not, then passes through the refuter, the recommendation, the challenger, and the queue's priority for a high or critical severity, so that a finding that is still present gets the same second checks as a new one. The lenses do not see the earlier findings, so that they report what the current code shows. #463 records each run's manifest and the lens observations; the `match` command in [the helper doc](assess-security-helper.md#commands) records the matching.
 
 ## Derived values
 
@@ -76,7 +77,7 @@ A retest's summary of findings and its detailed findings show each finding's sta
 
 ## Earlier runs
 
-The records replace the retest machinery that the run record's earlier-run section, the merge's carries, and the queue's earlier-finding rows implement, without compatibility with runs written under it. #467 converts a finished run's findings and their history into records.
+A run finished before the records has no findings that a retest can follow up. #467 converts a finished run's findings and their history into records.
 
 ## Known costs
 

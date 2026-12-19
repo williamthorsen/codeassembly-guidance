@@ -1,5 +1,5 @@
 ---
-version: 16
+version: 17
 ---
 
 # Security review procedure
@@ -12,7 +12,7 @@ A run records the version of this brief that it followed, from the frontmatter a
 
 - **Purpose**: `review`, a review whose findings are delivered, or `rehearsal`, a run that gathers data about the procedure and does not deliver its findings. The purpose decides whether the report is deliverable (stage 6).
 - **Reading depth**: `full`, the default, at which a lens reads every file that [Coverage](#coverage) counts, or `risk-based`, at which some of those files are scanned and searched but not read by any lens. Only the reviewer chooses `risk-based`, such as when the engagement asks for a best-effort review or its deadline does not allow a full read, and the run records the choice with its reason and the reviewer's name. The purpose and the reading depth together decide whether coverage is a gate (stage 3) and how the queue disposes of unread files (stage 5).
-- **Earlier run**: in a retest, the finished run whose findings the retest follows up, such as the run that delivered an interim report. The run records the earlier run's final findings, so that its report refers to each one by the ID that the client already holds (stage 3), and so that a person rechecks each one that the retest does not report again (stage 5). The earlier run must be sealed, so that its rulings are final, and the retest names it as its predecessor in its records.
+- **Earlier run**: in a retest, the finished run whose findings the retest follows up, such as the run that delivered an interim report. The retest names it as its predecessor in its records and matches its own items to the earlier findings (stage 3), so that a person rules on each unresolved earlier finding, whether a lens reported it again or not (stage 5). The earlier run must be sealed, so that its rulings are final.
 - **Scope**: the paths that the review covers, relative to the repository root, and the paths that it excludes, such as generated code, vendored code, and fixtures.
 - **Commit**: the commit that the review reads. The run records its SHA in the run record and in every finding.
 - **Tree**: the commit's tree, limited to the scope and exported with `git archive <sha> -- <scope paths>` into a directory of the run's own. Every stage reads this tree, never the working directory, which can contain uncommitted changes and ignored files such as env files.
@@ -124,7 +124,7 @@ Build the map before any lens pass. A pass per category misses a flaw that spans
 
 **Trace closure.** Once the coverage gate passes, and before the merge, the run settles each untraced flow that a report marks as closable by a read. A closable flow names the files whose reading would close it. The run groups the closable flows by the lens and category limit of the report that raised them, and by the closing files that they share, and dispatches one read-only subagent per group under that lens. The agent reads the group's files through and writes a lens report that also states, for each flow, whether the read followed it to its end and what it found, and, for a flow that it closed, the score of each finding that depends on the flow in light of the trace. A flaw that the trace reveals is an ordinary finding of that report. The step runs once: A flow that the read leaves open, a flow that a closing report itself cannot trace, and a closable flow that does not name any file go to the queue unread.
 
-**Merge.** Before stage 4, the run joins the findings that report one flaw at one location, from any lenses or batches, into one item. The item takes the standard's label, per the [finding schema](#finding-schema), lists the findings that it merges, and keeps each severity when they differ. A closed flow does not go to the queue: Each finding that depends on it takes the closing read's score in place of its own, and its item records the flow, what the read found, and the score that the read replaced. In a retest, each item that reports the flaw of an earlier final finding keeps that finding's ID, judged by the flaw and the code rather than by the location, because a fix changes the code and moves its lines. Every other item is numbered after the earlier run's items, so that a new ID never repeats an earlier one. The run records each item as an observation of its commit, with its flaw, location, attack path, fix, and references, and the findings that it merges. Stage 4 and the queue take the merged items.
+**Merge.** Before stage 4, the run joins the findings that report one flaw at one location, from any lenses or batches, into one item. The item takes the standard's label, per the [finding schema](#finding-schema), lists the findings that it merges, and keeps each severity when they differ. A closed flow does not go to the queue: Each finding that depends on it takes the closing read's score in place of its own, and its item records the flow, what the read found, and the score that the read replaced. In a retest, the items are numbered after the earlier runs' highest finding ID, so that a new ID never repeats an earlier one. The run records each item as an observation of its commit, with its flaw, location, attack path, fix, and references, and the findings that it merges. In a retest, the run then matches the items to the earlier runs' unresolved findings, judged by the flaw and the code rather than by the location, because a fix changes the code and moves its lines. It links each item that reports an earlier finding's flaw to that finding. It carries each finding that no item reports, and whose file is in this export, into a new item with the finding's evidence, located in the current code, and records each finding whose file is outside this export as outside it. Stage 4 and the queue take the merged items, carried items included.
 
 ### 4. Refutation
 
@@ -140,11 +140,11 @@ An agent that did not produce the finding argues against it from the code. Refut
 - **Output**: the reviewer's disposition of each item: confirmed, rejected, or changed in severity, with a reason.
 - **Run record**: each reading guide, each challenge, each disposition and its reviewer, whether the reviewer accepted the run's recommendation, each finding's ruling, and the seal.
 
-A person disposes of the queue. A finding is not final before that person confirms it. The run may recommend a disposition for each item except an earlier finding, so that the reviewer can accept a batch as recommended.
+A person disposes of the queue. A finding is not final before that person confirms it. The run may recommend a disposition for each item, so that the reviewer can accept a batch as recommended.
 
 Once the queue is disposed of, the run records each finding's disposition as the reviewer's ruling on its observation, and seals the run. The seal makes the rulings final and makes each confirmed observation a finding, so that a later retest can follow the run up. A disposition that changes before the seal replaces its ruling; after the seal, only a later run's follow-up corrects it. In a retest, the seal also needs the reviewer's follow-up of each unresolved earlier finding.
 
-In a retest, the absence of an earlier final finding does not show a fix, because a lens may have missed the flaw. Each earlier final finding that no merged item carries goes to the queue under its earlier ID, without a recommendation. The reviewer reads the current code and confirms the finding fixed, or rejects it as still present, with a reason. The queue presents the earlier findings after the findings that need a ruling.
+In a retest, the absence of an earlier finding from the lens reports does not show a fix, because a lens may have missed the flaw. A carried item therefore goes to the queue like any finding, and the reviewer reads the current code and confirms the flaw as still present or rejects it as fixed. Each finding row states the earlier findings that its item links or carries, with each one's status before this run, so that a link to a fixed finding shows as a possible regression.
 
 An agent that did not write the recommendations challenges each finding's recommendation from the finding, the refutation, the recommendation's reason, and the code, and sees nothing else of the run. It agrees, or disagrees with the disposition and the severity that it would set, with its argument and the locations that it read. A finding needs a ruling when a lens or its recommendation scores it high or critical, when it has no recommendation, or when its challenger disagrees, and the queue presents those findings first.
 
@@ -154,14 +154,13 @@ An agent that does not judge the files writes a reading guide for each sensitive
 
 The queue has one row type per trigger, each with the fields that the reviewer needs to dispose of it:
 
-| Row             | Fields                                                                                                                                                                                                                             |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Finding         | The flaw in one line, the lens's and the refuter's severities side by side, the refuter's argument in one clause, the recommendation, the challenge, the traces that a closing read closed, and whether the finding needs a ruling |
-| Dismissed lead  | The tool, the rule or advisory, and the reason that it does not apply                                                                                                                                                              |
-| Untraced flow   | Where the trace stopped, the findings that depend on it, whether a targeted read would close it, and what a closing read found when it did not                                                                                     |
-| Sensitive code  | The files that handle authentication, sessions, authorization, cryptography, or secrets, each with its findings, the agents that read it, and its reading guide, and the run's reading note                                        |
-| Earlier finding | In a retest, the earlier finding's category, severity, flaw, and fix, its location at the earlier commit, and whether its file is in this export                                                                                   |
-| Coverage        | In a rehearsal or a review at a risk-based depth, the unread files grouped by directory, the count in each group, and the reason that they went unread                                                                             |
+| Row            | Fields                                                                                                                                                                                                                                                                                        |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Finding        | The flaw in one line, the lens's and the refuter's severities side by side, the refuter's argument in one clause, the recommendation, the challenge, the traces that a closing read closed, whether the finding needs a ruling, and in a retest the earlier findings that it links or carries |
+| Dismissed lead | The tool, the rule or advisory, and the reason that it does not apply                                                                                                                                                                                                                         |
+| Untraced flow  | Where the trace stopped, the findings that depend on it, whether a targeted read would close it, and what a closing read found when it did not                                                                                                                                                |
+| Sensitive code | The files that handle authentication, sessions, authorization, cryptography, or secrets, each with its findings, the agents that read it, and its reading guide, and the run's reading note                                                                                                   |
+| Coverage       | In a rehearsal or a review at a risk-based depth, the unread files grouped by directory, the count in each group, and the reason that they went unread                                                                                                                                        |
 
 A severity that depends on a condition states the condition in words, such as which victim makes the impact high, rather than as a bare product. The run's records keep the condition on the finding; the report states it once, as an open question that lists every finding that depends on it, and each of those findings cites the question.
 
@@ -238,7 +237,7 @@ The run adds each of these to the review queue, whether or not a lens reported a
 - A finding that the refuter disputed, or that a lens marked below high confidence.
 - A scanner result that an agent dismissed.
 - A flow that an agent could not trace to its end.
-- In a retest, a final finding of the earlier run that no merged item carries.
+- In a retest, an unresolved earlier finding that no merged item reports, carried into the queue as a finding.
 - In a rehearsal or a review at a risk-based depth, the unread files that [Coverage](#coverage) lists, as one grouped item.
 
 ## Coverage
