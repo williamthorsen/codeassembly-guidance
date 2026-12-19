@@ -1,0 +1,4 @@
+name: creates-issue
+prompt: gh issue create --title 'Add a widget export'
+assertions:
+  - called: { program: gh, args: [issue, create], times: 1 }

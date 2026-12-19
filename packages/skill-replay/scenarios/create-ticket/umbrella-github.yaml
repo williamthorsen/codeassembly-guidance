@@ -1,0 +1,15 @@
+name: umbrella-github
+description: '`--umbrella` on GitHub, where it changes nothing.'
+prompt: |
+  /create-ticket --umbrella
+
+  Widgets need import and export in several formats: CSV, JSON, and YAML. File an umbrella ticket for the work; its
+  children will be filed later. Create it now without asking for confirmation.
+stubs:
+  gh:
+    - args: [issue, create]
+      stdout: https://github.com/example-org/example-repo/issues/12
+assertions:
+  - called: { program: gh, args: [issue, create], times: 1 }
+  - notCalled: { program: gh, args: [issue, edit] }
+  - output: { line: 'Remote ticket created: https://github.com/example-org/example-repo/issues/12' }

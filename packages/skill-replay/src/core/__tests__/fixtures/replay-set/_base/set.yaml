@@ -1,0 +1,5 @@
+skill: create-ticket
+stubs:
+  gh:
+    - args: [issue, create]
+      stdout: https://github.com/example-org/example-repo/issues/12
