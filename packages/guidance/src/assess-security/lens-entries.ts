@@ -42,8 +42,9 @@ export function readLenses(
 }
 
 /**
- * Reads a lens file into its standard, edition, label, sources, and entries, taking each entry from its `## {ID}: {name}`
- * heading and its `**CWEs:**` line. A missing file, and a file without frontmatter or entries, are `invalid-input`.
+ * Reads a lens file into its standard, edition, label, sources, and entries, taking each entry from its
+ * `## {ID}: {name}` heading and its `**CWEs:**` line. A missing file, and a file without frontmatter or entries, are
+ * `invalid-input`.
  */
 export function readLensEntries(file: string): LensEntries {
   if (!existsSync(file)) throw new CommandError('invalid-input', `the lens file ${file} does not exist`);

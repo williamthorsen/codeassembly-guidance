@@ -46,8 +46,9 @@ export const CARRYING_MATCH = { links: [LINK_M01], carried: [CARRIED_M02], outsi
 
 /**
  * Builds a chain of two sealed runs and a retest that follows them, merged into M05 at `app/db.ts:3` and M06 at
- * `app/server.ts:10`. The chain's findings at the retest are M01 `fixed` (server.ts:10), M02 `not-retested` (db.ts:3), M03
- * `not-retested` (gone.ts:1, outside the export), and M04 a duplicate of M02. Returns the retest's run directory.
+ * `app/server.ts:10`. The chain's findings at the retest are M01 `fixed` (server.ts:10), M02 `not-retested`
+ * (db.ts:3), M03 `not-retested` (gone.ts:1, outside the export), and M04 a duplicate of M02. Returns the retest's run
+ * directory.
  */
 export function buildMatchRetest(): string {
   const [, predecessor] = buildRecordChain(makeScratchDir('security-chain-'), [
