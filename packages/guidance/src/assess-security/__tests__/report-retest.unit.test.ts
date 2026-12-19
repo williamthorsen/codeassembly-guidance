@@ -135,6 +135,93 @@ describe('report in a retest', () => {
     });
   });
 
+  it('states each status and severity pair in the summary, the resolved findings after those that count', () => {
+    const runDir = buildSealedRetest();
+
+    report(runDir);
+
+    expect(readSummaryRows(runDir)).toEqual([
+      '| M02 | OWASP Top 10:2025 A05: Injection | open | high (L2×I3) → critical (L3×I3) | app/db.ts:3 |',
+      '| M01 | OWASP Top 10:2025 A01: Broken Access Control | open (regression) | — → high (L2×I3) | app/server.ts:10-12 |',
+      '| M03 | SQL injection in the search query A03 | not retested | high (L2×I3) → high (L2×I3) | app/gone.ts:1 |',
+      '| M06 | OWASP Top 10:2025 A05: Injection | open | — → medium (L2×I2) | app/db.ts:3 |',
+      '| M04 | SQL injection in the search query A03 | duplicate of M02 | — | app/db.ts:3 |',
+    ]);
+  });
+
+  it('says that no lens observed a carried finding again, and gives its location at its origin commit', () => {
+    const runDir = buildSealedRetest();
+
+    report(runDir);
+
+    const entry = readEntry(runDir, 'M02');
+    expect(entry).toContain('- **Status**: open\n- **Severity**: high (L2×I3) → critical (L3×I3)');
+    expect(entry).toContain('- **Location**: `app/db.ts:3`');
+    expect(entry).toContain('- **Location at its origin commit**: `app/db.ts:3` at `aaaaaaaaaaaa`');
+    expect(entry).toContain('**Not observed again**: No lens reported this flaw in this retest.');
+    expect(readEntry(runDir, 'M01')).toContain('- **Status**: open (regression)');
+    expect(readEntry(runDir, 'M06')).not.toContain('origin commit');
+  });
+
+  it("gives a finding that was not retested the reason and its origin commit's location, attack path, and fix", () => {
+    const runDir = buildSealedRetest();
+
+    report(runDir);
+
+    const entry = readEntry(runDir, 'M03');
+    expect(entry).toContain('- **Status**: not retested');
+    expect(entry).toContain('- **Location at its origin commit**: `app/gone.ts:1` at `aaaaaaaaaaaa`');
+    expect(entry).not.toContain('- **Location**:');
+    expect(entry).toContain('**Not retested**: app/gone.ts was deleted.');
+    expect(entry).toContain('A user submits a crafted search term.');
+    expect(entry).toContain('Pass the term as a bound parameter.');
+  });
+
+  it("gives each finding that the run resolved a short entry with the reviewer's reason, and no other one", () => {
+    const runDir = buildSealedRetest(FIXED_RULINGS);
+
+    report(runDir);
+
+    const entry = readEntry(runDir, 'M02');
+    expect(entry).toContain('- **Status**: fixed\n- **Severity**: high (L2×I3) → —');
+    expect(entry).toContain("**Reviewer's reason**: The query binds its parameter.");
+    expect(entry).not.toContain('**Attack path**');
+    expect(readFileSync(path.join(runDir, 'report.md'), 'utf8')).not.toContain('### M04');
+    expect(readSummaryRows(runDir).slice(-3)).toEqual([
+      '| M01 | SQL injection in the search query A03 | fixed | — | app/server.ts:10-12 |',
+      '| M02 | SQL injection in the search query A03 | fixed | high (L2×I3) → — | app/db.ts:3 |',
+      '| M04 | SQL injection in the search query A03 | duplicate of M02 | — | app/db.ts:3 |',
+    ]);
+  });
+
+  it('states the status and the severity pair in the condensed findings', () => {
+    const runDir = buildSealedRetest(FIXED_RULINGS);
+    const template = path.join(runDir, 'report-template.md');
+    writeFileSync(
+      template,
+      [
+        '---',
+        'variant: default',
+        '---',
+        '',
+        '# Findings',
+        '',
+        '<!-- report:detailed-findings condensed -->',
+        '',
+        '## Full findings',
+        '',
+        '<!-- report:detailed-findings -->',
+      ].join('\n'),
+    );
+
+    expect(report(runDir, {}, template)).toMatchObject({ ok: true });
+
+    const rendered = readFileSync(path.join(runDir, 'report.md'), 'utf8');
+    expect(rendered).toContain('- **M03** A03, not retested, high (L2×I3) → high (L2×I3), `app/gone.ts:1`:');
+    expect(rendered).toContain('- **M06** A05 Injection, open, — → medium (L2×I2), `app/db.ts:3`:');
+    expect(rendered).toContain('- **M02** A03, fixed, high (L2×I3) → —: The query binds its parameter.');
+  });
+
   it('refuses an unsealed retest, and writes nothing', () => {
     const runDir = buildQueuedRetest();
     writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', ...OPEN_RULINGS }));
@@ -150,11 +237,29 @@ describe('report in a retest', () => {
 
 type CliResult = ReturnType<typeof runCli>;
 
-/** Writes the report notes, with any field replaced, and runs `report` through the default template. */
-function report(runDir: string, notes: Parameters<typeof buildReportNotes>[0] = {}): CliResult {
+/** Returns the rendered report's full entry of a finding: the text from its heading to the next heading. */
+function readEntry(runDir: string, id: string): string {
+  const rendered = readFileSync(path.join(runDir, 'report.md'), 'utf8');
+  const [, rest = ''] = rendered.split(`\n### ${id}: `);
+  return rest.split(/\n##+ /, 1)[0] ?? '';
+}
+
+/** Returns the rows of the rendered report's summary of findings, without the table's header. */
+function readSummaryRows(runDir: string): string[] {
+  const rendered = readFileSync(path.join(runDir, 'report.md'), 'utf8');
+  const [, rest = ''] = rendered.split('\n## Summary of findings\n', 2);
+  return (rest.split('\n## ', 1)[0] ?? '').split('\n').filter((line) => /^\| M\d/.test(line));
+}
+
+/** Writes the report notes, with any field replaced, and runs `report` through a template, by default the default. */
+function report(
+  runDir: string,
+  notes: Parameters<typeof buildReportNotes>[0] = {},
+  template = resolveReportTemplate('default'),
+): CliResult {
   writeFileSync(path.join(runDir, 'report-notes.json'), JSON.stringify(buildReportNotes(notes)));
   return runCli(
-    ['report', '--run-dir', runDir, '--template', resolveReportTemplate('default'), '--brief', BRIEF_FILE],
+    ['report', '--run-dir', runDir, '--template', template, '--brief', BRIEF_FILE],
     buildContext('/nowhere'),
   );
 }
