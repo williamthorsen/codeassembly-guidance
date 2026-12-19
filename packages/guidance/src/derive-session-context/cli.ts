@@ -6,9 +6,8 @@
  * The CLI writes every diagnostic to stderr, so stdout contains the JSON manifest alone. When the derivation throws an
  * error, the CLI exits 1.
  *
- * The `ticket-id` subcommand prints `{ "ticket_id": ..., "ticket_ref": ... }` for `--branch`, or for the current branch,
- * from the current preferences alone. It does not read or write any manifest file, so it is safe for a branch other
- * than the session's.
+ * The `ticket-id` subcommand prints a branch's `ticket_id` and `ticket_ref` from the preferences alone, without reading
+ * or writing a manifest file, so it is safe for a branch other than the session's.
  *
  * Every other invocation composes the manifest from the current preferences and git state. The manifest file keeps only what
  * composition cannot reproduce: `created_at` and the URLs written by the mutation flags, recorded in `explicit_urls`.
@@ -33,33 +32,13 @@ import { resolveCurrentBranch, sanitizeBranch } from '../shared/branch-helpers.t
 import { realGit, type SharedGit } from '../shared/git.ts';
 import { resolveProjectRoot } from '../shared/resolve-project-root.ts';
 import { composeManifest, DEFAULT_REMOTE_NAME } from './compose-manifest.ts';
+import { deriveTicketId } from './derive-ticket-id.ts';
 import { readPriorManifest, writeManifest } from './manifest-file.ts';
+import { type ManifestMutation, parseArgs, STORED_URL_FIELDS, type StoredUrlField } from './parse-args.ts';
 import { readPreferences, readProjectPreferences } from './read-preferences.ts';
 import { readProjectStage, readSubdirectoryStages } from './read-project-stage.ts';
 import { type DiffBaseMutation, resolveDiffBase } from './resolve-diff-base.ts';
-import { extractTicketIdFromPreferences } from './extract-ticket-id.ts';
-import type { BranchManifest, ExplicitUrls, TicketIdResult } from './types.ts';
-
-/** The manifest fields written by the mutation flags, and the ones that the default-branch invariant governs. */
-const STORED_URL_FIELDS = ['ticket_url', 'pr_url'] as const;
-
-type StoredUrlField = (typeof STORED_URL_FIELDS)[number];
-
-/** A request to set or clear one stored URL field. */
-interface ManifestMutation {
-  readonly field: StoredUrlField;
-  readonly value: string | null;
-}
-
-interface ParsedArgs {
-  /** Set to `ticket-id` for the read-only subcommand; absent for the manifest. */
-  readonly command?: 'ticket-id';
-  readonly branch: string | null;
-  readonly cwd: string | null;
-  readonly diffBase: DiffBaseMutation | undefined;
-  readonly home: string | null;
-  readonly mutations: readonly ManifestMutation[];
-}
+import type { BranchManifest, ExplicitUrls } from './types.ts';
 
 /** Executes the deriver from `process.argv`, writing the JSON manifest to stdout. */
 async function main(): Promise<void> {
@@ -69,7 +48,7 @@ async function main(): Promise<void> {
     const branch = parsed.branch ?? (await resolveCurrentBranch(cwd));
 
     if (parsed.command === 'ticket-id') {
-      const result = await deriveTicketId({ cwd, branch, ...(parsed.home !== null && { home: parsed.home }) });
+      const result = await deriveTicketId({ cwd, branch, home: parsed.home });
       process.stdout.write(`${JSON.stringify(result)}\n`);
       return;
     }
@@ -147,20 +126,6 @@ export async function deriveSessionContext(input: {
     await writeManifest(newPath, content);
   }
   return manifest;
-}
-
-/**
- * Returns the ticket ID and display ref of `branch` from the current preferences, without reading or writing a
- * manifest file. Both are null when the branch name does not encode a ticket.
- *
- * @internal Exported for testing.
- */
-export async function deriveTicketId(input: { cwd: string; branch: string; home?: string }): Promise<TicketIdResult> {
-  const { preferences } = await readPreferences({
-    cwd: input.cwd,
-    ...(input.home !== undefined && { home: input.home }),
-  });
-  return extractTicketIdFromPreferences(preferences, input.branch);
 }
 
 /** Returns a copy of `explicitUrls` with each mutation applied in order. */
@@ -322,93 +287,6 @@ async function resolveRemoteUrl(git: SharedGit, cwd: string, remoteName: string)
   } catch {
     return null;
   }
-}
-
-/**
- * Parses the CLI's argv, throwing on an unknown flag, a missing value, or a manifest flag given to `ticket-id`.
- *
- * @internal Exported for testing.
- */
-export function parseArgs(argv: readonly string[]): ParsedArgs {
-  if (argv[0] === 'ticket-id') {
-    const rest = parseArgs(argv.slice(1));
-    if (rest.mutations.length > 0 || rest.diffBase !== undefined) {
-      throw new Error('ticket-id takes only --branch, --cwd, and --home');
-    }
-    return { command: 'ticket-id', ...rest };
-  }
-  let branch: string | null = null;
-  let cwd: string | null = null;
-  let diffBase: DiffBaseMutation | undefined;
-  let home: string | null = null;
-  const mutations: ManifestMutation[] = [];
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === undefined) {
-      continue;
-    }
-    if (arg === '--branch') {
-      branch = consumeValue(argv, i, '--branch');
-      i += 1;
-    } else if (arg.startsWith('--branch=')) {
-      branch = arg.slice('--branch='.length);
-    } else if (arg === '--cwd') {
-      cwd = consumeValue(argv, i, '--cwd');
-      i += 1;
-    } else if (arg.startsWith('--cwd=')) {
-      cwd = arg.slice('--cwd='.length);
-    } else if (arg === '--home') {
-      home = consumeValue(argv, i, '--home');
-      i += 1;
-    } else if (arg.startsWith('--home=')) {
-      home = arg.slice('--home='.length);
-    } else if (arg === '--set-ticket-url') {
-      mutations.push({ field: 'ticket_url', value: consumeValue(argv, i, '--set-ticket-url') });
-      i += 1;
-    } else if (arg.startsWith('--set-ticket-url=')) {
-      mutations.push({ field: 'ticket_url', value: arg.slice('--set-ticket-url='.length) });
-    } else if (arg === '--set-pr-url') {
-      mutations.push({ field: 'pr_url', value: consumeValue(argv, i, '--set-pr-url') });
-      i += 1;
-    } else if (arg.startsWith('--set-pr-url=')) {
-      mutations.push({ field: 'pr_url', value: arg.slice('--set-pr-url='.length) });
-    } else
-      switch (arg) {
-        case '--clear-ticket-url':
-          mutations.push({ field: 'ticket_url', value: null });
-
-          break;
-        case '--clear-pr-url':
-          mutations.push({ field: 'pr_url', value: null });
-
-          break;
-        case '--clear-diff-base':
-          diffBase = { value: null };
-
-          break;
-        case '--set-diff-base':
-          diffBase = { value: consumeValue(argv, i, '--set-diff-base') };
-          i += 1;
-
-          break;
-        default:
-          if (arg.startsWith('--set-diff-base=')) {
-            diffBase = { value: arg.slice('--set-diff-base='.length) };
-          } else {
-            throw new Error(`unknown argument: ${arg}`);
-          }
-      }
-  }
-  return { branch, cwd, diffBase, home, mutations };
-}
-
-/** Reads the value following a space-delimited flag at `index`. Throws when missing. */
-function consumeValue(argv: readonly string[], index: number, flag: string): string {
-  const value = argv[index + 1];
-  if (value === undefined || value.startsWith('--')) {
-    throw new Error(`${flag} requires a value`);
-  }
-  return value;
 }
 
 if (isEntryPoint(import.meta.url, 'derive-session-context')) {

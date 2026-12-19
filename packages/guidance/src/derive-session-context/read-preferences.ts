@@ -191,29 +191,21 @@ function projectPreferences(merged: Record<string, unknown>, options: { warn: bo
 
 /**
  * Projects `integrations.linear.team` from the repository's own preferences, as the platform resolution cascade reads
- * them, when Linear is the one integration that they enable. Returns an empty object otherwise, and throws when that
- * key is not a non-empty string.
+ * them, when Linear is the one integration that they enable and the key is not empty; throws when it is not a string.
  */
 function projectLinearTeam(value: unknown): Pick<WritablePreferences, 'linear_team'> {
   if (!isRecord(value) || !isRecord(value['integrations'])) {
     return {};
   }
-  const enabled = Object.entries(value['integrations']).filter(
+  const [only, ...others] = Object.entries(value['integrations']).filter(
     ([, integration]) => isRecord(integration) && integration['enabled'] === true,
   );
-  const [only] = enabled;
-  if (enabled.length !== 1 || only === undefined || only[0] !== 'linear' || !isRecord(only[1])) {
+  if (others.length > 0 || only?.[0] !== 'linear' || !isRecord(only[1])) {
     return {};
   }
   const team = only[1]['team'];
-  if (team === undefined) {
-    return {};
-  }
-  const key = expectString(team, 'integrations.linear.team');
-  if (key === '') {
-    throw new Error("preferences: 'integrations.linear.team' must not be empty");
-  }
-  return { linear_team: key };
+  const key = team === undefined ? '' : expectString(team, 'integrations.linear.team');
+  return key === '' ? {} : { linear_team: key };
 }
 
 /** Projects the `merge` section, returning an empty object when the section does not set a consumed key. */

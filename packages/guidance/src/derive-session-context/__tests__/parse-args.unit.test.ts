@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseArgs } from '../cli.ts';
+import { parseArgs } from '../parse-args.ts';
 
 describe(parseArgs, () => {
   it('returns null fields and an empty mutation list for an empty argv', () => {
