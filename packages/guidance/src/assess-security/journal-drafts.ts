@@ -10,6 +10,8 @@ export interface RunSnapshot {
   record: RunRecord;
   queue: QueueFile | undefined;
   dismissedResults: readonly DismissedResult[];
+  /** The number of lines in the run's `records.jsonl`, or 0 when the run does not have the file. */
+  recordCount: number;
 }
 
 /** A saved result whose disposition is `dismissed`, with the run-directory-relative results file that contains it. */

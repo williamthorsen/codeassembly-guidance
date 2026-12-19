@@ -1,12 +1,19 @@
 /** The commands that append a run's records, seal the run, and print each finding's status across the chain. */
 import path from 'node:path';
 
-import { readChainStatus } from './chain-status.ts';
+import { readChain, readChainStatus } from './chain-status.ts';
 import type { CommandContext, CommandResult } from './cli.ts';
+import { CommandError } from './command-error.ts';
 import { type ParsedFlags, readRequired } from './flags.ts';
+import { DispositionsSchema } from './input-schemas.ts';
 import { readInput } from './read-input.ts';
-import { appendRecord, sealRun } from './records.ts';
+import { appendRecord, appendRecords, sealRun } from './records.ts';
 import { RecordInputSchema } from './records-schemas.ts';
+import { resolveDispositions } from './report.ts';
+import { DISPOSITIONS_FILE } from './review-commands.ts';
+import { planRulings } from './rulings.ts';
+import { readRunRecord } from './run-record.ts';
+import { QueueFileSchema } from './schemas.ts';
 
 /**
  * Validates the record in `--file` and appends it to the run's `records.jsonl`, resolving a run record's predecessor
@@ -21,6 +28,26 @@ export function runRecord(flags: ParsedFlags, context: CommandContext): CommandR
       : input;
   const record = appendRecord(runDir, resolved, context.now());
   return record.type === 'run' ? { ok: true, id: record.id, runId: record.runId } : { ok: true, id: record.id };
+}
+
+/**
+ * Appends the observation ruling that each finding row's disposition states, superseding a ruling in force that
+ * differs, and prints the appended record IDs and the count of rulings already in force as stated.
+ */
+export function runRule(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const runDir = path.resolve(context.root, readRequired(flags, 'run-dir'));
+  const record = readRunRecord(runDir);
+  if (record.queue === undefined) {
+    throw new CommandError('missing-queue', 'the run record has no queue; run `queue` first');
+  }
+  const queue = readInput(path.join(runDir, record.queue.output), QueueFileSchema);
+  const dispositions = readInput(path.join(runDir, DISPOSITIONS_FILE), DispositionsSchema);
+  const { dispositions: resolved } = resolveDispositions(queue, dispositions);
+  const head = readChain(runDir).at(-1);
+  if (head === undefined) throw new CommandError('missing-records', 'the chain does not contain a run');
+  const { rulings, unchanged } = planRulings(resolved, head.index);
+  const appended = appendRecords(runDir, rulings, context.now());
+  return { ok: true, appended: appended.map(({ id }) => id), unchanged };
 }
 
 /** Seals the run and prints the findings that the seal minted. */

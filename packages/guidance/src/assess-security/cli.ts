@@ -45,7 +45,7 @@ import { runPiiScan } from './pii-scan-command.ts';
 import { runPreflight } from './preflight.ts';
 import { readInput } from './read-input.ts';
 import { validateReadingGuide } from './reading-guide-input.ts';
-import { runRecord, runSeal, runStatus } from './record-commands.ts';
+import { runRecord, runRule, runSeal, runStatus } from './record-commands.ts';
 import { appendRecord, checkPredecessor, HELPER } from './records.ts';
 import { runChallengeInput, runQueue, runReadingGuideInput, runReport } from './review-commands.ts';
 import { DEFAULT_RULES_DIR_SEGMENTS } from './rules-manifest.ts';
@@ -114,6 +114,7 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
       template: resolveRequiredPath(flags, 'template', context),
       brief: resolveRequiredPath(flags, 'brief', context),
     }),
+  rule: runRule,
   schema: (flags) => runSchema(flags),
   seal: runSeal,
   show: runShow,
