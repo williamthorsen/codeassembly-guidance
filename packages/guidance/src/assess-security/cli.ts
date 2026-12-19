@@ -45,6 +45,7 @@ import { runPiiScan } from './pii-scan-command.ts';
 import { runPreflight } from './preflight.ts';
 import { readInput } from './read-input.ts';
 import { validateReadingGuide } from './reading-guide-input.ts';
+import { runRecord, runSeal, runStatus } from './record-commands.ts';
 import { runChallengeInput, runQueue, runReadingGuideInput, runReport } from './review-commands.ts';
 import { DEFAULT_RULES_DIR_SEGMENTS } from './rules-manifest.ts';
 import { initRun, locateRun, realRunFiles, type RunFiles } from './run-location.ts';
@@ -97,6 +98,7 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
   queue: (flags, context) => runQueue(resolveRunDir(flags, context), flags),
   'reading-depth': (flags, context) => runReadingDepth(resolveRunDir(flags, context), flags),
   'reading-guide-input': (flags, context) => runReadingGuideInput(resolveRunDir(flags, context)),
+  record: runRecord,
   'refuter-input': (flags, context) => runRefuterInput(resolveRunDir(flags, context)),
   report: (flags, context) =>
     runReport(resolveRunDir(flags, context), {
@@ -105,8 +107,10 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
       brief: resolveRequiredPath(flags, 'brief', context),
     }),
   schema: (flags) => runSchema(flags),
+  seal: runSeal,
   show: runShow,
   'stage-semgrep-rules': runStageRules,
+  status: runStatus,
   'trace-input': (flags, context) => runTraceInput(resolveRunDir(flags, context)),
   validate: runValidate,
 };

@@ -68,6 +68,7 @@ export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] }
   'reading-depth-set': { stage: '3', depth: 'risk-based', reasonFile: 'run.json' },
   'reading-guide-received': { stage: '5' },
   'reading-guides-batched': { stage: '5', counts: { batches: 1, files: 2 } },
+  'record-appended': { stage: '5', recordType: 'follow-up', authorKind: 'person', reasonFile: 'records.jsonl' },
   'recommendation-recorded': {
     stage: '5',
     rowType: 'finding',
@@ -78,6 +79,7 @@ export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] }
   'refuter-input-written': { stage: '4', counts: { items: 2 } },
   'report-rendered': { stage: '6', outputFile: 'report.md', counts: { dispositions: 4 } },
   ruling: { stage: '3', note: 'joined because one fix removes both' },
+  'run-sealed': { stage: '5', counts: { minted: 1 } },
   'scan-result': {
     stage: '1',
     tool: 'gitleaks',

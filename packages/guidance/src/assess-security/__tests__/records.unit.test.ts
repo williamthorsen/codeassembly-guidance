@@ -1,0 +1,323 @@
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import { readChainStatus } from '../chain-status.ts';
+import { appendRecord, RECORDS_LOCK_FILE, sealRun, SUCCESSOR_FILE } from '../records.ts';
+import { readRunRecords } from '../records-file.ts';
+import type { RecordInput } from '../records-schemas.ts';
+import {
+  buildChallenge,
+  buildFollowUp,
+  buildObservation,
+  buildRuling,
+  buildRunInput,
+} from '../test-utils/build-records.ts';
+
+const NOW = new Date('2026-12-19T10:00:00.000Z');
+
+describe('appendRecord', () => {
+  it('assigns sequential IDs and the time, and starts every run with its run record', () => {
+    const runDir = path.join(makeScratchDir('security-records-'), 'run');
+
+    const run = appendRecord(runDir, buildRunInput(), NOW);
+    const observation = appendRecord(runDir, buildObservation(), NOW);
+
+    expect(run).toMatchObject({ id: 'r-1', at: NOW.toISOString(), type: 'run', predecessor: null });
+    expect(observation).toMatchObject({ id: 'r-2', type: 'observation' });
+    expect(readRunRecords(runDir)).toEqual([run, observation]);
+  });
+
+  it.each<[string, RecordInput[], string]>([
+    ['a first record that is not the run record', [buildObservation()], 'the first record of a run'],
+    ['a second run record', [buildRunInput(), buildRunInput()], 'already has its run record'],
+    ['an observation ID used twice', [buildRunInput(), buildObservation(), buildObservation()], 'already has'],
+    ['an advisory record on an unknown observation', [buildRunInput(), buildChallenge()], 'does not contain'],
+    ['a ruling on an unknown observation', [buildRunInput(), buildRuling()], 'does not contain'],
+    [
+      'a second ruling that does not supersede the first',
+      [buildRunInput(), buildObservation(), buildRuling(), buildRuling()],
+      'already has r-3',
+    ],
+    [
+      'a supersession of a record of another type',
+      [buildRunInput(), buildObservation(), buildRuling(), buildRuling({ supersedes: 'r-2' })],
+      'is not a observation-ruling in force',
+    ],
+    [
+      'a supersession of a record that is already superseded',
+      [
+        buildRunInput(),
+        buildObservation(),
+        buildRuling(),
+        buildRuling({ supersedes: 'r-3' }),
+        buildRuling({ supersedes: 'r-3' }),
+      ],
+      'is not a observation-ruling in force',
+    ],
+    [
+      'a supersession of a ruling on another observation',
+      [
+        buildRunInput(),
+        buildObservation(),
+        buildObservation({ observation: 'O02' }),
+        buildRuling(),
+        buildRuling({ observation: 'O02', supersedes: 'r-4' }),
+      ],
+      'does not concern O02',
+    ],
+    ['a follow-up of a finding outside the chain', [buildRunInput(), buildObservation(), buildFollowUp()], 'M01'],
+    [
+      'an observation carried from a finding outside the chain',
+      [buildRunInput(), buildObservation({ sources: [], carriedFrom: 'M01' })],
+      'does not contain finding M01',
+    ],
+  ])('refuses %s', (_label, inputs, message) => {
+    const runDir = makeScratchDir('security-records-');
+    const last = inputs.length - 1;
+    for (const input of inputs.slice(0, last)) appendRecord(runDir, input, NOW);
+    const before = readFileSyncOrEmpty(runDir);
+
+    expect(() => appendRecord(runDir, inputs[last] ?? buildRunInput(), NOW)).toThrow(
+      expect.objectContaining({ code: 'invalid-input', message: expect.stringContaining(message) }),
+    );
+    expect(readFileSyncOrEmpty(runDir)).toBe(before);
+  });
+
+  it('keeps both versions of a superseded ruling and folds the later one', () => {
+    const runDir = makeScratchDir('security-records-');
+    for (const input of [buildRunInput(), buildObservation(), buildRuling()]) appendRecord(runDir, input, NOW);
+
+    appendRecord(runDir, buildRuling({ ruling: { decision: 'rejected' }, supersedes: 'r-3' }), NOW);
+
+    expect(readRunRecords(runDir).map((record) => record.type)).toEqual([
+      'run',
+      'observation',
+      'observation-ruling',
+      'observation-ruling',
+    ]);
+    expect(readChainStatus(runDir).findings).toEqual([]);
+  });
+
+  it('refuses a held lock', () => {
+    const runDir = makeScratchDir('security-records-');
+    writeFileSync(path.join(runDir, RECORDS_LOCK_FILE), '1\n');
+
+    expect(() => appendRecord(runDir, buildRunInput(), NOW)).toThrow(expect.objectContaining({ code: 'locked-run' }));
+  });
+});
+
+describe('predecessors', () => {
+  it('records the predecessor by path and run ID, and claims it', () => {
+    const root = makeScratchDir('security-records-');
+    const first = buildSealedReview(root);
+    const retest = path.join(root, 'retest');
+
+    const record = appendRecord(retest, buildRunInput({ predecessor: first }), NOW);
+
+    const firstRunId = readChainStatus(first).runId;
+    expect(record).toMatchObject({ predecessor: { path: first, runId: firstRunId } });
+    expect(JSON.parse(readFileSync(path.join(first, SUCCESSOR_FILE), 'utf8'))).toEqual({
+      path: retest,
+      runId: record.type === 'run' ? record.runId : '',
+    });
+  });
+
+  it('refuses a predecessor that is not sealed', () => {
+    const root = makeScratchDir('security-records-');
+    const first = path.join(root, 'first');
+    appendRecord(first, buildRunInput(), NOW);
+
+    expect(() => appendRecord(path.join(root, 'retest'), buildRunInput({ predecessor: first }), NOW)).toThrow(
+      expect.objectContaining({ code: 'unsealed-predecessor' }),
+    );
+  });
+
+  it('refuses a second run that names the same predecessor, unless the first claimant no longer exists', () => {
+    const root = makeScratchDir('security-records-');
+    const first = buildSealedReview(root);
+    appendRecord(path.join(root, 'retest-a'), buildRunInput({ predecessor: first }), NOW);
+
+    expect(() => appendRecord(path.join(root, 'retest-b'), buildRunInput({ predecessor: first }), NOW)).toThrow(
+      expect.objectContaining({ code: 'forked-chain', details: { successor: path.join(root, 'retest-a') } }),
+    );
+
+    rmSync(path.join(root, 'retest-a'), { recursive: true });
+    expect(appendRecord(path.join(root, 'retest-b'), buildRunInput({ predecessor: first }), NOW)).toMatchObject({
+      type: 'run',
+    });
+  });
+});
+
+describe('follow-ups', () => {
+  it.each<[string, RecordInput[], string]>([
+    [
+      '`open` on an observation that the reviewer rejected',
+      [buildObservation(), buildRuling({ ruling: { decision: 'rejected' } }), buildFollowUp()],
+      '`open` for M01 needs O01 confirmed, but it is rejected',
+    ],
+    [
+      '`fixed` on an observation that the reviewer confirmed',
+      [buildObservation(), buildRuling(), buildFollowUp({ outcome: 'fixed' })],
+      '`fixed` for M01 needs O01 rejected',
+    ],
+    [
+      '`false-positive` on an observation that the reviewer confirmed',
+      [buildObservation(), buildRuling(), buildFollowUp({ outcome: 'false-positive' })],
+      '`false-positive` for M01 needs O01 rejected',
+    ],
+    [
+      'a follow-up on an observation that the run does not contain',
+      [buildFollowUp({ observation: 'O09' })],
+      'does not contain observation O09',
+    ],
+    [
+      'a duplicate of a finding outside the chain',
+      [buildFollowUp({ outcome: 'duplicate-of', observation: null, duplicateOf: 'M09' })],
+      'does not contain finding M09',
+    ],
+    [
+      'a cycle of duplicates',
+      [
+        buildFollowUp({ outcome: 'duplicate-of', observation: null, duplicateOf: 'M02' }),
+        buildFollowUp({ finding: 'M02', outcome: 'duplicate-of', observation: null, duplicateOf: 'M01' }),
+      ],
+      'closes a cycle',
+    ],
+  ])('refuses %s', (_label, inputs, message) => {
+    const retest = buildRetest(makeScratchDir('security-records-'));
+    const last = inputs.length - 1;
+    for (const input of inputs.slice(0, last)) appendRecord(retest, input, NOW);
+
+    expect(() => appendRecord(retest, inputs[last] ?? buildFollowUp(), NOW)).toThrow(
+      expect.objectContaining({ code: 'invalid-input', message: expect.stringContaining(message) }),
+    );
+  });
+
+  it('refuses a follow-up of a finding that an earlier run found a duplicate', () => {
+    const root = makeScratchDir('security-records-');
+    const retest = buildRetest(root);
+    appendRecord(retest, buildFollowUp({ outcome: 'duplicate-of', observation: null, duplicateOf: 'M02' }), NOW);
+    appendRecord(retest, buildFollowUp({ finding: 'M02', outcome: 'not-retested', observation: null }), NOW);
+    sealRun(retest, NOW);
+    const next = path.join(root, 'next');
+    appendRecord(next, buildRunInput({ predecessor: retest }), NOW);
+
+    expect(() => appendRecord(next, buildFollowUp({ outcome: 'not-retested', observation: null }), NOW)).toThrow(
+      expect.objectContaining({ message: expect.stringContaining('M01 is a duplicate') }),
+    );
+  });
+});
+
+describe('sealRun', () => {
+  it('mints a finding for each confirmed observation that no follow-up cites, after the highest ID', () => {
+    const retest = buildRetest(makeScratchDir('security-records-'));
+    for (const input of [
+      buildObservation({ observation: 'O01', sources: [], carriedFrom: 'M01' }),
+      buildObservation({ observation: 'O02', file: 'src/new.ts' }),
+      buildObservation({ observation: 'O03', file: 'src/other.ts' }),
+      buildRuling({ observation: 'O01' }),
+      buildRuling({ observation: 'O02' }),
+      buildRuling({ observation: 'O03', ruling: { decision: 'rejected' } }),
+      buildFollowUp({ observation: 'O01' }),
+      buildFollowUp({ finding: 'M02', outcome: 'not-retested', observation: null }),
+    ]) {
+      appendRecord(retest, input, NOW);
+    }
+
+    const seal = sealRun(retest, NOW);
+
+    expect(seal.minted).toEqual([
+      { finding: 'M03', observation: 'O02', evidence: expect.objectContaining({ file: 'src/new.ts' }) },
+    ]);
+    expect(readChainStatus(retest)).toMatchObject({ sealed: true });
+    expect(readChainStatus(retest).findings.map(({ finding, status }) => [finding, status])).toEqual([
+      ['M01', 'open'],
+      ['M02', 'not-retested'],
+      ['M03', 'open'],
+    ]);
+  });
+
+  it('refuses an observation without a ruling, naming it', () => {
+    const runDir = makeScratchDir('security-records-');
+    appendRecord(runDir, buildRunInput(), NOW);
+    appendRecord(runDir, buildObservation(), NOW);
+
+    expect(() => sealRun(runDir, NOW)).toThrow(
+      expect.objectContaining({ code: 'missing-rulings', details: { observations: ['O01'] } }),
+    );
+  });
+
+  it('refuses a follow-up whose ruling was superseded into a contradiction', () => {
+    const retest = buildRetest(makeScratchDir('security-records-'));
+    for (const input of [
+      buildObservation(),
+      buildRuling(),
+      buildFollowUp(),
+      buildRuling({ ruling: { decision: 'rejected' }, supersedes: 'r-3' }),
+      buildFollowUp({ finding: 'M02', outcome: 'not-retested', observation: null }),
+    ]) {
+      appendRecord(retest, input, NOW);
+    }
+
+    expect(() => sealRun(retest, NOW)).toThrow(
+      expect.objectContaining({ code: 'contradicting-follow-ups', details: { findings: ['M01'] } }),
+    );
+  });
+
+  it('refuses while an unresolved finding of the chain lacks a follow-up, naming it', () => {
+    const retest = buildRetest(makeScratchDir('security-records-'));
+    appendRecord(retest, buildFollowUp({ outcome: 'not-retested', observation: null }), NOW);
+
+    expect(() => sealRun(retest, NOW)).toThrow(
+      expect.objectContaining({ code: 'missing-follow-ups', details: { findings: ['M02'] } }),
+    );
+  });
+
+  it('refuses every append and a second seal once the run is sealed', () => {
+    const runDir = buildSealedReview(makeScratchDir('security-records-'));
+
+    expect(() => appendRecord(runDir, buildObservation({ observation: 'O09' }), NOW)).toThrow(
+      expect.objectContaining({ code: 'sealed-run' }),
+    );
+    expect(() => sealRun(runDir, NOW)).toThrow(expect.objectContaining({ code: 'sealed-run' }));
+  });
+});
+
+// region | Helpers
+
+/** Builds a sealed first review under `root/first` that mints M01 and M02, and returns its directory. */
+function buildSealedReview(root: string): string {
+  const runDir = path.join(root, 'first');
+  for (const input of [
+    buildRunInput(),
+    buildObservation({ observation: 'O01' }),
+    buildObservation({ observation: 'O02', file: 'src/auth.ts' }),
+    buildRuling({ observation: 'O01' }),
+    buildRuling({ observation: 'O02' }),
+  ]) {
+    appendRecord(runDir, input, NOW);
+  }
+  sealRun(runDir, NOW);
+  return runDir;
+}
+
+/** Builds a sealed first review and an unsealed retest that follows it, and returns the retest's directory. */
+function buildRetest(root: string): string {
+  const retest = path.join(root, 'retest');
+  appendRecord(retest, buildRunInput({ predecessor: buildSealedReview(root) }), NOW);
+  return retest;
+}
+
+/** Returns the run's `records.jsonl`, or an empty string when it does not exist. */
+function readFileSyncOrEmpty(runDir: string): string {
+  try {
+    return readFileSync(path.join(runDir, 'records.jsonl'), 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+// endregion | Helpers

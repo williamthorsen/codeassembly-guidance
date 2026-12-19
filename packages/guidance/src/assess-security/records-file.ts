@@ -1,0 +1,89 @@
+/** Reads a run's `records.jsonl` and indexes the records that are in force, the latest of each supersession chain. */
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describeError } from '@williamthorsen/toolbelt.errors';
+
+import { CommandError } from './command-error.ts';
+import { type StoredRecord, type StoredRecordOf, StoredRecordSchema } from './records-schemas.ts';
+
+/** The records file's name inside the run directory. */
+export const RECORDS_FILE = 'records.jsonl';
+
+/** A run's records, indexed by what each one concerns. */
+export interface RunIndex {
+  manifest: StoredRecordOf<'run'>;
+  observations: ReadonlyMap<string, StoredRecordOf<'observation'>>;
+  /** Each observation's ruling in force, by observation ID. */
+  rulings: ReadonlyMap<string, StoredRecordOf<'observation-ruling'>>;
+  /** Each earlier finding's follow-up in force, by finding ID. */
+  followUps: ReadonlyMap<string, StoredRecordOf<'follow-up'>>;
+  /** The IDs of the records that a later record supersedes. */
+  superseded: ReadonlySet<string>;
+  seal: StoredRecordOf<'seal'> | undefined;
+}
+
+/** Indexes a run's records. The first record must be the run's manifest. */
+export function indexRun(records: readonly StoredRecord[], file: string): RunIndex {
+  const [manifest] = records;
+  if (manifest?.type !== 'run') {
+    throw new CommandError('invalid-records', `${file}: the first record is not the run record`);
+  }
+  const superseded = new Set<string>();
+  for (const record of records) {
+    if ((record.type === 'observation-ruling' || record.type === 'follow-up') && record.supersedes !== null) {
+      superseded.add(record.supersedes);
+    }
+  }
+  const observations = new Map<string, StoredRecordOf<'observation'>>();
+  const rulings = new Map<string, StoredRecordOf<'observation-ruling'>>();
+  const followUps = new Map<string, StoredRecordOf<'follow-up'>>();
+  let seal: StoredRecordOf<'seal'> | undefined;
+  for (const record of records) {
+    if (record.type === 'observation') observations.set(record.observation, record);
+    if (superseded.has(record.id)) continue;
+    switch (record.type) {
+      case 'observation-ruling':
+        rulings.set(record.observation, record);
+        break;
+      case 'follow-up':
+        followUps.set(record.finding, record);
+        break;
+      case 'seal':
+        seal = record;
+        break;
+      default:
+        break;
+    }
+  }
+  return { manifest, observations, rulings, followUps, superseded, seal };
+}
+
+/**
+ * Returns the records of `runDir`, refusing a run without `records.jsonl` as `missing-records`, and a line that is not
+ * a record, or a record ID out of sequence, as `invalid-records`.
+ */
+export function readRunRecords(runDir: string): StoredRecord[] {
+  const file = path.join(runDir, RECORDS_FILE);
+  if (!existsSync(file)) throw new CommandError('missing-records', `${runDir} does not contain ${RECORDS_FILE}`);
+  const lines = readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '');
+  return lines.map((line, index) => {
+    let json: unknown;
+    try {
+      json = JSON.parse(line);
+    } catch (error) {
+      throw new CommandError('invalid-records', `${file}:${index + 1} is not JSON: ${describeError(error)}`);
+    }
+    const parsed = StoredRecordSchema.safeParse(json);
+    if (!parsed.success) {
+      const issues = parsed.error.issues.map((issue) => `${issue.path.map(String).join('.')}: ${issue.message}`);
+      throw new CommandError('invalid-records', `${file}:${index + 1}: ${issues.join('; ')}`);
+    }
+    if (parsed.data.id !== `r-${index + 1}`) {
+      throw new CommandError('invalid-records', `${file}:${index + 1}: expected ID r-${index + 1}`);
+    }
+    return parsed.data;
+  });
+}
