@@ -182,7 +182,7 @@ Persist the new ticket's URL into the branch manifest so that later sessions reu
 
 The deriver refuses the write on the default branch regardless, per [Stored ticket URL](../_data/ticket-source-resolution.md#stored-ticket-url). Deciding it here produces the reported skip rather than a stderr diagnostic that never appears in the completion output.
 
-Compare `ticket_id` rather than a bare issue number. `branch_ticket_id` comes from the same deriver logic that a delegate's construction of `ticket_id` mirrors, so the two agree in form on every project: bare when `ticket_ref_prefix` is `#` or absent, prefixed when it is a project key. Comparing a bare number works only in the first case and silently skips every persist in the second.
+Compare `ticket_id` rather than a bare issue number. `branch_ticket_id` comes from the deriver, and a delegate returns `ticket_id` in the same form, so the two agree on every project: bare on a `#`-style project, and prefixed when `ticket_ref_prefix` is a project key or the tracker's identifiers contain a team key. Comparing a bare number works only in the first case and silently skips every persist in the second.
 
 Skip this section entirely when step 6 did not resolve a URL; there is nothing to store.
 
@@ -206,8 +206,8 @@ A relationship that the platform cannot express, and a call that fails, are each
 
 Compute `ticket_ref` for the heading from `ticket_id` and `ticket_ref_prefix` (both already in scope from step 1) using the same logic applied by the bundled deriver:
 
-- If `ticket_ref_prefix == '#'`: `ticket_ref = '#' + ticket_id`
-- Otherwise: `ticket_ref = ticket_id`
+- If `ticket_ref_prefix == '#'` and `ticket_id` is purely numeric: `ticket_ref = '#' + ticket_id`
+- Otherwise: `ticket_ref = ticket_id`, because an ID that contains a prefix, such as a Jira key or a Linear identifier, already displays as itself
 
 Ticket directory: `{artifact_base_dir}/projects/{project_slug}/tickets/{ticket_id}/`
 
