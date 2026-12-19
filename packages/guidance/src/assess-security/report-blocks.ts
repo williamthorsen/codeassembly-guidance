@@ -224,10 +224,16 @@ function renderLimitations({ report }: BlockContext, condensed: boolean): string
   ].join('\n\n');
 }
 
-/** The findings rejected in review, and each sensitive-code row with the files that the reviewer read. */
+/**
+ * The findings rejected in review, in a retest each earlier finding as the reviewer rechecked it, and each
+ * sensitive-code row with the files that the reviewer read.
+ */
 function renderOtherRows({ report }: BlockContext): string {
   const rejected = report.others
     .filter(({ type }) => type === 'finding')
+    .map((row) => [row.id, row.subject, row.disposition, row.reason, row.reviewer]);
+  const earlier = report.others
+    .filter(({ type }) => type === 'earlier-finding')
     .map((row) => [row.id, row.subject, row.disposition, row.reason, row.reviewer]);
   const sensitive = report.sensitive.map((row) => [
     row.id,
@@ -238,6 +244,12 @@ function renderOtherRows({ report }: BlockContext): string {
   return [
     '**Findings rejected in review**:',
     renderTableOrNone(['Row', 'Subject', 'Disposition', 'Reason', 'Reviewer'], rejected),
+    ...(earlier.length === 0
+      ? []
+      : [
+          '**Earlier findings, as rechecked**:',
+          renderTable(['Row', 'Earlier finding', 'Disposition', 'Reason', 'Reviewer'], earlier),
+        ]),
     '**Sensitive code, as read**:',
     renderTableOrNone(['Row', 'Path', 'Read by the reviewer', 'Not yet reviewed by a person'], sensitive),
   ].join('\n\n');
