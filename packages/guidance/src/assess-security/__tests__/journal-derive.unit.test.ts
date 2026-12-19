@@ -30,6 +30,7 @@ const UNJOURNALED_COMMANDS = [
   'schema',
   'show',
   'stage-semgrep-rules',
+  'status',
   'validate',
 ];
 

@@ -52,6 +52,8 @@ const SENTENCE_RENDERERS: EntryRenderers<JournalEvents> = {
   'reading-guide-received': ({ subjects }) => `Reading guide received for ${renderList(subjects)}`,
   'reading-guides-batched': ({ data: { counts } }) =>
     `Batched ${pluralizeWithCount(counts.files, 'sensitive file')} into ${pluralizeWithCount(counts.batches, 'reading-guide batch', 'reading-guide batches')}`,
+  'record-appended': ({ subjects, data }) =>
+    `Recorded ${data.recordType} ${renderList(subjects)}, by ${data.authorKind === 'person' ? 'a person' : 'an agent'}`,
   'recommendation-recorded': ({ subjects, data }) =>
     `Recommended ${data.disposition} for ${data.rowType} ${renderList(subjects)}`,
   'refutation-received': ({ subjects, data }) => `Refuter ${data.verdict} ${renderList(subjects)} at ${data.severity}`,
@@ -59,6 +61,8 @@ const SENTENCE_RENDERERS: EntryRenderers<JournalEvents> = {
   'report-rendered': ({ data }) =>
     `Rendered ${data.outputFile} with ${pluralizeWithCount(data.counts.dispositions, 'disposition')}`,
   ruling: ({ subjects, data }) => `Ruling${renderAbout(subjects)}: ${data.note}`,
+  'run-sealed': ({ subjects, data }) =>
+    `Sealed the run in ${subjects[0] ?? 'its records'}, minting ${pluralizeWithCount(data.counts.minted, 'finding')}${data.counts.minted > 0 ? `: ${renderList(subjects.slice(1))}` : ''}`,
   'scan-result': ({ subjects, data }) =>
     `${data.tool} result ${renderList(subjects)} (${data.rule})${data.place === 'history' ? ` in history at ${data.commit ?? 'an unknown commit'}` : ''}, ${data.disposition}`,
   'scanner-failed': ({ data }) => `Scanner ${data.name} failed`,

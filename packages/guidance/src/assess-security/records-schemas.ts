@@ -23,6 +23,17 @@ export const FindingIdSchema = z.string().regex(/^M\d{2,}$/, 'expected M followe
 /** An observation's ID, unique within its run: `O` followed by two or more digits. */
 export const ObservationIdSchema = z.string().regex(/^O\d{2,}$/, 'expected O followed by two or more digits');
 
+/** The record types that `record` appends; the helper's `seal` appends the only other one. */
+export const APPENDED_RECORD_TYPES = [
+  'run',
+  'observation',
+  'refutation',
+  'recommendation',
+  'challenge',
+  'observation-ruling',
+  'follow-up',
+] as const;
+
 export const AUTHOR_KINDS = ['person', 'agent'] as const;
 
 export const FOLLOW_UP_OUTCOMES = ['open', 'fixed', 'false-positive', 'not-retested', 'duplicate-of'] as const;

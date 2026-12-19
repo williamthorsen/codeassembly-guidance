@@ -19,6 +19,8 @@ import {
 import { deriveDismissals, deriveScans, listDismissedResults } from './journal-scan-derivations.ts';
 import { LENS_REPORTS_DIR } from './lens-reports.ts';
 import { readInput } from './read-input.ts';
+import { readRunRecords, RECORDS_FILE } from './records-file.ts';
+import type { StoredRecord } from './records-schemas.ts';
 import { readRunRecord } from './run-record.ts';
 import { MergedFileSchema, QueueFileSchema, type QueueRow, STAGE_NUMBERS } from './schemas.ts';
 
@@ -80,6 +82,19 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
     const counts = { batches: batches.length, files: fileCount };
     return [buildDraft('reading-guides-batched', [], { stage: findStage(after), counts })];
   },
+  record: (_before, action, after) => {
+    const record = readRunRecords(action.runDir).at(-1);
+    if (record === undefined || record.type === 'seal') return [];
+    const subject = findRecordSubject(record);
+    return [
+      buildDraft('record-appended', subject === undefined ? [record.id] : [record.id, subject], {
+        stage: findStage(after),
+        recordType: record.type,
+        authorKind: record.by.kind,
+        reasonFile: RECORDS_FILE,
+      }),
+    ];
+  },
   'refuter-input': (_before, _action, after) => [
     buildDraft('refuter-input-written', [], {
       stage: findStage(after),
@@ -87,6 +102,14 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
     }),
   ],
   report: deriveReport,
+  seal: (_before, action, after) => {
+    const seal = readRunRecords(action.runDir).at(-1);
+    if (seal?.type !== 'seal') return [];
+    const minted = seal.minted.map(({ finding }) => finding);
+    return [
+      buildDraft('run-sealed', [seal.id, ...minted], { stage: findStage(after), counts: { minted: minted.length } }),
+    ];
+  },
   'trace-input': (_before, _action, after) => {
     const traceInput = after.record.traceInput;
     if (traceInput === undefined) return [];
@@ -266,6 +289,12 @@ function deriveReport(_before: RunSnapshot, _action: CommandAction, after: RunSn
       counts: { dispositions: report.dispositions.length },
     }),
   ];
+}
+
+/** Returns the observation or finding that a record concerns, or undefined for a run record. */
+function findRecordSubject(record: Exclude<StoredRecord, { type: 'seal' }>): string | undefined {
+  if (record.type === 'run') return undefined;
+  return record.type === 'follow-up' ? record.finding : record.observation;
 }
 
 /** Returns the files of a sensitive-code row that have a reading guide. */
