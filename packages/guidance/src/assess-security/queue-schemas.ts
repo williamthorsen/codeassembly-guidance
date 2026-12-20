@@ -213,6 +213,8 @@ export const QueueFileSchema = z.strictObject({
     ),
 });
 
+export type FindingRow = Extract<QueueRow, { type: 'finding' }>;
+
 export type FollowUpLinkKind = (typeof FOLLOW_UP_LINK_KINDS)[number];
 
 export type FollowUpRow = Extract<QueueRow, { type: 'follow-up' }>;
@@ -226,7 +228,5 @@ export type QueueRowType = (typeof QUEUE_ROW_TYPES)[number];
 export type RulingReason = (typeof RULING_REASONS)[number];
 
 export type ScoredSeverity = z.infer<typeof ScoredSeveritySchema>;
-
-export type FindingRow = Extract<QueueRow, { type: 'finding' }>;
 
 export type SensitiveRow = Extract<QueueRow, { type: 'sensitive-code' }>;
