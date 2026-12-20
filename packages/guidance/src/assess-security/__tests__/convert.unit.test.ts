@@ -138,8 +138,8 @@ describe('convert', () => {
   it('converts a disposition without `acceptedRecommendation`, or with a field that the current schema lacks', () => {
     const runDir = buildFinishedRun((record) => {
       for (const disposition of record.report.dispositions) {
-        delete disposition.acceptedRecommendation;
-        disposition.recommended = 'confirmed';
+        delete disposition['acceptedRecommendation'];
+        disposition['recommended'] = 'confirmed';
       }
     });
 

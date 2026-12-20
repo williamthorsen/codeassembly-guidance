@@ -219,7 +219,7 @@ function runClock(flags: ParsedFlags, context: CommandContext): CommandResult {
 function runConvert(flags: ParsedFlags, context: CommandContext): CommandResult {
   const consolidations = readSingle(flags, 'consolidations');
   const findingTexts = readSingle(flags, 'finding-texts');
-  return convertRun({
+  const result = convertRun({
     runDir: resolveRunDir(flags, context),
     out: resolveRequiredPath(flags, 'out', context),
     brief: resolveRequiredPath(flags, 'brief', context),
@@ -227,6 +227,7 @@ function runConvert(flags: ParsedFlags, context: CommandContext): CommandResult 
     findingTexts: findingTexts === undefined ? undefined : path.resolve(context.root, findingTexts),
     now: context.now(),
   });
+  return { ...result };
 }
 
 /** Marks the saved result `--id` as dismissed with `--reason`. */
