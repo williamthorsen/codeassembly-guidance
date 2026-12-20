@@ -48,7 +48,7 @@ After the last call, read the issue's labels: from the last response, when it co
 
 ### Record the identifiers
 
-`ticket_id` is the returned `identifier` verbatim (e.g. `ABC-123`). The identifier already contains the team key, so the `ticket_ref_prefix` reconstruction performed by `create-gh-ticket` does not apply here.
+`ticket_id` is the new issue's identifier verbatim (e.g. `ABC-123`), which the creation tool returns as `id`, beside the issue's UUID as `uuid`. The identifier already contains the team key, so the `ticket_ref_prefix` reconstruction performed by `create-gh-ticket` does not apply here.
 
 `url` is the returned `url`. If the tool returns none, the issue still exists: Return it by identifier without a URL, and `create-ticket` skips the branch association.
 
