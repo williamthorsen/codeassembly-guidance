@@ -1,21 +1,24 @@
 # Usability report helper
 
-`src/assess-usability/` contains the helper that validates a usability report file and renders it as the detailed report page, as the client report, or as the prototype drawer, bundled to `content/skills/assess-usability/assess-usability.mjs`. Each page is one self-contained HTML file: It does not make any external request, it reads without JavaScript, and its script only filters, regroups, and toggles the rows that the helper rendered. The drawer is one self-contained script, described under [prototype drawer](#prototype-drawer).
+`src/assess-usability/` contains the helper that writes the skeleton of a usability report file, validates a report file, and renders it as the detailed report page, as the client report, or as the prototype drawer, bundled to `content/skills/assess-usability/assess-usability.mjs`. Each page is one self-contained HTML file: It does not make any external request, it reads without JavaScript, and its script only filters, regroups, and toggles the rows that the helper rendered. The drawer is one self-contained script, described under [prototype drawer](#prototype-drawer).
 
 ## Commands
 
 Every command prints one JSON result to stdout. A result has `ok: true` and the command's fields, or `ok: false` with an `error` code and a `message`, in which case the command exits 1. A value-bearing flag accepts both `--flag value` and `--flag=value`. `--help` or `-h`, on the helper or on a command, prints the usage as text and exits 0.
 
 ```bash
+assess-usability.mjs init --out <file>
 assess-usability.mjs validate <report.json>
 assess-usability.mjs render <report.json> --out <file> [--stage <stage>] [--form <detailed|client|drawer>]
 ```
 
+- **`init`** writes the skeleton of a report file at `--out`, creating its directory, and returns `out`, the absolute path of the file. The skeleton contains the standard vocabulary of effects, kinds, and reach, `STANDARD_VOCABULARY` in `src/assess-usability/vocabulary.ts`, whose definitions are those that the `usability-assessor` subagent applies; empty subject fields and an empty `method`, which `validate` rejects until they are filled in; and empty lists. When anything exists at `--out`, `init` fails with `file-exists` and leaves it unchanged.
 - **`validate`** checks the report file and returns `stage`, the report's latest stage, and `counts`, the counts of the report's view at that stage: `findings`, `ideas`, `useCases`, and `byEffect`, `byStatus`, and `byOutcome`, each of which lists every id with its count, zero included.
 - **`render`** validates the report file, then writes the output of `--form` at `--stage`, creating the output's directory. `--form` is `detailed`, the default, for the [detailed page](#detailed-page), `client` for the [client report](#client-report), or `drawer` for the [prototype drawer](#prototype-drawer); `--stage` defaults to the latest stage. The result contains `out`, the absolute path of the output, `form`, `stage`, and `bytes`. Two runs on one file write identical output.
 
 | Error               | Meaning                                                                        |
 | ------------------- | ------------------------------------------------------------------------------ |
+| `file-exists`       | `init` found a file or a directory at `--out`.                                 |
 | `invalid-args`      | The command, the report file argument, or a flag is missing or unknown.        |
 | `unreadable-file`   | The report file is missing or cannot be read.                                  |
 | `invalid-json`      | The report file is not JSON.                                                   |
@@ -28,7 +31,7 @@ On any failure, `render` writes nothing. Each entry of `errors` has a `path`, su
 
 ## Report file
 
-The report file is one JSON object. `src/assess-usability/schema.ts` defines the exact type of every field; every object is strict, so a key that the schema does not name is an error. The file has these sections:
+The `assess-usability` skill writes the report file of an assessment at `usability/report.json` in the ticket's artifact directory, as its output, and each later stage appends its records to it. The report file is one JSON object. `src/assess-usability/schema.ts` defines the exact type of every field; every object is strict, so a key that the schema does not name is an error. The file has these sections:
 
 - **`schema`**: `1`.
 - **`subject`**: what was assessed: the product, the target, the medium (such as `browser`), the GitHub repository and the ticket, the commit, the date of the assessment as `YYYY-MM-DD`, and the directory at which evidence paths start. The page's title is derived from the product, as `{product}: Usability report`.

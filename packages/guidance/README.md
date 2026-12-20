@@ -103,7 +103,7 @@ The `?raw` query is Vite's; under Node, resolve the specifier to a path and read
 - [Findings triage helper](docs/triage-spike-findings-helper.md): the helper that the `triage-spike-findings` skill runs.
 - [Code-health helper](docs/assess-code-health-helper.md): the helper that the `assess-code-health` skill runs.
 - [Security-review helper](docs/assess-security-helper.md): the helper that the `assess-security` skill runs.
-- [Usability report helper](docs/assess-usability-helper.md): the helper that validates a usability report file and renders it as the detailed report page, as the client report, or as the prototype drawer.
+- [Usability report helper](docs/assess-usability-helper.md): the helper that writes a usability report file's skeleton, validates a report file, and renders it as the detailed report page, as the client report, or as the prototype drawer.
 - [Security retest design](docs/security-retest-design.md): how a review and its retests record their findings and rulings, and derive each finding's status.
 - [Performance helper](docs/analyze-performance-helper.md): the helper that the `analyze-performance` skill runs.
 - [Feedback triage helpers](docs/triage-feedback-helper.md): the helpers that the `triage-feedback` skill runs.
