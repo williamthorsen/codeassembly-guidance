@@ -15,6 +15,7 @@ import { renderClientPage } from './render-client-page.ts';
 import { renderReportPage } from './render-page.ts';
 import { type Report, STAGE_IDS, type StageId } from './schema.ts';
 import { validateReport, type ValidationError } from './validate.ts';
+import { STANDARD_VOCABULARY } from './vocabulary.ts';
 
 /**
  * The forms in which `render` writes a report: the detailed page for the developer, the client report, and the drawer
@@ -26,11 +27,13 @@ type Form = (typeof FORMS)[number];
 
 /** The JSON result of a command. */
 export type AssessUsabilityResult =
+  | { ok: true; command: 'init'; out: string }
   | { ok: true; command: 'validate'; stage: StageId; counts: ReportCounts }
   | { ok: true; command: 'render'; out: string; form: Form; stage: StageId; bytes: number }
   | {
       ok: false;
       error:
+        | 'file-exists'
         | 'invalid-args'
         | 'unreadable-file'
         | 'invalid-json'
@@ -50,10 +53,15 @@ export interface CliOutput {
 
 const USAGE = `Usage: assess-usability <command> [options]
 
-Validates a usability report file and renders it as the detailed report page, as the client report, or as
-the drawer that a prototype page loads.
+Writes the skeleton of a usability report file, validates a report file, and renders it as the detailed
+report page, as the client report, or as the drawer that a prototype page loads.
 
 Commands:
+  init --out <file>
+      Writes the skeleton of a report file: the standard vocabulary of effects, kinds, and reach, empty
+      subject fields and method, and empty lists, and prints { ok, out }. The skeleton is not valid until
+      its subject and method are filled in. Writes nothing, and fails with file-exists, when something
+      already exists at the path.
   validate <report.json>
       Checks the report file and prints { ok, stage, counts }: the latest stage and the counts of the
       report's view at that stage.
@@ -115,6 +123,21 @@ export async function runAssessUsability(argv: readonly string[]): Promise<CliOu
 
 // region | Helpers
 
+/** Writes the skeleton of a report file at a path at which nothing exists yet. */
+async function init(out: string): Promise<AssessUsabilityResult> {
+  const outPath = path.resolve(out);
+  await mkdir(path.dirname(outPath), { recursive: true });
+  try {
+    await writeFile(outPath, `${JSON.stringify(buildSkeleton(), null, 2)}\n`, { encoding: 'utf8', flag: 'wx' });
+  } catch (error) {
+    if (isNodeError(error) && error.code === 'EEXIST') {
+      return fail('file-exists', `${outPath} already exists; init does not overwrite a report file`);
+    }
+    throw error;
+  }
+  return { ok: true, command: 'init', out: outPath };
+}
+
 /** Returns a failure result. */
 function fail(
   error: Extract<AssessUsabilityResult, { ok: false }>['error'],
@@ -124,9 +147,40 @@ function fail(
   return { ok: false, error, message, ...(errors !== undefined && { errors }) };
 }
 
+/** Returns the skeleton of a report file, whose subject and method the assessment fills in. */
+function buildSkeleton(): Report {
+  return {
+    schema: 1,
+    subject: {
+      product: '',
+      target: '',
+      medium: '',
+      repository: '',
+      ticket: '',
+      commit: '',
+      assessedOn: '',
+      evidenceRoot: '',
+    },
+    vocabulary: STANDARD_VOCABULARY,
+    lenses: [],
+    useCases: [],
+    findings: [],
+    groupings: [],
+    ideas: [],
+    unknowns: [],
+    method: '',
+    records: [],
+  };
+}
+
 /** Returns whether a value names a form. */
 function isForm(value: string): value is Form {
   return FORMS.some((form) => form === value);
+}
+
+/** Returns whether a value is an error that carries a Node.js system error code. */
+function isNodeError(value: unknown): value is NodeJS.ErrnoException {
+  return value instanceof Error && 'code' in value;
 }
 
 /** Returns whether a value names a stage. */
@@ -212,8 +266,18 @@ async function runCommand(argv: readonly string[]): Promise<AssessUsabilityResul
   }
   const values = valueFlagMap(scanned.flags);
   const [filePath, ...extra] = scanned.positionals;
+  if (command === 'init') {
+    if (scanned.positionals.length > 0 || scanned.flags.some((flag) => flag.name !== 'out')) {
+      return fail('invalid-args', 'init takes only --out <file>; see --help');
+    }
+    const initOut = values['out'];
+    if (initOut === undefined) {
+      return fail('invalid-args', 'init requires --out <file>; see --help');
+    }
+    return init(initOut);
+  }
   if (command !== 'validate' && command !== 'render') {
-    return fail('invalid-args', `expected the command validate or render, got ${command ?? 'none'}; see --help`);
+    return fail('invalid-args', `expected the command init, validate, or render, got ${command ?? 'none'}; see --help`);
   }
   if (filePath === undefined || extra.length > 0) {
     return fail('invalid-args', `${command} takes one report file; see --help`);
