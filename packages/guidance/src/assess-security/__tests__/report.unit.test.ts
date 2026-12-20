@@ -12,8 +12,8 @@ import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
-import { readAllFiles } from '../test-utils/read-all-files.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
+import { readAllFiles } from '../test-utils/read-all-files.ts';
 
 const CONTEXT = buildContext('/nowhere');
 

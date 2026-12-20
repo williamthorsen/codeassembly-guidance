@@ -282,8 +282,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
           questionsOf,
           absorbed,
         );
-        const text = inputs.chain?.at(-1)?.index.texts.get(`O${row.id.slice(1)}`);
-        findings.push({ ...built, text: toReportText(text ?? null) });
+        findings.push({ ...built, text: findRowText(inputs.chain, row.id) });
       }
     } else if (row.type === 'coverage') {
       const { id, directory, files, reason: unreadReason } = row;
@@ -559,6 +558,11 @@ function describeRow(row: QueueRow): string {
     case 'coverage':
       return row.directory;
   }
+}
+
+/** Returns the finding text in force on the observation `O{nn}` of a first review's finding row `M{nn}`, or null. */
+function findRowText(chain: ReportInputs['chain'], row: string): ReportText | null {
+  return toReportText(chain?.at(-1)?.index.texts.get(`O${row.slice(1)}`) ?? null);
 }
 
 /** Maps each absorbing finding row to the items consolidated into it, in queue order. */
