@@ -10,6 +10,11 @@ export interface LocatedHolder {
   sources?: readonly string[] | undefined;
 }
 
+/** A finding's client-facing text, with the locations that the client was given when the reviewer approved them. */
+export interface ApprovedTextHolder {
+  locations?: readonly Position[] | undefined;
+}
+
 /** One scored severity of a flaw. */
 interface Scored {
   severity: Severity;
@@ -62,6 +67,27 @@ export function listLocations(holder: LocatedHolder): Location[] {
   }
   const { file, startLine, endLine } = holder;
   return [{ file, startLine, endLine, sources: [...(holder.sources ?? [])] }];
+}
+
+/**
+ * Returns the locations that the client was given for a finding: those of its approved text, each without sources,
+ * when the text states them, and every location of its evidence otherwise.
+ */
+export function resolveFindingLocations(evidence: LocatedHolder, text: ApprovedTextHolder | null): Location[] {
+  if (text?.locations === undefined) return listLocations(evidence);
+  return text.locations.map(({ file, startLine, endLine }) => ({ file, startLine, endLine, sources: [] }));
+}
+
+/** Returns the evidence with the finding's client-facing locations in place of its own, the first as its primary. */
+export function withFindingLocations<Holder extends LocatedHolder>(
+  evidence: Holder,
+  text: ApprovedTextHolder | null,
+): Holder & { locations: Location[] } {
+  const locations = resolveFindingLocations(evidence, text);
+  const [primary] = locations;
+  if (primary === undefined) throw new Error('a finding has at least one location');
+  const { file, startLine, endLine } = primary;
+  return { ...evidence, file, startLine, endLine, locations };
 }
 
 // region | Helpers

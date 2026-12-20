@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
-import type { Location } from '../input-schemas.ts';
+import type { Location, Position, Weakness } from '../input-schemas.ts';
 import { type QueueFile, QueueFileSchema } from '../schemas.ts';
 import { buildContext } from './build-context.ts';
 import { buildFinding, buildLensReport } from './build-lens-report.ts';
@@ -43,6 +43,15 @@ export const CARRIED_M02 = {
   reason: 'No lens reported the query, and it is unchanged.',
 };
 
+/** The locations and the weakness that the client was given for M03, outside the retest's export. */
+export const M03_APPROVED = {
+  locations: [
+    { file: 'app/gone.ts', startLine: 2, endLine: 4 },
+    { file: 'app/legacy.ts', startLine: 8, endLine: null },
+  ],
+  weakness: { cwe: 'CWE-89', name: 'SQL Injection' },
+};
+
 /** A match that links M01, carries M02, and lists M03 as outside the export. */
 export const CARRYING_MATCH = { links: [LINK_M01], carried: [CARRIED_M02], outside: [OUTSIDE_M03] };
 
@@ -62,9 +71,16 @@ export function buildFindingTextEntry(row: string): Record<string, string> {
  * `app/server.ts:10`. The chain's findings at the retest are M01 `fixed` (server.ts:10), M02 `not-retested`
  * (db.ts:3), M03 `not-retested` (gone.ts:1, outside the export), and M04 a duplicate of M02, each with the text that
  * `buildFindingTextEntry` approves for it unless `earlierTexts` is false. With `m03Locations`, M03's observation
- * records those locations. Returns the retest's run directory.
+ * records those locations, and with `m03Approved`, M03's text states those approved locations and that weakness.
+ * Returns the retest's run directory.
  */
-export function buildMatchRetest(options: { earlierTexts?: boolean; m03Locations?: Location[] } = {}): string {
+export function buildMatchRetest(
+  options: {
+    earlierTexts?: boolean;
+    m03Locations?: Location[];
+    m03Approved?: { locations?: Position[]; weakness?: Weakness };
+  } = {},
+): string {
   const { earlierTexts = true } = options;
   const [, predecessor] = buildRecordChain(makeScratchDir('security-chain-'), [
     {
@@ -82,7 +98,8 @@ export function buildMatchRetest(options: { earlierTexts?: boolean; m03Locations
         ...['O01', 'O02', 'O03', 'O04'].map((observation) => buildRuling({ observation })),
         ...(earlierTexts ? ['O01', 'O02', 'O03', 'O04'] : []).map((observation) => {
           const { row: _row, ...text } = buildFindingTextEntry(`M${observation.slice(1)}`);
-          return buildFindingText({ observation, ...text });
+          const approved = observation === 'O03' ? options.m03Approved : undefined;
+          return buildFindingText({ observation, ...text, ...approved });
         }),
       ],
       minted: [

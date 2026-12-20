@@ -58,6 +58,15 @@ export const LocationSchema = z
 /** Every location of one flaw, the primary location first; absent from a file or record that an older helper wrote. */
 export const LocationsSchema = z.array(LocationSchema).min(1);
 
+/** The locations that the client was given for a finding, the primary location first. */
+export const ApprovedLocationsSchema = z.array(PositionSchema).min(1);
+
+/** The weakness class that the client was given for a finding: a CWE and its name. */
+export const WeaknessSchema = z.strictObject({
+  cwe: z.string().regex(/^CWE-\d+$/, 'expected CWE- followed by digits'),
+  name: z.string().trim().min(1),
+});
+
 /** Returns whether a list of positions starts at the primary position that its holder states. */
 export function startsAtPrimary(positions: readonly Position[], primary: Position): boolean {
   const [first] = positions;
@@ -385,6 +394,10 @@ export const FindingTextsSchema = z
         description: z.string().trim().min(1).describe('The flaw in plain words, leading with its consequence.'),
         attackPath: z.string().trim().min(1),
         fix: z.string().trim().min(1),
+        locations: ApprovedLocationsSchema.optional().describe(
+          "Every location that the client was given, the primary location first, in place of the lenses' locations.",
+        ),
+        weakness: WeaknessSchema.optional().describe('The weakness that the client was given for the finding.'),
         reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this row."),
       }),
     ),
@@ -552,6 +565,7 @@ export type Refutation = z.infer<typeof RefutationSchema>;
 export type ReportNotes = z.infer<typeof ReportNotesSchema>;
 export type Score = z.infer<typeof ScoreSchema>;
 export type Severity = (typeof SEVERITIES)[number];
+export type Weakness = z.infer<typeof WeaknessSchema>;
 export type Location = z.infer<typeof LocationSchema>;
 export type Position = z.infer<typeof PositionSchema>;
 

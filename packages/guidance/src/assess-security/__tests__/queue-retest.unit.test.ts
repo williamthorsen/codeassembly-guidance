@@ -6,7 +6,13 @@ import { describe, expect, it } from 'vitest';
 import { buildQueueView } from '../queue-view.ts';
 import { appendRecords } from '../records.ts';
 import { type FollowUpRow, type QueueFile, QueueFileSchema } from '../schemas.ts';
-import { buildQueuedRetest, OUTSIDE_M03, requeue } from '../test-utils/build-match-retest.ts';
+import {
+  buildQueuedRetest,
+  CONFIRMING_RECOMMENDATIONS,
+  M03_APPROVED,
+  OUTSIDE_M03,
+  requeue,
+} from '../test-utils/build-match-retest.ts';
 import { buildFindingText, buildFollowUp, buildRuling } from '../test-utils/build-records.ts';
 
 const NOW = new Date('2026-12-19T12:00:00.000Z');
@@ -44,6 +50,18 @@ describe('follow-up rows', () => {
       recommendation: null,
       followUp: null,
     });
+  });
+
+  it('gives a row the locations that the client was given for its finding, the first as its primary', () => {
+    const queue = requeue(buildQueuedRetest(CONFIRMING_RECOMMENDATIONS, { m03Approved: M03_APPROVED }));
+
+    expect(findRow(queue, 'M03').evidence).toMatchObject({
+      file: 'app/gone.ts',
+      startLine: 2,
+      endLine: 4,
+      locations: M03_APPROVED.locations.map((position) => ({ ...position, sources: [] })),
+    });
+    expect(findRow(queue, 'M02').evidence).toMatchObject({ file: 'app/db.ts', startLine: 3 });
   });
 
   it('prefills `open` from a confirmed link or carried observation, allowing only `open` and `duplicate-of`', () => {

@@ -3,11 +3,23 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { buildClassTable, buildQueueView, formatTally, listFindingFields, listFollowUpFields } from '../queue-view.ts';
+import {
+  buildClassTable,
+  buildQueueView,
+  formatTally,
+  listFindingFields,
+  listFollowUpFields,
+  locateRow,
+} from '../queue-view.ts';
 import { appendRecords } from '../records.ts';
 import { QueueFileSchema } from '../schemas.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
-import { buildQueuedRetest, requeue } from '../test-utils/build-match-retest.ts';
+import {
+  buildQueuedRetest,
+  CONFIRMING_RECOMMENDATIONS,
+  M03_APPROVED,
+  requeue,
+} from '../test-utils/build-match-retest.ts';
 import { buildFollowUp } from '../test-utils/build-records.ts';
 
 /** A retest whose carried M08 is recommended rejected, so that M02 needs the reviewer's outcome. */
@@ -123,6 +135,15 @@ describe('follow-ups in the view', () => {
       'Allowed outcomes': '`open`; `duplicate-of` when the flaw is that of M02, M03',
       'Prefilled outcome': '`open`: M07 confirms the flaw at this commit.',
     });
+  });
+
+  it("shows a row's earlier finding at the locations that the client was given", () => {
+    const view = buildQueueView(requeue(buildQueuedRetest(CONFIRMING_RECOMMENDATIONS, { m03Approved: M03_APPROVED })));
+    const m03 = view.followUps.find(({ id }) => id === 'M03');
+    if (m03 === undefined) throw new Error('the view has no M03');
+
+    expect(Object.fromEntries(listFollowUpFields(m03))).toMatchObject({ Location: 'app/gone.ts:2-4; app/legacy.ts:8' });
+    expect(locateRow(m03)).toBe('app/gone.ts:2-4 (+1)');
   });
 
   it('lists the gaps by the row that each names, and shows a recorded follow-up', () => {

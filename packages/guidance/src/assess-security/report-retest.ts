@@ -2,12 +2,18 @@
  * A retest's findings: each finding of the chain, with its status at the head and its evidence, split into those that
  * count as current risk and those that a run resolved.
  */
-import { type ChainRun, type FindingAcceptance, type FindingStatus, foldChain } from './chain-status.ts';
+import {
+  type ChainRun,
+  findApprovedText,
+  type FindingAcceptance,
+  type FindingStatus,
+  foldChain,
+} from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import { findMintedEvidence } from './follow-up-rows.ts';
 import type { Position } from './input-schemas.ts';
 import type { LensEntries } from './lens-entries.ts';
-import { listLocations } from './locations.ts';
+import { withFindingLocations } from './locations.ts';
 import type { ObservationEvidence, StoredRecordOf } from './records-schemas.ts';
 import type { ReportFinding, ReportText } from './report.ts';
 import type { ScoredSeverity } from './schemas.ts';
@@ -105,12 +111,13 @@ export function buildRetestFindings(inputs: RetestInputs): RetestFindings {
   for (const folded of foldChain(chain)) {
     const status = { ...folded, earlierSeverity: lastSeverityOf.get(folded.finding) ?? null };
     const evidence = findMintedEvidence(status, chain);
+    const located = withFindingLocations(evidence, findApprovedText(status, status.originRun));
     const origin = {
       commit: status.originCommit,
-      file: evidence.file,
-      startLine: evidence.startLine,
-      endLine: evidence.endLine,
-      locations: listLocations(evidence).map(({ file, startLine, endLine }) => ({ file, startLine, endLine })),
+      file: located.file,
+      startLine: located.startLine,
+      endLine: located.endLine,
+      locations: located.locations.map(({ file, startLine, endLine }) => ({ file, startLine, endLine })),
     };
     const latest = findLatestFollowUp(chain, status.finding);
     if (status.status === 'open') {
@@ -151,10 +158,19 @@ export function toReportText(text: ReportText | null): ReportText | null {
 
 // region | Helpers
 
+const CWE_REFERENCE = /^CWE-\d+$/;
+
 /** A finding's follow-up in force, with the run that recorded it. */
 interface LatestFollowUp {
   followUp: StoredRecordOf<'follow-up'>;
   run: ChainRun;
+}
+
+/** Returns a finding's references with the weakness of its text, when it has one, in place of the CWEs among them. */
+function applyWeakness(references: readonly string[], text: FindingStatus['text']): string[] {
+  const weakness = text?.weakness;
+  if (weakness === undefined) return [...references];
+  return [...references.filter((reference) => !CWE_REFERENCE.test(reference)), `${weakness.cwe}: ${weakness.name}`];
 }
 
 /** Builds an open finding from the finding row of the observation of this run that its status cites. */
@@ -176,6 +192,7 @@ function buildOpenFinding(
   }
   return {
     ...built.finding,
+    references: applyWeakness(built.finding.references, status.text),
     text: toReportText(status.text),
     followUp: {
       status: 'open',
@@ -209,15 +226,15 @@ function buildUnretestedFinding(
     likelihood: severity.likelihood,
     impact: severity.impact,
     condition: severity.condition,
-    file: evidence.file,
-    startLine: evidence.startLine,
-    endLine: evidence.endLine,
+    file: origin.file,
+    startLine: origin.startLine,
+    endLine: origin.endLine,
     locations: origin.locations.map((position) => ({ ...position, sources: [] })),
     flaw: evidence.flaw,
     disposition: 'confirmed',
     sources: [{ reference: finding, attackPath: evidence.attackPath, fix: evidence.fix }],
     closedTraces: [],
-    references: evidence.references,
+    references: applyWeakness(evidence.references, status.text),
     questions: inputs.questionsOf.get(finding) ?? [],
     text: toReportText(status.text),
     followUp: {

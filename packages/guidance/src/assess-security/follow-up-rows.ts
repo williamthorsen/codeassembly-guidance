@@ -1,7 +1,8 @@
 /** The retest's follow-up rows: one per earlier finding that the reviewer answers before the seal. */
-import { type ChainRun, type FindingStatus, foldChain, UNRESOLVED_STATUSES } from './chain-status.ts';
+import { type ChainRun, findApprovedText, type FindingStatus, foldChain, UNRESOLVED_STATUSES } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import type { QueueEntry } from './input-schemas.ts';
+import { withFindingLocations } from './locations.ts';
 import type { FollowUpOutcome, ObservationEvidence } from './records-schemas.ts';
 import type { FollowUpRow, MergedItem } from './schemas.ts';
 
@@ -45,7 +46,10 @@ export function buildFollowUpRows(inputs: FollowUpInputs): FollowUpRow[] {
         status: finding.status,
         severity: finding.severity,
         originCommit: finding.originCommit,
-        evidence: findMintedEvidence(finding, earlier),
+        evidence: withFindingLocations(
+          findMintedEvidence(finding, earlier),
+          findApprovedText(finding, finding.originRun),
+        ),
         required: UNRESOLVED_STATUSES.has(finding.status),
         link,
         allowed: [...listLinkOutcomes(link), ...listDuplicateOutcome(candidates)],

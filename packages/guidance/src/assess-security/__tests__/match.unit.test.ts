@@ -321,6 +321,27 @@ describe('match', () => {
     });
   });
 
+  it('gives a finding the locations that the client was given, and decides whether it is in the export by them', () => {
+    const runDir = buildMatchRetest({
+      m03Approved: { locations: [{ file: 'app/server.ts', startLine: 30, endLine: null }] },
+    });
+
+    run('match-input', runDir);
+    const input = MatchInputSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'match-input.json'), 'utf8')));
+    expect(input.findings.find(({ finding }) => finding === 'M03')).toMatchObject({
+      inExport: true,
+      evidence: {
+        file: 'app/server.ts',
+        startLine: 30,
+        endLine: null,
+        locations: [{ file: 'app/server.ts', startLine: 30, endLine: null }],
+      },
+    });
+    expect(input.findings.find(({ finding }) => finding === 'M02')?.evidence.locations).toEqual([
+      { file: 'app/db.ts', startLine: 3, endLine: null },
+    ]);
+  });
+
   it('is refused a second time and after refuter-input', () => {
     const runDir = buildMatchRetest();
     runMatch(runDir, CARRYING_MATCH);

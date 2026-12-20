@@ -382,6 +382,25 @@ describe('finding texts', () => {
     expect(fourth).toEqual(third);
   });
 
+  it('reports the locations and the weakness that the client was given, and omits them from a text without them', () => {
+    const locations = [
+      { file: 'src/db.ts', startLine: 12, endLine: 14 },
+      { file: 'src/search.ts', startLine: 3, endLine: null },
+    ];
+    const weakness = { cwe: 'CWE-89', name: 'SQL Injection' };
+    const [approved] = buildRecordChain(makeScratchDir('security-chain-'), [
+      { ...FIRST_REVIEW, records: [...FIRST_REVIEW.records, buildFindingText({ locations, weakness })] },
+    ]);
+    const [plain] = buildRecordChain(makeScratchDir('security-chain-'), [
+      { ...FIRST_REVIEW, records: [...FIRST_REVIEW.records, buildFindingText()] },
+    ]);
+
+    expect(readChainStatus(approved ?? '').findings[0]?.text).toMatchObject({ locations, weakness });
+    const text = readChainStatus(plain ?? '').findings[0]?.text;
+    expect(text).not.toHaveProperty('locations');
+    expect(text).not.toHaveProperty('weakness');
+  });
+
   it('marks a text on an unsealed head as a draft, and reports none for a chain without texts', () => {
     const [draft] = buildRecordChain(makeScratchDir('security-chain-'), [
       { records: [...FIRST_REVIEW.records, buildFindingText()] },
