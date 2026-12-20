@@ -7,25 +7,16 @@ import { runCli } from '../cli.ts';
 import { MergedFileSchema, type MergedItem } from '../merge-schemas.ts';
 import { decideRuling, splitReportName } from '../queue.ts';
 import type { ChallengeItem, QueueEntry } from '../queue-input-schemas.ts';
-import { renderQueue } from '../queue-markdown.ts';
-import { QueueFileSchema, type RulingReason } from '../queue-schemas.ts';
+import type { RulingReason } from '../queue-schemas.ts';
 import { locateRow } from '../queue-view.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
-import {
-  buildRecommendedRun,
-  RECOMMENDED_RUN_QUEUE_FLAGS,
-  writeRecommendations,
-} from '../test-utils/build-recommended-run.ts';
+import { buildRecommendedRun, writeRecommendations } from '../test-utils/build-recommended-run.ts';
 import { buildReviewedRun, REFUTATION } from '../test-utils/build-reviewed-run.ts';
+import { readQueue } from '../test-utils/read-run-file.ts';
 
 const CONTEXT = buildContext('/nowhere');
-const SESSION_GUIDE = {
-  file: 'app/auth/session.ts',
-  purpose: 'Issues the session cookie.',
-  decisions: [{ startLine: 1, endLine: 1, why: 'Sets the cookie flags.' }],
-  reliedOnBy: [{ startLine: 1, endLine: 1, check: 'The session lookup.', items: ['M03'] }],
-};
+
 const REHEARSAL_FLAGS = ['--sensitive', 'app/auth/', '--unread-reason', 'scripts=Build scripts were out of time.'];
 
 describe('queue', () => {
@@ -436,180 +427,6 @@ describe('queue', () => {
   });
 });
 
-describe('queue with challenges', () => {
-  it('marks each finding with whether it needs a ruling, and leaves the challenge null before the challenge step', () => {
-    const runDir = buildRecommendedRun();
-
-    const rows = readQueue(runDir).rows.filter((row) => row.type === 'finding');
-
-    expect(rows.map(({ id, ruling, challenge }) => ({ id, ruling, challenge }))).toEqual([
-      { id: 'M01', ruling: { needed: true, reasons: ['severity'] }, challenge: null },
-      { id: 'M02', ruling: { needed: false, reasons: [] }, challenge: null },
-      { id: 'M03', ruling: { needed: true, reasons: ['severity'] }, challenge: null },
-    ]);
-  });
-
-  it('attaches each challenge to its row and marks a disagreement as needing a ruling', () => {
-    const runDir = buildRecommendedRun();
-    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
-    writeChallenge(runDir, [
-      agreeWith('M01'),
-      { ...agreeWith('M02'), verdict: 'disagree', disposition: 'confirmed', argument: 'The query is concatenated.' },
-      agreeWith('M03'),
-    ]);
-
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
-
-    expect(result).toMatchObject({ ok: true });
-    const m02 = readQueue(runDir).rows.find((row) => row.id === 'M02');
-    expect(m02).toMatchObject({
-      challenge: { verdict: 'disagree', disposition: 'confirmed', evidence: ['app/db.ts:3'] },
-      ruling: { needed: true, reasons: ['challenged'] },
-    });
-    const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
-    expect(markdown).toContain('### M02: OWASP Top 10:2025 A05\n\n- Needs a ruling: challenged\n');
-    expect(markdown).toContain(
-      '- Challenge: disagrees, would be confirmed: The query is concatenated. (app/db.ts:3)\n',
-    );
-  });
-
-  it('renders a consolidating recommendation and challenge with the rows that absorb the finding', () => {
-    const runDir = buildReviewedRun();
-    writeRecommendations(runDir, [
-      { row: 'M01', disposition: 'confirmed', reason: 'The cookie is sent over HTTP.' },
-      { row: 'M02', disposition: 'consolidated', into: ['M01'], reason: 'The same flaw as M01.' },
-      { row: 'M03', disposition: 'confirmed', reason: 'Both lenses hold.' },
-    ]);
-    runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
-    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
-    writeChallenge(runDir, [
-      agreeWith('M01'),
-      agreeWith('M02'),
-      { ...agreeWith('M03'), verdict: 'disagree', disposition: 'consolidated', into: ['M01', 'M02'] },
-    ]);
-
-    expect(runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT)).toMatchObject({ ok: true });
-
-    const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
-    expect(markdown).toContain('consolidated into M01: The same flaw as M01.');
-    expect(markdown).toContain('- Challenge: disagrees, would be consolidated into M01, M02: ');
-  });
-
-  it('refuses a challenge that consolidates a finding into a row that the queue does not contain', () => {
-    const runDir = buildRecommendedRun();
-    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
-    writeChallenge(runDir, [
-      agreeWith('M01'),
-      { ...agreeWith('M02'), verdict: 'disagree', disposition: 'consolidated', into: ['M09'] },
-      agreeWith('M03'),
-    ]);
-
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
-
-    expect(result).toMatchObject({ ok: false, error: 'invalid-input' });
-    expect(JSON.stringify(result)).toContain('M02 is consolidated into M09');
-  });
-
-  it('refuses a recorded batch without its challenge', () => {
-    const runDir = buildRecommendedRun();
-    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
-
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
-
-    expect(result).toMatchObject({ ok: false, error: 'missing-challenge' });
-  });
-
-  it('refuses challenges that leave a finding row unchallenged', () => {
-    const runDir = buildRecommendedRun();
-    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
-    writeChallenge(runDir, [agreeWith('M01'), agreeWith('M02')]);
-
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
-
-    expect(result).toMatchObject({ ok: false, error: 'invalid-input', message: expect.stringContaining('M03') });
-  });
-
-  it('reads and renders a queue written before challenges and rulings', () => {
-    const runDir = buildRecommendedRun();
-    const queue = readQueue(runDir);
-    const earlier = {
-      ...queue,
-      rows: queue.rows.map((row) => {
-        if (row.type !== 'finding') return row;
-        const { challenge: _challenge, ruling: _ruling, ...rest } = row;
-        return rest;
-      }),
-    };
-
-    const parsed = QueueFileSchema.parse(earlier);
-
-    const markdown = renderQueue(parsed);
-    expect(markdown).toContain('### M01: Supplementary S07\n\n- Needs a ruling: severity\n');
-    expect(markdown).toContain('| M02 | OWASP Top 10:2025 A05 | app/db.ts:3 |');
-  });
-});
-
-describe('queue with reading guides', () => {
-  it("attaches each file's guide to its sensitive-code row and renders it under the row's files", () => {
-    const runDir = buildRecommendedRun();
-    runCli(['reading-guide-input', '--run-dir', runDir], CONTEXT);
-    writeGuide(runDir, [SESSION_GUIDE]);
-
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
-
-    expect(result).toMatchObject({ ok: true });
-    const { file: _file, ...guide } = SESSION_GUIDE;
-    expect(readQueue(runDir).rows.find((row) => row.id === 'C01')).toMatchObject({
-      byFile: [{ file: 'app/auth/session.ts', guide }],
-    });
-    const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
-    expect(markdown).toContain(
-      [
-        '**`app/auth/session.ts`**: Issues the session cookie.',
-        '- Decision, L1: Sets the cookie flags.',
-        '- Relied on by M03, L1: The session lookup.',
-      ].join('\n'),
-    );
-  });
-
-  it('refuses a recorded batch without its guide', () => {
-    const runDir = buildRecommendedRun();
-    runCli(['reading-guide-input', '--run-dir', runDir], CONTEXT);
-
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
-
-    expect(result).toMatchObject({ ok: false, error: 'missing-reading-guide' });
-  });
-
-  it('refuses guides that leave a sensitive file without a guide', () => {
-    const runDir = buildRecommendedRun();
-    runCli(['reading-guide-input', '--run-dir', runDir], CONTEXT);
-    writeGuide(runDir, []);
-
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
-
-    expect(result).toMatchObject({
-      ok: false,
-      error: 'invalid-input',
-      message: expect.stringContaining('app/auth/session.ts'),
-    });
-  });
-
-  it('reads and renders a queue written before reading guides and readers, naming each report by its stem', () => {
-    const queue = readQueue(buildRecommendedRun());
-    const earlier = {
-      ...queue,
-      rows: queue.rows.map((row) =>
-        row.type === 'sensitive-code'
-          ? { ...row, byFile: row.byFile?.map(({ guide: _guide, readers: _readers, ...entry }) => entry) }
-          : row,
-      ),
-    };
-
-    expect(renderQueue(QueueFileSchema.parse(earlier))).toContain('| app/auth/session.ts | M01 | supplementary |');
-  });
-});
-
 describe('splitReportName', () => {
   it.each([
     ['owasp-top-10-17', { stem: 'owasp-top-10', batch: 17 }],
@@ -659,30 +476,10 @@ describe('decideRuling', () => {
 
 // region | Helpers
 
-/** Builds a challenge item that agrees with its row's recommendation. */
-function agreeWith(row: string): Record<string, unknown> {
-  return { row, verdict: 'agree', argument: 'The recommendation holds.', evidence: ['app/db.ts:3'] };
-}
-
 /** Returns the merged items of a recommended run, the first of them high and the second medium. */
 function buildMergedItems(): MergedItem[] {
   const runDir = buildRecommendedRun();
   return MergedFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'merged.json'), 'utf8'))).items;
-}
-
-/** Reads and validates the run directory's `queue.json`. */
-function readQueue(runDir: string): ReturnType<typeof QueueFileSchema.parse> {
-  return QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
-}
-
-/** Writes the run's first challenge with the given items. */
-function writeChallenge(runDir: string, items: ReadonlyArray<Record<string, unknown>>): void {
-  writeFileSync(path.join(runDir, 'challenges', 'challenge-01.json'), JSON.stringify({ items }));
-}
-
-/** Writes the run's first reading guide with the given files. */
-function writeGuide(runDir: string, files: ReadonlyArray<Record<string, unknown>>): void {
-  writeFileSync(path.join(runDir, 'reading-guides', 'guide-01.json'), JSON.stringify({ files }));
 }
 
 // endregion | Helpers
