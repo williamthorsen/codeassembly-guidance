@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
+import type { Location } from '../input-schemas.ts';
 import { type QueueFile, QueueFileSchema } from '../schemas.ts';
 import { buildContext } from './build-context.ts';
 import { buildFinding, buildLensReport } from './build-lens-report.ts';
@@ -48,16 +49,22 @@ export const CARRYING_MATCH = { links: [LINK_M01], carried: [CARRIED_M02], outsi
 /**
  * Builds a chain of two sealed runs and a retest that follows them, merged into M06 at `app/db.ts:3` and M07 at
  * `app/server.ts:10`. The chain's findings at the retest are M01 `fixed` (server.ts:10), M02 `not-retested`
- * (db.ts:3), M03 `not-retested` (gone.ts:1, outside the export), and M04 a duplicate of M02. Returns the retest's run
- * directory.
+ * (db.ts:3), M03 `not-retested` (gone.ts:1, outside the export), and M04 a duplicate of M02. With `m03Locations`,
+ * M03's observation records those locations. Returns the retest's run directory.
  */
-export function buildMatchRetest(): string {
+export function buildMatchRetest(options: { m03Locations?: Location[] } = {}): string {
   const [, predecessor] = buildRecordChain(makeScratchDir('security-chain-'), [
     {
       records: [
         buildObservation({ observation: 'O01', file: 'app/server.ts', startLine: 10, endLine: 12 }),
         buildObservation({ observation: 'O02', file: 'app/db.ts', startLine: 3, endLine: null }),
-        buildObservation({ observation: 'O03', file: 'app/gone.ts', startLine: 1, endLine: null }),
+        buildObservation({
+          observation: 'O03',
+          file: 'app/gone.ts',
+          startLine: 1,
+          endLine: null,
+          ...(options.m03Locations !== undefined && { locations: options.m03Locations }),
+        }),
         buildObservation({ observation: 'O04', file: 'app/db.ts', startLine: 3, endLine: null }),
         ...['O01', 'O02', 'O03', 'O04'].map((observation) => buildRuling({ observation })),
       ],
@@ -108,13 +115,14 @@ export const CONFIRMING_RECOMMENDATIONS = ['M06', 'M07', 'M08'].map((row) => ({
 
 /**
  * Builds `buildMatchRetest`'s retest, matches it by `CARRYING_MATCH`, which carries M02 into M08, and queues it with a
- * refutation that upholds every item at 3×3 and `recommendations`, which by default confirm each item. Returns the run
- * directory.
+ * refutation that upholds every item at 3×3 and `recommendations`, which by default confirm each item, passing
+ * `options` to `buildMatchRetest`. Returns the run directory.
  */
 export function buildQueuedRetest(
   recommendations: ReadonlyArray<Record<string, unknown>> = CONFIRMING_RECOMMENDATIONS,
+  options: Parameters<typeof buildMatchRetest>[0] = {},
 ): string {
-  const runDir = buildMatchRetest();
+  const runDir = buildMatchRetest(options);
   const file = path.join(runDir, 'match.json');
   writeFileSync(file, JSON.stringify(CARRYING_MATCH));
   const context = buildContext('/nowhere');
@@ -164,11 +172,14 @@ export const FIXED_RULINGS: RetestRulings = {
 };
 
 /**
- * Builds `buildQueuedRetest`'s retest, records `rulings` as the reviewer's dispositions and follow-ups, and seals it.
- * Returns the run directory.
+ * Builds `buildQueuedRetest`'s retest, passing `options` to `buildMatchRetest`, records `rulings` as the reviewer's
+ * dispositions and follow-ups, and seals it. Returns the run directory.
  */
-export function buildSealedRetest(rulings: RetestRulings = OPEN_RULINGS): string {
-  const runDir = buildQueuedRetest();
+export function buildSealedRetest(
+  rulings: RetestRulings = OPEN_RULINGS,
+  options: Parameters<typeof buildMatchRetest>[0] = {},
+): string {
+  const runDir = buildQueuedRetest(CONFIRMING_RECOMMENDATIONS, options);
   writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', ...rulings }));
   const context = buildContext('/nowhere');
   for (const command of ['rule', 'seal']) {

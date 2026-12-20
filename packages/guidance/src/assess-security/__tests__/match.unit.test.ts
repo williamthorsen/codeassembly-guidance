@@ -195,6 +195,24 @@ describe('match', () => {
       'not in the export',
     ],
     [
+      'carries a flaw with a location outside the export',
+      {
+        links: [LINK_M01, LINK_M02],
+        carried: [
+          {
+            ...CARRIED_M02,
+            finding: 'M03',
+            locations: [
+              { file: 'app/db.ts', startLine: 3, endLine: null },
+              { file: 'app/gone.ts', startLine: 1, endLine: null },
+            ],
+          },
+        ],
+        outside: [],
+      },
+      'carried at app/gone.ts, which is not in the export',
+    ],
+    [
       'names an entry absent from its lens',
       { links: [LINK_M01], carried: [{ ...CARRIED_M02, entry: 'A99' }], outside: [OUTSIDE_M03] },
       'has no entry A99',
@@ -212,6 +230,46 @@ describe('match', () => {
     expect(readFileSync(path.join(runDir, 'records.jsonl'), 'utf8')).toBe(records);
     expect(readFileSync(path.join(runDir, 'merged.json'), 'utf8')).toBe(merged);
     expect(readRunRecord(runDir).match).toBeUndefined();
+  });
+
+  it('carries every location that the match file gives into the item and its observation', () => {
+    const runDir = buildMatchRetest();
+    const positions = [
+      { file: 'app/db.ts', startLine: 3, endLine: null },
+      { file: 'app/server.ts', startLine: 20, endLine: 22 },
+    ];
+    const carried = { ...CARRIED_M02, locations: positions };
+
+    expect(runMatch(runDir, { ...CARRYING_MATCH, carried: [carried] })).toMatchObject({ ok: true });
+
+    const locations = positions.map((position) => ({ ...position, sources: [] }));
+    expect(readMerged(runDir).items.find(({ id }) => id === 'M08')?.locations).toEqual(locations);
+    const observation = readRunRecords(runDir).find(
+      (record) => record.type === 'observation' && record.observation === 'O08',
+    );
+    expect(observation).toMatchObject({ carriedFrom: 'M02', locations });
+  });
+
+  it('counts a finding with one location in the export as in it, so that it is not outside', () => {
+    const runDir = buildMatchRetest({
+      m03Locations: [
+        { file: 'app/gone.ts', startLine: 1, endLine: null, sources: [] },
+        { file: 'app/server.ts', startLine: 30, endLine: null, sources: [] },
+      ],
+    });
+
+    run('match-input', runDir);
+    const input = JSON.parse(readFileSync(path.join(runDir, 'match-input.json'), 'utf8'));
+    const m03 = input.findings.find(({ finding }: { finding: string }) => finding === 'M03');
+    expect(m03).toMatchObject({ inExport: true });
+    expect(m03.evidence.locations).toEqual([
+      { file: 'app/gone.ts', startLine: 1, endLine: null },
+      { file: 'app/server.ts', startLine: 30, endLine: null },
+    ]);
+    expect(runMatch(runDir, CARRYING_MATCH)).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('M03 is in the export'),
+    });
   });
 
   it('is refused a second time and after refuter-input', () => {

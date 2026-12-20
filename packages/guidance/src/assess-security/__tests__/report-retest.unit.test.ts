@@ -189,6 +189,22 @@ describe('report in a retest', () => {
     expect(entry).toContain('Pass the term as a bound parameter.');
   });
 
+  it('gives a finding that was not retested every location at its origin commit, and its first in the summary', () => {
+    const runDir = buildSealedRetest(OPEN_RULINGS, {
+      m03Locations: [
+        { file: 'app/gone.ts', startLine: 1, endLine: null, sources: [] },
+        { file: 'app/old.ts', startLine: 7, endLine: 9, sources: [] },
+      ],
+    });
+
+    report(runDir);
+
+    expect(readEntry(runDir, 'M03')).toContain(
+      '- **Location at its origin commit**: `app/gone.ts:1`; `app/old.ts:7-9` at `aaaaaaaaaaaa`',
+    );
+    expect(readFileSync(path.join(runDir, 'report.md'), 'utf8')).toContain('`app/gone.ts:1 (+1)` at `aaaaaaaaaaaa`');
+  });
+
   it("gives each finding that the run resolved a short entry with the reviewer's reason, and no other one", () => {
     const runDir = buildSealedRetest(FIXED_RULINGS);
 
