@@ -1,0 +1,172 @@
+import { renderTokenDeclarations } from './tokens.ts';
+
+const EFFECT_HUES = ['blocks', 'slows', 'confuses', 'polish'] as const;
+
+/**
+ * The report page's stylesheet. The theme follows `prefers-color-scheme` unless the root element sets `data-theme`.
+ * The page fills the width of a wide screen, and only running text has a line-length cap, set through columns.
+ */
+export const PAGE_STYLES: string = [
+  `:root { ${renderTokenDeclarations('light')} --ur-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --ur-mono: ui-monospace, Menlo, Consolas, monospace; }`,
+  `@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { color-scheme: dark; ${renderTokenDeclarations('dark')} } }`,
+  `:root[data-theme='dark'] { color-scheme: dark; ${renderTokenDeclarations('dark')} }`,
+  `
+/* -- Base -- */
+body { margin: 0; background: var(--ur-page); }
+.ur-root { color: var(--ur-text); font: 15px/1.55 var(--ur-body); }
+.ur-root *, .ur-root *::before { box-sizing: border-box; }
+.ur-root h1, .ur-root h2, .ur-root h3 { font-weight: 600; margin: 0; text-wrap: balance; }
+.ur-root h1 { font-size: 26px; line-height: 1.2; }
+.ur-root h2 { font-size: 19px; line-height: 1.3; }
+.ur-root h3 { font-size: 15px; line-height: 1.4; }
+.ur-root p { margin: 0; }
+.ur-root a { color: var(--ur-accent); text-decoration: underline; text-underline-offset: 2px; }
+.ur-root code {
+  font: 13px/1.4 var(--ur-mono); background: var(--ur-code); padding: 1px 5px; border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.ur-muted { color: var(--ur-muted); font-size: 13.5px; }
+.ur-root [hidden] { display: none !important; }
+.ur-root :is(button, summary, select, a, [tabindex]):focus-visible { outline: 2px solid var(--ur-accent); outline-offset: 2px; }
+
+/* -- Tags -- */
+/* An effect is a square chip with its fill; a state (a status or an outcome) has the same shape, a paler fill and
+   border, a lighter weight, and an icon. */
+.ur-tag {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 600; line-height: 1.4;
+  padding: 2px 7px; border-radius: 2px; border: 1px solid currentcolor; white-space: nowrap;
+  color: var(--ur-muted); background: var(--ur-surface);
+}
+${EFFECT_HUES.map((hue) => `.ur-effect-${hue} { color: var(--ur-${hue}-text); background: var(--ur-${hue}-fill); }`).join('\n')}
+.ur-status-fixed { color: var(--ur-fixed-text); background: var(--ur-fixed-fill); }
+.ur-status-prototyped { color: var(--ur-prototyped-text); background: var(--ur-prototyped-fill); }
+.ur-status-planned { color: var(--ur-text); }
+.ur-status-declined { background: var(--ur-code); }
+.ur-outcome-failed { color: var(--ur-blocks-text); background: var(--ur-blocks-fill); }
+.ur-outcome-friction { color: var(--ur-slows-text); background: var(--ur-slows-fill); }
+.ur-outcome-completed { color: var(--ur-fixed-text); background: var(--ur-fixed-fill); }
+.ur-state {
+  padding: 2px 8px 2px 6px; font-weight: 500; border-color: color-mix(in srgb, currentcolor 45%, var(--ur-surface));
+}
+.ur-state.ur-status-fixed, .ur-state.ur-outcome-completed {
+  background: color-mix(in srgb, var(--ur-fixed-fill) 45%, var(--ur-surface));
+}
+.ur-state.ur-status-prototyped { background: color-mix(in srgb, var(--ur-prototyped-fill) 45%, var(--ur-surface)); }
+.ur-state.ur-outcome-failed { background: color-mix(in srgb, var(--ur-blocks-fill) 45%, var(--ur-surface)); }
+.ur-state.ur-outcome-friction { background: color-mix(in srgb, var(--ur-slows-fill) 45%, var(--ur-surface)); }
+.ur-icon {
+  width: 14px; height: 14px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round;
+  stroke-linejoin: round; flex: none;
+}
+
+/* -- Definitions -- */
+.ur-definitions { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+.ur-definitions dt { color: var(--ur-muted); font-size: 13px; padding-top: 2px; }
+.ur-definitions dd { margin: 0; }
+.ur-definitions > div { display: contents; }
+/* Blocks: each term sits above its definition, and the blocks fill the width side by side. */
+.ur-blocks { grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); gap: 12px 28px; }
+.ur-blocks > div { display: flex; flex-direction: column; gap: 2px; }
+/* Flow: running text splits into columns of a readable width once its container is wide enough. */
+.ur-flow { columns: 30rem; column-gap: 40px; }
+.ur-list.ur-flow { display: block; }
+.ur-list.ur-flow li { break-inside: avoid; margin-bottom: 6px; }
+.ur-legend dt { padding-top: 0; }
+.ur-legend dd { font-size: 14px; }
+
+/* -- Controls -- */
+.ur-button, .ur-select {
+  font: 500 13.5px/1.3 var(--ur-body); color: var(--ur-text); background: var(--ur-surface);
+  border: 1px solid var(--ur-muted); border-radius: 6px; cursor: pointer;
+}
+.ur-button { padding: 6px 11px; display: inline-flex; align-items: center; gap: 6px; }
+.ur-select { padding: 6px 8px; }
+.ur-button:hover, .ur-select:hover { background: var(--ur-accent-soft); }
+.ur-button[aria-pressed='true'] {
+  border-color: var(--ur-accent); box-shadow: inset 0 0 0 1px var(--ur-accent); background: var(--ur-accent-soft);
+  font-weight: 600;
+}
+/* An effect filter has a pale fill of its effect at rest, and the full fill on hover and when it is on. */
+${EFFECT_HUES.map(
+  (hue) => `.ur-filter-${hue} {
+  color: var(--ur-${hue}-text); border-color: color-mix(in srgb, var(--ur-${hue}-text) 55%, var(--ur-surface));
+  background: color-mix(in srgb, var(--ur-${hue}-fill) 40%, var(--ur-surface));
+}
+.ur-filter-${hue}:hover { background: var(--ur-${hue}-fill); }
+.ur-filter-${hue}[aria-pressed='true'] {
+  background: var(--ur-${hue}-fill); border-color: var(--ur-${hue}-text); box-shadow: inset 0 0 0 1px var(--ur-${hue}-text);
+}`,
+).join('\n')}
+.ur-control { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ur-control > label { color: var(--ur-muted); font-size: 13px; }
+.ur-root summary { cursor: pointer; border-radius: 4px; }
+.ur-root summary:hover { color: var(--ur-accent); }
+.ur-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.ur-paths { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+
+/* -- Page layout -- */
+main { padding: 24px clamp(16px, 2.5vw, 40px) 64px; display: flex; flex-direction: column; gap: 36px; }
+section, header { display: flex; flex-direction: column; gap: 12px; }
+.head-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; }
+.meta div { display: flex; flex-direction: column; }
+.meta dt { color: var(--ur-muted); font-size: 12.5px; }
+.meta dd { margin: 0; }
+.stats {
+  display: flex; flex-wrap: wrap; gap: 14px 0; background: var(--ur-surface); border: 1px solid var(--ur-line);
+  border-radius: 8px; padding: 14px 0; overflow: hidden;
+}
+.stat {
+  flex: 1 1 auto; padding: 0 20px; display: flex; flex-direction: column; gap: 8px;
+  border-left: 1px solid var(--ur-line); margin-left: -1px;
+}
+.stat strong { font-size: 24px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stat .label { color: var(--ur-muted); font-size: 13px; margin-left: 6px; }
+.stat .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.box { background: var(--ur-surface); border: 1px solid var(--ur-line); border-radius: 8px; padding: 14px 18px; }
+.columns {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); gap: 36px 24px;
+  align-items: start;
+}
+
+/* -- Findings -- */
+.findings-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.findings-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.legend {
+  background: var(--ur-surface); border: 1px solid var(--ur-line); border-radius: 8px; padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.legend > div { display: flex; flex-direction: column; gap: 8px; }
+@media (min-width: 1200px) {
+  .findings-layout[data-legend] { grid-template-columns: minmax(0, 1fr) 21rem; }
+  .legend { position: sticky; top: 16px; order: 2; }
+}
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+.toolbar .end { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+
+/* -- Tables -- */
+.wrap { overflow-x: auto; background: var(--ur-surface); border: 1px solid var(--ur-line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: start; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--ur-line); }
+tbody:last-child tr:last-child > * { border-bottom: 0; }
+thead th { font-size: 12.5px; font-weight: 600; color: var(--ur-muted); white-space: nowrap; }
+tbody th[scope='row'] { font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.num, th.num { text-align: end; font-variant-numeric: tabular-nums; }
+td.ids { color: var(--ur-muted); font-variant-numeric: tabular-nums; }
+td.nowrap { white-space: nowrap; }
+table.findings { min-width: 46rem; }
+table.findings td.finding { width: 100%; }
+tr.group th .ur-tag { vertical-align: middle; }
+tr.group th { background: var(--ur-page); font-size: 14px; font-weight: 600; padding-top: 14px; }
+tr.group .ur-muted { font-weight: 400; margin-left: 8px; }
+tr:target > * { background: var(--ur-accent-soft); }
+td.finding summary { font-weight: 500; }
+td.finding .ur-definitions { margin: 12px 0 6px; }
+/* The last block of a finding's detail takes the rest of its row, so that the row has no hole. */
+td.finding .ur-blocks > div:last-child { grid-column: auto / -1; }
+.history { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.history li { display: flex; flex-direction: column; gap: 4px; }
+.history .stage { color: var(--ur-muted); font-size: 12.5px; }
+.cell-stack { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+`,
+].join('\n');
