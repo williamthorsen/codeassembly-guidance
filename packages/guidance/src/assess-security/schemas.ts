@@ -6,15 +6,18 @@ import {
   CONFIDENCES,
   FOLLOW_UP_OUTCOMES,
   GuideSchema,
+  LocationsSchema,
+  PositionSchema,
   QueueEntrySchema,
   RowIdSchema,
   ScoreSchema,
   SEVERITIES,
+  startsAtPrimary,
 } from './input-schemas.ts';
 import { FindingIdSchema, ObservationEvidenceSchema, ObservationIdSchema } from './records-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 20;
+export const BRIEF_VERSION = 21;
 
 /** The first brief version whose runs record their manifest and observations in `records.jsonl`. */
 export const RECORDS_BRIEF_VERSION = 15;
@@ -38,6 +41,8 @@ const BriefVersionSchema = z.union([
   z.literal(16),
   z.literal(17),
   z.literal(18),
+  z.literal(19),
+  z.literal(20),
   z.literal(BRIEF_VERSION),
 ]);
 
@@ -126,8 +131,8 @@ const MergeDecisionsSchema = z.strictObject({
 });
 
 /**
- * One item of `merged.json`: the findings, from any lens or batch, that report one flaw at one location, or the
- * observation that `match` carries from an earlier finding that no lens reported.
+ * One item of `merged.json`: the findings, from any lens or batch, that report one flaw at one location or several, or
+ * the observation that `match` carries from an earlier finding that no lens reported.
  */
 export const MergedItemObjectSchema = z.strictObject({
   id: z.string().regex(/^M\d{2,}$/),
@@ -146,6 +151,9 @@ export const MergedItemObjectSchema = z.strictObject({
   file: z.string().min(1),
   startLine: z.number().int().positive(),
   endLine: z.number().int().positive().nullable(),
+  locations: LocationsSchema.optional().describe(
+    'Every location of the flaw, the primary location first, each with the lens findings that report it there.',
+  ),
   flaw: z.string().min(1),
   confidence: z.enum(CONFIDENCES),
   seenInPassing: z.boolean(),
@@ -186,6 +194,13 @@ export const MergedItemSchema = MergedItemObjectSchema.superRefine((item, contex
   if ((item.carried === undefined) !== hasSources) {
     context.addIssue({ code: 'custom', path: ['sources'], message: 'only a carried item has no sources' });
   }
+  if (item.locations !== undefined && !startsAtPrimary(item.locations, item)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['locations'],
+      message: 'starts at a location other than the primary one',
+    });
+  }
 });
 
 /** One flow that a lens could not trace to its end, numbered across every report. */
@@ -222,6 +237,11 @@ export const MatchFileSchema = z.strictObject({
         file: z.string().min(1),
         startLine: z.number().int().positive(),
         endLine: z.number().int().positive().nullable(),
+        locations: z
+          .array(PositionSchema)
+          .min(1)
+          .optional()
+          .describe('Every location of the flaw in the current code, the primary location first.'),
         flaw: z.string().min(1),
         attackPath: z.string().min(1),
         fix: z.string().min(1),
@@ -233,6 +253,10 @@ export const MatchFileSchema = z.strictObject({
       .refine(({ startLine, endLine }) => endLine === null || endLine >= startLine, {
         path: ['endLine'],
         message: 'is below startLine',
+      })
+      .refine((entry) => entry.locations === undefined || startsAtPrimary(entry.locations, entry), {
+        path: ['locations'],
+        error: 'starts at a location other than the primary one',
       }),
   ),
   outside: z.array(z.strictObject({ finding: z.string().regex(/^M\d{2,}$/), reason: z.string().trim().min(1) })),

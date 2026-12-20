@@ -14,8 +14,9 @@ import {
   UNRESOLVED_STATUSES,
 } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
-import { severityOf } from './input-schemas.ts';
+import { type Position, severityOf } from './input-schemas.ts';
 import { readLensEntries } from './lens-entries.ts';
+import { listLocations, type LocatedHolder } from './locations.ts';
 import type { EarlierMatch } from './queue.ts';
 import { readInput } from './read-input.ts';
 import { type AppendableRecordInput, appendRecords, HELPER } from './records.ts';
@@ -39,13 +40,15 @@ export const MATCH_FILE = 'match.json';
 /** The file, inside the run directory, into which `match-input` writes the match agent's input. */
 export const MATCH_INPUT_FILE = 'match-input.json';
 
-/** One merged item as the match agent sees it: its flaw, its location, and its observation's attack path and fix. */
+/** One merged item as the match agent sees it: its flaw, its locations, and its observation's attack path and fix. */
 export interface MatchInputItem {
   id: string;
   label: string;
   file: string;
   startLine: number;
   endLine: number | null;
+  /** Every location of the flaw, the primary location first. */
+  locations: Position[];
   flaw: string;
   attackPath: string;
   fix: string;
@@ -57,7 +60,7 @@ export interface MatchInputFinding {
   status: FollowUpOutcome;
   severity: ScoredSeverity | null;
   duplicateOf: string | null;
-  /** Whether the evidence's file is among the files of the run's export. */
+  /** Whether a file of the evidence's locations is among the files of the run's export. */
   inExport: boolean;
   evidence: {
     runId: string;
@@ -68,6 +71,8 @@ export interface MatchInputFinding {
     file: string;
     startLine: number;
     endLine: number | null;
+    /** Every location of the flaw at the evidence's commit, the primary location first. */
+    locations: Position[];
     flaw: string;
     attackPath: string;
     fix: string;
@@ -208,6 +213,10 @@ function buildCarriedItem(
     );
   }
   const { finding, label, file, startLine, endLine, flaw, attackPath, fix, likelihood, impact, condition } = entry;
+  const locations = (entry.locations ?? [{ file, startLine, endLine }]).map((position) => ({
+    ...position,
+    sources: [],
+  }));
   const item: MergedItem = {
     id,
     label,
@@ -217,6 +226,7 @@ function buildCarriedItem(
     file,
     startLine,
     endLine,
+    locations,
     flaw,
     confidence: 'high',
     seenInPassing: false,
@@ -231,6 +241,7 @@ function buildCarriedItem(
     file,
     startLine,
     endLine,
+    locations,
     flaw,
     attackPath,
     fix,
@@ -253,7 +264,8 @@ function buildMatchInput(runDir: string, record: RunRecord, chain: readonly Chai
       throw new CommandError('invalid-records', `the run does not contain the observation of ${item.id}`);
     }
     const { id, label, file, startLine, endLine, flaw } = item;
-    return { id, label, file, startLine, endLine, flaw, attackPath: observation.attackPath, fix: observation.fix };
+    const { attackPath, fix } = observation;
+    return { id, label, file, startLine, endLine, locations: toPositions(item), flaw, attackPath, fix };
   });
   const files = new Set(exported.files);
   const earlier = chain.slice(0, -1);
@@ -263,9 +275,9 @@ function buildMatchInput(runDir: string, record: RunRecord, chain: readonly Chai
 
 /**
  * Refuses a match file that names an unknown item or finding, covers one finding twice, links a duplicate, carries or
- * lists as outside a resolved finding, carries a flaw in a file outside the export, lists as outside a finding whose
- * file is in the export, or leaves an unresolved finding uncovered: linked or carried when its file is in the export,
- * and linked, carried, or outside otherwise.
+ * lists as outside a resolved finding, carries a flaw at a location outside the export, lists as outside a finding
+ * with a location in the export, or leaves an unresolved finding uncovered: linked or carried when one of its
+ * locations is in the export, and linked, carried, or outside otherwise.
  */
 function checkMatch(match: MatchFile, input: MatchInput, exportedFiles: ReadonlySet<string>): void {
   const items = new Set(input.items.map(({ id }) => id));
@@ -289,8 +301,11 @@ function checkMatch(match: MatchFile, input: MatchInput, exportedFiles: Readonly
     if (kind !== 'link' && resolved) refuse(`${id} is ${finding.status}; only an unresolved finding is ${kind}`);
     if (kind === 'outside' && finding.inExport) refuse(`${id} is in the export, so it is linked or carried`);
   }
-  for (const { finding, file } of match.carried) {
-    if (!exportedFiles.has(file)) refuse(`${finding} is carried at ${file}, which is not in the export`);
+  for (const carried of match.carried) {
+    const positions = carried.locations ?? [carried];
+    for (const { file } of positions) {
+      if (!exportedFiles.has(file)) refuse(`${carried.finding} is carried at ${file}, which is not in the export`);
+    }
   }
   const uncovered = input.findings
     .filter(({ finding, status }) => UNRESOLVED_STATUSES.has(status) && !covered.has(finding))
@@ -347,7 +362,7 @@ function toInputFinding(
     status: finding.status,
     severity: finding.severity,
     duplicateOf: finding.duplicateOf,
-    inExport: exportedFiles.has(file),
+    inExport: toPositions(observation).some((position) => exportedFiles.has(position.file)),
     evidence: {
       runId: run.index.manifest.runId,
       commit: run.index.manifest.commit,
@@ -357,11 +372,17 @@ function toInputFinding(
       file,
       startLine,
       endLine,
+      locations: toPositions(observation),
       flaw,
       attackPath,
       fix,
     },
   };
+}
+
+/** Returns every location of a flaw as positions, without the lens findings that report each. */
+function toPositions(holder: LocatedHolder): Position[] {
+  return listLocations(holder).map(({ file, startLine, endLine }) => ({ file, startLine, endLine }));
 }
 
 // endregion | Helpers

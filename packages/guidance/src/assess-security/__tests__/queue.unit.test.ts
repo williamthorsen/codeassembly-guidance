@@ -7,6 +7,7 @@ import { runCli } from '../cli.ts';
 import type { ChallengeItem, QueueEntry } from '../input-schemas.ts';
 import { decideRuling, splitReportName } from '../queue.ts';
 import { renderQueue } from '../queue-markdown.ts';
+import { locateRow } from '../queue-view.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { MergedFileSchema, type MergedItem, QueueFileSchema, type RulingReason } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
@@ -326,7 +327,6 @@ describe('queue', () => {
       '`changed` on a row that is not a finding',
       { row: 'U01', disposition: 'changed', likelihood: 1, impact: 1, reason: 'x' },
     ],
-    ['`confirmed` on an item with two severities', { row: 'M03', disposition: 'confirmed', reason: 'x' }],
     ['`confirmed` on sensitive code', { row: 'C01', disposition: 'confirmed', reason: 'x' }],
   ])('refuses a recommendation for %s', (_label, entry) => {
     const runDir = buildReviewedRun();
@@ -336,6 +336,44 @@ describe('queue', () => {
       ok: false,
       error: 'invalid-input',
     });
+  });
+
+  it('accepts a recommendation for `confirmed` on an item with two severities', () => {
+    const runDir = buildReviewedRun();
+    writeRecommendations(runDir, [{ row: 'M03', disposition: 'confirmed', reason: 'Both lenses hold.' }]);
+
+    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({ ok: true });
+  });
+
+  it('puts an item in the sensitive-code row of a file that holds only its second location', () => {
+    const runDir = buildReviewedRun();
+    const mergedFile = path.join(runDir, 'merged.json');
+    const merged = MergedFileSchema.parse(JSON.parse(readFileSync(mergedFile, 'utf8')));
+    const items = merged.items.map((item) =>
+      item.id === 'M02'
+        ? {
+            ...item,
+            locations: [
+              { file: item.file, startLine: item.startLine, endLine: item.endLine, sources: item.sources },
+              { file: 'app/auth/session.ts', startLine: 1, endLine: null, sources: item.sources },
+            ],
+          }
+        : item,
+    );
+    writeFileSync(mergedFile, JSON.stringify({ ...merged, items }));
+
+    const result = runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+
+    expect(result).toMatchObject({ sensitiveFiles: [{ file: 'app/auth/session.ts', items: ['M01', 'M02'] }] });
+    const row = readQueue(runDir).rows.find(({ id }) => id === 'C01');
+    expect(row).toMatchObject({
+      items: ['M01', 'M02'],
+      byFile: [{ file: 'app/auth/session.ts', items: ['M01', 'M02'] }],
+    });
+    const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
+    const m02 = readQueue(runDir).rows.find(({ id }) => id === 'M02');
+    expect(m02 === undefined ? undefined : locateRow(m02)).toBe('app/db.ts:3 (+1)');
+    expect(markdown).toContain('app/db.ts:3 (top10/F02); app/auth/session.ts:1 (top10/F02)');
   });
 
   it('reports missing-merge before a merge', () => {

@@ -66,7 +66,7 @@ describe('clock', () => {
     });
   });
 
-  it.each([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])(
+  it.each([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 19, 20])(
     'resumes a run begun under brief version %i and keeps its version',
     (briefVersion) => {
       const runDir = makeScratchDir('security-clock-');

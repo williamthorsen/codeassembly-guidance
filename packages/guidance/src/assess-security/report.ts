@@ -8,6 +8,7 @@ import { CommandError } from './command-error.ts';
 import { resolveItemSources, resolveLensEntry } from './finding-evidence.ts';
 import {
   type Dispositions,
+  type Location,
   type QueueEntry,
   type ReportNotes,
   type Score,
@@ -16,7 +17,8 @@ import {
 } from './input-schemas.ts';
 import type { LensEntries } from './lens-entries.ts';
 import type { NamedLensReport } from './lens-reports.ts';
-import { formatLocation } from './markdown.ts';
+import { findHeadlineSeverity, listLocations } from './locations.ts';
+import { formatLocation, formatPrimaryLocation } from './markdown.ts';
 import { checkEntries } from './queue.ts';
 import { renderBlock } from './report-blocks.ts';
 import { buildRetestFindings, type FindingFollowUp, type ResolvedFinding } from './report-retest.ts';
@@ -145,6 +147,8 @@ export interface ReportFinding {
   file: string;
   startLine: number;
   endLine: number | null;
+  /** Every location of the flaw, the primary location first, each with the lens findings that report it there. */
+  locations: Location[];
   flaw: string;
   disposition: 'changed' | 'confirmed';
   sources: Array<{ reference: string; attackPath: string; fix: string }>;
@@ -193,6 +197,7 @@ export function buildFinding(
     file: item.file,
     startLine: item.startLine,
     endLine: item.endLine,
+    locations: listLocations(item),
     flaw: item.flaw,
     disposition: disposition.disposition === 'changed' ? 'changed' : 'confirmed',
     sources,
@@ -483,9 +488,9 @@ function describeDetail(row: QueueRow, findingOfRow: ReadonlyMap<string, string>
 function describeRow(row: QueueRow): string {
   switch (row.type) {
     case 'finding':
-      return `${row.item.label} at ${formatLocation(row.item.file, row.item.startLine, row.item.endLine)}`;
+      return `${row.item.label} at ${formatPrimaryLocation(row.item)}`;
     case 'follow-up':
-      return `${row.evidence.label} at ${formatLocation(row.evidence.file, row.evidence.startLine, row.evidence.endLine)}`;
+      return `${row.evidence.label} at ${formatPrimaryLocation(row.evidence)}`;
     case 'dismissed-lead':
       return `${row.tool} ${row.rule} at ${formatLocation(row.file, row.startLine)}`;
     case 'untraced-flow':
@@ -576,14 +581,19 @@ function resolveLensEvidence(
   };
 }
 
-/** Returns a finding row's final severity: its one lens severity when confirmed, the new one when changed. */
+/** Returns a finding row's final severity: its headline lens severity when confirmed, the new one when changed. */
 function resolveSeverity(row: QueueRow, entry: QueueEntry): ScoredSeverity | null {
   if (row.type !== 'finding' || entry.disposition === 'rejected') return null;
   if (entry.disposition === 'confirmed') {
-    const [only] = row.item.severities;
-    return only === undefined
+    const headline = findHeadlineSeverity(row.item.severities);
+    return headline === undefined
       ? null
-      : { likelihood: only.likelihood, impact: only.impact, severity: only.severity, condition: only.condition };
+      : {
+          likelihood: headline.likelihood,
+          impact: headline.impact,
+          severity: headline.severity,
+          condition: headline.condition,
+        };
   }
   const { likelihood, impact } = entry;
   if (likelihood === undefined || impact === undefined) return null;

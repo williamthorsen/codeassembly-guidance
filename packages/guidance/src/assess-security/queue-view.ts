@@ -3,7 +3,7 @@
  * and the sensitive files that the skill's halt names.
  */
 import type { ChallengeItem } from './input-schemas.ts';
-import { formatEntry, formatLocation, formatSeverity } from './markdown.ts';
+import { formatEntry, formatLocation, formatLocations, formatPrimaryLocation, formatSeverity } from './markdown.ts';
 import { decideRuling, queuesUnreadFiles, splitReportName } from './queue.ts';
 import type { FollowUpRow, QueueFile, QueueRow, RulingReason } from './schemas.ts';
 
@@ -35,7 +35,7 @@ export const CLASS_GUIDES: Readonly<Record<ClassType, string>> = {
 
 /** The line under the findings that need a ruling. */
 export const RULING_GUIDE =
-  '`confirmed` keeps a finding at its one lens severity, `changed` sets the stated severity, and `rejected` drops it.';
+  '`confirmed` keeps a finding at its headline lens severity, the highest of them, `changed` sets the stated severity, and `rejected` drops it.';
 
 /** The line under the sensitive code. */
 export const SENSITIVE_GUIDE =
@@ -335,7 +335,7 @@ export function listFindingFields(row: FindingRow): Array<[string, string]> {
   const earlier: Array<[string, string]> =
     row.earlier.length === 0 ? [] : [['Earlier findings', formatEarlierMatches(row)]];
   return [
-    ['Location', locateRow(row)],
+    ['Location', formatLocations(row.item, { attributed: true, code: false })],
     ['Flaw', row.item.flaw],
     ['Lens severity', formatLensSeverities(row)],
     ...closedTraces,
@@ -354,7 +354,7 @@ export function listFollowUpFields(row: FollowUpRow): Array<[string, string]> {
     row.followUp === null ? [] : [['Recorded follow-up', formatRecordedFollowUp(row.followUp)]];
   return [
     ['Earlier finding', row.evidence.flaw],
-    ['Location', locateRow(row)],
+    ['Location', formatLocations(row.evidence, { attributed: false, code: false })],
     ['Status before this run', `${row.status}${severity}`],
     ['Linked observation', formatLinkedObservation(row)],
     ['Allowed outcomes', formatAllowedOutcomes(row)],
@@ -385,13 +385,16 @@ export function listSensitiveFiles(rows: readonly QueueRow[]): SensitiveFile[] {
   return orderWithoutFindingsFirst(byPath.values().toArray());
 }
 
-/** Returns a row's location as `file:line`, or `—` for a row without one. */
+/**
+ * Returns a row's location as `file:line`, followed by `(+N)` when its flaw has N more locations, or `—` for a row
+ * without one.
+ */
 export function locateRow(row: QueueRow): string {
   switch (row.type) {
     case 'finding':
-      return formatLocation(row.item.file, row.item.startLine, row.item.endLine);
+      return formatPrimaryLocation(row.item);
     case 'follow-up':
-      return formatLocation(row.evidence.file, row.evidence.startLine, row.evidence.endLine);
+      return formatPrimaryLocation(row.evidence);
     case 'dismissed-lead':
       return formatLocation(row.file, row.startLine);
     case 'untraced-flow':

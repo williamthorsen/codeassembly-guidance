@@ -20,6 +20,7 @@ import {
 } from './journal-drafts.ts';
 import { deriveDismissals, deriveScans, listDismissedResults } from './journal-scan-derivations.ts';
 import { LENS_REPORTS_DIR } from './lens-reports.ts';
+import { listLocations } from './locations.ts';
 import { MATCH_FILE, MATCH_INPUT_FILE } from './match.ts';
 import { readInput } from './read-input.ts';
 import { readRunRecords, RECORDS_FILE } from './records-file.ts';
@@ -223,6 +224,7 @@ function deriveMerge(action: CommandAction, after: RunSnapshot): Draft[] {
         file: item.file,
         startLine: item.startLine,
         endLine: item.endLine,
+        locations: listLocations(item).map(({ file, startLine, endLine }) => ({ file, startLine, endLine })),
       }),
     ),
   ];

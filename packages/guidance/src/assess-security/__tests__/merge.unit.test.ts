@@ -133,6 +133,10 @@ describe('merge', () => {
       file: 'app/server.ts',
       startLine: 10,
       endLine: 12,
+      locations: [
+        { file: 'app/server.ts', startLine: 10, endLine: 12, sources: ['top10/F01'] },
+        { file: 'app/server.ts', startLine: 11, endLine: 14, sources: ['supplementary/F01'] },
+      ],
       flaw: 'The handler returns any account without checking its owner.',
       confidence: 'medium',
       seenInPassing: false,
@@ -353,6 +357,40 @@ describe('merge in a retest', () => {
     expect(readMerged(runDir).items.map(({ id }) => id)).toEqual(['M08', 'M09', 'M10']);
     const observations = readRunRecords(runDir).filter((record) => record.type === 'observation');
     expect(observations.map(({ observation }) => observation)).toEqual(['O08', 'O09', 'O10']);
+  });
+
+  it('keeps every location of a join across files, primary first, in the item and its observation', () => {
+    const runDir = buildRun({ reports: REPORTS });
+
+    runCli(
+      ['merge', '--brief', BRIEF_FILE, '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01,top10/F02'],
+      buildContext('/nowhere'),
+    );
+
+    const expected = [
+      { file: 'app/server.ts', startLine: 10, endLine: 12, sources: ['top10/F01'] },
+      { file: 'app/db.ts', startLine: 3, endLine: null, sources: ['top10/F02'] },
+      { file: 'app/server.ts', startLine: 11, endLine: 14, sources: ['supplementary/F01'] },
+    ];
+    const [item] = readMerged(runDir).items;
+    expect(item).toMatchObject({ file: 'app/server.ts', startLine: 10, locations: expected });
+    const observation = readRunRecords(runDir).find((record) => record.type === 'observation');
+    expect(observation).toMatchObject({ file: 'app/server.ts', startLine: 10, locations: expected });
+  });
+
+  it('collects the sources at one place into one location', () => {
+    const reports = {
+      top10: buildLensReport({
+        findings: [buildFinding({ id: 'F01' }), buildFinding({ id: 'F02', entry: 'A05' })],
+      }),
+    };
+    const runDir = buildRun({ reports });
+
+    runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir, '--join', 'top10/F01,top10/F02'], buildContext('/'));
+
+    expect(readMerged(runDir).items[0]?.locations).toEqual([
+      { file: 'app/server.ts', startLine: 10, endLine: 12, sources: ['top10/F01', 'top10/F02'] },
+    ]);
   });
 
   it('numbers the items of a first review from M01', () => {
