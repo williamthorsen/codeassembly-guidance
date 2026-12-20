@@ -1,0 +1,855 @@
+{
+  "schema": 1,
+  "subject": {
+    "product": "Security review queue page",
+    "target": "queue.html, built from a synthetic run of 21 rows",
+    "medium": "browser",
+    "repository": "williamthorsen/codeassembly-guidance",
+    "ticket": "#424",
+    "commit": "a587fa77",
+    "assessedOn": "2026-12-18",
+    "evidenceRoot": "tickets/424/"
+  },
+  "vocabulary": {
+    "effects": [
+      {
+        "id": "blocks",
+        "label": "Blocks",
+        "definition": "The user cannot complete the use case."
+      },
+      {
+        "id": "slows",
+        "label": "Slows",
+        "definition": "The user completes it with extra steps, retries, or a workaround."
+      },
+      {
+        "id": "confuses",
+        "label": "Confuses",
+        "definition": "The user completes it unsure of what happened or of what to do next."
+      },
+      {
+        "id": "polish",
+        "label": "Polish",
+        "definition": "The user completes it unhindered, but the product looks unfinished."
+      }
+    ],
+    "kinds": [
+      {
+        "id": "bug",
+        "label": "Bug",
+        "definition": "Something fails or errors."
+      },
+      {
+        "id": "flaw",
+        "label": "Flaw",
+        "definition": "It works, but it blocks, slows, or misleads the user."
+      },
+      {
+        "id": "gap",
+        "label": "Gap",
+        "definition": "The product implies something that it does not provide."
+      }
+    ],
+    "reach": "The number of use cases in whose flow the finding was reported."
+  },
+  "lenses": [
+    {
+      "id": "NR",
+      "name": "New reviewer"
+    },
+    {
+      "id": "WR",
+      "name": "Working reviewer"
+    },
+    {
+      "id": "LT",
+      "name": "Layout and typography"
+    },
+    {
+      "id": "SA",
+      "name": "Styling and access"
+    }
+  ],
+  "useCases": [
+    {
+      "id": "NR-1",
+      "lens": "NR",
+      "title": "Learn what a finding's category means",
+      "outcome": "failed"
+    },
+    {
+      "id": "NR-2",
+      "lens": "NR",
+      "title": "Learn why a finding needs a ruling",
+      "outcome": "friction"
+    },
+    {
+      "id": "NR-3",
+      "lens": "NR",
+      "title": "Tell the recommendation from the challenge",
+      "outcome": "friction"
+    },
+    {
+      "id": "NR-4",
+      "lens": "NR",
+      "title": "Learn what each reply word does",
+      "outcome": "friction"
+    },
+    {
+      "id": "NR-5",
+      "lens": "NR",
+      "title": "Learn what each identifier and score refers to",
+      "outcome": "friction"
+    },
+    {
+      "id": "WR-1",
+      "lens": "WR",
+      "title": "Rule on every finding that needs a ruling",
+      "outcome": "friction"
+    },
+    {
+      "id": "WR-2",
+      "lens": "WR",
+      "title": "Attest that the sensitive files were read",
+      "outcome": "friction"
+    },
+    {
+      "id": "WR-3",
+      "lens": "WR",
+      "title": "Accept everything else",
+      "outcome": "friction"
+    },
+    {
+      "id": "WR-4",
+      "lens": "WR",
+      "title": "Check the complete reply against the page",
+      "outcome": "completed"
+    },
+    {
+      "id": "WR-5",
+      "lens": "WR",
+      "title": "Return to one row by its ID",
+      "outcome": "friction"
+    },
+    {
+      "id": "LT-1",
+      "lens": "LT",
+      "title": "Header",
+      "outcome": "completed"
+    },
+    {
+      "id": "LT-2",
+      "lens": "LT",
+      "title": "Ruling card",
+      "outcome": "friction"
+    },
+    {
+      "id": "LT-3",
+      "lens": "LT",
+      "title": "Sensitive-code card with its reading guides",
+      "outcome": "friction"
+    },
+    {
+      "id": "LT-4",
+      "lens": "LT",
+      "title": "Collapsed classes, closed",
+      "outcome": "completed"
+    },
+    {
+      "id": "LT-5",
+      "lens": "LT",
+      "title": "Collapsed classes, open",
+      "outcome": "friction",
+      "note": "Completed at 1440; with friction at 768 and 390."
+    },
+    {
+      "id": "LT-6",
+      "lens": "LT",
+      "title": "Size floors",
+      "outcome": "completed",
+      "note": "Smallest text 13px, body 15px, tables 14px."
+    },
+    {
+      "id": "LT-7",
+      "lens": "LT",
+      "title": "Padding in bounded containers",
+      "outcome": "completed"
+    },
+    {
+      "id": "LT-8",
+      "lens": "LT",
+      "title": "Scroll stability under touch emulation at 390×844",
+      "outcome": "completed",
+      "note": "The page stays fixed horizontally; only a table view scrolls sideways."
+    },
+    {
+      "id": "SA-1",
+      "lens": "SA",
+      "title": "Light and dark mode at 1440×900 and 390×844",
+      "outcome": "completed",
+      "note": "Every text pair passes (lowest 5.59:1 light, 5.98:1 dark)."
+    },
+    {
+      "id": "SA-2",
+      "lens": "SA",
+      "title": "Reach and open each collapsed class by keyboard",
+      "outcome": "completed"
+    },
+    {
+      "id": "SA-3",
+      "lens": "SA",
+      "title": "Reach a row by its ID by keyboard",
+      "outcome": "friction"
+    },
+    {
+      "id": "SA-4",
+      "lens": "SA",
+      "title": "Structure as a screen reader exposes it",
+      "outcome": "friction"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F01",
+      "effect": "blocks",
+      "kind": "gap",
+      "area": "Ruling cards",
+      "grouping": "G1",
+      "title": "A finding's category is a bare code, and \"Supplementary\" is not defined anywhere",
+      "where": "Card headings (`M01: OWASP Top 10:2025 A04`, `M03: Supplementary S07`) and the \"Label\" column of \"Other findings\"",
+      "observed": "Only the codes appear, without a category name, a definition, a link, or a legend. The 2025 list renumbered the 2021 categories, so a reviewer who knows OWASP cannot rely on memory for \"A04\".",
+      "expected": "Each label names its category, and the page says what the \"Supplementary\" list is and what each of its entries covers.",
+      "sources": ["NR1"],
+      "useCases": ["NR-1"],
+      "evidence": ["usability/new-reviewer/NR1-category-codes-only.png"]
+    },
+    {
+      "id": "F02",
+      "effect": "blocks",
+      "kind": "gap",
+      "area": "Other rows",
+      "grouping": "G3",
+      "title": "The \"Other findings\" table omits the flaw, so the reviewer cannot judge a row there",
+      "where": "\"Other rows\" > \"Other findings\", opened",
+      "observed": "The columns are Row, Label, Location, Lens severity, and Recommendation. The page never states the flaw of M02, M09, M10, or M11. M10's recommendation is `rejected`, but the reviewer cannot tell what is being dropped.",
+      "expected": "Enough on the row to decide whether its recommendation is right: at least the flaw, as on a ruling card.",
+      "sources": ["WR4"],
+      "useCases": ["WR-3"],
+      "evidence": ["usability/working-reviewer/WR4-other-findings-without-flaw.png"]
+    },
+    {
+      "id": "F03",
+      "effect": "confuses",
+      "kind": "flaw",
+      "area": "Ruling cards",
+      "grouping": "G1",
+      "title": "The tags that state why a ruling is needed are unlabelled, and \"severity\" reads as a caption of the severity tag",
+      "where": "The tag row under each card heading in \"Findings that need a ruling\"",
+      "observed": "The tags read `critical` `severity`, or `high` `severity` `challenged`. The list's only label is an `aria-label`, so a sighted reader reads \"critical severity\" as one phrase. The threshold behind `severity` is not stated.",
+      "expected": "Visible text states why each finding needs a ruling, and what each reason means.",
+      "sources": ["NR2", "SA3"],
+      "useCases": ["NR-2", "SA-4"],
+      "evidence": [
+        "usability/new-reviewer/NR2-reason-tags-unexplained.png",
+        "usability/styling-and-access/SA3-reason-tags-unlabelled.png"
+      ]
+    },
+    {
+      "id": "F04",
+      "effect": "confuses",
+      "kind": "flaw",
+      "area": "Header",
+      "grouping": "G2",
+      "title": "The header and the sensitive-code section state the default for a sensitive-code row in conflicting terms",
+      "where": "The header's reply sentence and the line under \"Sensitive code to read (2)\"",
+      "observed": "The header says that each sensitive-code row \"takes its own\", which reads as \"takes its own recommendation\", the opposite of the section's \"'As recommended' does not dispose of it\". The page does not say what the run records for a sensitive-code row that the reply omits.",
+      "expected": "One plain statement that every sensitive-code row needs a line of its own in the reply, what happens to a row without one, and which words that line may use.",
+      "sources": ["NR3", "WR3"],
+      "useCases": ["NR-4", "WR-2"],
+      "evidence": [
+        "usability/new-reviewer/NR3-sensitive-row-default.png",
+        "usability/new-reviewer/NR3-sensitive-row-default-section.png",
+        "usability/working-reviewer/WR3-sensitive-default-wording.png"
+      ]
+    },
+    {
+      "id": "F05",
+      "effect": "confuses",
+      "kind": "flaw",
+      "area": "Ruling cards",
+      "grouping": "G2",
+      "title": "On a finding with two lens severities, the page does not say what `confirmed` records, and the severity tag contradicts the recommendation",
+      "where": "Card M06 and the line under \"Findings that need a ruling (7)\"",
+      "observed": "The section line says that `confirmed` keeps a finding at its one lens severity. M06 has two. Its tag shows critical, while the refuter and the recommendation, which applies by default, say high.",
+      "expected": "The page states what each reply word does to a finding with two lens severities, why the tag shows the value that it shows, and how a `changed` line states a condition.",
+      "sources": ["NR5", "WR2"],
+      "useCases": ["NR-4", "WR-1"],
+      "evidence": [
+        "usability/new-reviewer/NR5-two-lens-severities.png",
+        "usability/working-reviewer/WR2-M06-two-lens-severities.png"
+      ]
+    },
+    {
+      "id": "F06",
+      "effect": "confuses",
+      "kind": "flaw",
+      "area": "Whole page",
+      "grouping": "G1",
+      "title": "The severity score's meaning exists only in a `title` attribute, and its scale is not stated",
+      "where": "Every `L{n}×I{n}` code (28 on the page), and the header's example `M04 changed to L2×I3: {reason}`",
+      "observed": "The visible text does not contain \"likelihood\" or \"impact\". The expansion is a native `title` on an element that is not focusable, so a keyboard or touch user cannot open it. The range of each factor can only be inferred.",
+      "expected": "Visible text states what L and I stand for, the range of each, and how a pair maps to a severity word, because a `changed` reply is written in this notation.",
+      "sources": ["NR6", "SA1"],
+      "useCases": ["NR-5", "SA-4"],
+      "evidence": [
+        "usability/new-reviewer/NR6-score-scale.png",
+        "usability/styling-and-access/SA1-score-explained-only-in-title.png"
+      ]
+    },
+    {
+      "id": "F07",
+      "effect": "confuses",
+      "kind": "gap",
+      "area": "Ruling cards",
+      "grouping": "G1",
+      "title": "The page does not define the lens, the refuter, or the challenger, and \"(from memory)\" is unexplained",
+      "where": "The rows \"Lens severity\", \"Refuter\", \"Recommendation\", and \"Challenge\" of each ruling card, shown on M05",
+      "observed": "Four voices appear on each card without a definition or an order. \"(from memory)\" after the refuter's argument is the fact that decides M05, and the page does not say what it means.",
+      "expected": "The page states once who each party is, in what order they act, and what \"(from memory)\" says about the refuter's evidence.",
+      "sources": ["NR4"],
+      "useCases": ["NR-3"],
+      "evidence": ["usability/new-reviewer/NR4-roles-undefined.png"]
+    },
+    {
+      "id": "F08",
+      "effect": "confuses",
+      "kind": "flaw",
+      "area": "Header",
+      "grouping": "G1",
+      "title": "The header line uses the tool's terms without explanation and does not name what was reviewed",
+      "where": "The line under the `h1`",
+      "observed": "\"Commit aaaa…, brief version 10, purpose: review, reading depth: risk-based (…). 21 rows.\" does not say what the brief is. The repository, the scope, and the date are absent. The line is the smallest and faintest text on the page.",
+      "expected": "The line identifies the review in the reader's words.",
+      "sources": ["NR7"],
+      "useCases": ["NR-5"],
+      "evidence": ["usability/new-reviewer/NR7-header-line.png"]
+    },
+    {
+      "id": "F09",
+      "effect": "confuses",
+      "kind": "gap",
+      "area": "Sensitive-code cards",
+      "grouping": "G1",
+      "title": "Lens-report names appear without a statement of what they are",
+      "where": "The \"Read by:\" lines in C01 and C02, and the \"Reason\" column of \"Dismissed leads\"",
+      "observed": "\"Read by: owasp-top-10-01, supplementary-01.\" looks like a list of files or agents and is not explained or linked. A reader cannot tell `-01` from `-02`.",
+      "expected": "The page says what such a name is, or omits it.",
+      "sources": ["NR8"],
+      "useCases": ["NR-5"],
+      "evidence": [
+        "usability/new-reviewer/NR8-lens-report-names.png",
+        "usability/new-reviewer/NR8-lens-report-names-leads.png"
+      ]
+    },
+    {
+      "id": "F10",
+      "effect": "confuses",
+      "kind": "flaw",
+      "area": "Other rows",
+      "grouping": "G2",
+      "title": "The collapsed classes' counts read as decisions already made",
+      "where": "The four summaries under \"Other rows\", closed",
+      "observed": "\"Other findings: 4: 3 confirmed, 1 rejected. Exceptions: M10 (rejected)\" uses the reviewer's reply words in a form that reads as past tense, so a first-time reader concludes that the rows are already ruled.",
+      "expected": "The summary says that these are the run's recommendations, which the reviewer accepts by not naming the row.",
+      "sources": ["NR9"],
+      "useCases": ["NR-4"],
+      "evidence": ["usability/new-reviewer/NR9-summary-counts.png"]
+    },
+    {
+      "id": "F11",
+      "effect": "confuses",
+      "kind": "gap",
+      "area": "Other rows",
+      "grouping": "G3",
+      "title": "An unread-files row gives a count and a directory, not the files",
+      "where": "\"Other rows\" > \"Unread files\", opened",
+      "observed": "G01 shows \"scripts\", \"2\", and a reason. The reviewer accepts a group as unread without seeing which files it contains.",
+      "expected": "The names of the files that `confirmed` accepts as unread.",
+      "sources": ["WR6"],
+      "useCases": ["WR-3"],
+      "evidence": ["usability/working-reviewer/WR6-unread-files-not-named.png"]
+    },
+    {
+      "id": "F12",
+      "effect": "slows",
+      "kind": "flaw",
+      "area": "Ruling cards",
+      "grouping": "G4",
+      "title": "A recommendation other than `confirmed` is not marked on its card or its table row",
+      "where": "Cards M05 and M06, and table rows M10 and U02",
+      "observed": "\"rejected: …\" and \"changed to high …\" have the same weight and colour as \"confirmed: …\". M05's tags suggest a live high finding, while the default outcome drops it.",
+      "expected": "A recommendation of `rejected` or `changed` is visible without reading each Recommendation value: a tag, a weight, or an order.",
+      "sources": ["WR8", "LT4"],
+      "useCases": ["WR-1", "WR-3", "LT-2"],
+      "evidence": [
+        "usability/working-reviewer/WR8-M05-recommendation-unmarked.png",
+        "usability/working-reviewer/WR4-other-findings-without-flaw.png",
+        "usability/layout-and-typography/LT4-recommendation-unmarked-cards-1440.png",
+        "usability/layout-and-typography/LT4-recommendation-unmarked-table-1440.png"
+      ]
+    },
+    {
+      "id": "F13",
+      "effect": "slows",
+      "kind": "flaw",
+      "area": "Whole page",
+      "grouping": "G5",
+      "title": "Row references are plain text, only 9 of the 21 rows are reachable by ID, and the \"M\" numbering is unexplained",
+      "where": "The C01 and C02 reading guides, the summaries' \"Exceptions: M10\", the \"Untraced flows\" Findings column, and `/queue.html#M02`",
+      "observed": "The page does not contain any link. Only the 7 ruling cards and the 2 sensitive-code cards have an `id`; `#M02` leaves the page where it was, and a row inside a closed class does not open. A keyboard user has 4 tab stops and must use find-in-page to return to a row.",
+      "expected": "Each row ID in a reference links to its row, every row has an anchor, a row inside a closed class opens on arrival, and the arrived-at row is marked.",
+      "sources": ["WR5", "SA2", "NR10"],
+      "useCases": ["NR-5", "WR-5", "SA-3"],
+      "evidence": [
+        "usability/working-reviewer/WR5-C01-references-plain-text.png",
+        "usability/working-reviewer/WR5-fragment-M02-not-found.png",
+        "usability/styling-and-access/SA2-fragment-M10-does-not-move.png",
+        "usability/new-reviewer/NR10-row-ids.png"
+      ]
+    },
+    {
+      "id": "F14",
+      "effect": "slows",
+      "kind": "flaw",
+      "area": "Ruling cards",
+      "grouping": "G4",
+      "title": "The ruling cards are in row-ID order, so the two critical findings are five cards apart",
+      "where": "\"Findings that need a ruling (7)\"",
+      "observed": "The order is M01 critical, M03 high, M04 medium, M05 high, M06 critical, M07 high, M08 medium. The three challenged cards are scattered as well. The reviewer scrolls about 2,500px and sorts by hand.",
+      "expected": "The cards are in order of importance, so that a reviewer who works from the top handles the most important rulings first.",
+      "sources": ["WR1"],
+      "useCases": ["WR-1"],
+      "evidence": ["usability/working-reviewer/WR1-ruling-order.png"]
+    },
+    {
+      "id": "F15",
+      "effect": "slows",
+      "kind": "flaw",
+      "area": "Other rows",
+      "grouping": "G6",
+      "title": "On narrow screens the Recommendation column is outside the visible part of each table, and nothing shows that the table scrolls sideways",
+      "where": "Each opened class under \"Other rows\", at 390×844 (all four tables) and 768×1024 (\"Dismissed leads\" only)",
+      "observed": "At 390 each table is 640px to 797px wide inside a 324px view, and the Recommendation column is entirely off-screen. The only sign of more content is text cut at the right edge.",
+      "expected": "The reviewer sees each row's recommendation, on which the reply depends, or sees a cue that more columns exist to the right.",
+      "sources": ["LT1"],
+      "useCases": ["LT-5"],
+      "evidence": [
+        "usability/layout-and-typography/LT1-recommendation-offscreen-390.png",
+        "usability/layout-and-typography/LT1-recommendation-clipped-768.png"
+      ]
+    },
+    {
+      "id": "F16",
+      "effect": "polish",
+      "kind": "flaw",
+      "area": "Other rows",
+      "grouping": "G6",
+      "title": "A dismissed-lead ID breaks across two lines",
+      "where": "\"Other rows\" > \"Dismissed leads\", Row column, at every viewport",
+      "observed": "`gitleaks-02` and `semgrep-01` render as \"gitleaks-\" over \"02\", even at 1440 with spare width in other columns.",
+      "expected": "Each ID that the reviewer copies into the reply is on one line.",
+      "sources": ["WR7", "LT2"],
+      "useCases": ["WR-3", "LT-5"],
+      "evidence": [
+        "usability/working-reviewer/WR7-lead-ids-wrap.png",
+        "usability/layout-and-typography/LT2-row-id-breaks-1440.png"
+      ]
+    },
+    {
+      "id": "F17",
+      "effect": "polish",
+      "kind": "flaw",
+      "area": "Sensitive-code cards",
+      "grouping": "G7",
+      "title": "The file heading in a sensitive-code card is smaller and lighter than the text that it heads",
+      "where": "Each file heading (`h4`) in C01 and C02",
+      "observed": "The `h4` contains only a `code` element, whose `font` shorthand sets 13px at weight 400, so the heading is a small grey chip above 15px body text.",
+      "expected": "The heading of each file's group is larger or heavier than the body text under it.",
+      "sources": ["LT3"],
+      "useCases": ["LT-3"],
+      "evidence": ["usability/layout-and-typography/LT3-file-heading-smaller-than-body-1440.png"]
+    },
+    {
+      "id": "F18",
+      "effect": "polish",
+      "kind": "flaw",
+      "area": "Other rows",
+      "grouping": "G6",
+      "title": "The four tables are unnamed, and a cell does not announce its row ID",
+      "where": "Each table under \"Other rows\", and the scroll region's tab stop at 390×844",
+      "observed": "The accessibility tree exposes four tables without names. The ID cell is a `td`, not a row header, so a reader moving down the Recommendation column does not hear the ID that the reply must name.",
+      "expected": "Each table has a name, the row ID is the row's header, and the focusable scroll region has a role and a name.",
+      "sources": ["SA4"],
+      "useCases": ["SA-4"],
+      "evidence": [
+        "usability/styling-and-access/SA4-table-scroller-focus-light-390.png",
+        "usability/styling-and-access/SA4-table-scroller-focus-dark-390.png"
+      ]
+    },
+    {
+      "id": "F19",
+      "effect": "slows",
+      "kind": "flaw",
+      "area": "Whole page",
+      "grouping": "G8",
+      "title": "On a wide screen the page uses about 1,120px of the width and leaves the rest empty",
+      "where": "The whole page, at any viewport wider than about 1,200px",
+      "observed": "`main` has `max-width: 72rem`. On a wide screen the content stays in that column, so the reviewer scrolls through content that the screen could show at once.",
+      "expected": "The page uses the available width, while each line of running text stays readable.",
+      "sources": ["developer"],
+      "useCases": [],
+      "evidence": []
+    }
+  ],
+  "groupings": [
+    {
+      "id": "G1",
+      "title": "Explain the page's vocabulary in visible text"
+    },
+    {
+      "id": "G2",
+      "title": "State the reply rules completely and without contradiction"
+    },
+    {
+      "id": "G3",
+      "title": "Give every row what the reviewer needs to judge it"
+    },
+    {
+      "id": "G4",
+      "title": "Order and mark the rows by what needs attention"
+    },
+    {
+      "id": "G5",
+      "title": "Make every row reachable and every reference a link"
+    },
+    {
+      "id": "G6",
+      "title": "Make the tables usable on narrow screens and to a screen reader"
+    },
+    {
+      "id": "G7",
+      "title": "Give the sensitive-code file headings a heading's weight"
+    },
+    {
+      "id": "G8",
+      "title": "Use the available width on a wide screen"
+    }
+  ],
+  "ideas": [
+    {
+      "id": "I01",
+      "lens": "NR",
+      "relates": ["F03", "F06", "F07"],
+      "text": "Add a short \"How to read this page\" legend after the reply sentence, defining the lens, the refuter, the challenger, the L×I scale, and the reason tags."
+    },
+    {
+      "id": "I02",
+      "lens": "NR",
+      "relates": [],
+      "text": "Show a sample complete reply, with one line per kind of row."
+    },
+    {
+      "id": "I03",
+      "lens": "WR",
+      "relates": [],
+      "text": "A copyable reply skeleton that lists all 21 IDs with their recommendations, so that the reviewer edits lines rather than composing them."
+    },
+    {
+      "id": "I04",
+      "lens": "WR",
+      "relates": [],
+      "text": "An example of an override to `confirmed` in the header, beside the `rejected` and `changed` examples."
+    },
+    {
+      "id": "I05",
+      "lens": "NR",
+      "relates": [],
+      "text": "State in each class's first line whether `changed` applies to it."
+    },
+    {
+      "id": "I06",
+      "lens": "WR",
+      "relates": [],
+      "text": "Show each class's guide line in or beside the closed summary, since \"4 confirmed\" is accepted without opening the class."
+    },
+    {
+      "id": "I07",
+      "lens": "NR",
+      "relates": [],
+      "text": "Say in the \"Sensitive code to read\" line what \"Decision\" and \"Relied on by\" items are, and that the line ranges are what to read."
+    },
+    {
+      "id": "I08",
+      "lens": "NR",
+      "relates": ["F01"],
+      "text": "Put the flaw, not the category code, in the card heading."
+    },
+    {
+      "id": "I09",
+      "lens": "WR",
+      "relates": [],
+      "text": "A count on the \"Other rows\" heading (12), to match the other two section headings."
+    },
+    {
+      "id": "I10",
+      "lens": "WR",
+      "relates": [],
+      "text": "A \"challenged\" count in the first section's heading, such as \"7, 3 challenged\"."
+    },
+    {
+      "id": "I11",
+      "lens": "SA",
+      "relates": ["F12"],
+      "text": "Mark a ruling card whose recommendation is not `confirmed` with a tag, as the summaries do with \"Exceptions\"."
+    },
+    {
+      "id": "I12",
+      "lens": "SA",
+      "relates": ["F13"],
+      "text": "Add a \"Rows\" index of links near the header, or link each summary's exceptions to its row."
+    },
+    {
+      "id": "I13",
+      "lens": "SA",
+      "relates": [],
+      "text": "Add \"Back to top\" or section links for keyboard users, since the first tab stop is after both card sections."
+    },
+    {
+      "id": "I14",
+      "lens": "LT",
+      "relates": [],
+      "text": "Cap the measure of running text: At 1440 the header paragraphs and the card values run about 150 characters per line."
+    },
+    {
+      "id": "I15",
+      "lens": "LT",
+      "relates": ["F08"],
+      "text": "Set the run line as labelled items rather than one 13px sentence."
+    },
+    {
+      "id": "I16",
+      "lens": "LT",
+      "relates": ["F10"],
+      "text": "Reword the summary count, which reads \"Dismissed leads: 4: 4 confirmed\" with two colons in a row."
+    },
+    {
+      "id": "I17",
+      "lens": "LT",
+      "relates": [],
+      "text": "Indent a wrapped summary line under its title rather than under the disclosure marker."
+    },
+    {
+      "id": "I18",
+      "lens": "LT",
+      "relates": ["F15"],
+      "text": "Put the Recommendation column next to the Row column, or stack each row as a card below 600px; keep the severity chip and its score together in a table cell."
+    },
+    {
+      "id": "I19",
+      "lens": "SA",
+      "relates": [],
+      "text": "Give each `code` element that shows a file path or a reply line the body size rather than 13px, since it is primary content."
+    }
+  ],
+  "unknowns": [
+    "The `no-recommendation` ruling reason does not appear on the page: The synthetic run cannot contain a finding without a recommendation once `challenge-input` has run.",
+    "Find-in-page for an ID inside a closed class was not exercised; Chromium normally opens a `details` element on a match, which would soften F13.",
+    "Touch behaviour was measured under Chromium's emulation only, not on a physical phone.",
+    "A real screen reader was not run; the structure findings come from the DOM and Chromium's accessibility tree.",
+    "Only Chromium was used. In another engine the table scroller may not be a tab stop, which would leave a keyboard user unable to scroll a table at 390px.",
+    "Forced-colours mode, 200% zoom, and text-spacing overrides were not checked.",
+    "The widest viewport of any lens was 1440×900, so the lenses did not see the page on a wide screen; F19 came from the developer.",
+    "The inferred meanings in the new reviewer's use cases (the `severity` threshold, the 1-to-3 scale, \"(from memory)\") are guesses from the page."
+  ],
+  "method": "Four lenses each walked their use cases in Chromium against one page built from a synthetic run of 21 rows, read-only, at 1440×900, 768×1024, and 390×844. The lenses ran in parallel and did not see each other's reports.",
+  "records": [
+    {
+      "stage": "triaged",
+      "type": "disposition",
+      "subject": "G1",
+      "disposition": "ticket",
+      "ticket": "#431"
+    },
+    {
+      "stage": "triaged",
+      "type": "disposition",
+      "subject": "G2",
+      "disposition": "ticket",
+      "ticket": "#432"
+    },
+    {
+      "stage": "triaged",
+      "type": "disposition",
+      "subject": "G3",
+      "disposition": "ticket",
+      "ticket": "#433"
+    },
+    {
+      "stage": "triaged",
+      "type": "disposition",
+      "subject": "G4",
+      "disposition": "ticket",
+      "ticket": "#434"
+    },
+    {
+      "stage": "triaged",
+      "type": "disposition",
+      "subject": "G5",
+      "disposition": "ticket",
+      "ticket": "#435"
+    },
+    {
+      "stage": "triaged",
+      "type": "disposition",
+      "subject": "G6",
+      "disposition": "ticket",
+      "ticket": "#436"
+    },
+    {
+      "stage": "triaged",
+      "type": "disposition",
+      "subject": "G7",
+      "disposition": "ticket",
+      "ticket": "#436",
+      "note": "Absorbed by the ticket of G6."
+    },
+    {
+      "stage": "triaged",
+      "type": "disposition",
+      "subject": "G8",
+      "disposition": "deferred",
+      "note": "Decide once the card order and the table layout have changed."
+    },
+    {
+      "stage": "triaged",
+      "type": "disposition",
+      "subject": "I03",
+      "disposition": "ticket",
+      "ticket": "#437"
+    },
+    {
+      "stage": "triaged",
+      "type": "disposition",
+      "subject": "I13",
+      "disposition": "declined",
+      "note": "G5 gives every row a link, which covers the need."
+    },
+    {
+      "stage": "triaged",
+      "type": "solution",
+      "subject": "G1",
+      "text": "Add a \"How to read this page\" legend under the reply sentence: the three parties in the order in which they act, the likelihood and impact scale with its mapping to a severity word, and each reason tag. Show each category's name beside its code."
+    },
+    {
+      "stage": "triaged",
+      "type": "solution",
+      "subject": "G2",
+      "text": "State once, in the header, which rows need a line of their own and which words each kind of row accepts. On a finding with two lens severities, say what `confirmed` records."
+    },
+    {
+      "stage": "triaged",
+      "type": "solution",
+      "subject": "G3",
+      "text": "Add the flaw to each row of \"Other findings\", and list the file names of each unread group."
+    },
+    {
+      "stage": "triaged",
+      "type": "solution",
+      "subject": "G4",
+      "text": "Sort the ruling cards by severity, challenged first within a severity, and tag every recommendation other than `confirmed`."
+    },
+    {
+      "stage": "triaged",
+      "type": "solution",
+      "subject": "G5",
+      "text": "Give every row an anchor, link each row ID in a reference, open a closed class on arrival, and mark the row that was reached."
+    },
+    {
+      "stage": "triaged",
+      "type": "solution",
+      "subject": "G6",
+      "text": "Move the Recommendation column beside the Row column, stack each row as a card below 600px, keep each ID on one line, and name each table."
+    },
+    {
+      "stage": "triaged",
+      "type": "solution",
+      "subject": "G7",
+      "text": "Set each file heading at the body size in a heavier weight."
+    },
+    {
+      "stage": "prototyped",
+      "type": "solution",
+      "subject": "G1",
+      "text": "A legend panel under the header defines the parties, the score, and the reason tags, and each card heading names its category.",
+      "demo": "G1"
+    },
+    {
+      "stage": "prototyped",
+      "type": "solution",
+      "subject": "G2",
+      "text": "The header states the reply rules as a three-row table: the kind of row, whether it needs a line, and the words that the line accepts.",
+      "demo": "G2"
+    },
+    {
+      "stage": "prototyped",
+      "type": "solution",
+      "subject": "G3",
+      "text": "\"Other findings\" has a Flaw column, and each unread group lists its files.",
+      "demo": "G3"
+    },
+    {
+      "stage": "prototyped",
+      "type": "solution",
+      "subject": "G4",
+      "text": "The cards are in severity order, and a card whose recommendation differs from `confirmed` has a \"Differs\" tag.",
+      "demo": "G4"
+    },
+    {
+      "stage": "prototyped",
+      "type": "solution",
+      "subject": "G5",
+      "text": "Every row ID is a link, and the row that a link reaches is outlined.",
+      "demo": "G5"
+    },
+    {
+      "stage": "developed",
+      "type": "solution",
+      "subject": "G1",
+      "text": "The legend and the category names are rendered by the queue page's renderer.",
+      "pullRequest": "#441",
+      "files": [
+        "packages/guidance/src/assess-security/queue-html.ts:212",
+        "packages/guidance/src/assess-security/queue-legend.ts:1"
+      ]
+    },
+    {
+      "stage": "developed",
+      "type": "solution",
+      "subject": "G4",
+      "text": "The queue sorts the ruling rows before rendering, and the card template adds the tag.",
+      "pullRequest": "#443",
+      "files": [
+        "packages/guidance/src/assess-security/queue.ts:88",
+        "packages/guidance/src/assess-security/queue-html.ts:340"
+      ]
+    },
+    {
+      "stage": "developed",
+      "type": "solution",
+      "subject": "G7",
+      "text": "The file heading takes the body size at weight 600.",
+      "pullRequest": "#444",
+      "files": ["packages/guidance/src/assess-security/queue-html.ts:61"]
+    }
+  ]
+}

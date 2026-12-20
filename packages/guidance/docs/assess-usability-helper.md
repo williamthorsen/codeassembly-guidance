@@ -1,0 +1,62 @@
+# Usability report helper
+
+`src/assess-usability/` contains the helper that validates a usability report file and renders it as the detailed report page, bundled to `content/skills/assess-usability/assess-usability.mjs`. The page is one self-contained HTML file: It does not make any external request, it reads without JavaScript, and its script only filters, regroups, and toggles the rows that the helper rendered.
+
+## Commands
+
+Every command prints one JSON result to stdout. A result has `ok: true` and the command's fields, or `ok: false` with an `error` code and a `message`, in which case the command exits 1. A value-bearing flag accepts both `--flag value` and `--flag=value`. `--help` or `-h`, on the helper or on a command, prints the usage as text and exits 0.
+
+```bash
+assess-usability.mjs validate <report.json>
+assess-usability.mjs render <report.json> --out <page.html> [--stage <stage>]
+```
+
+- **`validate`** checks the report file and returns `stage`, the report's latest stage, and `counts`, the counts of the report's view at that stage: `findings`, `ideas`, `useCases`, and `byEffect`, `byStatus`, and `byOutcome`, each of which lists every id with its count, zero included.
+- **`render`** validates the report file, then writes the detailed page at `--stage`, which defaults to the latest stage, creating the output's directory. The result contains `out`, the absolute path of the page, `stage`, and `bytes`. Two runs on one file write identical pages.
+
+| Error               | Meaning                                                                        |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `invalid-args`      | The command, the report file argument, or a flag is missing or unknown.        |
+| `unreadable-file`   | The report file is missing or cannot be read.                                  |
+| `invalid-json`      | The report file is not JSON.                                                   |
+| `invalid-report`    | The report file does not match the schema; `errors` lists every failing field. |
+| `unknown-stage`     | `--stage` is not one of the four stages.                                       |
+| `stage-not-reached` | The report's records do not reach `--stage`.                                   |
+
+On any failure, `render` writes nothing. Each entry of `errors` has a `path`, such as `findings[3].effect`, or `(root)` for the file itself, and a `message`. A system failure while writing, such as a permission error, ends the helper with exit 1 and a message on stderr.
+
+## Report file
+
+The report file is one JSON object. `src/assess-usability/schema.ts` defines the exact type of every field; every object is strict, so a key that the schema does not name is an error. The file has these sections:
+
+- **`schema`**: `1`.
+- **`subject`**: what was assessed: the product, the target, the medium (such as `browser`), the GitHub repository and the ticket, the commit, the date of the assessment as `YYYY-MM-DD`, and the directory at which evidence paths start. The page's title is derived from the product, as `{product}: Usability report`.
+- **`vocabulary`**: the effects, the kinds, and the definition of reach. `effects` lists each of `blocks`, `slows`, `confuses`, and `polish` exactly once, with its label and definition; the order of the list is the order in which the page ranks the effects. `kinds` is an open set of ids, each with a label and a definition.
+- **`lenses`**: the lenses that assessed the product, each with an id and a name.
+- **`useCases`**: the use cases that the lenses walked, each with its lens, its title, its outcome (`failed`, `friction`, `completed`, or `not-exercised`), and an optional note.
+- **`findings`**: each finding's id, effect, kind, product area, optional grouping, title, where it was found, what was observed and expected, its sources, the use cases in whose flow it was reported, and its evidence paths. A finding's lenses are the lenses whose id prefixes one of its sources.
+- **`groupings`**: the groups of findings that one change would fix, each with an id and a title.
+- **`ideas`**: suggestions from the lenses, each with its lens, the findings to which it relates, and its text.
+- **`unknowns`** and **`method`**: what the assessment could not settle, and how it was run.
+- **`records`**: the append-only stage records described below.
+
+Report text may contain backticked spans, which the page renders as code. The helper checks the references between sections after the shape: Ids are unique within each section; a finding, a grouping, and an idea do not share an id, because each id anchors a row of the page, and none of them takes the id of one of the page's own elements, which `PAGE_ELEMENT_IDS` in `src/assess-usability/page-markup.ts` lists; and every effect, kind, grouping, use case, lens, related finding, and record subject that an entry names exists.
+
+## Stages and records
+
+The stages are `assessed`, `triaged`, `prototyped`, and `developed`, in that order. `assessed` is the report file itself and does not have any record. Each later stage appends records, and a report's latest stage is the stage of its latest-staged record, or `assessed` when the file does not have any record. A stage is reached when it is at or before the latest stage.
+
+Every record names a `subject`, a grouping id or an idea id, and has one of two types:
+
+- **`disposition`**, at `triaged` only: the triage's decision, `ticket` (with the `ticket` that covers the subject), `deferred`, or `declined`, and an optional `note`.
+- **`solution`**, at `triaged`, `prototyped`, or `developed`: the solution's `text`, and an optional `pullRequest`, `files`, and `demo`. At `triaged`, it is the proposed solution; at a later stage, it records what was built.
+
+The view of a report at a stage reads only the records at or before that stage, so a record that is appended for a later stage leaves the page at an earlier stage unchanged. It sorts those records by stage, keeping file order within a stage. A subject's status is `open` without any record; its latest disposition then sets `planned` for `ticket`, or `deferred` or `declined`; and its latest solution at `prototyped` or `developed` then sets `prototyped` or `fixed`. A proposed solution leaves the status as it is. A finding takes its grouping's status, and a finding without a grouping stays `open`.
+
+## Page
+
+The page shows a header with the report's metadata and a "Copy report as JSON" button, a summary strip, the ranked findings, the groupings, the use cases, the ideas, the unknowns, and the method. Findings are ranked by effect, then by reach, the number of use cases that the finding lists, then by id in numeric order. The findings toolbar filters by effect and by status, groups the findings by grouping, product area, lens, kind, or status, expands and collapses every finding, and shows a legend of every mark. A finding of several lenses appears under the first of them when the findings are grouped by lens. Opening the page at a finding's fragment, such as `#F07`, opens that finding and clears a filter that hides it.
+
+A section whose list is empty is omitted. Before triage, the page omits the status column, the status filter and grouping, the status legend, the count of findings not fixed yet, and the disposition, solution, and status columns of the groupings, whose section is titled "Proposed groupings".
+
+The page embeds its view, the report at the rendered stage with the derived rank order, reach, lenses, statuses, solutions, and counts, as JSON in `<script type="application/json" id="report-data">`, and the copy button copies the same object. `src/assess-usability/model.ts` defines the view's shape.
