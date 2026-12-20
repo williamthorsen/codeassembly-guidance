@@ -76,7 +76,8 @@ export function planFollowUps(
 
 /**
  * Builds the ruling of each finding row's observation, `O{nn}` for `M{nn}`, and returns those that differ from the
- * ruling in force, each superseding it, with the count of rulings already in force as stated.
+ * ruling in force, each superseding it, with the count of rulings already in force as stated. A ruling on an
+ * observation that the run does not contain, or that consolidates its observation into one, is `invalid-input`.
  */
 export function planRulings(
   dispositions: readonly ResolvedDisposition[],
@@ -87,8 +88,10 @@ export function planRulings(
   for (const disposition of dispositions) {
     if (disposition.type !== 'finding') continue;
     const ruling = buildRuling(disposition);
-    if (!index.observations.has(ruling.observation)) {
-      throw new CommandError('invalid-input', `the run does not contain observation ${ruling.observation}`);
+    const named = [ruling.observation, ...(ruling.ruling.decision === 'consolidated' ? ruling.ruling.into : [])];
+    const missing = named.find((observation) => !index.observations.has(observation));
+    if (missing !== undefined) {
+      throw new CommandError('invalid-input', `the run does not contain observation ${missing}`);
     }
     const inForce = index.rulings.get(ruling.observation);
     if (inForce !== undefined && isSameRuling(ruling, inForce)) {
@@ -178,6 +181,10 @@ function buildRuling(disposition: ResolvedDisposition): RulingInput {
   const by = { kind: 'person', name: disposition.reviewer } as const;
   const base = { type: 'observation-ruling', by, observation, reason: disposition.reason, supersedes: null } as const;
   if (disposition.disposition === 'rejected') return { ...base, ruling: { decision: 'rejected' } };
+  if (disposition.disposition === 'consolidated') {
+    const into = (disposition.into ?? []).map((row) => `O${row.slice(1)}`);
+    return { ...base, ruling: { decision: 'consolidated', into } };
+  }
   const { severity } = disposition;
   if (severity === null) {
     throw new CommandError('invalid-input', `${disposition.row} is ${disposition.disposition} without a severity`);
