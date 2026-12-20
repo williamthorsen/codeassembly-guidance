@@ -26,7 +26,7 @@ Read every round's `plan.json`, `answers.json`, and `flags.json` of every source
 Check each entry of your lens against the answers. A finding:
 
 - cites only questions whose status is `answered`, each by source, question ID, and figure name;
-- states its metric's `counts` as the cited figures state it, and never mixes a figure that counts customers with one that counts users in one metric;
+- states its metric's `counts` as the cited figures state it, with the currency and whose money it is for an amount, and never mixes a figure that counts customers with one that counts users, or amounts in two currencies, in one metric;
 - takes its window from the cited answers;
 - takes its evidence strength from the brief's scale, lowered by each flag in `flags.json` whose `closedBy` is null on a cited answer and by each compared group below the sample threshold;
 - names the decision from `inputs` that it informs, and its decision impact;

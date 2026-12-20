@@ -59,6 +59,22 @@ describe(runCli, () => {
     expect(runCli(['locate-run', '--ticket-dir', 'elsewhere'], context)).toMatchObject({ ok: true, found: false });
   });
 
+  it.each([
+    ['accepts', { currency: 'USD', of: 'customers' }, true],
+    ['refuses', { currency: 'USD' }, false],
+  ])('%s an amount metric by whether it names whose money it is', (_label, unit, ok) => {
+    const root = makeScratchDir('customer-insights-cli-');
+    const finding = buildFinding();
+    writeJsonFile(path.join(root, 'lens.json'), {
+      lens: 'Monetization and pricing',
+      findings: [{ ...finding, metric: { ...finding.metric, counts: 'amount', ...unit } }],
+    });
+
+    expect(
+      runCli(['validate', '--kind', 'lens-findings', '--file', 'lens.json'], { root, now: () => NOW }),
+    ).toMatchObject({ ok });
+  });
+
   it('refuses a finding metric that does not state whether it counts customers or users', () => {
     const root = makeScratchDir('customer-insights-cli-');
     const finding = buildFinding();

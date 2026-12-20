@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { listOpenFlags, type OpenFlag } from './check-answers.ts';
+import { describeMetricUnit } from './metric-unit.ts';
 import { readReview, type ReviewedFinding } from './review.ts';
 
 /** Writes `queue.md` and returns the counts that it contains. */
@@ -47,7 +48,7 @@ function renderFinding(entry: ReviewedFinding): string[] {
   return [
     `### ${finding.id}: ${finding.claim}`,
     '',
-    `- **Metric**: ${finding.metric.name} (${finding.metric.counts}), ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
+    `- **Metric**: ${finding.metric.name} (${describeMetricUnit(finding.metric)}), ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
     `- **Evidence strength**: lens ${finding.strength}, refuter ${refutation.strength}`,
     `- **Decision impact**: ${finding.impact.level}, for ${finding.impact.decision}`,
     `- **Refutation**: ${refutation.verdict}; ${refutation.argument}`,

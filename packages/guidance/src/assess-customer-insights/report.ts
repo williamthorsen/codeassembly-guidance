@@ -6,6 +6,7 @@ import { CommandError } from '../assess-security/command-error.ts';
 import { extractSection } from '../lib/markdown-sections.ts';
 import { readReportTemplate, renderTemplate, type TemplateSpec } from '../lib/report-template.ts';
 import { listOpenFlags } from './check-answers.ts';
+import { describeMetricUnit } from './metric-unit.ts';
 import { type RankedFinding, rankFindings, readReview } from './review.ts';
 import {
   getRoundDir,
@@ -154,7 +155,7 @@ function renderDetails(data: ReportData): string {
       [
         `### ${finding.id}: ${finding.claim}`,
         '',
-        `- **Metric**: ${finding.metric.name}, counting ${finding.metric.counts}, ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
+        `- **Metric**: ${finding.metric.name}, counting ${describeMetricUnit(finding.metric)}, ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
         `- **Evidence**: ${finding.evidence.map((item) => `${item.source} ${item.question} (${item.figure})`).join('; ')}`,
         `- **Evidence strength**: ${strength}; **decision impact**: ${impact}, for ${finding.impact.decision}`,
         `- **Refutation**: ${refutation.verdict}. ${refutation.argument}`,
@@ -254,7 +255,7 @@ function renderSummary(data: ReportData): string {
   if (data.ranked.length === 0) return 'The review did not confirm any finding.';
   const rows = data.ranked.map(
     ({ finding, strength, impact, priority }) =>
-      `| ${finding.id} | ${cell(finding.claim)} | ${finding.metric.counts} | ${strength} | ${impact} | ${priority} |`,
+      `| ${finding.id} | ${cell(finding.claim)} | ${describeMetricUnit(finding.metric)} | ${strength} | ${impact} | ${priority} |`,
   );
   return [
     '| ID | Claim | Counts | Evidence strength | Decision impact | Priority |',

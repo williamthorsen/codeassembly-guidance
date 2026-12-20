@@ -13,7 +13,7 @@ A run records the version of this brief that it followed, from the frontmatter a
 - **Customer**: the paying account. A team account with ten seats is one customer.
 - **User**: a person who uses the product, such as one seat of a team account.
 
-Every metric in a finding states which one it counts, as `counts: customers` or `counts: users`. A figure in an answer states the same, or `counts: amount` for a sum of money, with its currency as an ISO 4217 code such as `CAD`. A figure whose source does not state its unit or its currency keeps it unstated; the run never infers either.
+A figure in an answer and a metric in a finding state which one they count, as `counts: customers` or `counts: users`, or `counts: amount` for a sum of money, with its currency as an ISO 4217 code such as `CAD`. A metric that is an amount also names whose money it is, as `of: customers` or `of: users`. A figure whose source does not state its unit or its currency keeps it unstated; the run never infers either.
 
 ## Inputs
 
@@ -152,7 +152,7 @@ The report follows a template, a Markdown file of headings, fixed prose, and blo
 | ID                | The lens's prefix and a number, such as `RC03`                                                |
 | Lens              | The lens that raised it                                                                       |
 | Claim             | The insight in one sentence                                                                   |
-| Metric            | Its name, its `counts`, its window, and its value or the comparison that it makes             |
+| Metric            | Its name, its `counts` (with `currency` and `of` for an amount), its window, and its value    |
 | Evidence          | Each answered question that it cites, with the figure that it uses                            |
 | Evidence strength | `strong`, `moderate`, or `weak`, per the scale below                                          |
 | Decision impact   | The `decisions` item that it informs, and `high`, `medium`, or `low`, per the scale below     |

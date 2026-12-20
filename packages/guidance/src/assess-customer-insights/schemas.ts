@@ -158,11 +158,29 @@ export const FlagsSchema = z.strictObject({
   ),
 });
 
+/**
+ * A finding's metric: a count of customers or users, or an amount of money in one currency, with `of` naming the
+ * customers or users whose money it is.
+ */
+const MetricSchema = z.union([
+  z.strictObject({ name: TEXT, counts: z.enum(COUNTS), window: WindowSchema, value: TEXT }),
+  z.strictObject({
+    name: TEXT,
+    counts: z.literal('amount'),
+    currency: CURRENCY,
+    of: z.enum(COUNTS),
+    window: WindowSchema,
+    value: TEXT,
+  }),
+]);
+
+export type Metric = z.infer<typeof MetricSchema>;
+
 const FindingSchema = z.strictObject({
   id: FINDING_ID,
   lens: TEXT,
   claim: TEXT,
-  metric: z.strictObject({ name: TEXT, counts: z.enum(COUNTS), window: WindowSchema, value: TEXT }),
+  metric: MetricSchema,
   evidence: z.array(z.strictObject({ source: SLUG, question: QUESTION_ID, figure: FIGURE_NAME })).min(1),
   strength: z.enum(STRENGTHS),
   impact: z.strictObject({ decision: TEXT, level: z.enum(IMPACT_LEVELS) }),
