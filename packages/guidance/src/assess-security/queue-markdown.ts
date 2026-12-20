@@ -1,22 +1,17 @@
 /** The Markdown rendering of the stage 5 queue, `queue.md`, in the order of the reviewer's view. */
 import { renderTable } from './markdown.ts';
+import { formatDepth, formatRange, formatReaders, listFindingFields, listFollowUpFields } from './queue-format.ts';
 import type { Guide } from './queue-input-schemas.ts';
-import type { FollowUpRow, QueueFile, RulingReason } from './queue-schemas.ts';
+import type { FindingRow, FollowUpRow, QueueFile, RulingReason, SensitiveRow } from './queue-schemas.ts';
 import {
   buildClassTable,
   buildQueueView,
   CLASS_GUIDES,
   CLASS_TITLES,
-  type FindingRow,
   FOLLOW_UP_GUIDE,
   FOLLOW_UP_REPLY_GUIDE,
   formatClassSummary,
-  formatDepth,
-  formatRange,
-  formatReaders,
   GAP_GUIDE,
-  listFindingFields,
-  listFollowUpFields,
   listRowFiles,
   NEEDS_OUTCOME_TAG,
   needsOutcome,
@@ -24,7 +19,6 @@ import {
   REPLY_GUIDE,
   RULING_GUIDE,
   SENSITIVE_GUIDE,
-  type SensitiveRow,
 } from './queue-view.ts';
 
 /** Renders the queue as Markdown, in the view's order, with every collapsed row listed at the end. */

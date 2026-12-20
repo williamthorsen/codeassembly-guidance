@@ -3,15 +3,9 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { listFindingFields, listFollowUpFields } from '../queue-format.ts';
 import { QueueFileSchema } from '../queue-schemas.ts';
-import {
-  buildClassTable,
-  buildQueueView,
-  formatTally,
-  listFindingFields,
-  listFollowUpFields,
-  locateRow,
-} from '../queue-view.ts';
+import { buildClassTable, buildQueueView, formatTally, locateRow } from '../queue-view.ts';
 import { appendRecords } from '../records.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 import {

@@ -223,3 +223,7 @@ export type QueueRowType = (typeof QUEUE_ROW_TYPES)[number];
 export type RulingReason = (typeof RULING_REASONS)[number];
 
 export type ScoredSeverity = z.infer<typeof ScoredSeveritySchema>;
+
+export type FindingRow = Extract<QueueRow, { type: 'finding' }>;
+
+export type SensitiveRow = Extract<QueueRow, { type: 'sensitive-code' }>;
