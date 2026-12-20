@@ -17,6 +17,7 @@ import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { listSecrets, runBaseline } from './baseline.ts';
 import { validateChallenge } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
+import { convertRun } from './convert.ts';
 import { runCoverage, runMerge, runReadingDepth, runRefuterInput, runTraceInput } from './data-commands.ts';
 import { disposeLead } from './dispose.ts';
 import { type ExportDependencies, exportTree, realExportDependencies } from './export-tree.ts';
@@ -76,6 +77,7 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
   baseline: runBaselineCommand,
   'challenge-input': (flags, context) => runChallengeInput(resolveRunDir(flags, context)),
   clock: runClock,
+  convert: runConvert,
   coverage: (flags, context) => runCoverage(resolveRunDir(flags, context)),
   'dispose-lead': runDisposeLead,
   export: runExport,
@@ -211,6 +213,20 @@ function runClock(flags: ParsedFlags, context: CommandContext): CommandResult {
   }
   const record = updateRunRecord(runDir, (current) => stampStage(current, stage, event, context.now()));
   return { ok: true, stage, event, time: record.stages[stage]?.[event] };
+}
+
+/** Converts the finished run in `--run-dir`, which predates the records, into a records-only run in `--out`. */
+function runConvert(flags: ParsedFlags, context: CommandContext): CommandResult {
+  const consolidations = readSingle(flags, 'consolidations');
+  const findingTexts = readSingle(flags, 'finding-texts');
+  return convertRun({
+    runDir: resolveRunDir(flags, context),
+    out: resolveRequiredPath(flags, 'out', context),
+    brief: resolveRequiredPath(flags, 'brief', context),
+    consolidations: consolidations === undefined ? undefined : path.resolve(context.root, consolidations),
+    findingTexts: findingTexts === undefined ? undefined : path.resolve(context.root, findingTexts),
+    now: context.now(),
+  });
 }
 
 /** Marks the saved result `--id` as dismissed with `--reason`. */

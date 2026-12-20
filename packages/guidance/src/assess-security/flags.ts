@@ -20,10 +20,12 @@ export type FlagName =
   | 'cache-dir'
   | 'class'
   | 'commit'
+  | 'consolidations'
   | 'depth'
   | 'event'
   | 'exclude'
   | 'file'
+  | 'finding-texts'
   | 'from'
   | 'id'
   | 'join'
@@ -76,10 +78,12 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'cache-dir', takesValue: true },
   { name: 'class', takesValue: true },
   { name: 'commit', takesValue: true },
+  { name: 'consolidations', takesValue: true },
   { name: 'depth', takesValue: true },
   { name: 'event', takesValue: true },
   { name: 'exclude', takesValue: true },
   { name: 'file', takesValue: true },
+  { name: 'finding-texts', takesValue: true },
   { name: 'from', takesValue: true },
   { name: 'id', takesValue: true },
   { name: 'join', takesValue: true },

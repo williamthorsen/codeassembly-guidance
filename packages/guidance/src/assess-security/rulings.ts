@@ -91,6 +91,9 @@ export function planTexts(
   let unchanged = 0;
   for (const entry of file.texts) {
     if (!findingRows.has(entry.row)) refuse(`finding-texts.json: the queue has no finding row ${entry.row}`);
+    if (entry.condition !== undefined) {
+      refuse(`finding-texts.json: ${entry.row} states a condition, which only \`convert\` records`);
+    }
     const { title, description, attackPath, fix, locations, weakness } = entry;
     const text: FindingTextInput = {
       type: 'finding-text',

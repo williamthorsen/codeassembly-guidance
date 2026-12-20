@@ -433,6 +433,17 @@ describe('rule with finding texts', () => {
     expect(texts[1]).toMatchObject({ locations: [...locations, added], supersedes: texts[0]?.id });
   });
 
+  it('refuses a text that states a condition, which only `convert` records', () => {
+    const runDir = queueReviewedRun(DISPOSITIONS);
+    writeFindingTexts(runDir, [buildTextEntry('M01', { condition: 'when the site is served over HTTP' })]);
+
+    expect(rule(runDir)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining('only `convert` records'),
+    });
+  });
+
   it('journals each appended text with its observation', () => {
     const runDir = queueReviewedRun(DISPOSITIONS);
     writeFindingTexts(runDir, [buildTextEntry('M01')]);

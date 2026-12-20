@@ -398,6 +398,15 @@ export const FindingTextsSchema = z
           "Every location that the client was given, the primary location first, in place of the lenses' locations.",
         ),
         weakness: WeaknessSchema.optional().describe('The weakness that the client was given for the finding.'),
+        condition: z
+          .string()
+          .trim()
+          .min(1)
+          .nullable()
+          .optional()
+          .describe(
+            "The condition that the client was given for the finding's severity, which `convert` records in its ruling; `rule` refuses it, because a live run's condition is its disposition's.",
+          ),
         reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this row."),
       }),
     ),
@@ -408,6 +417,42 @@ export const FindingTextsSchema = z
       if (rows.has(row))
         context.addIssue({ code: 'custom', path: ['texts', index, 'row'], message: `duplicate row ${row}` });
       rows.add(row);
+    }
+  });
+
+/**
+ * The findings that the reviewer consolidated by hand in a run that predates the records, each into the finding rows
+ * that absorb it, which `convert` records as consolidated rulings.
+ */
+export const ConsolidationsSchema = z
+  .strictObject({
+    reviewer: z.string().trim().min(1),
+    consolidations: z.array(
+      z.strictObject({
+        row: RowIdSchema.regex(FINDING_ROW_ID, 'a consolidation names a finding row'),
+        into: z
+          .array(RowIdSchema.regex(FINDING_ROW_ID, 'a consolidation names finding rows'))
+          .min(1)
+          .describe('Each finding row that absorbs this one.'),
+        reason: z.string().trim().min(1),
+        reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this row."),
+      }),
+    ),
+  })
+  .superRefine((file, context) => {
+    const rows = new Set<string>();
+    for (const [index, { row, into }] of file.consolidations.entries()) {
+      if (rows.has(row)) {
+        context.addIssue({ code: 'custom', path: ['consolidations', index, 'row'], message: `duplicate row ${row}` });
+      }
+      rows.add(row);
+      if (into.includes(row)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['consolidations', index, 'into'],
+          message: `${row} cannot be consolidated into itself`,
+        });
+      }
     }
   });
 
@@ -535,6 +580,7 @@ export const ReportNotesSchema = z
 /** The schema of each kind of file that the review's agents and the reviewer write. */
 export const INPUT_KINDS = {
   challenge: ChallengeSchema,
+  consolidations: ConsolidationsSchema,
   dispositions: DispositionsSchema,
   'finding-texts': FindingTextsSchema,
   'lens-report': LensReportSchema,
@@ -549,6 +595,7 @@ export type Challenge = z.infer<typeof ChallengeSchema>;
 export type ChallengeItem = z.infer<typeof ChallengeItemSchema>;
 export type Closure = z.infer<typeof ClosureSchema>;
 export type Confidence = (typeof CONFIDENCES)[number];
+export type Consolidations = z.infer<typeof ConsolidationsSchema>;
 export type Dispositions = z.infer<typeof DispositionsSchema>;
 export type FindingTexts = z.infer<typeof FindingTextsSchema>;
 export type FollowUpEntry = z.infer<typeof FollowUpEntrySchema>;
