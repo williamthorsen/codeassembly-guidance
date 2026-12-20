@@ -309,6 +309,12 @@ describe(readPreferences, () => {
     expect(result.preferences.linear_team).toBeUndefined();
   });
 
+  it('omits the Linear team when integrations.linear.team is empty', async () => {
+    await writeProjectYaml(projectDir, "integrations:\n  linear:\n    enabled: true\n    team: ''\n");
+    const result = await readPreferences({ cwd: projectDir, home: homeDir });
+    expect(result.preferences.linear_team).toBeUndefined();
+  });
+
   it('ignores a Linear integration that only the global file enables', async () => {
     await writeGlobalYaml(homeDir, 'integrations:\n  linear:\n    enabled: true\n    team: ABC\n');
     const result = await readPreferences({ cwd: projectDir, home: homeDir });
