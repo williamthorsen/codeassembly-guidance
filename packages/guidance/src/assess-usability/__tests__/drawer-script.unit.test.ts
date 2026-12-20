@@ -147,6 +147,17 @@ describe(renderDrawerScript, () => {
     expect(page.window.document.body.style.marginRight).toBe('');
   });
 
+  it('closes on a narrow window to show the located change, and focuses its marker', () => {
+    const page = openPage(readFixtureReport(), 600);
+    page.inShadow('#opener').click();
+
+    page.inShadow('#change-G2 [data-locate]').click();
+
+    expect(page.inShadow('#panel').hidden).toBe(true);
+    expect(page.host('[data-ur-demo="G2"]').style.outline).toMatch(/(^| )3px( |$)/);
+    expect(page.markers()[1]?.shadowRoot?.activeElement).toBe(page.markerButton('G2'));
+  });
+
   it('defines the element once and mounts one drawer when the script loads twice', () => {
     const page = openPage();
 

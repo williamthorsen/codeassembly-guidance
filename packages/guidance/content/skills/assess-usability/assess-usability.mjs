@@ -38,6 +38,7 @@ class UsabilityDrawer extends HTMLElement {
     root.append(style, ...holder.childNodes);
     this.state = { open: false, view: 'change', effect: 'all' };
     this.highlighted = null;
+    this.markerButtons = new Map();
     this.wide = matchMedia('(min-width: 900px)');
     this.wide.addEventListener('change', () => this.applyOffset());
     this.bind();
@@ -134,7 +135,8 @@ class UsabilityDrawer extends HTMLElement {
     this.find('#no-findings').hidden = list.querySelector(':scope > .card:not([hidden])') !== null;
   }
 
-  // Open a change's card, mark it, and highlight its element of the host page; bring that element into view on request.
+  // Open a change's card, mark it, and highlight its element of the host page; bring that element into view on request,
+  // closing the drawer on a narrow window, where it would cover the element.
   select(changeId, scrollHost, view) {
     if (!this.state.open) this.setOpen(true, false);
     if (this.state.view !== view) this.setView(view);
@@ -154,6 +156,11 @@ class UsabilityDrawer extends HTMLElement {
       setStyle(target, 'outline-offset', '5px');
       this.highlighted = target;
       if (scrollHost) target.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+      if (scrollHost && !this.wide.matches) {
+        this.setOpen(false, false);
+        this.markerButtons.get(changeId).focus();
+        return;
+      }
     }
     if (card) card.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' });
   }
@@ -185,6 +192,7 @@ class UsabilityDrawer extends HTMLElement {
       button.setAttribute('aria-label', 'Change ' + change.number + ': ' + change.title + '. Open in the usability findings.');
       button.addEventListener('click', () => this.select(change.id, false, 'change'));
       shadow.append(style, button);
+      this.markerButtons.set(change.id, button);
       target.prepend(marker);
       const card = this.find('#change-' + CSS.escape(change.id));
       card.querySelector(':scope [data-locate]').hidden = false;
