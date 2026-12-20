@@ -178,10 +178,13 @@ export function renderStatusTag(id: StatusId, label: string = labelOf(STATUSES, 
   return `<span class="ur-tag ur-state ur-status-${id}">${renderIcon(STATUS_ICONS[id])}${escapeHtml(label)}</span>`;
 }
 
-/** Renders a table in a region that scrolls sideways inside itself. */
-export function renderTable(labelledBy: string, columns: readonly string[], rows: readonly string[]): string {
+/**
+ * Renders a table in a region that scrolls sideways inside itself. The region's label differs from its section's
+ * heading, so that the two landmarks do not share a name.
+ */
+export function renderTable(label: string, columns: readonly string[], rows: readonly string[]): string {
   const head = columns.map((column) => `<th scope="col">${column}</th>`).join('');
-  return `<div class="wrap" tabindex="0" role="region" aria-labelledby="${labelledBy}"><table><thead><tr>${head}</tr></thead><tbody>\n${rows.join('\n')}\n</tbody></table></div>`;
+  return `<div class="wrap" tabindex="0" role="region" aria-label="${label}"><table><thead><tr>${head}</tr></thead><tbody>\n${rows.join('\n')}\n</tbody></table></div>`;
 }
 
 /** Escapes report text and renders each backticked span as code. */

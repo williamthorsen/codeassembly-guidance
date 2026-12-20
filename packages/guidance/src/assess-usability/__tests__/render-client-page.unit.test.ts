@@ -120,6 +120,18 @@ describe(renderClientPage, () => {
     expect(row?.textContent).toContain('None yet');
   });
 
+  it('names each landmark differently', () => {
+    const page = renderClientPage(clientViewOf(viewAt(readFixtureReport(), 'developed')));
+    const headings = new Map(page.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g).map((match) => [match[1], match[2]]));
+    const names = [
+      ...page.matchAll(/aria-labelledby="([^"]+)"/g).map((match) => headings.get(match[1] ?? '')),
+      ...page.matchAll(/role="region" aria-label="([^"]+)"/g).map((match) => match[1]),
+    ];
+
+    expect(names.length).toBeGreaterThan(4);
+    expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([]);
+  });
+
   it('does not contain any source id, evidence path, ticket, pull request, or file path of the report', () => {
     const report = readFixtureReport();
     const page = renderClientPage(clientViewOf(viewAt(report, 'developed')));

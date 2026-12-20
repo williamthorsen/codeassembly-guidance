@@ -118,6 +118,18 @@ describe(renderReportPage, () => {
     expect(page).toContain('<a href="https://github.com/williamthorsen/codeassembly-guidance/pull/441">#441</a>');
   });
 
+  it('names each landmark differently', () => {
+    const page = renderReportPage(viewAt(readFixtureReport(), 'developed'));
+    const headings = new Map(page.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g).map((match) => [match[1], match[2]]));
+    const names = [
+      ...page.matchAll(/aria-labelledby="([^"]+)"/g).map((match) => headings.get(match[1] ?? '')),
+      ...page.matchAll(/role="region" aria-label="([^"]+)"/g).map((match) => match[1]),
+    ];
+
+    expect(names.length).toBeGreaterThan(4);
+    expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([]);
+  });
+
   it('does not make any external request', () => {
     const page = renderReportPage(viewAt(readFixtureReport()));
 

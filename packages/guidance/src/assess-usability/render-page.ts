@@ -169,7 +169,7 @@ ${toolbar}
 <aside class="legend" id="legend" aria-label="Legend" hidden>${legendParts}</aside>
 <div class="findings-main">
 <p class="ur-muted" id="no-findings" hidden>No finding matches these filters.</p>
-<div class="wrap" id="findings-wrap" tabindex="0" role="region" aria-labelledby="findings">
+<div class="wrap" id="findings-wrap" tabindex="0" role="region" aria-label="Findings table">
 <table class="findings" data-columns="${columns.length}"><thead><tr>${head}</tr></thead>
 <tbody>
 ${rows}
@@ -206,7 +206,7 @@ function renderGroupings(view: ReportView, triaged: boolean): string {
     'groupings',
     triaged ? 'Groupings and solutions' : 'Proposed groupings',
     '<p class="ur-muted">Each grouping holds the findings that one change would fix.</p>',
-    renderTable('groupings', columns, rows),
+    renderTable('Groupings table', columns, rows),
   );
 }
 
@@ -245,7 +245,7 @@ function renderIdeas(view: ReportView, triaged: boolean): string {
     'ideas',
     'Ideas',
     '<p class="ur-muted">Suggestions from the lenses. An idea is not a finding.</p>',
-    renderTable('ideas', ['ID', 'Idea', 'Lens', 'Relates to', ...(triaged ? ['Disposition'] : [])], rows),
+    renderTable('Ideas table', ['ID', 'Idea', 'Lens', 'Relates to', ...(triaged ? ['Disposition'] : [])], rows),
   );
 }
 
@@ -315,7 +315,7 @@ function renderUseCases(view: ReportView): string {
   return renderSection(
     'use-cases',
     'Use cases',
-    renderTable('use-cases', ['ID', 'Lens', 'Use case', 'Outcome', 'Findings'], rows),
+    renderTable('Use cases table', ['ID', 'Lens', 'Use case', 'Outcome', 'Findings'], rows),
   );
 }
 
