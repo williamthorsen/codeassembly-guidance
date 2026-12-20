@@ -103,7 +103,7 @@ For each round, the developer relays the plan and saves the answers. The run sca
 - an amount without a stated currency, or in a currency that differs from the one expected;
 - part of a reconciliation relation whose parts do not sum to its total within the tolerance.
 
-Each flag becomes a follow-up question in the next round's plan, and an answer to it that clears the flag closes it. Collection ends when every flag is closed or the developer ends it; a flag that remains open goes to the review queue and limits the evidence strength of every finding that cites its answer.
+Each flag becomes a follow-up question in the next round's plan, and an answer to it that clears the flag closes it. Two figures from different answers that should agree or add up, and that no relation covers, become a question in the same plan for the figure that lets a relation check them. Collection ends when every flag is closed or the developer ends it; a flag that remains open goes to the review queue and limits the evidence strength of every finding that cites its answer.
 
 ### 3. Lens passes
 
