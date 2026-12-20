@@ -58,6 +58,7 @@ const ICON_PATHS = {
   frame: 'M2.5 4h11v8h-11zM2.5 6.5h11',
   legend: 'M3 4.5h1M6.5 4.5h6.5M3 8h1M6.5 8h6.5M3 11.5h1M6.5 11.5h6.5',
   pause: 'M6 4v8M10 4v8',
+  target: 'M8 1.5v2.5M8 12v2.5M1.5 8H4M12 8h2.5M8 4a4 4 0 100 8 4 4 0 000-8z',
   wave: 'M2 9c1.5-3 3-3 4.5 0s3 3 4.5 0 2-2 3-1',
 } as const;
 
