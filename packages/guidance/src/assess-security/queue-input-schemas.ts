@@ -230,6 +230,8 @@ export function checkEntries(entries: readonly QueueEntry[], context: z.Refineme
   }
 }
 
+// region | Helpers
+
 /** Refuses a reading note for a row named twice. */
 function checkReadingNotes(notes: readonly ReadingNote[], context: z.RefinementCtx): void {
   const rows = new Set<string>();
@@ -253,3 +255,5 @@ function checkSensitiveEntries(entries: readonly QueueEntry[], context: z.Refine
     }
   }
 }
+
+// endregion | Helpers

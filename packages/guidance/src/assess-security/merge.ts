@@ -100,6 +100,18 @@ export function planDismissals(runDir: string, record: RunRecord, reports: reado
   return plan;
 }
 
+/** One finding of one report, with its reference, its place in reference order, and the scores that it carries. */
+export interface Source {
+  reference: string;
+  order: number;
+  label: string;
+  supplementary: boolean;
+  finding: LensFinding;
+  scores: Scored[];
+}
+
+// region | Helpers
+
 /** A likelihood and impact with the condition on which they depend. */
 interface Scored {
   likelihood: Score;
@@ -343,14 +355,4 @@ function numberUntraced(
     }));
 }
 
-// endregion | Helpers// region | Helpers
-
-/** One finding of one report, with its reference, its place in reference order, and the scores that it carries. */
-export interface Source {
-  reference: string;
-  order: number;
-  label: string;
-  supplementary: boolean;
-  finding: LensFinding;
-  scores: Scored[];
-}
+// endregion | Helpers
