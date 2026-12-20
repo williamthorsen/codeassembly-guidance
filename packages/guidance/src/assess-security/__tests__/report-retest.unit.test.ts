@@ -65,7 +65,13 @@ describe('report in a retest', () => {
           sources: [{ reference: 'M02', attackPath: CARRIED_M02.attackPath, fix: CARRIED_M02.fix }],
           followUp: expect.objectContaining({
             observedByLens: false,
-            origin: { commit: 'a'.repeat(40), file: 'app/db.ts', startLine: 3, endLine: null },
+            origin: {
+              commit: 'a'.repeat(40),
+              file: 'app/db.ts',
+              startLine: 3,
+              endLine: null,
+              locations: [{ file: 'app/db.ts', startLine: 3, endLine: null }],
+            },
           }),
         }),
       ]),

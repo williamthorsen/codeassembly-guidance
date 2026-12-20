@@ -2,7 +2,8 @@
 import { formatFilesRead } from './attestation.ts';
 import type { FindingAcceptance } from './chain-status.ts';
 import { type Score, severityOf } from './input-schemas.ts';
-import { formatLocation, renderTable } from './markdown.ts';
+import type { LocatedHolder } from './locations.ts';
+import { formatLocation, formatPrimaryLocation, renderTable } from './markdown.ts';
 import type { ReportFinding, ReportResult } from './report.ts';
 import type { FindingOrigin, ResolvedFinding } from './report-retest.ts';
 import type { ReportBlock } from './report-template.ts';
@@ -74,7 +75,7 @@ function formatCategory({ label, entry, entryName }: Pick<ReportFinding, 'entry'
  */
 function formatCurrentOrOrigin(finding: ReportFinding): string {
   if (finding.followUp?.status === 'not-retested') return formatOrigin(finding.followUp.origin);
-  return `\`${formatLocation(finding.file, finding.startLine, finding.endLine)}\``;
+  return `\`${formatPrimaryLocation(toLocated(finding))}\``;
 }
 
 /** Formats a finding's entry as `{entry} {name}`, without the name when the finding has none. */
@@ -82,14 +83,36 @@ function formatEntry({ entry, entryName }: Pick<ReportFinding, 'entry' | 'entryN
   return entryName === '' ? entry : `${entry} ${entryName}`;
 }
 
+/**
+ * Formats every location of a finding as code spans separated by semicolons. When there are several, each names the
+ * lens findings that report the flaw there.
+ */
+function formatEveryLocation(finding: ReportFinding): string {
+  const { locations } = finding;
+  return locations
+    .map(({ file, startLine, endLine, sources }) => {
+      const place = `\`${formatLocation(file, startLine, endLine)}\``;
+      return locations.length > 1 && sources.length > 0 ? `${place} (${sources.join(', ')})` : place;
+    })
+    .join('; ');
+}
+
 /** Formats a finding's heading, which the condensed entries name as the place of the full entry. */
 function formatFindingHeading(finding: Pick<ReportFinding, 'entry' | 'entryName' | 'id'>): string {
   return `${finding.id}: ${formatEntry(finding)}`;
 }
 
-/** Formats where a finding was first reported, as its location and the short SHA of its origin commit. */
-function formatOrigin({ commit, file, startLine, endLine }: FindingOrigin): string {
-  return `\`${formatLocation(file, startLine, endLine)}\` at \`${commit.slice(0, ORIGIN_SHA_LENGTH)}\``;
+/**
+ * Formats where a finding was first reported, as its primary location, followed by `(+N)` when it has N more, or as
+ * every location when `every` is set, and the short SHA of its origin commit.
+ */
+function formatOrigin(origin: FindingOrigin, every = false): string {
+  const place = every
+    ? origin.locations
+        .map(({ file, startLine, endLine }) => `\`${formatLocation(file, startLine, endLine)}\``)
+        .join('; ')
+    : `\`${formatPrimaryLocation(origin)}\``;
+  return `${place} at \`${origin.commit.slice(0, ORIGIN_SHA_LENGTH)}\``;
 }
 
 /** Formats paths as a comma-separated list of code spans, or `none`. */
@@ -150,7 +173,7 @@ function formatStatus({ followUp }: ReportFinding): string | undefined {
  */
 function renderFullFinding(finding: ReportFinding): string {
   const { followUp } = finding;
-  const location = `\`${formatLocation(finding.file, finding.startLine, finding.endLine)}\``;
+  const location = formatEveryLocation(finding);
   const retested = followUp?.status !== 'not-retested';
   const facts = [
     `- **Category**: ${formatCategory(finding)}`,
@@ -163,9 +186,9 @@ function renderFullFinding(finding: ReportFinding): string {
             : [`- **Risk acceptance**: ${formatAcceptance(followUp.acceptance, finding)}`]),
           `- **Severity**: ${formatSeverityPair(followUp.earlierSeverity, finding)}`,
         ]),
-    ...(retested ? [`- **Location**: ${location}`] : []),
+    ...(retested ? [`- **${finding.locations.length > 1 ? 'Locations' : 'Location'}**: ${location}`] : []),
     ...(followUp !== null && !followUp.observedByLens
-      ? [`- **Location at its origin commit**: ${formatOrigin(followUp.origin)}`]
+      ? [`- **Location at its origin commit**: ${formatOrigin(followUp.origin, true)}`]
       : []),
     ...(finding.questions.length > 0 ? [`- **Depends on**: ${finding.questions.join(', ')}`] : []),
   ];
@@ -223,7 +246,7 @@ function renderResolvedFinding(finding: ResolvedFinding): string {
       `- **Category**: ${formatCategory(finding)}`,
       `- **Status**: ${formatResolvedStatus(finding)}`,
       `- **Severity**: ${formatSeverityPair(finding.earlierSeverity, null)}`,
-      `- **Location at its origin commit**: ${formatOrigin(finding.origin)}`,
+      `- **Location at its origin commit**: ${formatOrigin(finding.origin, true)}`,
     ].join('\n'),
     `**Description**: ${finding.flaw}`,
     `**Reviewer's reason**: ${finding.reason}`,
@@ -469,7 +492,7 @@ function renderSummaryOfFindings({ report }: BlockContext): string {
           : formatSeverityPair(finding.followUp.earlierSeverity, finding),
         finding.followUp?.status === 'not-retested'
           ? formatOrigin(finding.followUp.origin)
-          : formatLocation(finding.file, finding.startLine, finding.endLine),
+          : formatPrimaryLocation(toLocated(finding)),
         ...(hasQuestions ? [finding.questions.join(', ') || '—'] : []),
       ]),
       ...report.resolved.map((finding) => [
@@ -490,6 +513,11 @@ function renderUntracedFlows({ report }: BlockContext): string {
     .filter(({ type }) => type === 'untraced-flow')
     .map((row) => [row.id, row.subject, row.detail ?? '—', row.disposition, row.reason, row.reviewer]);
   return renderTableOrNone(['Row', 'Where the trace stopped', 'Findings', 'Disposition', 'Reason', 'Reviewer'], rows);
+}
+
+/** Returns a finding's locations without its sources, which state the lens evidence rather than its places. */
+function toLocated({ file, startLine, endLine, locations }: ReportFinding): LocatedHolder {
+  return { file, startLine, endLine, locations };
 }
 
 // endregion | Helpers

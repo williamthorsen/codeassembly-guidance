@@ -220,7 +220,7 @@ describe('report', () => {
     expect(markdown).toContain('**Overall risk**: High.');
     expect(markdown).toContain('- M03: A01 Broken Access Control, critical');
     expect(markdown).toContain(
-      '| M03 | OWASP Top 10:2025 A01: Broken Access Control | critical (L3×I3) | app/server.ts:10-12 |',
+      '| M03 | OWASP Top 10:2025 A01: Broken Access Control | critical (L3×I3) | app/server.ts:10-12 (+1) |',
     );
     expect(markdown).toContain('| **High (3)** |  |  | M03 |');
     expect(markdown).toContain('| **High (3)** | 3 medium | 6 high | 9 critical |');
@@ -255,6 +255,9 @@ describe('report', () => {
     const markdown = readReport(runDir);
     const m03 = markdown.slice(markdown.indexOf('### M03'), markdown.indexOf('### M01'));
     expect(m03).toContain('- **Severity**: critical, likelihood 3 × impact 3');
+    expect(m03).toContain(
+      '- **Locations**: `app/server.ts:10-12` (top10/F01); `app/server.ts:11-14` (supplementary/F01)',
+    );
     expect(m03).toContain('**Description**: The handler returns any account without checking its owner.');
     expect(m03).toContain('**Attack path**:\n\nAn authenticated user requests another account by ID.');
     expect(m03).toContain('**Fix**:\n\nCheck that the account belongs to the session user.');
@@ -436,7 +439,7 @@ describe('report', () => {
     const markdown = readReport(runDir);
     expect(markdown).toContain('## Scoring\n\nScores follow CVSS 4.0.\n');
     expect(markdown).toContain(
-      '- **M03** A01 Broken Access Control, critical (L3×I3), `app/server.ts:10-12`: The handler returns any account without checking its owner. **Fix**: Check that the account belongs to the session user. The attack path, the references, and the open questions are under "M03: A01 Broken Access Control".',
+      '- **M03** A01 Broken Access Control, critical (L3×I3), `app/server.ts:10-12 (+1)`: The handler returns any account without checking its owner. **Fix**: Check that the account belongs to the session user. The attack path, the references, and the open questions are under "M03: A01 Broken Access Control".',
     );
     expect(markdown.indexOf('- **M03**')).toBeLessThan(markdown.indexOf('### M03: A01 Broken Access Control'));
   });

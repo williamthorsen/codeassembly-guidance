@@ -4,7 +4,7 @@
  */
 import type { ChallengeItem } from './input-schemas.ts';
 import { type LocatedHolder, listLocations } from './locations.ts';
-import { formatEntry, formatLocation, formatSeverity } from './markdown.ts';
+import { formatEntry, formatLocation, formatPrimaryLocation, formatSeverity } from './markdown.ts';
 import { decideRuling, queuesUnreadFiles, splitReportName } from './queue.ts';
 import type { FollowUpRow, QueueFile, QueueRow, RulingReason } from './schemas.ts';
 
@@ -393,9 +393,9 @@ export function listSensitiveFiles(rows: readonly QueueRow[]): SensitiveFile[] {
 export function locateRow(row: QueueRow): string {
   switch (row.type) {
     case 'finding':
-      return locatePrimary(row.item);
+      return formatPrimaryLocation(row.item);
     case 'follow-up':
-      return locatePrimary(row.evidence);
+      return formatPrimaryLocation(row.evidence);
     case 'dismissed-lead':
       return formatLocation(row.file, row.startLine);
     case 'untraced-flow':
@@ -465,13 +465,6 @@ function listGapEntries(gaps: QueueFile['gaps']): GapEntry[] {
     })),
     ...gaps.missing.map((row) => ({ row, text: 'the earlier finding has no follow-up' })),
   ];
-}
-
-/** Formats a flaw's primary location, followed by `(+N)` when it has N more. */
-function locatePrimary(holder: LocatedHolder): string {
-  const more = listLocations(holder).length - 1;
-  const primary = formatLocation(holder.file, holder.startLine, holder.endLine);
-  return more > 0 ? `${primary} (+${more})` : primary;
 }
 
 /** Orders follow-up rows that need an outcome ahead of the rest, keeping the queue's finding order within each group. */

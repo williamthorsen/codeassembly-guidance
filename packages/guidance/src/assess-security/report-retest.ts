@@ -5,17 +5,21 @@
 import { type ChainRun, type FindingAcceptance, type FindingStatus, foldChain } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import { findMintedEvidence } from './follow-up-rows.ts';
+import type { Position } from './input-schemas.ts';
 import type { LensEntries } from './lens-entries.ts';
+import { listLocations } from './locations.ts';
 import type { ObservationEvidence, StoredRecordOf } from './records-schemas.ts';
 import type { ReportFinding } from './report.ts';
 import type { ScoredSeverity } from './schemas.ts';
 
-/** Where a finding was first reported: the commit of the run that minted it, and its location at that commit. */
+/** Where a finding was first reported: the commit of the run that minted it, and its locations at that commit. */
 export interface FindingOrigin {
   commit: string;
   file: string;
   startLine: number;
   endLine: number | null;
+  /** Every location at that commit, the primary location first. */
+  locations: Position[];
 }
 
 /** What a retest states about a finding that counts as current risk, beside its evidence. */
@@ -104,6 +108,7 @@ export function buildRetestFindings(inputs: RetestInputs): RetestFindings {
       file: evidence.file,
       startLine: evidence.startLine,
       endLine: evidence.endLine,
+      locations: listLocations(evidence).map(({ file, startLine, endLine }) => ({ file, startLine, endLine })),
     };
     const latest = findLatestFollowUp(chain, status.finding);
     if (status.status === 'open') {
@@ -196,6 +201,7 @@ function buildUnretestedFinding(
     file: evidence.file,
     startLine: evidence.startLine,
     endLine: evidence.endLine,
+    locations: origin.locations.map((position) => ({ ...position, sources: [] })),
     flaw: evidence.flaw,
     disposition: 'confirmed',
     sources: [{ reference: finding, attackPath: evidence.attackPath, fix: evidence.fix }],

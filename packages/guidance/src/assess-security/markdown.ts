@@ -1,5 +1,6 @@
 /** Markdown rendering shared by the queue and the report. */
 import { type QueueEntry, severityOf } from './input-schemas.ts';
+import { type LocatedHolder, listLocations } from './locations.ts';
 import type { ScoredSeverity } from './schemas.ts';
 
 /** Formats a recommendation or a disposition as `{disposition}: {reason}`, with the severity of a `changed` one. */
@@ -16,6 +17,13 @@ export function formatLocation(file: string | null, startLine: number | null, en
   if (file === null) return '—';
   if (startLine === null) return file;
   return endLine === null || endLine === startLine ? `${file}:${startLine}` : `${file}:${startLine}-${endLine}`;
+}
+
+/** Formats a flaw's primary location, followed by `(+N)` when it has N more. */
+export function formatPrimaryLocation(holder: LocatedHolder): string {
+  const more = listLocations(holder).length - 1;
+  const primary = formatLocation(holder.file, holder.startLine, holder.endLine);
+  return more > 0 ? `${primary} (+${more})` : primary;
 }
 
 /** Formats a severity as `{severity} (L{l}×I{i})`, followed by its condition in words after a comma. */
