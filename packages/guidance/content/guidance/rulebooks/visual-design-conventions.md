@@ -1,8 +1,8 @@
 ---
 slug: visual-design-conventions
-description: 'Visual design of interfaces: marks for the exception, explained where they are drawn, colour as an encoding channel with fixed severities, padding inside bounded containers, proximity, alignment, SVG icons, the use of the width of a wide screen, group headings set apart from their labels, an appearance that follows each element''s role, matching controls side by side, tags, product identity, and the browser check of a visible change. Consult before writing an artifact page, a prototype, or a mockup, before writing CSS or a UI component, and before finishing or reviewing a change to a visible component.'
+description: 'Visual design of interfaces: marks for the exception, explained where they are drawn, colour as an encoding channel with fixed severities, padding inside bounded containers, proximity, alignment, SVG icons, the use of the width of a wide screen, group headings set apart from their labels, an appearance that follows each element''s role, buttons as wide as their labels, tags with a modest corner radius, matching controls side by side, product identity, and the browser check of a visible change. Consult before writing an artifact page, a prototype, or a mockup, before writing CSS or a UI component, and before finishing or reviewing a change to a visible component.'
 delivery: [skill]
-version: '5'
+version: '6'
 ---
 
 # Visual design conventions
@@ -51,8 +51,8 @@ The element follows semantics, and the appearance follows the role:
 
 - **Link.** An `<a>` navigates, and a text link looks like a link: a colour that sets it apart from the text around it, with a cue beyond colour, such as an underline.
 - **Navigation item.** An item of a navigation bar or a menu looks like navigation: It sits in the navigation region, and the item for the current view is marked.
-- **Button.** A `<button>` acts, and it looks like a button, as the interaction-state rules of {rulebook:accessibility-conventions} state.
-- **Tag.** A value that tags or classifies an item, such as a status or a category, looks like a tag: a compact shape with a fill or a border, set apart from the body text.
+- **Button.** A `<button>` acts, and it looks like a button, as the interaction-state rules of {rulebook:accessibility-conventions} state. It is as wide as its label and its padding, not stretched to the width of its container, except where the platform's convention calls for full width, such as the primary action of a single-column sheet on a narrow mobile viewport. A stretched button reads as a banner rather than as one action, and a row of them hides which one is primary. Example: ❌ "Save" spans the full width of a 900px settings panel. ✅ "Save" is as wide as its label, at the start of the panel's last row.
+- **Tag.** A value that tags or classifies an item, such as a status or a category, looks like a tag: a compact shape with a fill or a border, set apart from the body text. It takes a modest corner radius, such as 4px, not a pill's rounded ends, which widen every tag without adding any information and fit fewer tags in a row. Example: ❌ Each category chip has fully rounded ends, and a row of five wraps to two lines. ✅ Each chip has a 4px radius, and the five fit on one line.
 - **Selected state.** The on state of a toggle, a radio, a segmented control's option, or a selected item is set apart from the view's primary action: It takes a quieter treatment, such as a stronger border, a heavier weight, or a check icon, alone or with a tint, and never the fill that marks the primary action. A selection drawn like the primary action reads as a call to action and draws the eye away from that action. The on-state rule of {rulebook:accessibility-conventions} sets the cue that does not rely on colour and its contrast. Example: ❌ The chosen option of a segmented control has the primary button's solid dark fill. ✅ It has a stronger border and bold text, and only the primary button is filled.
 
 Example: ❌ "View details" and "Delete" are both blue underlined text. ✅ "View details" is a link to the detail view, and "Delete" is a button.
@@ -76,7 +76,7 @@ Check every change to a visible component in a browser before reporting it finis
 - Each group's heading differs visibly from the labels that it groups.
 - Marks fall on exceptions only, each is explained where it is drawn, and each value drawn as a graphic is also shown as text.
 - Each severity style matches its meaning.
-- Each link, navigation item, button, and tag looks like its role, each selected or on state is set apart from the primary action without taking its fill, and controls side by side share size, shape, and type.
+- Each link, navigation item, button, and tag looks like its role, each button is as wide as its label unless the platform calls for full width, each tag has a modest radius rather than a pill's ends, each selected or on state is set apart from the primary action without taking its fill, and controls side by side share size, shape, and type.
 - The product's name and home link are visible, and the favicon is the product's own.
 
 A reading of the diff does not replace this check: Padding and alignment show only once the page renders. When a browser is not available, report that the check did not run and name the views that it would have covered. Never report it as passed.
