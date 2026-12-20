@@ -6,13 +6,38 @@ import { describe, expect, it } from 'vitest';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
 import type { ReportNotes } from '../input-schemas.ts';
+import { LENS_REPORTS_DIR } from '../lens-reports.ts';
+import { RECORDS_FILE } from '../records-file.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
+import { readAllFiles } from '../test-utils/read-all-files.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
 
 const CONTEXT = buildContext('/nowhere');
+
+/** The brief before finding texts, under which a report shows the lens wording of each finding. */
+const PRE_TEXT_BRIEF_VERSION = 23;
+
+/** A template that places each block that shows a finding's text: the summary, and the condensed and full entries. */
+const TEXT_TEMPLATE = [
+  '---',
+  'variant: default',
+  '---',
+  '',
+  '# Findings',
+  '',
+  '<!-- report:header -->',
+  '',
+  '<!-- report:summary-of-findings -->',
+  '',
+  '<!-- report:detailed-findings condensed -->',
+  '',
+  '<!-- report:detailed-findings -->',
+  '',
+  '<!-- report:limitations -->',
+].join('\n');
 
 /** A disposition of every row of the rehearsal queue that `queueRun` builds. */
 const DISPOSITIONS = [
@@ -649,6 +674,55 @@ describe('report', () => {
   });
 });
 
+describe('report with finding texts', () => {
+  it('shows the approved wording in place of the lens wording, and leaves the evidence as it was', () => {
+    const runDir = queueRun({ briefVersion: 24 });
+    writeDispositions(runDir, DISPOSITIONS);
+    writeFindingTexts(runDir, ['M01', 'M03']);
+    expect(runCli(['rule', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true });
+    const evidence = [path.join(runDir, 'merged.json'), path.join(runDir, RECORDS_FILE)].map((file) =>
+      readFileSync(file, 'utf8'),
+    );
+    const lensReports = readAllFiles(path.join(runDir, LENS_REPORTS_DIR));
+
+    expect(report(runDir, { template: writeTemplate(TEXT_TEMPLATE) })).toMatchObject({
+      ok: true,
+      findings: [{ id: 'M03', text: { title: 'M03 for the client' } }, { id: 'M01' }],
+    });
+    const markdown = readReport(runDir);
+    expect(markdown).toContain('| M03: M03 for the client | OWASP Top 10:2025 A01: Broken Access Control |');
+    expect(markdown).toContain(
+      '- **M03** M03 for the client, critical (L3×I3), `app/server.ts:10-12 (+1)`: M03: any user can read another user\'s account. **Fix**: M03: check the owner of the account. The attack path, the references, and the open questions are under "M03: M03 for the client".',
+    );
+    const m03 = markdown.slice(markdown.indexOf('### M03'), markdown.indexOf('### M01'));
+    expect(m03).toContain('- **Category**: OWASP Top 10:2025 A01: Broken Access Control');
+    expect(m03).toContain("**Description**: M03: any user can read another user's account.");
+    expect(m03).toContain('**Attack path**:\n\nM03: request the account by its ID.');
+    expect(m03).toContain('**Fix**:\n\nM03: check the owner of the account.');
+    for (const lensWording of [
+      'The handler returns any account without checking its owner.',
+      'An authenticated user requests another account by ID.',
+      'Check that the account belongs to the session user.',
+    ]) {
+      expect(markdown).not.toContain(lensWording);
+    }
+    expect(
+      [path.join(runDir, 'merged.json'), path.join(runDir, RECORDS_FILE)].map((file) => readFileSync(file, 'utf8')),
+    ).toEqual(evidence);
+    expect(readAllFiles(path.join(runDir, LENS_REPORTS_DIR))).toEqual(lensReports);
+  });
+
+  it('refuses a final finding without an approved text in a run begun under brief 24', () => {
+    const runDir = queueRun({ briefVersion: 24 });
+    writeDispositions(runDir, DISPOSITIONS);
+    writeFindingTexts(runDir, ['M01']);
+    runCli(['rule', '--run-dir', runDir], CONTEXT);
+
+    expect(report(runDir)).toMatchObject({ ok: false, error: 'missing-finding-texts', findings: ['M03'] });
+    expect(existsSync(path.join(runDir, 'report.md'))).toBe(false);
+  });
+});
+
 // region | Helpers
 
 /**
@@ -672,13 +746,13 @@ function copyBrief(options: { lenses?: boolean; severityScale?: boolean }): stri
 }
 
 /**
- * Builds a run, a rehearsal unless the options say otherwise, and its queue, with any recommendations and reading notes
- * given, with `app/auth` and any further sensitive paths given as its sensitive code, and with report notes unless
- * `notes` is null.
+ * Builds a run, a rehearsal begun under brief 23 unless the options say otherwise, and its queue, with any
+ * recommendations and reading notes given, with `app/auth` and any further sensitive paths given as its sensitive code,
+ * and with report notes unless `notes` is null.
  */
 function queueRun(
   options: {
-    briefVersion?: 10;
+    briefVersion?: 10 | 23 | 24;
     notes?: ReportNotes | null;
     recommendations?: ReadonlyArray<Record<string, unknown>>;
     reading?: ReadonlyArray<Record<string, unknown>>;
@@ -686,9 +760,16 @@ function queueRun(
     sensitive?: readonly string[];
   } = {},
 ): string {
-  const { briefVersion, notes = buildReportNotes(), recommendations = [], reading, run = {}, sensitive = [] } = options;
+  const {
+    briefVersion = PRE_TEXT_BRIEF_VERSION,
+    notes = buildReportNotes(),
+    recommendations = [],
+    reading,
+    run = {},
+    sensitive = [],
+  } = options;
   const runDir = buildReviewedRun(run);
-  if (briefVersion !== undefined) updateRunRecord(runDir, (record) => ({ ...record, briefVersion }));
+  updateRunRecord(runDir, (record) => ({ ...record, briefVersion }));
   if (recommendations.length > 0 || reading !== undefined) {
     writeFileSync(path.join(runDir, 'recommendations.json'), JSON.stringify({ items: recommendations, reading }));
   }
@@ -724,6 +805,18 @@ function writeDispositions(
   read?: readonly string[],
 ): void {
   writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', items, read }));
+}
+
+/** Writes `finding-texts.json` with a text for each row, by the reviewer Ada. */
+function writeFindingTexts(runDir: string, rows: readonly string[]): void {
+  const texts = rows.map((row) => ({
+    row,
+    title: `${row} for the client`,
+    description: `${row}: any user can read another user's account.`,
+    attackPath: `${row}: request the account by its ID.`,
+    fix: `${row}: check the owner of the account.`,
+  }));
+  writeFileSync(path.join(runDir, 'finding-texts.json'), JSON.stringify({ reviewer: 'Ada', texts }));
 }
 
 /** Writes a template into a scratch directory and returns its path. */

@@ -9,7 +9,7 @@ import { buildContext } from './build-context.ts';
 import { buildFinding, buildLensReport } from './build-lens-report.ts';
 import { writeRecommendations } from './build-recommended-run.ts';
 import { buildRecordChain } from './build-record-chain.ts';
-import { buildFollowUp, buildObservation, buildRuling } from './build-records.ts';
+import { buildFindingText, buildFollowUp, buildObservation, buildRuling } from './build-records.ts';
 import { buildRun } from './build-run.ts';
 import { BRIEF_FILE } from './library-content.ts';
 
@@ -60,10 +60,12 @@ export function buildFindingTextEntry(row: string): Record<string, string> {
 /**
  * Builds a chain of two sealed runs and a retest that follows them, merged into M06 at `app/db.ts:3` and M07 at
  * `app/server.ts:10`. The chain's findings at the retest are M01 `fixed` (server.ts:10), M02 `not-retested`
- * (db.ts:3), M03 `not-retested` (gone.ts:1, outside the export), and M04 a duplicate of M02. With `m03Locations`,
- * M03's observation records those locations. Returns the retest's run directory.
+ * (db.ts:3), M03 `not-retested` (gone.ts:1, outside the export), and M04 a duplicate of M02, each with the text that
+ * `buildFindingTextEntry` approves for it unless `earlierTexts` is false. With `m03Locations`, M03's observation
+ * records those locations. Returns the retest's run directory.
  */
-export function buildMatchRetest(options: { m03Locations?: Location[] } = {}): string {
+export function buildMatchRetest(options: { earlierTexts?: boolean; m03Locations?: Location[] } = {}): string {
+  const { earlierTexts = true } = options;
   const [, predecessor] = buildRecordChain(makeScratchDir('security-chain-'), [
     {
       records: [
@@ -78,6 +80,10 @@ export function buildMatchRetest(options: { m03Locations?: Location[] } = {}): s
         }),
         buildObservation({ observation: 'O04', file: 'app/db.ts', startLine: 3, endLine: null }),
         ...['O01', 'O02', 'O03', 'O04'].map((observation) => buildRuling({ observation })),
+        ...(earlierTexts ? ['O01', 'O02', 'O03', 'O04'] : []).map((observation) => {
+          const { row: _row, ...text } = buildFindingTextEntry(`M${observation.slice(1)}`);
+          return buildFindingText({ observation, ...text });
+        }),
       ],
       minted: [
         { finding: 'M01', observation: 'O01' },

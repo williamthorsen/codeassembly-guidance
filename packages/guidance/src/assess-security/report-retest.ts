@@ -9,7 +9,7 @@ import type { Position } from './input-schemas.ts';
 import type { LensEntries } from './lens-entries.ts';
 import { listLocations } from './locations.ts';
 import type { ObservationEvidence, StoredRecordOf } from './records-schemas.ts';
-import type { ReportFinding } from './report.ts';
+import type { ReportFinding, ReportText } from './report.ts';
 import type { ScoredSeverity } from './schemas.ts';
 
 /** Where a finding was first reported: the commit of the run that minted it, and its locations at that commit. */
@@ -57,6 +57,8 @@ export interface ResolvedFinding {
   origin: FindingOrigin;
   /** Whether this run set the status, rather than an earlier run of the chain. */
   setByThisRun: boolean;
+  /** The client-facing text that the reviewer approved, or null. */
+  text: ReportText | null;
 }
 
 /** A finding built from a finding row of this run's queue, and whether a lens reported its flaw. */
@@ -129,6 +131,7 @@ export function buildRetestFindings(inputs: RetestInputs): RetestFindings {
         reviewer: latest.followUp.by.name,
         origin,
         setByThisRun: latest.run === head,
+        text: toReportText(status.text),
       });
     }
   }
@@ -137,6 +140,13 @@ export function buildRetestFindings(inputs: RetestInputs): RetestFindings {
     if (observation !== null) findingOfRow.set(toRowId(observation), finding);
   }
   return { findings, resolved, findingOfRow };
+}
+
+/** Returns the client-facing fields of a finding's text in force, or null. */
+export function toReportText(text: ReportText | null): ReportText | null {
+  if (text === null) return null;
+  const { title, description, attackPath, fix } = text;
+  return { title, description, attackPath, fix };
 }
 
 // region | Helpers
@@ -166,6 +176,7 @@ function buildOpenFinding(
   }
   return {
     ...built.finding,
+    text: toReportText(status.text),
     followUp: {
       status: 'open',
       regressed: status.regressed,
@@ -208,6 +219,7 @@ function buildUnretestedFinding(
     closedTraces: [],
     references: evidence.references,
     questions: inputs.questionsOf.get(finding) ?? [],
+    text: toReportText(status.text),
     followUp: {
       status: 'not-retested',
       regressed: false,
