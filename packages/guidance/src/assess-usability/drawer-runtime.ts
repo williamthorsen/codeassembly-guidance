@@ -33,6 +33,7 @@ function scrollBehavior() {
 class UsabilityDrawer extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot) return;
+    this.style.cssText = 'all: initial;';
     const root = this.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = STYLES;
@@ -185,7 +186,8 @@ class UsabilityDrawer extends HTMLElement {
       if (!positioned) setStyle(target, 'position', 'relative');
       const marker = document.createElement('span');
       marker.setAttribute('data-ur-marker', change.id);
-      marker.style.cssText = 'position: absolute; top: -13px; right: 10px; z-index: 5;';
+      // An inline declaration outranks every host-page rule without !important that matches the marker's own element.
+      marker.style.cssText = 'all: initial; position: absolute; top: -13px; right: 10px; z-index: 5;';
       const shadow = marker.attachShadow({ mode: 'open' });
       const style = document.createElement('style');
       style.textContent = MARKER_STYLES;

@@ -35,6 +35,8 @@ describe(renderDrawerScript, () => {
     expect(page.inShadow('#change-G1 [data-locate]').hidden).toBe(false);
     expect(page.inShadow('#change-G4 [data-locate]').hidden).toBe(true);
     expect(page.inShadow('#marker-note').hidden).toBe(false);
+    expect(page.inShadow('#change-G1 [data-status]').hidden).toBe(true);
+    expect(page.inShadow('#change-G4 [data-status]').hidden).toBe(false);
   });
 
   it('positions a static target for its marker and leaves a positioned one as it is', () => {

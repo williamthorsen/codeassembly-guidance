@@ -60,6 +60,9 @@ const DRAWER_RULES = `/* -- Drawer -- */
 /* The way from a finding to its change is a link, because it navigates. */
 a.goto { font-size: 14px; cursor: pointer; }
 a.goto:hover { text-decoration-thickness: 2px; }
+/* The host element's inline reset clears the color scheme that the theme tokens set on it. */
+@media (prefers-color-scheme: dark) { :host(:not([data-theme='light'])) .ur-root { color-scheme: dark; } }
+:host([data-theme='dark']) .ur-root { color-scheme: dark; }
 @media (prefers-reduced-motion: no-preference) { .panel { animation: slide 160ms ease-out; } }
 @keyframes slide { from { transform: translateX(24px); opacity: 0; } }
 `;
