@@ -673,7 +673,7 @@
   ],
   "method": "Four lenses each walked their use cases in Chromium against one page built from a synthetic run of 21 rows, read-only, at 1440×900, 768×1024, and 390×844. The lenses ran in parallel and did not see each other's reports.",
   "client": {
-    "summary": "The queue page lets a working reviewer judge most rows, but a new reviewer cannot learn what its codes and tags mean, and the rules for a reply contradict each other. Eight changes address the findings: three are merged, two more are prototyped, and one is deferred.",
+    "summary": "The queue page lets a working reviewer judge most rows, but a new reviewer cannot learn what its codes and tags mean, and the rules for a reply contradict each other. Eight changes address the findings: three are merged, three more are prototyped, one is planned, and one is deferred.",
     "scope": "Four reviewers, each with a role of their own, walked the queue page built from a synthetic run, in a browser at desktop, tablet, and phone widths.\n\nEach finding names its effect on the user and the number of use cases in whose flow it was reported.",
     "limits": ["A screen reader and a physical phone were not used.", "Only one browser engine was used."]
   },

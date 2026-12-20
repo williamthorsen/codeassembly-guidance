@@ -167,7 +167,7 @@ function renderFindings(view: ClientView, triaged: boolean): string {
 <h2 id="findings">Findings at a glance</h2>
 ${toolbar}
 <p class="ur-muted" id="no-findings" hidden>No finding has this effect.</p>
-<div class="wrap" id="findings-wrap" tabindex="0" role="region" aria-labelledby="findings">
+<div class="wrap" id="findings-wrap" tabindex="0" role="region" aria-label="Findings table">
 <table><thead><tr>${head}</tr></thead>
 <tbody>
 ${rows.join('\n')}
