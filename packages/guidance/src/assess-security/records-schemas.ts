@@ -4,33 +4,17 @@
  */
 import { z } from 'zod';
 
+import { ApprovedLocationsSchema, RefutationSchema, ScoreSchema, SEVERITIES, WeaknessSchema } from './input-schemas.ts';
+import { checkObservation, ObservationEvidenceSchema, ObservationEvidenceShape } from './observation-evidence.ts';
 import {
-  ACCEPTANCE_DECISIONS,
-  ApprovedLocationsSchema,
   ChallengeItemSchema,
   findChallengeSeverityIssue,
   findConsolidationIssue,
   findEntrySeverityIssue,
-  FINDING_TITLE_MAX_LENGTH,
-  FindingReferenceSchema,
-  FOLLOW_UP_OUTCOMES,
-  LocationsSchema,
   QueueEntrySchema,
-  RefutationSchema,
-  ScoreSchema,
-  SEVERITIES,
-  startsAtPrimary,
-  WeaknessSchema,
-} from './input-schemas.ts';
-
-/** A record's ID within its run: `r-{n}`, counted from 1 in the order of `records.jsonl`. */
-export const RecordIdSchema = z.string().regex(/^r-[1-9]\d*$/, 'expected r- followed by a number');
-
-/** A finding's ID, unique across the chain: `M` followed by two or more digits. */
-export const FindingIdSchema = z.string().regex(/^M\d{2,}$/, 'expected M followed by two or more digits');
-
-/** An observation's ID, unique within its run: `O` followed by two or more digits. */
-export const ObservationIdSchema = z.string().regex(/^O\d{2,}$/, 'expected O followed by two or more digits');
+} from './queue-input-schemas.ts';
+import { FindingIdSchema, ObservationIdSchema, RecordIdSchema } from './record-ids.ts';
+import { ACCEPTANCE_DECISIONS, FINDING_TITLE_MAX_LENGTH, FOLLOW_UP_OUTCOMES } from './report-input-schemas.ts';
 
 /** The record types that `record` appends; the helper's `match` and `seal` append the only others. */
 export const APPENDED_RECORD_TYPES = [
@@ -58,29 +42,6 @@ const AuthorSchema = z.strictObject({
 const SupersedesSchema = RecordIdSchema.nullable().describe(
   'The earlier ruling, follow-up, acceptance, or finding text of the same run and subject that this record replaces before the seal, or null.',
 );
-
-/** What an observation states about a flaw at its run's commit, which a minted finding keeps as its evidence. */
-const ObservationEvidenceShape = {
-  observation: ObservationIdSchema,
-  label: z.string().min(1),
-  entry: z.string().min(1).describe('The lens entry under which the flaw falls.'),
-  file: z.string().min(1),
-  startLine: z.number().int().positive(),
-  endLine: z.number().int().positive().nullable(),
-  locations: LocationsSchema.optional().describe(
-    'Every location of the flaw, the primary location first, each with the lens findings that report it there.',
-  ),
-  flaw: z.string().min(1),
-  attackPath: z.string().min(1),
-  fix: z.string().min(1),
-  references: z.array(z.string().min(1)),
-  sources: z.array(FindingReferenceSchema).describe('Each lens finding that reports the flaw, as `{report}/{id}`.'),
-  carriedFrom: FindingIdSchema.nullable().describe(
-    'The earlier finding that this observation restates against the current code, or null for a lens observation.',
-  ),
-};
-
-export const ObservationEvidenceSchema = z.strictObject(ObservationEvidenceShape).superRefine(checkObservation);
 
 const RefutationShape = {
   observation: ObservationIdSchema,
@@ -267,7 +228,7 @@ export type Author = z.infer<typeof AuthorSchema>;
 export type FollowUpOutcome = (typeof FOLLOW_UP_OUTCOMES)[number];
 export type MatchKind = (typeof MATCH_KINDS)[number];
 export type MatchRecordInput = z.infer<typeof MatchRecordInputSchema>;
-export type ObservationEvidence = z.infer<typeof ObservationEvidenceSchema>;
+
 export type RecordInput = z.infer<typeof RecordInputSchema>;
 export type RecordType = StoredRecord['type'];
 export type StoredRecord = z.infer<typeof StoredRecordSchema>;
@@ -328,26 +289,6 @@ function checkMatch(record: z.infer<z.ZodObject<typeof MatchShape>>, context: z.
   }
   if (record.kind === 'outside-export' && record.observation !== null) {
     context.addIssue({ code: 'custom', path: ['observation'], message: '`outside-export` takes no observation' });
-  }
-}
-
-/** Refuses an end line above the start line, and an observation that neither a lens reports nor a finding carries. */
-function checkObservation(
-  observation: z.infer<z.ZodObject<typeof ObservationEvidenceShape>>,
-  context: z.RefinementCtx,
-): void {
-  if (observation.endLine !== null && observation.endLine < observation.startLine) {
-    context.addIssue({ code: 'custom', path: ['endLine'], message: 'is below startLine' });
-  }
-  if (observation.locations !== undefined && !startsAtPrimary(observation.locations, observation)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['locations'],
-      message: 'starts at a location other than the primary one',
-    });
-  }
-  if (observation.sources.length === 0 && observation.carriedFrom === null) {
-    context.addIssue({ code: 'custom', path: ['sources'], message: 'a lens observation names its sources' });
   }
 }
 

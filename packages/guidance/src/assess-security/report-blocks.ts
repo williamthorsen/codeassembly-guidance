@@ -4,10 +4,10 @@ import type { FindingAcceptance } from './chain-status.ts';
 import { type Score, severityOf } from './input-schemas.ts';
 import type { LocatedHolder } from './locations.ts';
 import { formatLocations, formatPrimaryLocation, renderTable } from './markdown.ts';
+import type { ScoredSeverity } from './queue-schemas.ts';
 import type { ReportFinding, ReportResult } from './report.ts';
 import type { FindingOrigin, ResolvedFinding } from './report-retest.ts';
 import type { ReportBlock } from './report-template.ts';
-import type { ScoredSeverity } from './schemas.ts';
 
 /** What a block renders from: the report, and the brief's likelihood and impact definitions. */
 export interface BlockContext {

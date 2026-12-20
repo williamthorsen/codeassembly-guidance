@@ -17,12 +17,6 @@ import { CommandError } from './command-error.ts';
 import { type Position, severityOf } from './input-schemas.ts';
 import { readLensEntries } from './lens-entries.ts';
 import { listLocations, type LocatedHolder, withFindingLocations } from './locations.ts';
-import type { EarlierMatch } from './queue.ts';
-import { readInput } from './read-input.ts';
-import { type AppendableRecordInput, appendRecords, HELPER } from './records.ts';
-import { readObservationEvidence } from './records-file.ts';
-import type { FollowUpOutcome } from './records-schemas.ts';
-import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import {
   type MatchFile,
   MatchFileSchema,
@@ -30,10 +24,16 @@ import {
   MergedFileSchema,
   type MergedItem,
   type MergeRecord,
-  RECORDS_BRIEF_VERSION,
-  type RunRecord,
-  type ScoredSeverity,
-} from './schemas.ts';
+} from './merge-schemas.ts';
+import type { EarlierMatch } from './queue.ts';
+import type { ScoredSeverity } from './queue-schemas.ts';
+import { readInput } from './read-input.ts';
+import { type AppendableRecordInput, appendRecords, HELPER } from './records.ts';
+import { readObservationEvidence } from './records-file.ts';
+import type { FollowUpOutcome } from './records-schemas.ts';
+import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
+import type { RunRecord } from './run-record-schemas.ts';
+import { RECORDS_BRIEF_VERSION } from './schemas.ts';
 
 /** The file, inside the run directory, that holds the match file that `match` recorded. */
 export const MATCH_FILE = 'match.json';

@@ -4,10 +4,11 @@
  * and the finding texts that the reviewer approves.
  */
 import { CommandError } from './command-error.ts';
-import type { AcceptanceEntry, Dispositions, FindingTexts, FollowUpEntry } from './input-schemas.ts';
+import type { FollowUpRow, QueueFile } from './queue-schemas.ts';
 import type { RunIndex } from './records-file.ts';
 import { type RecordInput, RecordInputSchema, type StoredRecordOf } from './records-schemas.ts';
-import type { FollowUpRow, QueueFile, ResolvedDisposition } from './schemas.ts';
+import type { AcceptanceEntry, Dispositions, FindingTexts, FollowUpEntry } from './report-input-schemas.ts';
+import type { ResolvedDisposition } from './run-record-schemas.ts';
 
 type AcceptanceInput = Extract<RecordInput, { type: 'acceptance' }>;
 type FindingTextInput = Extract<RecordInput, { type: 'finding-text' }>;

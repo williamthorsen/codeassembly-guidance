@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
-import type { ReportNotes } from '../input-schemas.ts';
 import { LENS_REPORTS_DIR } from '../lens-reports.ts';
 import { RECORDS_FILE } from '../records-file.ts';
+import type { ReportNotes } from '../report-input-schemas.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';

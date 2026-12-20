@@ -4,9 +4,11 @@
 import type { JournalEntry } from '@williamthorsen/readout-journal';
 import { z } from 'zod';
 
-import { CONFIDENCES, PositionSchema, QUEUE_DISPOSITIONS, ScoreSchema, SEVERITIES } from './input-schemas.ts';
+import { CONFIDENCES, PositionSchema, ScoreSchema, SEVERITIES } from './input-schemas.ts';
+import { QUEUE_DISPOSITIONS } from './queue-input-schemas.ts';
+import { QUEUE_ROW_TYPES } from './queue-schemas.ts';
 import { APPENDED_RECORD_TYPES, AUTHOR_KINDS } from './records-schemas.ts';
-import { PURPOSES, QUEUE_ROW_TYPES, READING_DEPTHS, STAGE_NUMBERS } from './schemas.ts';
+import { PURPOSES, READING_DEPTHS, STAGE_NUMBERS } from './schemas.ts';
 
 /** The stage that was open when the event happened, or null outside every stage. */
 const StageSchema = z.enum(STAGE_NUMBERS).nullable();

@@ -8,10 +8,11 @@ import { readChainStatus } from '../chain-status.ts';
 import { runCli } from '../cli.ts';
 import { readResults } from '../dispose.ts';
 import { readLensEntries } from '../lens-entries.ts';
+import { MergedFileSchema } from '../merge-schemas.ts';
 import { appendRecord, sealRun } from '../records.ts';
 import { readRunRecords, RECORDS_FILE } from '../records-file.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
-import { MergedFileSchema, type Purpose, type ScanResult } from '../schemas.ts';
+import type { Purpose, ScanResult } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import {
   buildClosure,

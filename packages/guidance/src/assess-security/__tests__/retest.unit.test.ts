@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { runCli } from '../cli.ts';
-import { QueueFileSchema } from '../schemas.ts';
+import { QueueFileSchema } from '../queue-schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFindingTextEntry, buildQueuedRetest } from '../test-utils/build-match-retest.ts';
 import { buildFollowUp } from '../test-utils/build-records.ts';

@@ -7,9 +7,9 @@ import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
 import { type Position, type Severity, severityOf, type Weakness } from './input-schemas.ts';
+import type { ScoredSeverity } from './queue-schemas.ts';
 import { indexRun, readRunRecords, RECORDS_FILE, type RunIndex } from './records-file.ts';
 import type { FollowUpOutcome, StoredRecord, StoredRecordOf } from './records-schemas.ts';
-import type { ScoredSeverity } from './schemas.ts';
 
 /** One run of a chain, with its records and their index. */
 export interface ChainRun {

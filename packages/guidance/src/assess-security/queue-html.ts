@@ -1,7 +1,9 @@
 /** The reviewer's page of the stage 5 queue, `queue.html`: a static document without scripts, styled inline. */
 import { escapeHtml } from '../lib/escape-html.ts';
-import type { Guide, Severity } from './input-schemas.ts';
+import type { Severity } from './input-schemas.ts';
 import { listSeverities } from './queue.ts';
+import type { Guide } from './queue-input-schemas.ts';
+import type { FollowUpRow, QueueFile, RulingReason } from './queue-schemas.ts';
 import {
   buildClassTable,
   buildQueueView,
@@ -27,7 +29,6 @@ import {
   SENSITIVE_GUIDE,
   type SensitiveRow,
 } from './queue-view.ts';
-import type { FollowUpRow, QueueFile, RulingReason } from './schemas.ts';
 
 /** The page's title, which also heads it. */
 const PAGE_TITLE = 'Security review queue';

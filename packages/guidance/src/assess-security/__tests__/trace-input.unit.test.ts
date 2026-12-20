@@ -7,7 +7,7 @@ import { runCli } from '../cli.ts';
 import { readJournal } from '../journal.ts';
 import { readInput } from '../read-input.ts';
 import { readRunRecord } from '../run-record.ts';
-import { TraceInputSchema } from '../schemas.ts';
+import { TraceInputSchema } from '../run-record-schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFinding, buildFlow, buildLensReport, SUPPLEMENTARY_LENS } from '../test-utils/build-lens-report.ts';
 import { buildRun } from '../test-utils/build-run.ts';

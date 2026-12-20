@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 import { buildChallengeBatches, CHALLENGE_BATCH_SIZE } from '../challenge-input.ts';
 import { runCli } from '../cli.ts';
-import { ChallengeSchema } from '../input-schemas.ts';
+import { ChallengeSchema } from '../queue-input-schemas.ts';
+import { QueueFileSchema, type QueueRow } from '../queue-schemas.ts';
 import { readRunRecord } from '../run-record.ts';
-import { ChallengeInputSchema, QueueFileSchema, type QueueRow } from '../schemas.ts';
+import { ChallengeInputSchema } from '../run-record-schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildRecommendedRun, RECOMMENDED_RUN_QUEUE_FLAGS } from '../test-utils/build-recommended-run.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';

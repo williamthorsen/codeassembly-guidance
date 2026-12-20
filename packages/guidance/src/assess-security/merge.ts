@@ -11,7 +11,8 @@ import {
   severityOf,
 } from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
-import type { MergedFile, MergedItem, RunRecord, UntracedFlow } from './schemas.ts';
+import type { MergedFile, MergedItem, UntracedFlow } from './merge-schemas.ts';
+import type { RunRecord } from './run-record-schemas.ts';
 
 /** The groups of finding references that `--join` and `--keep-apart` name. */
 export interface MergeDecisions {

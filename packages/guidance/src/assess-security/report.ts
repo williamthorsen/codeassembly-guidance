@@ -6,22 +6,18 @@ import { buildSensitive, resolveAttestations, type ResolvedReview, type Sensitiv
 import type { ChainRun, FindingText } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import { resolveItemSources, resolveLensEntry } from './finding-evidence.ts';
-import {
-  type Dispositions,
-  type Location,
-  type QueueEntry,
-  type ReportNotes,
-  type Score,
-  type Severity,
-  severityOf,
-} from './input-schemas.ts';
+import { type Location, type Score, type Severity, severityOf } from './input-schemas.ts';
 import type { LensEntries } from './lens-entries.ts';
 import type { NamedLensReport } from './lens-reports.ts';
 import { findHeadlineSeverity, joinLocations, listLocations } from './locations.ts';
 import { formatLocation, formatPrimaryLocation } from './markdown.ts';
+import type { MergedItem } from './merge-schemas.ts';
 import { checkEntries } from './queue.ts';
+import type { QueueEntry } from './queue-input-schemas.ts';
+import type { QueueFile, QueueRow, QueueRowType, ScoredSeverity } from './queue-schemas.ts';
 import type { StoredRecordOf } from './records-schemas.ts';
 import { renderBlock } from './report-blocks.ts';
+import type { Dispositions, ReportNotes } from './report-input-schemas.ts';
 import {
   applyFindingText,
   buildRetestFindings,
@@ -37,18 +33,13 @@ import {
   type ReportTemplate,
   type TemplateVariant,
 } from './report-template.ts';
+import type { ResolvedDisposition } from './run-record-schemas.ts';
 import {
   type CoverageRecord,
   type ExportRecord,
   FINDING_TEXT_BRIEF_VERSION,
-  type MergedItem,
   type Purpose,
-  type QueueFile,
-  type QueueRow,
-  type QueueRowType,
   type ReadingDepth,
-  type ResolvedDisposition,
-  type ScoredSeverity,
   type ToolRecord,
   type ToolStatus,
 } from './schemas.ts';

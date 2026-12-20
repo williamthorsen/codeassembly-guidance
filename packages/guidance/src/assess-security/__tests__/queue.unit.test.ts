@@ -4,12 +4,13 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { runCli } from '../cli.ts';
-import type { ChallengeItem, QueueEntry } from '../input-schemas.ts';
+import { MergedFileSchema, type MergedItem } from '../merge-schemas.ts';
 import { decideRuling, splitReportName } from '../queue.ts';
+import type { ChallengeItem, QueueEntry } from '../queue-input-schemas.ts';
 import { renderQueue } from '../queue-markdown.ts';
+import { QueueFileSchema, type RulingReason } from '../queue-schemas.ts';
 import { locateRow } from '../queue-view.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
-import { MergedFileSchema, type MergedItem, QueueFileSchema, type RulingReason } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import {
   buildRecommendedRun,

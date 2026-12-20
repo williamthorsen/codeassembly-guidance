@@ -1,10 +1,13 @@
 /** The retest's follow-up rows: one per earlier finding that the reviewer answers before the seal. */
 import { type ChainRun, type FindingStatus, foldChain, UNRESOLVED_STATUSES } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
-import type { Location, QueueEntry } from './input-schemas.ts';
+import type { Location } from './input-schemas.ts';
 import { withFindingLocations } from './locations.ts';
-import type { FollowUpOutcome, ObservationEvidence, StoredRecordOf } from './records-schemas.ts';
-import type { FollowUpRow, MergedItem } from './schemas.ts';
+import type { MergedItem } from './merge-schemas.ts';
+import type { ObservationEvidence } from './observation-evidence.ts';
+import type { QueueEntry } from './queue-input-schemas.ts';
+import type { FollowUpRow } from './queue-schemas.ts';
+import type { FollowUpOutcome, StoredRecordOf } from './records-schemas.ts';
 
 /** Everything from which `buildFollowUpRows` derives the rows. */
 export interface FollowUpInputs {

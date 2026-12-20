@@ -6,9 +6,10 @@ import { z } from 'zod';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { type CommandResult, runCli } from '../cli.ts';
+import { MergedFileSchema } from '../merge-schemas.ts';
+import { QueueFileSchema } from '../queue-schemas.ts';
 import { readRunRecords, RECORDS_FILE } from '../records-file.ts';
 import { RUN_RECORD_FILE } from '../run-record.ts';
-import { MergedFileSchema, QueueFileSchema } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
 import { buildReportedRun } from '../test-utils/build-reported-run.ts';

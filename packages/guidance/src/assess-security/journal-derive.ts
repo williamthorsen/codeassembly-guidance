@@ -22,11 +22,13 @@ import { deriveDismissals, deriveScans, listDismissedResults } from './journal-s
 import { LENS_REPORTS_DIR } from './lens-reports.ts';
 import { listLocations } from './locations.ts';
 import { MATCH_FILE, MATCH_INPUT_FILE } from './match.ts';
+import { MergedFileSchema } from './merge-schemas.ts';
+import { QueueFileSchema, type QueueRow } from './queue-schemas.ts';
 import { readInput } from './read-input.ts';
 import { readRunRecords, RECORDS_FILE } from './records-file.ts';
 import type { StoredRecord } from './records-schemas.ts';
 import { readRunRecord } from './run-record.ts';
-import { MergedFileSchema, QueueFileSchema, type QueueRow, STAGE_NUMBERS } from './schemas.ts';
+import { STAGE_NUMBERS } from './schemas.ts';
 
 /** The derivation of each command that changes the run. */
 export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {

@@ -4,14 +4,14 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { runCli } from '../cli.ts';
-import { ReadingGuideSchema } from '../input-schemas.ts';
+import { ReadingGuideSchema } from '../queue-input-schemas.ts';
+import { QueueFileSchema } from '../queue-schemas.ts';
 import {
   buildReadingGuideBatches,
   READING_GUIDE_BATCH_LINES,
   ReadingGuideInputSchema,
 } from '../reading-guide-input.ts';
 import { readRunRecord } from '../run-record.ts';
-import { QueueFileSchema } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildRecommendedRun } from '../test-utils/build-recommended-run.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';

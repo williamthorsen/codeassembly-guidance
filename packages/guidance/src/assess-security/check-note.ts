@@ -5,7 +5,7 @@ import path from 'node:path';
 import { CommandError } from './command-error.ts';
 import { findFlaggedLines, findGeneratedTokens, listMaskedFragments } from './masked-view.ts';
 import { findClasses, PERSONAL_DATA_CLASSES } from './personal-data.ts';
-import type { RunRecord } from './schemas.ts';
+import type { RunRecord } from './run-record-schemas.ts';
 
 /** The shortest fragment of a flagged line that a note may not repeat; a shorter one matches ordinary words. */
 const MIN_FRAGMENT_CHARACTERS = 4;

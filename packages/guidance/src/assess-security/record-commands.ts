@@ -6,15 +6,16 @@ import { readChain, readChainStatus } from './chain-status.ts';
 import type { CommandContext, CommandResult } from './cli.ts';
 import { CommandError } from './command-error.ts';
 import { type ParsedFlags, readRequired } from './flags.ts';
-import { DispositionsSchema, FindingTextsSchema } from './input-schemas.ts';
+import { QueueFileSchema } from './queue-schemas.ts';
 import { readInput } from './read-input.ts';
 import { appendRecord, appendRecords, sealRun } from './records.ts';
 import { RecordInputSchema } from './records-schemas.ts';
 import { resolveDispositions } from './report.ts';
+import { DispositionsSchema, FindingTextsSchema } from './report-input-schemas.ts';
 import { DISPOSITIONS_FILE, FINDING_TEXTS_FILE } from './review-commands.ts';
 import { planAcceptances, planFollowUps, planRulings, planTexts } from './rulings.ts';
 import { readRunRecord } from './run-record.ts';
-import { FINDING_TEXT_BRIEF_VERSION, QueueFileSchema } from './schemas.ts';
+import { FINDING_TEXT_BRIEF_VERSION } from './schemas.ts';
 
 /**
  * Validates the record in `--file` and appends it to the run's `records.jsonl`, resolving a run record's predecessor

@@ -2,10 +2,10 @@
  * The reviewer's view of the stage 5 queue: the model that `queue.md` and `queue.html` share, the text of its fields,
  * and the sensitive files that the skill's halt names.
  */
-import type { ChallengeItem } from './input-schemas.ts';
 import { formatEntry, formatLocation, formatLocations, formatPrimaryLocation, formatSeverity } from './markdown.ts';
 import { decideRuling, queuesUnreadFiles, splitReportName } from './queue.ts';
-import type { FollowUpRow, QueueFile, QueueRow, RulingReason } from './schemas.ts';
+import type { ChallengeItem } from './queue-input-schemas.ts';
+import type { FollowUpRow, QueueFile, QueueRow, RulingReason } from './queue-schemas.ts';
 
 /** The row types that the view collapses into one line each: the findings without a ruling and the bookkeeping. */
 export type ClassType = 'finding' | 'dismissed-lead' | 'untraced-flow' | 'coverage';

@@ -10,27 +10,25 @@ import { z } from 'zod';
 
 import { CommandError } from './command-error.ts';
 import { MERGED_FILE } from './data-commands.ts';
-import {
-  ChallengeSchema,
-  type Consolidations,
-  ConsolidationsSchema,
-  type FindingTexts,
-  FindingTextsSchema,
-  QUEUE_DISPOSITIONS,
-  RecommendationsSchema,
-  RefutationSchema,
-  ScoreSchema,
-} from './input-schemas.ts';
+import { RefutationSchema, ScoreSchema } from './input-schemas.ts';
 import { readLenses } from './lens-entries.ts';
 import { readLensReports } from './lens-reports.ts';
+import { MergedFileSchema, type MergedItem } from './merge-schemas.ts';
 import { buildObservations } from './observations.ts';
+import { ChallengeSchema, QUEUE_DISPOSITIONS, RecommendationsSchema } from './queue-input-schemas.ts';
+import { QUEUE_ROW_TYPES, type QueueRowType } from './queue-schemas.ts';
 import { readInput } from './read-input.ts';
 import { type AppendableRecordInput, appendRecord, appendRecords, HELPER, sealRun } from './records.ts';
 import { RECORDS_FILE } from './records-file.ts';
 import { type RecordInput, RecordInputSchema } from './records-schemas.ts';
+import {
+  type Consolidations,
+  ConsolidationsSchema,
+  type FindingTexts,
+  FindingTextsSchema,
+} from './report-input-schemas.ts';
 import { CHALLENGES_DIR, RECOMMENDATIONS_FILE, REFUTATION_FILE } from './review-commands.ts';
 import { RUN_RECORD_FILE } from './run-record.ts';
-import { MergedFileSchema, type MergedItem, QUEUE_ROW_TYPES, type QueueRowType } from './schemas.ts';
 
 /** What `convert` reads and where it writes. */
 export interface ConvertOptions {

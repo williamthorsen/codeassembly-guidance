@@ -3,11 +3,13 @@ import { z } from 'zod';
 
 import { checkBatchCoverage } from './batch-coverage.ts';
 import { CommandError } from './command-error.ts';
-import { PositionSchema, type ReadingGuide, ReadingGuideSchema } from './input-schemas.ts';
+import { PositionSchema } from './input-schemas.ts';
 import { listLocations } from './locations.ts';
+import { MergedItemObjectSchema } from './merge-schemas.ts';
+import { type ReadingGuide, ReadingGuideSchema } from './queue-input-schemas.ts';
+import type { QueueRow } from './queue-schemas.ts';
 import { listSensitiveFiles } from './queue-view.ts';
 import { readInput } from './read-input.ts';
-import { MergedItemObjectSchema, type QueueRow } from './schemas.ts';
 
 /**
  * One reading-guide agent's input, `reading-guides/batch-{nn}.json` in the run directory: each sensitive file of its

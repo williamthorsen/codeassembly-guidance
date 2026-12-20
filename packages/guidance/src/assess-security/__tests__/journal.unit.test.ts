@@ -8,7 +8,8 @@ import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { appendTransition, findOpenStage, JOURNAL_FILE, JOURNAL_MARKDOWN_FILE, readJournal } from '../journal.ts';
 import { renderJournal } from '../journal-markdown.ts';
 import { EVENT_TYPES, JournalEntrySchema, type JournalEvents, type RunJournalEntry } from '../journal-schemas.ts';
-import { BRIEF_VERSION, type RunRecord } from '../schemas.ts';
+import type { RunRecord } from '../run-record-schemas.ts';
+import { BRIEF_VERSION } from '../schemas.ts';
 import { SAMPLE_EVENT_DATA } from '../test-utils/sample-event-data.ts';
 
 const AT = new Date('2026-01-01T00:00:00.000Z');

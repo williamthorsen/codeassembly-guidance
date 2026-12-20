@@ -3,31 +3,20 @@ import type { ChainRun } from './chain-status.ts';
 import { checkChallengeCoverage } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
 import { buildFollowUpRows } from './follow-up-rows.ts';
-import {
-  type ChallengeItem,
-  type Guide,
-  type QueueEntry,
-  type ReadingNote,
-  type Recommendations,
-  type Refutation,
-  type Severity,
-  severityOf,
-} from './input-schemas.ts';
+import { type Refutation, type Severity, severityOf } from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
 import { listLocations } from './locations.ts';
+import type { MergedFile, MergedItem } from './merge-schemas.ts';
+import type { ChallengeItem, Guide, QueueEntry, ReadingNote, Recommendations } from './queue-input-schemas.ts';
+import type { QueueFile, QueueRow, RulingReason } from './queue-schemas.ts';
 import { listSealGaps } from './records.ts';
+import type { RunRecord } from './run-record-schemas.ts';
 import {
   type CoverageRecord,
   type ExportRecord,
   FINDING_TEXT_BRIEF_VERSION,
-  type MergedFile,
-  type MergedItem,
   type Purpose,
-  type QueueFile,
-  type QueueRow,
   type ReadingDepth,
-  type RulingReason,
-  type RunRecord,
   type ScanResult,
 } from './schemas.ts';
 

@@ -11,35 +11,31 @@ import { CommandError } from './command-error.ts';
 import type { CommandSuccess } from './data-commands.ts';
 import { readResults } from './dispose.ts';
 import type { ParsedFlags } from './flags.ts';
-import {
-  type ChallengeItem,
-  ChallengeSchema,
-  DispositionsSchema,
-  type ReadingGuide,
-  ReadingGuideSchema,
-  RecommendationsSchema,
-  RefutationSchema,
-  ReportNotesSchema,
-} from './input-schemas.ts';
+import { RefutationSchema } from './input-schemas.ts';
 import { readLenses } from './lens-entries.ts';
 import { readLensReports } from './lens-reports.ts';
 import { readEarlierMatches } from './match.ts';
+import { MergedFileSchema } from './merge-schemas.ts';
 import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
 import { renderQueueHtml } from './queue-html.ts';
+import {
+  type ChallengeItem,
+  ChallengeSchema,
+  type ReadingGuide,
+  ReadingGuideSchema,
+  RecommendationsSchema,
+} from './queue-input-schemas.ts';
 import { renderQueue } from './queue-markdown.ts';
+import { QueueFileSchema, type QueueRowType } from './queue-schemas.ts';
 import { listSensitiveFiles } from './queue-view.ts';
 import { readInput } from './read-input.ts';
 import { buildReadingGuideBatches, checkGuideCoverage, listGuidedFiles } from './reading-guide-input.ts';
 import { buildReport, readSeverityDefinitions, renderReport, resolveDispositions } from './report.ts';
+import { DispositionsSchema, ReportNotesSchema } from './report-input-schemas.ts';
 import { readReportTemplate } from './report-template.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
-import {
-  MergedFileSchema,
-  QueueFileSchema,
-  type QueueRowType,
-  RECORDS_BRIEF_VERSION,
-  type RunRecord,
-} from './schemas.ts';
+import type { RunRecord } from './run-record-schemas.ts';
+import { RECORDS_BRIEF_VERSION } from './schemas.ts';
 
 /** The file, inside the run directory, in which the refuter writes its verdicts. */
 export const REFUTATION_FILE = 'refutation.json';
