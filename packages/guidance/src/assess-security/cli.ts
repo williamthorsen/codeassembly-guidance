@@ -34,6 +34,7 @@ import {
   readRequired,
   readSingle,
 } from './flags.ts';
+import { resolveHelp } from './help.ts';
 import { runJournalCommand, runJournaled } from './journal-command.ts';
 import { findFlaggedLines, showMasked } from './masked-view.ts';
 import { runMatch, runMatchInput } from './match.ts';
@@ -126,10 +127,19 @@ const COMMAND_HANDLERS: Readonly<Record<CommandName, (flags: ParsedFlags, contex
 /** The helper's commands, by name. */
 export const COMMAND_NAMES: readonly string[] = Object.keys(COMMAND_HANDLERS);
 
-/** Executes the helper from `process.argv`, writing the JSON result to stdout and exiting non-zero on a failure. */
+/**
+ * Executes the helper from `process.argv`, writing the requested help, or else the JSON result, to stdout, and exiting
+ * non-zero on a failure.
+ */
 function main(): void {
+  const argv = process.argv.slice(2);
+  const help = resolveHelp(argv);
+  if (help !== undefined) {
+    process.stdout.write(help);
+    return;
+  }
   try {
-    const result = runCli(process.argv.slice(2), {
+    const result = runCli(argv, {
       root: process.cwd(),
       home: os.homedir(),
       tmpdir: os.tmpdir(),

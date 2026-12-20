@@ -181,11 +181,6 @@ export function isRepeatable(name: FlagName): boolean {
   return REPEATABLE_FLAGS.has(name);
 }
 
-/** Reports whether a flag takes a value. */
-export function takesValue(name: FlagName): boolean {
-  return FLAG_SPECS.some((spec) => spec.name === name && spec.takesValue);
-}
-
 /**
  * Scans the flags of `command`, refusing a positional argument, a repeated single-value flag, and a flag that the
  * command does not take.
@@ -275,4 +270,9 @@ export function readRequired(flags: ParsedFlags, name: FlagName): string {
 /** Returns the single value of a flag, or undefined when it is absent. */
 export function readSingle(flags: ParsedFlags, name: FlagName): string | undefined {
   return flags.get(name)?.[0];
+}
+
+/** Reports whether a flag takes a value. */
+export function takesValue(name: FlagName): boolean {
+  return FLAG_SPECS.some((spec) => spec.name === name && spec.takesValue);
 }
