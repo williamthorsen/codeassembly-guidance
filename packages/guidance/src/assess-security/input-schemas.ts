@@ -30,6 +30,45 @@ export const FlowReferenceSchema = z.string().regex(/^[^#\s]+#[1-9]\d*$/);
 /** A reference to one finding of one report: `{report name}/{finding ID}`. */
 export const FindingReferenceSchema = z.string().regex(/^[^/\s]+\/[A-Za-z0-9][A-Za-z0-9-]*$/);
 
+/** One place in the code: a file and its lines, as a match agent locates a carried flaw in the current code. */
+export const PositionSchema = z
+  .strictObject({
+    file: z.string().min(1),
+    startLine: z.number().int().positive(),
+    endLine: z.number().int().positive().nullable(),
+  })
+  .refine(({ startLine, endLine }) => endLine === null || endLine >= startLine, {
+    path: ['endLine'],
+    message: 'is below startLine',
+  });
+
+/** One location of a flaw: a position and the lens findings that report the flaw there, empty for a carried flaw. */
+export const LocationSchema = z
+  .strictObject({
+    file: z.string().min(1),
+    startLine: z.number().int().positive(),
+    endLine: z.number().int().positive().nullable(),
+    sources: z.array(FindingReferenceSchema),
+  })
+  .refine(({ startLine, endLine }) => endLine === null || endLine >= startLine, {
+    path: ['endLine'],
+    message: 'is below startLine',
+  });
+
+/** Every location of one flaw, the primary location first; absent from a file or record that an older helper wrote. */
+export const LocationsSchema = z.array(LocationSchema).min(1);
+
+/** Returns whether a list of positions starts at the primary position that its holder states. */
+export function startsAtPrimary(positions: readonly Position[], primary: Position): boolean {
+  const [first] = positions;
+  return (
+    first !== undefined &&
+    first.file === primary.file &&
+    first.startLine === primary.startLine &&
+    first.endLine === primary.endLine
+  );
+}
+
 /** What a closing read found about one flow, and the score of each finding that depends on it. */
 const ClosureSchema = z.strictObject({
   flow: FlowReferenceSchema.describe('The flow, as the `flows` input names it.'),
@@ -465,6 +504,8 @@ export type Refutation = z.infer<typeof RefutationSchema>;
 export type ReportNotes = z.infer<typeof ReportNotesSchema>;
 export type Score = z.infer<typeof ScoreSchema>;
 export type Severity = (typeof SEVERITIES)[number];
+export type Location = z.infer<typeof LocationSchema>;
+export type Position = z.infer<typeof PositionSchema>;
 
 /**
  * Returns why a challenge item's verdict, disposition, and severity disagree, or undefined: An `agree` takes no
