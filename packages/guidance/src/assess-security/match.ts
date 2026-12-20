@@ -20,6 +20,7 @@ import { listLocations, type LocatedHolder } from './locations.ts';
 import type { EarlierMatch } from './queue.ts';
 import { readInput } from './read-input.ts';
 import { type AppendableRecordInput, appendRecords, HELPER } from './records.ts';
+import { readObservationEvidence } from './records-file.ts';
 import type { FollowUpOutcome } from './records-schemas.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import {
@@ -342,8 +343,8 @@ function requireRetest(runDir: string, record: RunRecord): { chain: ChainRun[]; 
 }
 
 /**
- * Returns a finding with the evidence of the observation that its status cites, read from the run that holds it. A
- * finding without such an observation is `invalid-records`.
+ * Returns a finding with the evidence of the observation that its status cites, read from the run that holds it with
+ * the locations of the observations consolidated into it. A finding without such an observation is `invalid-records`.
  */
 function toInputFinding(
   finding: FindingStatus,
@@ -352,7 +353,8 @@ function toInputFinding(
 ): MatchInputFinding {
   const cited = finding.observation;
   const run = chain.find(({ index }) => index.manifest.runId === cited?.runId);
-  const observation = cited === null ? undefined : run?.index.observations.get(cited.observation);
+  const observation =
+    cited === null || run === undefined ? undefined : readObservationEvidence(run.index, cited.observation);
   if (run === undefined || observation === undefined) {
     throw new CommandError('invalid-records', `the chain does not contain the evidence of ${finding.finding}`);
   }

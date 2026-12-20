@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { CommandError } from './command-error.ts';
+import { joinLocations, listLocations } from './locations.ts';
 import { type StoredRecord, type StoredRecordOf, StoredRecordSchema } from './records-schemas.ts';
 
 /** The records file's name inside the run directory. */
@@ -71,6 +72,27 @@ export function indexRun(records: readonly StoredRecord[], file: string): RunInd
     }
   }
   return { manifest, observations, rulings, matches, followUps, acceptances, superseded, seal };
+}
+
+/**
+ * Returns an observation of the run as the evidence of the flaw that it reports, with the locations of each observation
+ * that the run's rulings in force consolidate into it after its own, or undefined when the run does not contain it.
+ */
+export function readObservationEvidence(
+  index: RunIndex,
+  observation: string,
+): StoredRecordOf<'observation'> | undefined {
+  const record = index.observations.get(observation);
+  if (record === undefined) return undefined;
+  const absorbed = index.rulings
+    .values()
+    .filter(({ ruling }) => ruling.decision === 'consolidated' && ruling.into.includes(observation))
+    .map(({ observation: other }) => index.observations.get(other))
+    .filter((other) => other !== undefined)
+    .map((other) => listLocations(other))
+    .toArray();
+  if (absorbed.length === 0) return record;
+  return { ...record, locations: joinLocations(listLocations(record), absorbed) };
 }
 
 /**

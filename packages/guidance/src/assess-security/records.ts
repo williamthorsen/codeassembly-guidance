@@ -18,8 +18,7 @@ import {
   UNRESOLVED_STATUSES,
 } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
-import { joinLocations, listLocations } from './locations.ts';
-import { indexRun, readRunRecords, RECORDS_FILE, type RunIndex } from './records-file.ts';
+import { indexRun, readObservationEvidence, readRunRecords, RECORDS_FILE, type RunIndex } from './records-file.ts';
 import type { MatchRecordInput, RecordInput, StoredRecord, StoredRecordOf } from './records-schemas.ts';
 
 /** The file that a run holds while it appends, so that two appends never assign one record ID. */
@@ -361,23 +360,12 @@ function claimSuccession(predecessorDir: string, successor: { path: string; runI
   writeFileSync(file, text);
 }
 
-/**
- * Returns a copy of an observation's fields other than its record fields, as a minted finding's evidence, with the
- * locations of each observation whose ruling in force consolidates it into this one after its own.
- */
+/** Returns an observation's evidence, without its record fields, as a minted finding's evidence. */
 function copyEvidence(index: RunIndex, observation: string): StoredRecordOf<'seal'>['minted'][number]['evidence'] {
-  const record = index.observations.get(observation);
+  const record = readObservationEvidence(index, observation);
   if (record === undefined) throw new CommandError('invalid-records', `the run does not contain ${observation}`);
   const { id: _id, at: _at, by: _by, type: _type, ...evidence } = record;
-  const absorbed = index.rulings
-    .values()
-    .filter(({ ruling }) => ruling.decision === 'consolidated' && ruling.into.includes(observation))
-    .map(({ observation: other }) => index.observations.get(other))
-    .filter((other) => other !== undefined)
-    .map((other) => listLocations(other))
-    .toArray();
-  if (absorbed.length === 0) return evidence;
-  return { ...evidence, locations: joinLocations(listLocations(evidence), absorbed) };
+  return evidence;
 }
 
 /** Lists each observation whose ruling in force consolidates it into an observation that is not confirmed. */

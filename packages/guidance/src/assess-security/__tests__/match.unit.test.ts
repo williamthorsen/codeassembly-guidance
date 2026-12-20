@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
 import { JOURNAL_FILE } from '../journal.ts';
 import { JournalEntrySchema } from '../journal-schemas.ts';
@@ -18,9 +19,12 @@ import {
   CARRYING_MATCH,
   LINK_M01,
   LINK_M02,
+  MATCH_FILES,
   OUTSIDE_M03,
 } from '../test-utils/build-match-retest.ts';
 import { writeRecommendations } from '../test-utils/build-recommended-run.ts';
+import { buildRecordChain } from '../test-utils/build-record-chain.ts';
+import { buildFollowUp, buildObservation, buildRuling } from '../test-utils/build-records.ts';
 import { buildRun } from '../test-utils/build-run.ts';
 import { BRIEF_FILE } from '../test-utils/library-content.ts';
 
@@ -53,6 +57,43 @@ describe('match-input', () => {
       ],
     });
     expect(readRunRecord(runDir).matchInput).toEqual({ output: 'match-input.json' });
+  });
+
+  it('gives an earlier finding the locations of the observations consolidated into the one that its follow-up cites', () => {
+    const [, predecessor] = buildRecordChain(makeScratchDir('security-chain-'), [
+      {
+        records: [
+          buildObservation({ observation: 'O01', file: 'app/server.ts', startLine: 10, endLine: 12 }),
+          buildRuling({ observation: 'O01' }),
+        ],
+        minted: [{ finding: 'M01', observation: 'O01' }],
+      },
+      {
+        records: [
+          buildObservation({ observation: 'O05', file: 'app/server.ts', startLine: 10, endLine: 12 }),
+          buildObservation({ observation: 'O06', file: 'app/db.ts', startLine: 3, endLine: null }),
+          buildRuling({ observation: 'O05' }),
+          buildRuling({ observation: 'O06', ruling: { decision: 'consolidated', into: ['O05'] } }),
+          buildFollowUp({ finding: 'M01', outcome: 'open', observation: 'O05' }),
+        ],
+        minted: [],
+      },
+    ]);
+    if (predecessor === undefined) throw new Error('the chain fixture has no second run');
+    const runDir = buildRun({
+      files: MATCH_FILES,
+      predecessor,
+      reports: { top10: buildLensReport({ filesRead: Object.keys(MATCH_FILES), findings: [buildFinding()] }) },
+    });
+    run('merge', runDir, '--brief', BRIEF_FILE);
+
+    expect(run('match-input', runDir)).toMatchObject({ ok: true });
+
+    const input = MatchInputSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'match-input.json'), 'utf8')));
+    expect(input.findings[0]?.evidence.locations).toEqual([
+      { file: 'app/server.ts', startLine: 10, endLine: 12 },
+      { file: 'app/db.ts', startLine: 3, endLine: null },
+    ]);
   });
 
   it('is refused before the merge, so that a lens never reads the earlier findings', () => {
