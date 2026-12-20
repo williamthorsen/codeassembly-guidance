@@ -18,7 +18,10 @@ export const QUEUE_ROW_TYPES = [
   'coverage',
 ] as const;
 
-/** How a follow-up row's earlier finding reaches this run: linked or carried into a finding row, or outside the export. */
+/**
+ * How a follow-up row's earlier finding reaches this run: linked or carried into a finding row, or outside the
+ * export.
+ */
 export const FOLLOW_UP_LINK_KINDS = ['link', 'carried', 'outside-export'] as const;
 
 /** A severity on the brief's scale, with the condition on which it depends. */
