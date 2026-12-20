@@ -194,7 +194,7 @@ function renderFullFinding(finding: ReportFinding): string {
       : [
           retested
             ? '**Not observed again**: No lens reported this flaw in this retest. The reviewer confirmed it against the current code.'
-            : `**Not retested**: ${endSentence(followUp.reason ?? 'not recorded')} The description, the attack path, and the fix are those of the origin commit.`,
+            : `**Not retested**: ${endSentence(followUp.reason ?? 'not recorded')} ${finding.text === null ? 'The description, the attack path, and the fix are those of the origin commit.' : 'The description, the attack path, and the fix are those that the reviewer last approved.'}`,
         ];
   return [
     `### ${formatFindingHeading(finding)}`,

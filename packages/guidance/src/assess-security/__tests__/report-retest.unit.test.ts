@@ -187,7 +187,9 @@ describe('report in a retest', () => {
     expect(entry).toContain('- **Status**: not retested');
     expect(entry).toContain('- **Location at its origin commit**: `app/gone.ts:1` at `aaaaaaaaaaaa`');
     expect(entry).not.toContain('- **Location**:');
-    expect(entry).toContain('**Not retested**: app/gone.ts was deleted.');
+    expect(entry).toContain(
+      '**Not retested**: app/gone.ts was deleted. The description, the attack path, and the fix are those that the reviewer last approved.',
+    );
     const { title, description, attackPath, fix } = buildFindingTextEntry('M03');
     expect(entry.startsWith(`${title ?? ''}\n`)).toBe(true);
     expect(entry).toContain(`**Description**: ${description ?? ''}`);
@@ -205,6 +207,7 @@ describe('report in a retest', () => {
     });
 
     const entry = readEntry(runDir, 'M03');
+    expect(entry).toContain('The description, the attack path, and the fix are those of the origin commit.');
     expect(entry).toContain('A user submits a crafted search term.');
     expect(entry).toContain('Pass the term as a bound parameter.');
   });
