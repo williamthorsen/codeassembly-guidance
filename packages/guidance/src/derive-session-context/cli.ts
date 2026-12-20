@@ -9,9 +9,9 @@
  * The `ticket-id` subcommand prints a branch's `ticket_id` and `ticket_ref` from the preferences alone, without reading
  * or writing a manifest file, so it is safe for a branch other than the session's.
  *
- * Every other invocation composes the manifest from the current preferences and git state. The manifest file keeps only what
- * composition cannot reproduce: `created_at` and the URLs written by the mutation flags, recorded in `explicit_urls`.
- * The file is rewritten only when its content changes.
+ * Every other invocation composes the manifest from the current preferences and git state. The manifest file keeps
+ * only what composition cannot reproduce: `created_at` and the URLs written by the mutation flags, recorded in
+ * `explicit_urls`. The file is rewritten only when its content changes.
  *
  * - Diff base: `diff_base` is read from the git config key `branch.<branch>.codeassemblyDiffBase` on every
  *   invocation, and `--set-diff-base` and `--clear-diff-base` write that key. Git config is shared by every worktree
