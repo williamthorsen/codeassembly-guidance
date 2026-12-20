@@ -11,7 +11,7 @@ import { withFindingLocations } from './locations.ts';
 import type { ObservationEvidence } from './observation-evidence.ts';
 import type { ScoredSeverity } from './queue-schemas.ts';
 import type { StoredRecordOf } from './records-schemas.ts';
-import type { ReportFinding, ReportText } from './report.ts';
+import type { ReportFinding, ReportText } from './report-finding.ts';
 
 /** Where a finding was first reported: the commit of the run that minted it, and its locations at that commit. */
 export interface FindingOrigin {

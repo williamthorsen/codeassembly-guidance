@@ -12,7 +12,6 @@ import type { CommandSuccess } from './data-commands.ts';
 import { readResults } from './dispose.ts';
 import type { ParsedFlags } from './flags.ts';
 import { RefutationSchema } from './input-schemas.ts';
-import { readLenses } from './lens-entries.ts';
 import { readLensReports } from './lens-reports.ts';
 import { readEarlierMatches } from './match.ts';
 import { MergedFileSchema } from './merge-schemas.ts';
@@ -30,44 +29,18 @@ import { QueueFileSchema, type QueueRowType } from './queue-schemas.ts';
 import { listSensitiveFiles } from './queue-view.ts';
 import { readInput } from './read-input.ts';
 import { buildReadingGuideBatches, checkGuideCoverage, listGuidedFiles } from './reading-guide-input.ts';
-import { buildReport, readSeverityDefinitions, renderReport, resolveDispositions } from './report.ts';
-import { DispositionsSchema, ReportNotesSchema } from './report-input-schemas.ts';
-import { readReportTemplate } from './report-template.ts';
+import {
+  CHALLENGES_DIR,
+  QUEUE_FILE,
+  QUEUE_HTML_FILE,
+  QUEUE_MARKDOWN_FILE,
+  READING_GUIDES_DIR,
+  RECOMMENDATIONS_FILE,
+  REFUTATION_FILE,
+} from './run-files.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import type { RunRecord } from './run-record-schemas.ts';
 import { RECORDS_BRIEF_VERSION } from './schemas.ts';
-
-/** The file, inside the run directory, in which the refuter writes its verdicts. */
-export const REFUTATION_FILE = 'refutation.json';
-
-/** The file, inside the run directory, in which the run writes its recommended dispositions. */
-export const RECOMMENDATIONS_FILE = 'recommendations.json';
-
-/** The file, inside the run directory, in which the reviewer writes the dispositions. */
-export const DISPOSITIONS_FILE = 'dispositions.json';
-
-/** The client-facing text of each reported finding, which the run writes once the reviewer approves it. */
-export const FINDING_TEXTS_FILE = 'finding-texts.json';
-
-/** The file, inside the run directory, in which the run writes its stage 6 judgments. */
-export const REPORT_NOTES_FILE = 'report-notes.json';
-
-/** The file, inside the run directory, into which `report` renders the report unless `--out` names another. */
-export const REPORT_FILE = 'report.md';
-
-/** The files, inside the run directory, into which `queue` writes the queue. */
-export const QUEUE_FILE = 'queue.json';
-export const QUEUE_HTML_FILE = 'queue.html';
-export const QUEUE_MARKDOWN_FILE = 'queue.md';
-
-/** The directory, beside the brief, that holds the library's report templates. */
-const REPORT_TEMPLATES_DIR = 'report-templates';
-
-/** The directory, inside the run directory, that holds the challengers' inputs and outputs. */
-export const CHALLENGES_DIR = 'challenges';
-
-/** The directory, inside the run directory, that holds the reading-guide agents' inputs and outputs. */
-export const READING_GUIDES_DIR = 'reading-guides';
 
 /**
  * Writes one challenger's input per batch of the queue's finding rows into `challenges/` and records the batches,
@@ -229,71 +202,6 @@ export function runReadingGuideInput(runDir: string): CommandSuccess {
   return { ok: true, batches: recorded };
 }
 
-/**
- * Records the reviewer's dispositions and attestations of the queue in the run record and renders the stage 6 report
- * through the template, from the run's data and `report-notes.json`. It refuses with `undisposed-items` while any row
- * other than a sensitive-code row lacks a disposition, and with `missing-report-notes` before the notes exist. The
- * brief supplies the severity definitions, the directory against which a relative lens path resolves, and, beside it,
- * the library template of the template's variant. A second run replaces the dispositions and the report.
- */
-export function runReport(
-  runDir: string,
-  options: { out: string | undefined; template: string; brief: string },
-): CommandSuccess {
-  const record = readRunRecord(runDir);
-  if (record.queue === undefined)
-    throw new CommandError('missing-queue', 'the run record has no queue; run `queue` first');
-  const { coverage } = requireQueueInputs(record);
-  const exported = requireExport(record);
-  const notesFile = path.join(runDir, REPORT_NOTES_FILE);
-  if (!existsSync(notesFile)) {
-    throw new CommandError('missing-report-notes', `${notesFile} does not exist; the run writes it at stage 6`);
-  }
-  const notes = readInput(notesFile, ReportNotesSchema);
-  const template = readReportTemplate(options.template);
-  if (!existsSync(options.brief)) throw new CommandError('invalid-input', `the brief ${options.brief} does not exist`);
-  const briefDir = path.dirname(options.brief);
-  const severityDefinitions = readSeverityDefinitions(readFileSync(options.brief, 'utf8'), options.brief);
-  const baseTemplate = readReportTemplate(path.join(briefDir, REPORT_TEMPLATES_DIR, `${template.variant}.md`));
-  const queue = readInput(path.join(runDir, record.queue.output), QueueFileSchema);
-  const { dispositions, attestations } = resolveDispositions(
-    queue,
-    readInput(path.join(runDir, DISPOSITIONS_FILE), DispositionsSchema),
-  );
-  const reports = readLensReports(runDir);
-  const chain = record.briefVersion < RECORDS_BRIEF_VERSION ? undefined : readChain(runDir);
-  if (chain !== undefined && chain.length > 1 && chain.at(-1)?.index.seal === undefined) {
-    throw new CommandError(
-      'unsealed-run',
-      "a retest's report states each finding's status, which is final only once the run is sealed; run `seal` first",
-    );
-  }
-  const report = buildReport({
-    queue,
-    review: { dispositions, attestations },
-    reports,
-    coverage,
-    exported,
-    tools: record.baseline?.tools ?? [],
-    lenses: readLenses(
-      reports,
-      briefDir,
-      queue.rows.flatMap((row) => (row.type === 'finding' ? (row.item.carried?.lens ?? []) : [])),
-    ),
-    notes,
-    template,
-    baseTemplate,
-    chain,
-  });
-  const output = options.out ?? REPORT_FILE;
-  writeFileSync(path.resolve(runDir, output), renderReport(report, template, severityDefinitions), 'utf8');
-  updateRunRecord(runDir, (current) => ({
-    ...current,
-    report: { output, template: options.template, notes: REPORT_NOTES_FILE, dispositions, attestations },
-  }));
-  return { ok: true, output, ...report };
-}
-
 // region | Helpers
 
 /**
@@ -415,7 +323,7 @@ function readReadingGuides(runDir: string, record: RunRecord): ReadingGuide['fil
 }
 
 /** Returns the merge and coverage sections that the queue needs, throwing for each one that is missing. */
-function requireQueueInputs(record: RunRecord): {
+export function requireQueueInputs(record: RunRecord): {
   merge: NonNullable<RunRecord['merge']>;
   coverage: NonNullable<RunRecord['coverage']>;
 } {

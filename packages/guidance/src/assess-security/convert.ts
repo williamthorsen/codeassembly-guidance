@@ -27,7 +27,7 @@ import {
   type FindingTexts,
   FindingTextsSchema,
 } from './report-input-schemas.ts';
-import { CHALLENGES_DIR, RECOMMENDATIONS_FILE, REFUTATION_FILE } from './review-commands.ts';
+import { CHALLENGES_DIR, RECOMMENDATIONS_FILE, REFUTATION_FILE } from './run-files.ts';
 import { RUN_RECORD_FILE } from './run-record.ts';
 
 /** What `convert` reads and where it writes. */

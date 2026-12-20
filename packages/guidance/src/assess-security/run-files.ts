@@ -1,0 +1,32 @@
+/** The names of the files and directories that the review's stages write into the run directory. */
+
+/** The file, inside the run directory, in which the refuter writes its verdicts. */
+export const REFUTATION_FILE = 'refutation.json';
+
+/** The file, inside the run directory, in which the run writes its recommended dispositions. */
+export const RECOMMENDATIONS_FILE = 'recommendations.json';
+
+/** The file, inside the run directory, in which the reviewer writes the dispositions. */
+export const DISPOSITIONS_FILE = 'dispositions.json';
+
+/** The client-facing text of each reported finding, which the run writes once the reviewer approves it. */
+export const FINDING_TEXTS_FILE = 'finding-texts.json';
+
+/** The file, inside the run directory, in which the run writes its stage 6 judgments. */
+export const REPORT_NOTES_FILE = 'report-notes.json';
+
+/** The file, inside the run directory, into which `report` renders the report unless `--out` names another. */
+export const REPORT_FILE = 'report.md';
+
+/** The files, inside the run directory, into which `queue` writes the queue. */
+export const QUEUE_FILE = 'queue.json';
+
+export const QUEUE_HTML_FILE = 'queue.html';
+
+export const QUEUE_MARKDOWN_FILE = 'queue.md';
+
+/** The directory, inside the run directory, that holds the challengers' inputs and outputs. */
+export const CHALLENGES_DIR = 'challenges';
+
+/** The directory, inside the run directory, that holds the reading-guide agents' inputs and outputs. */
+export const READING_GUIDES_DIR = 'reading-guides';

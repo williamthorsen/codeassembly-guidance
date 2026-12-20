@@ -2,47 +2,28 @@
  * The stage 6 report: the disposed queue resolved into final findings, with the run's scope, limitations, and coverage
  * and the report notes' judgments, rendered through a template.
  */
-import { buildSensitive, resolveAttestations, type ResolvedReview, type SensitiveReportRow } from './attestation.ts';
-import type { ChainRun, FindingText } from './chain-status.ts';
-import { CommandError } from './command-error.ts';
-import { resolveItemSources, resolveLensEntry } from './finding-evidence.ts';
-import { type Location, type Score, type Severity, severityOf } from './input-schemas.ts';
+import { buildSensitive, type ResolvedReview, type SensitiveReportRow } from './attestation.ts';
+import type { ChainRun } from './chain-status.ts';
+import type { Score, Severity } from './input-schemas.ts';
 import type { LensEntries } from './lens-entries.ts';
 import type { NamedLensReport } from './lens-reports.ts';
-import { findHeadlineSeverity, joinLocations, listLocations } from './locations.ts';
 import { formatLocation, formatPrimaryLocation } from './markdown.ts';
 import type { MergedItem } from './merge-schemas.ts';
-import { checkEntries } from './queue.ts';
-import type { QueueEntry } from './queue-input-schemas.ts';
-import type { QueueFile, QueueRow, QueueRowType, ScoredSeverity } from './queue-schemas.ts';
+import type { QueueFile, QueueRow, QueueRowType } from './queue-schemas.ts';
 import type { StoredRecordOf } from './records-schemas.ts';
-import { renderBlock } from './report-blocks.ts';
-import type { Dispositions, ReportNotes } from './report-input-schemas.ts';
-import {
-  applyFindingText,
-  buildRetestFindings,
-  type FindingFollowUp,
-  type ResolvedFinding,
-  toReportText,
-} from './report-retest.ts';
+import { checkNotes, checkTexts } from './report-checks.ts';
+import { buildFinding, type ReportFinding } from './report-finding.ts';
+import type { ReportNotes } from './report-input-schemas.ts';
+import { applyFindingText, buildRetestFindings, type ResolvedFinding, toReportText } from './report-retest.ts';
 import {
   listTemplateBlocks,
   listTemplateSections,
-  renderTemplate,
   type ReportBlock,
   type ReportTemplate,
   type TemplateVariant,
 } from './report-template.ts';
 import type { ResolvedDisposition } from './run-record-schemas.ts';
-import {
-  type CoverageRecord,
-  type ExportRecord,
-  FINDING_TEXT_BRIEF_VERSION,
-  type Purpose,
-  type ReadingDepth,
-  type ToolRecord,
-  type ToolStatus,
-} from './schemas.ts';
+import type { CoverageRecord, ExportRecord, Purpose, ReadingDepth, ToolRecord, ToolStatus } from './schemas.ts';
 
 /** What `report` reads besides the queue: the run's records, the lens files, the notes, and the templates. */
 export interface ReportInputs {
@@ -133,89 +114,10 @@ export interface ReportResult {
   }>;
 }
 
-/** A confirmed or changed finding, with its resolved severity, its entry, and each source's attack path and fix. */
-export interface ReportFinding {
-  id: string;
-  label: string;
-  entry: string;
-  entryName: string;
-  severity: Severity;
-  likelihood: Score;
-  impact: Score;
-  condition: string | null;
-  file: string;
-  startLine: number;
-  endLine: number | null;
-  /** Every location of the flaw, the primary location first, each with the lens findings that report it there. */
-  locations: Location[];
-  flaw: string;
-  disposition: 'changed' | 'confirmed';
-  sources: Array<{ reference: string; attackPath: string; fix: string }>;
-  closedTraces: string[];
-  /** The standard's sources, then the entry's CWE IDs. */
-  references: string[];
-  /** The IDs of the open questions on which the finding's severity depends. */
-  questions: string[];
-  /** In a retest, the finding's status and history; null in a first review. */
-  followUp: FindingFollowUp | null;
-  /** The client-facing text that the reviewer approved, which the report shows in place of the lens wording. */
-  text: ReportText | null;
-}
-
-/** A finding's client-facing text, as the reviewer approved it. */
-export type ReportText = Pick<FindingText, 'attackPath' | 'description' | 'fix' | 'title'>;
-
 /** A cell of the risk matrix, as `{likelihood}x{impact}`. */
 export type MatrixCell = `${Score}x${Score}`;
 
-/** The blocks that cite open questions by ID, which `limitations` states. */
-const QUESTION_CITING_BLOCKS: readonly ReportBlock[] = ['summary-of-findings', 'detailed-findings'];
-
-const SEVERITY_RANK: Readonly<Record<Severity, number>> = { critical: 0, high: 1, medium: 2, low: 3 };
-
-/**
- * Builds a report finding from a merged item, its disposition, its sources, and its lens entry, with the locations of
- * each item consolidated into it after its own. A carried item, which has no lens sources, takes its lens entry, attack
- * path, and fix from the evidence that `match` stored on it, as one source named by its earlier finding.
- */
-export function buildFinding(
-  item: Extract<QueueRow, { type: 'finding' }>['item'],
-  severity: ScoredSeverity,
-  disposition: ResolvedDisposition,
-  reports: readonly NamedLensReport[],
-  lenses: ReadonlyMap<string, LensEntries>,
-  questionsOf: ReadonlyMap<string, string[]>,
-  absorbed: readonly MergedItem[] = [],
-): ReportFinding {
-  const evidence =
-    item.carried === undefined ? resolveLensEvidence(item, reports, lenses) : resolveCarried(item.carried, lenses);
-  const { label, entry, name, references, sources } = evidence;
-  return {
-    id: item.id,
-    label,
-    entry,
-    entryName: name,
-    severity: severity.severity,
-    likelihood: severity.likelihood,
-    impact: severity.impact,
-    condition: severity.condition,
-    file: item.file,
-    startLine: item.startLine,
-    endLine: item.endLine,
-    locations: joinLocations(
-      listLocations(item),
-      absorbed.map((other) => listLocations(other)),
-    ),
-    flaw: item.flaw,
-    disposition: disposition.disposition === 'changed' ? 'changed' : 'confirmed',
-    sources,
-    closedTraces: (item.closedFlows ?? []).map(({ outcome }) => outcome),
-    references,
-    questions: questionsOf.get(item.id) ?? [],
-    followUp: null,
-    text: null,
-  };
-}
+export const SEVERITY_RANK: Readonly<Record<Severity, number>> = { critical: 0, high: 1, medium: 2, low: 3 };
 
 /**
  * Builds the report from the queue and its resolved dispositions and attestations, and checks the notes against it.
@@ -338,86 +240,6 @@ export function buildReport(inputs: ReportInputs): ReportResult {
   };
 }
 
-/**
- * Returns the likelihood and impact definitions of a brief's `## Severity scale` section: the `**Likelihood**:` and
- * `**Impact**:` lines, each with the bullet list after it, verbatim. A brief without the section, or a section without
- * either label or its list, is `invalid-input`.
- */
-export function readSeverityDefinitions(brief: string, file: string): string {
-  const start = brief.search(/^## Severity scale$/m);
-  if (start === -1) throw new CommandError('invalid-input', `${file} has no "## Severity scale" section`);
-  const rest = brief.slice(start + '## Severity scale'.length);
-  const end = rest.search(/^## /m);
-  const lines = (end === -1 ? rest : rest.slice(0, end)).split('\n');
-  return ['Likelihood', 'Impact']
-    .map((label) => {
-      const at = lines.indexOf(`**${label}**:`);
-      if (at === -1) throw new CommandError('invalid-input', `${file}: the severity scale has no **${label}**: line`);
-      const following = lines.slice(at + 1);
-      const first = following.findIndex((line) => line.trim() !== '');
-      const items = first === -1 ? [] : following.slice(first);
-      const stop = items.findIndex((line) => !line.startsWith('- '));
-      const list = stop === -1 ? items : items.slice(0, stop);
-      if (list.length === 0) {
-        throw new CommandError('invalid-input', `${file}: the severity scale has no list after **${label}**:`);
-      }
-      return `**${label}**:\n\n${list.join('\n')}`;
-    })
-    .join('\n\n');
-}
-
-/** Renders the report through its template. */
-export function renderReport(report: ReportResult, template: ReportTemplate, severityDefinitions: string): string {
-  return renderTemplate(template, (part) => {
-    if (part.kind === 'section') {
-      const section = report.sections.find(({ key }) => key === part.key);
-      if (section === undefined) throw new Error(`the report has no section ${part.key}`);
-      return section.text;
-    }
-    return renderBlock(part.block, part.condensed, { report, severityDefinitions });
-  });
-}
-
-/**
- * Resolves the reviewer's dispositions and attestations against the queue. An entry for an unknown row or of the wrong
- * kind, and an attestation that names neither a sensitive-code row nor a file of one, are `invalid-input`; a row other
- * than a sensitive-code row without an entry is `undisposed-items`, listing the rows. A sensitive file that no
- * attestation names is unread. An entry from an earlier helper for a sensitive-code row attests all of its files when
- * `confirmed`, and none when `rejected`. A consolidated finding takes no severity, and each finding that absorbs it
- * takes its headline lens severity when that severity's level is above the absorber's own.
- */
-export function resolveDispositions(queue: QueueFile, dispositions: Dispositions): ResolvedReview {
-  checkEntries(dispositions.items, queue.rows, 'dispositions.json');
-  const entryOf = new Map(dispositions.items.map((entry) => [entry.row, entry]));
-  const undisposed = queue.rows
-    .filter((row) => row.type !== 'sensitive-code' && row.type !== 'follow-up' && !entryOf.has(row.id))
-    .map((row) => row.id);
-  if (undisposed.length > 0) {
-    throw new CommandError('undisposed-items', `${undisposed.length} queue rows lack a disposition`, {
-      rows: undisposed,
-    });
-  }
-  const resolved: ResolvedDisposition[] = [];
-  for (const row of queue.rows) {
-    const entry = entryOf.get(row.id);
-    if (entry === undefined || row.type === 'sensitive-code' || row.type === 'follow-up') continue;
-    resolved.push({
-      row: row.id,
-      type: row.type,
-      disposition: entry.disposition,
-      severity: resolveSeverity(row, entry),
-      ...(entry.into !== undefined && { into: entry.into }),
-      reason: entry.reason,
-      reviewer: entry.reviewer ?? dispositions.reviewer,
-      acceptedRecommendation: row.recommendation === null ? null : isSameEntry(entry, row.recommendation),
-    });
-  }
-  return {
-    dispositions: raiseAbsorbers(queue, resolved),
-    attestations: resolveAttestations(queue, dispositions, entryOf),
-  };
-}
-
 // region | Helpers
 
 /** Places each finding's ID in the cell of its likelihood and impact. */
@@ -446,75 +268,6 @@ function buildToolLimitations(tools: readonly ToolRecord[], notes: ReportNotes):
       const note = noteOf.get(name);
       return { name, status, reason: note?.reason ?? reason, term: note?.term ?? null };
     });
-}
-
-/** Refuses notes that do not match the run's findings and tools or the template's sections, naming what differs. */
-function checkNotes(
-  notes: ReportNotes,
-  findings: readonly ReportFinding[],
-  tools: readonly ToolRecord[],
-  template: ReportTemplate,
-): void {
-  const unlisted = findings.filter(({ condition, questions }) => condition !== null && questions.length === 0);
-  if (unlisted.length > 0) {
-    const ids = unlisted.map(({ id }) => id).join(', ');
-    throw new CommandError('invalid-input', `no open question lists the conditional findings ${ids}`);
-  }
-  const finalIds = new Set(findings.map(({ id }) => id));
-  const unknown = new Set(notes.questions.flatMap((question) => question.findings))
-    .difference(finalIds)
-    .values()
-    .toArray();
-  if (unknown.length > 0) {
-    throw new CommandError(
-      'invalid-input',
-      `the open questions name rows that are not final findings: ${unknown.join(', ')}`,
-    );
-  }
-  const toolNames = new Set(tools.map(({ name }) => name));
-  const unknownTools = notes.limitations.tools.map(({ name }) => name).filter((name) => !toolNames.has(name));
-  if (unknownTools.length > 0) {
-    throw new CommandError('invalid-input', `the baseline does not contain the tools ${unknownTools.join(', ')}`);
-  }
-  const directives = listTemplateSections(template);
-  const keys = new Set(notes.sections.map(({ key }) => key));
-  const unfilled = directives.filter((key) => !keys.has(key));
-  if (unfilled.length > 0) {
-    throw new CommandError('invalid-input', `the report notes have no section ${unfilled.join(', ')}`);
-  }
-  const unplaced = notes.sections.map(({ key }) => key).filter((key) => !directives.includes(key));
-  if (unplaced.length > 0) {
-    throw new CommandError('invalid-input', `${template.file} does not place the sections ${unplaced.join(', ')}`);
-  }
-  const blocks = listTemplateBlocks(template);
-  const citing = QUESTION_CITING_BLOCKS.filter((block) => blocks.includes(block));
-  if (notes.questions.length > 0 && citing.length > 0 && !blocks.includes('limitations')) {
-    throw new CommandError(
-      'invalid-input',
-      `${template.file} places "${citing.join('", "')}", which cites open questions, without "limitations", which states them`,
-    );
-  }
-}
-
-/**
- * Refuses, in a run begun under the brief that introduced finding texts, a final finding without the reviewer's
- * approved text, as the seal does. A finding not retested keeps the text of an earlier run, which a run begun under an
- * earlier brief did not record, so it shows its lens wording without one.
- */
-function checkTexts(findings: readonly ReportFinding[], briefVersion: number): void {
-  if (briefVersion < FINDING_TEXT_BRIEF_VERSION) return;
-  const untexted = findings
-    .filter(({ text, followUp }) => text === null && followUp?.status !== 'not-retested')
-    .map(({ id }) => id);
-  if (untexted.length > 0) {
-    throw new CommandError(
-      'missing-finding-texts',
-      `findings without an approved finding text: ${untexted.join(', ')}`,
-      {
-        findings: untexted,
-      },
-    );
-  }
 }
 
 /** Compares two strings by JavaScript's default string order. */
@@ -605,20 +358,6 @@ function indexQuestions(questions: ReportNotes['questions']): Map<string, string
   return index;
 }
 
-/** Returns whether a recommendation and a disposition agree, with the same changed severity or consolidated rows. */
-function isSameEntry(entry: QueueEntry, recommendation: Omit<QueueEntry, 'row'>): boolean {
-  if (entry.disposition !== recommendation.disposition) return false;
-  if (entry.disposition === 'consolidated') {
-    return (entry.into ?? []).toSorted().join(',') === (recommendation.into ?? []).toSorted().join(',');
-  }
-  if (entry.disposition !== 'changed') return true;
-  return (
-    entry.likelihood === recommendation.likelihood &&
-    entry.impact === recommendation.impact &&
-    (entry.condition ?? null) === (recommendation.condition ?? null)
-  );
-}
-
 /** Lists each lens that the reports read, once per category limit, in the reports' order. */
 function listLenses(reports: readonly NamedLensReport[]): ReportResult['scope']['lenses'] {
   const lenses = new Map<string, ReportResult['scope']['lenses'][number]>();
@@ -629,94 +368,6 @@ function listLenses(reports: readonly NamedLensReport[]): ReportResult['scope'][
       lenses.set(key, { standard, edition, label, categories: report.categories, passing: report.passing });
   }
   return lenses.values().toArray();
-}
-
-/** A report finding's lens label and entry, its references, and the attack path and fix of each of its sources. */
-interface FindingEvidence {
-  label: string;
-  entry: string;
-  name: string;
-  references: string[];
-  sources: ReportFinding['sources'];
-}
-
-/**
- * Raises each absorbing finding's severity to the headline lens severity of the findings consolidated into it, when the
- * highest of those is at a level above the absorber's own.
- */
-function raiseAbsorbers(queue: QueueFile, resolved: readonly ResolvedDisposition[]): ResolvedDisposition[] {
-  const rowOf = new Map(queue.rows.map((row) => [row.id, row]));
-  const absorbedBy = new Map<string, ScoredSeverity[]>();
-  for (const disposition of resolved) {
-    const row = rowOf.get(disposition.row);
-    if (disposition.disposition !== 'consolidated' || row?.type !== 'finding') continue;
-    const headline = readHeadlineSeverity(row.item);
-    if (headline === null) continue;
-    const targets = disposition.into ?? [];
-    for (const target of targets) absorbedBy.set(target, [...(absorbedBy.get(target) ?? []), headline]);
-  }
-  return resolved.map((disposition) => {
-    const highest = findHeadlineSeverity(absorbedBy.get(disposition.row) ?? []);
-    const own = disposition.severity;
-    if (highest === undefined || own === null) return disposition;
-    return SEVERITY_RANK[highest.severity] < SEVERITY_RANK[own.severity]
-      ? { ...disposition, severity: highest }
-      : disposition;
-  });
-}
-
-/** Returns a merged item's headline lens severity, or null when it has none. */
-function readHeadlineSeverity(item: MergedItem): ScoredSeverity | null {
-  const headline = findHeadlineSeverity(item.severities);
-  if (headline === undefined) return null;
-  const { likelihood, impact, severity, condition } = headline;
-  return { likelihood, impact, severity, condition };
-}
-
-/** Resolves a carried item's evidence from the lens entry that `match` stored on it. */
-function resolveCarried(
-  carried: NonNullable<MergedItem['carried']>,
-  lenses: ReadonlyMap<string, LensEntries>,
-): FindingEvidence {
-  const lens = lenses.get(carried.lens);
-  if (lens === undefined) throw new Error(`the lens ${carried.lens} was not read`);
-  const lensEntry = lens.entries.get(carried.entry);
-  if (lensEntry === undefined) {
-    throw new CommandError('invalid-input', `the lens ${carried.lens} has no entry ${carried.entry}`);
-  }
-  return {
-    label: lens.label,
-    entry: carried.entry,
-    name: lensEntry.name,
-    references: [...lens.sources, ...lensEntry.cwes],
-    sources: [{ reference: carried.finding, attackPath: carried.attackPath, fix: carried.fix }],
-  };
-}
-
-/** Resolves a lens item's evidence from its label source and its sources. */
-function resolveLensEvidence(
-  item: MergedItem,
-  reports: readonly NamedLensReport[],
-  lenses: ReadonlyMap<string, LensEntries>,
-): FindingEvidence {
-  const { sources, labelSource } = resolveItemSources(item.id, item.sources, reports);
-  const { entry, name, references } = resolveLensEntry(labelSource, lenses);
-  return {
-    label: labelSource.report.lens.label,
-    entry,
-    name,
-    references,
-    sources: sources.map(({ reference, finding }) => ({ reference, attackPath: finding.attackPath, fix: finding.fix })),
-  };
-}
-
-/** Returns a finding row's final severity: its headline lens severity when confirmed, the new one when changed. */
-function resolveSeverity(row: QueueRow, entry: QueueEntry): ScoredSeverity | null {
-  if (row.type !== 'finding' || entry.disposition === 'rejected' || entry.disposition === 'consolidated') return null;
-  if (entry.disposition === 'confirmed') return readHeadlineSeverity(row.item);
-  const { likelihood, impact } = entry;
-  if (likelihood === undefined || impact === undefined) return null;
-  return { likelihood, impact, severity: severityOf(likelihood, impact), condition: entry.condition ?? null };
 }
 
 // endregion | Helpers
