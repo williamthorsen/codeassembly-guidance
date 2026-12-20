@@ -66,14 +66,14 @@ export function listLocations(holder: LocatedHolder): Location[] {
 
 // region | Helpers
 
-/** Formats a location's position as a key that identifies it among a flaw's locations. */
-function formatPositionKey({ file, startLine, endLine }: Position): string {
-  return JSON.stringify([file, startLine, endLine]);
-}
-
 /** Orders two scored severities by severity, then likelihood, then impact, the higher one first. */
 function compareScored(a: Scored, b: Scored): number {
   return SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.likelihood - b.likelihood || a.impact - b.impact;
+}
+
+/** Formats a location's position as a key that identifies it among a flaw's locations. */
+function formatPositionKey({ file, startLine, endLine }: Position): string {
+  return JSON.stringify([file, startLine, endLine]);
 }
 
 // endregion | Helpers

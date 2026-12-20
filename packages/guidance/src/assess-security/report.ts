@@ -600,6 +600,39 @@ interface FindingEvidence {
   sources: ReportFinding['sources'];
 }
 
+/**
+ * Raises each absorbing finding's severity to the headline lens severity of the findings consolidated into it, when the
+ * highest of those is at a level above the absorber's own.
+ */
+function raiseAbsorbers(queue: QueueFile, resolved: readonly ResolvedDisposition[]): ResolvedDisposition[] {
+  const rowOf = new Map(queue.rows.map((row) => [row.id, row]));
+  const absorbedBy = new Map<string, ScoredSeverity[]>();
+  for (const disposition of resolved) {
+    const row = rowOf.get(disposition.row);
+    if (disposition.disposition !== 'consolidated' || row?.type !== 'finding') continue;
+    const headline = readHeadlineSeverity(row.item);
+    if (headline === null) continue;
+    const targets = disposition.into ?? [];
+    for (const target of targets) absorbedBy.set(target, [...(absorbedBy.get(target) ?? []), headline]);
+  }
+  return resolved.map((disposition) => {
+    const highest = findHeadlineSeverity(absorbedBy.get(disposition.row) ?? []);
+    const own = disposition.severity;
+    if (highest === undefined || own === null) return disposition;
+    return SEVERITY_RANK[highest.severity] < SEVERITY_RANK[own.severity]
+      ? { ...disposition, severity: highest }
+      : disposition;
+  });
+}
+
+/** Returns a merged item's headline lens severity, or null when it has none. */
+function readHeadlineSeverity(item: MergedItem): ScoredSeverity | null {
+  const headline = findHeadlineSeverity(item.severities);
+  if (headline === undefined) return null;
+  const { likelihood, impact, severity, condition } = headline;
+  return { likelihood, impact, severity, condition };
+}
+
 /** Resolves a carried item's evidence from the lens entry that `match` stored on it. */
 function resolveCarried(
   carried: NonNullable<MergedItem['carried']>,
@@ -635,39 +668,6 @@ function resolveLensEvidence(
     references,
     sources: sources.map(({ reference, finding }) => ({ reference, attackPath: finding.attackPath, fix: finding.fix })),
   };
-}
-
-/**
- * Raises each absorbing finding's severity to the headline lens severity of the findings consolidated into it, when the
- * highest of those is at a level above the absorber's own.
- */
-function raiseAbsorbers(queue: QueueFile, resolved: readonly ResolvedDisposition[]): ResolvedDisposition[] {
-  const rowOf = new Map(queue.rows.map((row) => [row.id, row]));
-  const absorbedBy = new Map<string, ScoredSeverity[]>();
-  for (const disposition of resolved) {
-    const row = rowOf.get(disposition.row);
-    if (disposition.disposition !== 'consolidated' || row?.type !== 'finding') continue;
-    const headline = readHeadlineSeverity(row.item);
-    if (headline === null) continue;
-    const targets = disposition.into ?? [];
-    for (const target of targets) absorbedBy.set(target, [...(absorbedBy.get(target) ?? []), headline]);
-  }
-  return resolved.map((disposition) => {
-    const highest = findHeadlineSeverity(absorbedBy.get(disposition.row) ?? []);
-    const own = disposition.severity;
-    if (highest === undefined || own === null) return disposition;
-    return SEVERITY_RANK[highest.severity] < SEVERITY_RANK[own.severity]
-      ? { ...disposition, severity: highest }
-      : disposition;
-  });
-}
-
-/** Returns a merged item's headline lens severity, or null when it has none. */
-function readHeadlineSeverity(item: MergedItem): ScoredSeverity | null {
-  const headline = findHeadlineSeverity(item.severities);
-  if (headline === undefined) return null;
-  const { likelihood, impact, severity, condition } = headline;
-  return { likelihood, impact, severity, condition };
 }
 
 /** Returns a finding row's final severity: its headline lens severity when confirmed, the new one when changed. */

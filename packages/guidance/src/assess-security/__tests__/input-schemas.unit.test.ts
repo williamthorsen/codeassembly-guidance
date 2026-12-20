@@ -269,11 +269,12 @@ describe('readInput', () => {
 
 // region | Helpers
 
-/** Builds a confirmed entry for `row`. */
+/** Builds an entry that consolidates `row` into the rows of `into`. */
 function consolidated(row: string, into: string[]): Record<string, unknown> {
   return { row, disposition: 'consolidated', into, reason: 'The same flaw as the absorbing finding.' };
 }
 
+/** Builds a confirmed entry for `row`. */
 function entry(row: string): Record<string, unknown> {
   return { row, disposition: 'confirmed', reason: 'Checked against the code.' };
 }
