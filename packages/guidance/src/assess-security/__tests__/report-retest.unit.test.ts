@@ -230,7 +230,7 @@ describe('report in a retest', () => {
   });
 
   it('gives a finding the locations and the weakness that the client was given, in place of the evidence', () => {
-    const runDir = buildSealedRetest(OPEN_RULINGS, { m03Approved: M03_APPROVED });
+    const runDir = buildSealedRetest(OPEN_RULINGS, { approved: { M03: M03_APPROVED } });
 
     expect(report(runDir)).toMatchObject({
       ok: true,
@@ -249,6 +249,28 @@ describe('report in a retest', () => {
     const entry = readEntry(runDir, 'M03');
     expect(entry).toContain('`app/gone.ts:2-4`; `app/legacy.ts:8` at `aaaaaaaaaaaa`');
     expect(entry).toContain('CWE-89: SQL Injection');
+  });
+
+  it('keeps the locations that the client was given for an open finding whose text this run recorded', () => {
+    const approved = [
+      { file: 'app/server.ts', startLine: 10, endLine: 14 },
+      { file: 'app/routes.ts', startLine: 5, endLine: null },
+    ];
+    const runDir = buildSealedRetest(OPEN_RULINGS, { approved: { M01: { locations: approved } } });
+
+    expect(report(runDir)).toMatchObject({
+      ok: true,
+      findings: expect.arrayContaining([
+        expect.objectContaining({
+          id: 'M01',
+          text: expect.objectContaining({ title: 'M07 for the client' }),
+          followUp: expect.objectContaining({
+            status: 'open',
+            origin: expect.objectContaining({ locations: approved }),
+          }),
+        }),
+      ]),
+    });
   });
 
   it("gives each finding that the run resolved a short entry with the reviewer's reason, and no other one", () => {

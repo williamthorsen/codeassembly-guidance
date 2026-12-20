@@ -138,7 +138,9 @@ describe('follow-ups in the view', () => {
   });
 
   it("shows a row's earlier finding at the locations that the client was given", () => {
-    const view = buildQueueView(requeue(buildQueuedRetest(CONFIRMING_RECOMMENDATIONS, { m03Approved: M03_APPROVED })));
+    const view = buildQueueView(
+      requeue(buildQueuedRetest(CONFIRMING_RECOMMENDATIONS, { approved: { M03: M03_APPROVED } })),
+    );
     const m03 = view.followUps.find(({ id }) => id === 'M03');
     if (m03 === undefined) throw new Error('the view has no M03');
 

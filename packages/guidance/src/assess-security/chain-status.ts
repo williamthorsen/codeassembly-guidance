@@ -75,14 +75,6 @@ export interface FindingStatus {
   text: FindingText | null;
 }
 
-/**
- * Returns the finding's text in force when the run `runId`, which holds the evidence that a reader shows, approved it,
- * so that the text's locations replace that evidence's; null otherwise.
- */
-export function findApprovedText(status: Pick<FindingStatus, 'text'>, runId: string): FindingText | null {
-  return status.text?.runId === runId ? status.text : null;
-}
-
 /** The state of the chain whose head is a run directory. */
 export interface ChainStatus {
   runId: string;

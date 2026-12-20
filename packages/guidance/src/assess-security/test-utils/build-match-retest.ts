@@ -71,14 +71,14 @@ export function buildFindingTextEntry(row: string): Record<string, string> {
  * `app/server.ts:10`. The chain's findings at the retest are M01 `fixed` (server.ts:10), M02 `not-retested`
  * (db.ts:3), M03 `not-retested` (gone.ts:1, outside the export), and M04 a duplicate of M02, each with the text that
  * `buildFindingTextEntry` approves for it unless `earlierTexts` is false. With `m03Locations`, M03's observation
- * records those locations, and with `m03Approved`, M03's text states those approved locations and that weakness.
- * Returns the retest's run directory.
+ * records those locations, and with `approved`, the text of each finding that it names states those approved locations
+ * and that weakness. Returns the retest's run directory.
  */
 export function buildMatchRetest(
   options: {
     earlierTexts?: boolean;
     m03Locations?: Location[];
-    m03Approved?: { locations?: Position[]; weakness?: Weakness };
+    approved?: Partial<Record<string, { locations?: Position[]; weakness?: Weakness }>>;
   } = {},
 ): string {
   const { earlierTexts = true } = options;
@@ -98,7 +98,7 @@ export function buildMatchRetest(
         ...['O01', 'O02', 'O03', 'O04'].map((observation) => buildRuling({ observation })),
         ...(earlierTexts ? ['O01', 'O02', 'O03', 'O04'] : []).map((observation) => {
           const { row: _row, ...text } = buildFindingTextEntry(`M${observation.slice(1)}`);
-          const approved = observation === 'O03' ? options.m03Approved : undefined;
+          const approved = options.approved?.[`M${observation.slice(1)}`];
           return buildFindingText({ observation, ...text, ...approved });
         }),
       ],

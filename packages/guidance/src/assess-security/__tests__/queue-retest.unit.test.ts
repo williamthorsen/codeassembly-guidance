@@ -53,7 +53,7 @@ describe('follow-up rows', () => {
   });
 
   it('gives a row the locations that the client was given for its finding, the first as its primary', () => {
-    const queue = requeue(buildQueuedRetest(CONFIRMING_RECOMMENDATIONS, { m03Approved: M03_APPROVED }));
+    const queue = requeue(buildQueuedRetest(CONFIRMING_RECOMMENDATIONS, { approved: { M03: M03_APPROVED } }));
 
     expect(findRow(queue, 'M03').evidence).toMatchObject({
       file: 'app/gone.ts',

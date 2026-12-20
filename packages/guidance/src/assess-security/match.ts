@@ -7,7 +7,6 @@ import path from 'node:path';
 
 import {
   type ChainRun,
-  findApprovedText,
   type FindingStatus,
   foldChain,
   parseFindingNumber,
@@ -356,10 +355,10 @@ function toInputFinding(
   const run = chain.find(({ index }) => index.manifest.runId === cited?.runId);
   const observation =
     cited === null || run === undefined ? undefined : readObservationEvidence(run.index, cited.observation);
-  if (run === undefined || observation === undefined) {
+  if (cited === null || run === undefined || observation === undefined) {
     throw new CommandError('invalid-records', `the chain does not contain the evidence of ${finding.finding}`);
   }
-  const located = withFindingLocations(observation, findApprovedText(finding, run.index.manifest.runId));
+  const located = withFindingLocations(observation, run.index.texts.get(cited.observation) ?? null);
   const { label, entry, file, startLine, endLine, flaw, attackPath, fix } = located;
   return {
     finding: finding.finding,

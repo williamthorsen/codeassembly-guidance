@@ -323,7 +323,7 @@ describe('match', () => {
 
   it('gives a finding the locations that the client was given, and decides whether it is in the export by them', () => {
     const runDir = buildMatchRetest({
-      m03Approved: { locations: [{ file: 'app/server.ts', startLine: 30, endLine: null }] },
+      approved: { M03: { locations: [{ file: 'app/server.ts', startLine: 30, endLine: null }] } },
     });
 
     run('match-input', runDir);

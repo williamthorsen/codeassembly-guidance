@@ -20,8 +20,15 @@ import type { NamedLensReport } from './lens-reports.ts';
 import { findHeadlineSeverity, joinLocations, listLocations } from './locations.ts';
 import { formatLocation, formatPrimaryLocation } from './markdown.ts';
 import { checkEntries } from './queue.ts';
+import type { StoredRecordOf } from './records-schemas.ts';
 import { renderBlock } from './report-blocks.ts';
-import { buildRetestFindings, type FindingFollowUp, type ResolvedFinding, toReportText } from './report-retest.ts';
+import {
+  applyFindingText,
+  buildRetestFindings,
+  type FindingFollowUp,
+  type ResolvedFinding,
+  toReportText,
+} from './report-retest.ts';
 import {
   listTemplateBlocks,
   listTemplateSections,
@@ -282,7 +289,8 @@ export function buildReport(inputs: ReportInputs): ReportResult {
           questionsOf,
           absorbed,
         );
-        findings.push({ ...built, text: findRowText(inputs.chain, row.id) });
+        const text = findRowText(inputs.chain, row.id);
+        findings.push({ ...applyFindingText(built, text), text: toReportText(text) });
       }
     } else if (row.type === 'coverage') {
       const { id, directory, files, reason: unreadReason } = row;
@@ -561,8 +569,8 @@ function describeRow(row: QueueRow): string {
 }
 
 /** Returns the finding text in force on the observation `O{nn}` of a first review's finding row `M{nn}`, or null. */
-function findRowText(chain: ReportInputs['chain'], row: string): ReportText | null {
-  return toReportText(chain?.at(-1)?.index.texts.get(`O${row.slice(1)}`) ?? null);
+function findRowText(chain: ReportInputs['chain'], row: string): StoredRecordOf<'finding-text'> | null {
+  return chain?.at(-1)?.index.texts.get(`O${row.slice(1)}`) ?? null;
 }
 
 /** Maps each absorbing finding row to the items consolidated into it, in queue order. */
