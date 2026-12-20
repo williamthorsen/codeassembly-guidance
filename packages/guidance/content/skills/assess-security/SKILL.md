@@ -35,7 +35,7 @@ Every helper command prints one JSON result. When a result has `ok: false`, stop
 node {harness_home_dir}/skills/assess-security/assess-security.mjs {command} {flags}
 ```
 
-The helper's commands, flags, results, and file schemas are documented in the guidance package's `docs/assess-security-helper.md`. Every stage opens with `clock --stage {n} --event start` and closes with `clock --stage {n} --event end`. Each command that changes the run journals what it did; you journal your own actions per [Journal](#journal).
+The helper's commands, flags, results, and file schemas are documented in the guidance package's `docs/assess-security-helper.md`, and every command takes `--help`, which prints its flags and an example. Every stage opens with `clock --stage {n} --event start` and closes with `clock --stage {n} --event end`. Each command that changes the run journals what it did; you journal your own actions per [Journal](#journal).
 
 ## Process
 

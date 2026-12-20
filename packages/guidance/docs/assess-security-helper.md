@@ -4,42 +4,7 @@
 
 ## Commands
 
-Every command prints one JSON result to stdout. A result has `ok: true` and the command's fields, or `ok: false` with an `error` code and a `message`, in which case the command exits 1. A value-bearing flag accepts both `--flag value` and `--flag=value`; `--scope`, `--exclude`, `--tool`, `--class`, `--join`, `--keep-apart`, `--sensitive`, `--subject`, and `--unread-reason` may be repeated, and every other flag may be given once. A relative path resolves against the working directory.
-
-```bash
-assess-security.mjs init-run --run-dir <dir> [--ticket-dir <dir> --kb <name> --kb-path <dir>]
-assess-security.mjs locate-run --ticket-dir <dir>|--run-dir <dir> [--probe-write]
-assess-security.mjs clock --run-dir <dir> --stage <0-6> --event start|end
-assess-security.mjs export --run-dir <dir> --root <repo> --commit <ref> --out <dir> --scope <path>... [--exclude <glob>]... \
-  --purpose review|rehearsal [--reveal-flagged] [--predecessor <dir>]
-assess-security.mjs baseline --run-dir <dir> [--cache-dir <dir>] [--semgrep-config <file>] [--allow-fetch] \
-  [--tool <name>=<path>]...
-assess-security.mjs pii-scan --run-dir <dir> [--class <class>]...
-assess-security.mjs preflight [--root <repo>] [--rules-dir <dir>]
-assess-security.mjs dispose-lead --run-dir <dir> --id <id> --reason <text>
-assess-security.mjs show --run-dir <dir> --file <path> [--from <line>] [--to <line>]
-assess-security.mjs stage-semgrep-rules [--rules-dir <dir>] [--replace]
-assess-security.mjs schema --kind <kind>
-assess-security.mjs validate --kind <kind> --file <path> [--batch <path>]
-assess-security.mjs reading-depth --run-dir <dir> --depth full|risk-based --reason <text> --reviewer <name>
-assess-security.mjs coverage --run-dir <dir>
-assess-security.mjs trace-input --run-dir <dir>
-assess-security.mjs merge --run-dir <dir> [--brief <file>] [--join <ref>,<ref>...]... [--keep-apart <ref>,<ref>...]... \
-  [--skip-trace <group>]...
-assess-security.mjs match-input --run-dir <dir>
-assess-security.mjs match --run-dir <dir> --file <path> --brief <file>
-assess-security.mjs refuter-input --run-dir <dir>
-assess-security.mjs queue --run-dir <dir> [--sensitive <path>]... [--unread-reason <directory>=<text>]...
-assess-security.mjs reading-guide-input --run-dir <dir>
-assess-security.mjs challenge-input --run-dir <dir>
-assess-security.mjs report --run-dir <dir> --template <path> --brief <path> [--out <path>]
-assess-security.mjs journal --run-dir <dir> --type <type> --note <text> [--subject <ref>]...
-assess-security.mjs record --run-dir <dir> --file <path>
-assess-security.mjs rule --run-dir <dir>
-assess-security.mjs seal --run-dir <dir>
-assess-security.mjs status --run-dir <dir>
-assess-security.mjs convert --run-dir <dir> --out <dir> --brief <file> [--consolidations <file>] [--finding-texts <file>]
-```
+Every command prints one JSON result to stdout. A result has `ok: true` and the command's fields, or `ok: false` with an `error` code and a `message`, in which case the command exits 1. Every command takes `--help` or `-h`, which prints the command's purpose, usage, flags, and an example to stdout and exits 0 before any other argument is checked; `assess-security.mjs --help` lists the commands. A command refuses a flag that it does not take with `invalid-args`. A value-bearing flag accepts both `--flag value` and `--flag=value`; a flag that the help marks with `...` may be repeated, and every other flag may be given once. A relative path resolves against the working directory.
 
 - **`init-run`** creates the run directory with its `batches/`, `lenses/`, and `map/` subdirectories and reports `runDir` and `pointer`. With `--ticket-dir`, which requires `--kb` and `--kb-path`, it also writes the run pointer `{ticket dir}/security/{run id}.json`, containing `kb`, `kbPath`, and `runDir`, which locates a run kept in an engagement's knowledge base; without it, `pointer` is null. When a write is refused with `EPERM` or `EACCES`, as the sandbox refuses a path outside its grants, it reports `run-dir-not-writable` with `runDir` and `grant`: the `--kb-path`, or else the run directory's nearest existing ancestor. It writes the pointer only once the run directory exists. A run directory or a pointer that already exists is `invalid-args`.
 - **`locate-run`** finds the newest run of `--ticket-dir` by run ID, among the run directories and the run pointers of its `security/` directory, ignoring other entries, or takes the run that `--run-dir` names, and reports `found`, then `runId`, `runDir`, `via` (`local`, `pointer`, or `named`), `kb` (or null), `exists`, and `finished` (whether the run record has a `report` section, or null when the run directory does not exist). `--probe-write` adds `writable`, from writing and removing a probe file in an existing run directory, and `grant`, the pointer's `kbPath`, or else the run directory. Exactly one of `--ticket-dir` and `--run-dir` is required. A pointer that does not match its shape is `invalid-input`. `LocateRunResult` in `src/assess-security/run-location.ts` defines the fields.
