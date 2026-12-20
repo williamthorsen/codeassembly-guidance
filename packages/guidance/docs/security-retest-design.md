@@ -86,7 +86,7 @@ A retest's report is rendered only after the seal, and names each finding by its
 
 ## Earlier runs
 
-A run finished before the records has no findings that a retest can follow up. #467 converts a finished run's findings and their history into records.
+A run finished before the records has no findings that a retest can follow up. The helper's `convert` command, which `docs/assess-security-helper.md` states, writes such a run's findings and their history into a new run directory that contains only records, and a retest names that directory as its predecessor. The conversion writes a new directory rather than adding records to the old one, so that the delivered run stays unchanged, and the `assess-security` skill places it inside the retest's run directory, because a sibling of the old run would become its ticket's newest run. The converter reads consolidations and approved client-facing text from files in the library's shapes, which the agent translates once from the files in which the earlier run recorded them, so that the public converter does not parse one client's files. A brief 13 or 14 retest is refused, because its follow-ups lack what the seal requires.
 
 ## Known costs
 

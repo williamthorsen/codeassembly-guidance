@@ -135,6 +135,24 @@ describe('convert', () => {
     });
   });
 
+  it('prints the schema of a consolidations file, and validates one', () => {
+    const root = makeScratchDir('security-converted-');
+    const file = writeJson(root, 'consolidations.json', {
+      reviewer: 'Bo',
+      consolidations: [{ row: 'M02', into: ['M02'], reason: 'The same flaw.' }],
+    });
+
+    expect(runCli(['schema', '--kind', 'consolidations'], buildContext(root))).toMatchObject({
+      ok: true,
+      kind: 'consolidations',
+      schema: { type: 'object' },
+    });
+    expect(runCli(['validate', '--kind', 'consolidations', '--file', file], buildContext(root))).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('cannot be consolidated into itself'),
+    });
+  });
+
   it('converts a disposition without `acceptedRecommendation`, or with a field that the current schema lacks', () => {
     const runDir = buildFinishedRun((record) => {
       for (const disposition of record.report.dispositions) {
