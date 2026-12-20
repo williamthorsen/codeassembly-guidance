@@ -41,6 +41,7 @@ const BriefVersionSchema = z.union([
   z.literal(16),
   z.literal(17),
   z.literal(18),
+  z.literal(19),
   z.literal(20),
   z.literal(BRIEF_VERSION),
 ]);

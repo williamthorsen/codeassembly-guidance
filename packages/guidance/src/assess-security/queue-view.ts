@@ -3,8 +3,7 @@
  * and the sensitive files that the skill's halt names.
  */
 import type { ChallengeItem } from './input-schemas.ts';
-import { listLocations, type LocatedHolder } from './locations.ts';
-import { formatEntry, formatLocation, formatPrimaryLocation, formatSeverity } from './markdown.ts';
+import { formatEntry, formatLocation, formatLocations, formatPrimaryLocation, formatSeverity } from './markdown.ts';
 import { decideRuling, queuesUnreadFiles, splitReportName } from './queue.ts';
 import type { FollowUpRow, QueueFile, QueueRow, RulingReason } from './schemas.ts';
 
@@ -36,7 +35,7 @@ export const CLASS_GUIDES: Readonly<Record<ClassType, string>> = {
 
 /** The line under the findings that need a ruling. */
 export const RULING_GUIDE =
-  '`confirmed` keeps a finding at its one lens severity, `changed` sets the stated severity, and `rejected` drops it.';
+  '`confirmed` keeps a finding at its headline lens severity, the highest of them, `changed` sets the stated severity, and `rejected` drops it.';
 
 /** The line under the sensitive code. */
 export const SENSITIVE_GUIDE =
@@ -336,7 +335,7 @@ export function listFindingFields(row: FindingRow): Array<[string, string]> {
   const earlier: Array<[string, string]> =
     row.earlier.length === 0 ? [] : [['Earlier findings', formatEarlierMatches(row)]];
   return [
-    ['Location', formatLocations(row.item, true)],
+    ['Location', formatLocations(row.item, { attributed: true, code: false })],
     ['Flaw', row.item.flaw],
     ['Lens severity', formatLensSeverities(row)],
     ...closedTraces,
@@ -355,7 +354,7 @@ export function listFollowUpFields(row: FollowUpRow): Array<[string, string]> {
     row.followUp === null ? [] : [['Recorded follow-up', formatRecordedFollowUp(row.followUp)]];
   return [
     ['Earlier finding', row.evidence.flaw],
-    ['Location', formatLocations(row.evidence, false)],
+    ['Location', formatLocations(row.evidence, { attributed: false, code: false })],
     ['Status before this run', `${row.status}${severity}`],
     ['Linked observation', formatLinkedObservation(row)],
     ['Allowed outcomes', formatAllowedOutcomes(row)],
@@ -427,21 +426,6 @@ function buildClass(type: ClassType, rows: QueueRow[]): QueueClass {
     .toArray()
     .toSorted((left, right) => right.count - left.count);
   return { type, rows, tally, exceptions: rows.filter((row) => readTallyKey(row) !== 'confirmed') };
-}
-
-/**
- * Formats every location of a flaw, separated by semicolons. When there are several and `attributed` is set, each names
- * the lens findings that report the flaw there.
- */
-function formatLocations(holder: LocatedHolder, attributed: boolean): string {
-  const locations = listLocations(holder);
-  const named = attributed && locations.length > 1;
-  return locations
-    .map(({ file, startLine, endLine, sources }) => {
-      const place = formatLocation(file, startLine, endLine);
-      return named && sources.length > 0 ? `${place} (${sources.join(', ')})` : place;
-    })
-    .join('; ');
 }
 
 /** Formats a recorded follow-up as `` `{outcome}` `` with what it names, its reviewer, and its reason. */

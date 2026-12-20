@@ -19,6 +19,25 @@ export function formatLocation(file: string | null, startLine: number | null, en
   return endLine === null || endLine === startLine ? `${file}:${startLine}` : `${file}:${startLine}-${endLine}`;
 }
 
+/**
+ * Formats every location of a flaw, separated by semicolons, each as a code span when `code` is set. When there are
+ * several and `attributed` is set, each names the lens findings that report the flaw there.
+ */
+export function formatLocations(
+  holder: LocatedHolder,
+  { attributed, code }: { attributed: boolean; code: boolean },
+): string {
+  const locations = listLocations(holder);
+  const named = attributed && locations.length > 1;
+  return locations
+    .map(({ file, startLine, endLine, sources }) => {
+      const location = formatLocation(file, startLine, endLine);
+      const place = code ? `\`${location}\`` : location;
+      return named && sources.length > 0 ? `${place} (${sources.join(', ')})` : place;
+    })
+    .join('; ');
+}
+
 /** Formats a flaw's primary location, followed by `(+N)` when it has N more. */
 export function formatPrimaryLocation(holder: LocatedHolder): string {
   const more = listLocations(holder).length - 1;

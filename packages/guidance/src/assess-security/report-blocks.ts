@@ -3,7 +3,7 @@ import { formatFilesRead } from './attestation.ts';
 import type { FindingAcceptance } from './chain-status.ts';
 import { type Score, severityOf } from './input-schemas.ts';
 import type { LocatedHolder } from './locations.ts';
-import { formatLocation, formatPrimaryLocation, renderTable } from './markdown.ts';
+import { formatLocations, formatPrimaryLocation, renderTable } from './markdown.ts';
 import type { ReportFinding, ReportResult } from './report.ts';
 import type { FindingOrigin, ResolvedFinding } from './report-retest.ts';
 import type { ReportBlock } from './report-template.ts';
@@ -83,20 +83,6 @@ function formatEntry({ entry, entryName }: Pick<ReportFinding, 'entry' | 'entryN
   return entryName === '' ? entry : `${entry} ${entryName}`;
 }
 
-/**
- * Formats every location of a finding as code spans separated by semicolons. When there are several, each names the
- * lens findings that report the flaw there.
- */
-function formatEveryLocation(finding: ReportFinding): string {
-  const { locations } = finding;
-  return locations
-    .map(({ file, startLine, endLine, sources }) => {
-      const place = `\`${formatLocation(file, startLine, endLine)}\``;
-      return locations.length > 1 && sources.length > 0 ? `${place} (${sources.join(', ')})` : place;
-    })
-    .join('; ');
-}
-
 /** Formats a finding's heading, which the condensed entries name as the place of the full entry. */
 function formatFindingHeading(finding: Pick<ReportFinding, 'entry' | 'entryName' | 'id'>): string {
   return `${finding.id}: ${formatEntry(finding)}`;
@@ -108,9 +94,7 @@ function formatFindingHeading(finding: Pick<ReportFinding, 'entry' | 'entryName'
  */
 function formatOrigin(origin: FindingOrigin, every = false): string {
   const place = every
-    ? origin.locations
-        .map(({ file, startLine, endLine }) => `\`${formatLocation(file, startLine, endLine)}\``)
-        .join('; ')
+    ? formatLocations(origin, { attributed: false, code: true })
     : `\`${formatPrimaryLocation(origin)}\``;
   return `${place} at \`${origin.commit.slice(0, ORIGIN_SHA_LENGTH)}\``;
 }
@@ -173,7 +157,7 @@ function formatStatus({ followUp }: ReportFinding): string | undefined {
  */
 function renderFullFinding(finding: ReportFinding): string {
   const { followUp } = finding;
-  const location = formatEveryLocation(finding);
+  const location = formatLocations(toLocated(finding), { attributed: true, code: true });
   const retested = followUp?.status !== 'not-retested';
   const facts = [
     `- **Category**: ${formatCategory(finding)}`,
