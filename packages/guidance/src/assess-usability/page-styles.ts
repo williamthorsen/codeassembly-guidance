@@ -237,10 +237,18 @@ export const CLIENT_PAGE_STYLES: string = [TOKEN_STYLES, `${SHARED_STYLES}${TABL
  * `prefers-color-scheme` unless the root element sets `data-theme`.
  */
 export function renderThemeTokens(root: ':root' | ':host'): string {
-  const themed = (condition: string): string => (root === ':root' ? `:root${condition}` : `:host(${condition})`);
   return [
     `${root} { ${renderTokenDeclarations('light')} --ur-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --ur-mono: ui-monospace, Menlo, Consolas, monospace; }`,
-    `@media (prefers-color-scheme: dark) { ${themed(":not([data-theme='light'])")} { color-scheme: dark; ${renderTokenDeclarations('dark')} } }`,
-    `${themed("[data-theme='dark']")} { color-scheme: dark; ${renderTokenDeclarations('dark')} }`,
+    `@media (prefers-color-scheme: dark) { ${selectRoot(root, ":not([data-theme='light'])")} { color-scheme: dark; ${renderTokenDeclarations('dark')} } }`,
+    `${selectRoot(root, "[data-theme='dark']")} { color-scheme: dark; ${renderTokenDeclarations('dark')} }`,
   ].join('\n');
 }
+
+// region | Helpers
+
+/** Returns the selector of a root that meets a condition on its attributes. */
+function selectRoot(root: ':root' | ':host', condition: string): string {
+  return root === ':root' ? `:root${condition}` : `:host(${condition})`;
+}
+
+// endregion | Helpers
