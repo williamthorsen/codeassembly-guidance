@@ -20,7 +20,7 @@ import {
   renderToggle,
 } from './page-markup.ts';
 import { PAGE_SCRIPT } from './page-script.ts';
-import { PAGE_STYLES } from './page-styles.ts';
+import { DETAILED_PAGE_STYLES } from './page-styles.ts';
 
 /**
  * Renders the detailed report page for one view as one self-contained HTML document: every section as static markup,
@@ -46,7 +46,7 @@ export function renderReportPage(view: ReportView): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(view.title)}</title>
 <style>
-${PAGE_STYLES}
+${DETAILED_PAGE_STYLES}
 </style>
 </head>
 <body class="ur-root">
