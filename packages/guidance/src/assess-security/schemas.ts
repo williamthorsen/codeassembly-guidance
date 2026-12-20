@@ -18,10 +18,13 @@ import {
 import { FindingIdSchema, ObservationEvidenceSchema, ObservationIdSchema } from './records-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 23;
+export const BRIEF_VERSION = 24;
 
 /** The first brief version whose runs record their manifest and observations in `records.jsonl`. */
 export const RECORDS_BRIEF_VERSION = 15;
+
+/** The first brief version whose runs need the reviewer's client-facing text for each reported finding. */
+export const FINDING_TEXT_BRIEF_VERSION = 24;
 
 /** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */
 const BriefVersionSchema = z.union([
@@ -45,6 +48,7 @@ const BriefVersionSchema = z.union([
   z.literal(19),
   z.literal(20),
   z.literal(21),
+  z.literal(23),
   z.literal(BRIEF_VERSION),
 ]);
 

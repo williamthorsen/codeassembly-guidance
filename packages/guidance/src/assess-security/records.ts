@@ -189,6 +189,9 @@ export function sealRun(runDir: string, now: Date): StoredRecordOf<'seal'> {
 
 // region | Helpers
 
+/** The record types that replace an earlier record of their own type and subject before the seal. */
+type SupersedingType = 'acceptance' | 'finding-text' | 'follow-up' | 'observation-ruling';
+
 /**
  * Appends the run record, resolving its predecessor, which must be a sealed run, and claiming it in the predecessor's
  * `successor.json`, so that a second run naming the same predecessor is refused as `forked-chain`.
@@ -256,6 +259,20 @@ function checkDuplicate(
 }
 
 /**
+ * Refuses a finding text for an observation that the run does not contain or whose ruling in force is not confirmed,
+ * and one that does not supersede the text in force.
+ */
+function checkFindingText(input: Extract<RecordInput, { type: 'finding-text' }>, head: ChainRun): void {
+  const { index } = head;
+  requireObservation(index, input.observation);
+  const decision = index.rulings.get(input.observation)?.ruling.decision;
+  if (decision !== 'confirmed') {
+    refuse(`${input.observation} is ${decision ?? 'not ruled'}, and only a confirmed observation takes a finding text`);
+  }
+  checkSupersession(head.records, index, input, index.texts.get(input.observation));
+}
+
+/**
  * Refuses a follow-up of a finding that the earlier chain does not contain or found a duplicate, one that does not
  * supersede the follow-up in force, a duplicate link that the chain refuses, and an outcome that contradicts the
  * ruling on its observation.
@@ -277,8 +294,8 @@ function checkFollowUp(
 }
 
 /**
- * Refuses an observation, an advisory record, a ruling, a follow-up, an acceptance, or a match that the run or its
- * chain contradicts.
+ * Refuses an observation, an advisory record, a ruling, a follow-up, an acceptance, a finding text, or a match that the
+ * run or its chain contradicts.
  */
 function checkRecord(input: AppendableRecordInput, head: ChainRun, earlier: readonly FindingStatus[]): void {
   const { index } = head;
@@ -315,20 +332,24 @@ function checkRecord(input: AppendableRecordInput, head: ChainRun, earlier: read
       return;
     case 'follow-up':
       checkFollowUp(input, head, findings);
+      return;
+    case 'finding-text':
+      checkFindingText(input, head);
   }
 }
 
 /**
- * Refuses a ruling, a follow-up, or an acceptance that names a subject which already has a record in force without
- * superseding it, and a `supersedes` that does not name the record in force for the same subject.
+ * Refuses a ruling, a follow-up, an acceptance, or a finding text that names a subject which already has a record in
+ * force without superseding it, and a `supersedes` that does not name the record in force for the same subject.
  */
 function checkSupersession(
   records: readonly StoredRecord[],
   index: RunIndex,
-  input: Extract<RecordInput, { type: 'acceptance' | 'follow-up' | 'observation-ruling' }>,
-  inForce: StoredRecordOf<'acceptance' | 'follow-up' | 'observation-ruling'> | undefined,
+  input: Extract<RecordInput, { type: SupersedingType }>,
+  inForce: StoredRecordOf<SupersedingType> | undefined,
 ): void {
-  const subject = input.type === 'observation-ruling' ? input.observation : input.finding;
+  const subject =
+    input.type === 'observation-ruling' || input.type === 'finding-text' ? input.observation : input.finding;
   if (input.supersedes === null) {
     if (inForce !== undefined) refuse(`${subject} already has ${inForce.id}; supersede it to replace it`);
     return;

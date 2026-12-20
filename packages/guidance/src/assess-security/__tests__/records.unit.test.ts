@@ -12,6 +12,7 @@ import { buildMatchRetest } from '../test-utils/build-match-retest.ts';
 import {
   buildAcceptance,
   buildChallenge,
+  buildFindingText,
   buildFollowUp,
   buildMatch,
   buildObservation,
@@ -376,6 +377,53 @@ describe('acceptances', () => {
     appendRecord(retest, buildAcceptance(), NOW);
 
     expect(listSealGaps(readChain(retest)).missing).toEqual(['M01', 'M02']);
+  });
+});
+
+describe('finding texts', () => {
+  it('appends a text for a confirmed observation, and indexes the one in force', () => {
+    const runDir = makeScratchDir('security-records-');
+    for (const input of [buildRunInput(), buildObservation(), buildRuling(), buildFindingText()]) {
+      appendRecord(runDir, input, NOW);
+    }
+
+    const corrected = appendRecord(
+      runDir,
+      buildFindingText({ title: 'Customer records are public', supersedes: 'r-4' }),
+      NOW,
+    );
+
+    expect(readChain(runDir).at(-1)?.index.texts).toEqual(new Map([['O01', corrected]]));
+  });
+
+  it('accepts a ruling and a text for the same observation in one batch', () => {
+    const runDir = makeScratchDir('security-records-');
+    appendRecord(runDir, buildRunInput(), NOW);
+    appendRecord(runDir, buildObservation(), NOW);
+
+    const appended = appendRecords(runDir, [buildRuling(), buildFindingText()], NOW);
+
+    expect(appended.map(({ type }) => type)).toEqual(['observation-ruling', 'finding-text']);
+  });
+
+  it.each([
+    ['an observation that the run does not contain', [], 'does not contain observation O01'],
+    ['an observation without a ruling', [buildObservation()], 'O01 is not ruled'],
+    [
+      'a rejected observation',
+      [buildObservation(), buildRuling({ ruling: { decision: 'rejected' } })],
+      'O01 is rejected',
+    ],
+    [
+      'a second text without superseding the first',
+      [buildObservation(), buildRuling(), buildFindingText()],
+      'O01 already has r-4',
+    ],
+  ])('refuses a text for %s', (_label, inputs: RecordInput[], message) => {
+    const runDir = makeScratchDir('security-records-');
+    for (const input of [buildRunInput(), ...inputs]) appendRecord(runDir, input, NOW);
+
+    expect(() => appendRecord(runDir, buildFindingText(), NOW)).toThrow(message);
   });
 });
 

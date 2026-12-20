@@ -39,6 +39,7 @@ export const APPENDED_RECORD_TYPES = [
   'observation-ruling',
   'follow-up',
   'acceptance',
+  'finding-text',
 ] as const;
 
 export const AUTHOR_KINDS = ['person', 'agent'] as const;
@@ -52,8 +53,11 @@ const AuthorSchema = z.strictObject({
 });
 
 const SupersedesSchema = RecordIdSchema.nullable().describe(
-  'The earlier ruling, follow-up, or acceptance of the same run and subject that this record replaces before the seal, or null.',
+  'The earlier ruling, follow-up, acceptance, or finding text of the same run and subject that this record replaces before the seal, or null.',
 );
+
+/** The longest title that a finding's client-facing text takes, since the report uses it as a heading. */
+export const FINDING_TITLE_MAX_LENGTH = 120;
 
 /** What an observation states about a flaw at its run's commit, which a minted finding keeps as its evidence. */
 const ObservationEvidenceShape = {
@@ -132,6 +136,16 @@ const AcceptanceShape = {
   supersedes: SupersedesSchema,
 };
 
+/** The client-facing text of the finding that an observation reports, which the reviewer approves. */
+const FindingTextShape = {
+  observation: ObservationIdSchema,
+  title: z.string().trim().min(1).max(FINDING_TITLE_MAX_LENGTH),
+  description: z.string().trim().min(1).describe('The flaw in plain words, leading with its consequence.'),
+  attackPath: z.string().trim().min(1),
+  fix: z.string().trim().min(1),
+  supersedes: SupersedesSchema,
+};
+
 /** An advisory match of an earlier finding, which the reviewer's follow-up confirms or overrides. */
 const MatchShape = {
   kind: z.enum(MATCH_KINDS),
@@ -186,6 +200,9 @@ export const RecordInputSchema = z.discriminatedUnion('type', [
     .superRefine(checkPersonAuthor),
   z.strictObject({ type: z.literal('follow-up'), by: AuthorSchema, ...FollowUpShape }).superRefine(checkFollowUp),
   z.strictObject({ type: z.literal('acceptance'), by: AuthorSchema, ...AcceptanceShape }).superRefine(checkAcceptance),
+  z
+    .strictObject({ type: z.literal('finding-text'), by: AuthorSchema, ...FindingTextShape })
+    .superRefine(checkPersonAuthor),
 ]);
 
 /** One line of `records.jsonl`. */
@@ -222,6 +239,9 @@ export const StoredRecordSchema = z.discriminatedUnion('type', [
   z
     .strictObject({ ...StoredShape, type: z.literal('acceptance'), by: AuthorSchema, ...AcceptanceShape })
     .superRefine(checkAcceptance),
+  z
+    .strictObject({ ...StoredShape, type: z.literal('finding-text'), by: AuthorSchema, ...FindingTextShape })
+    .superRefine(checkPersonAuthor),
   z.strictObject({ ...StoredShape, type: z.literal('match'), by: AuthorSchema, ...MatchShape }).superRefine(checkMatch),
   z.strictObject({
     ...StoredShape,
@@ -327,7 +347,10 @@ function checkObservation(
   }
 }
 
-/** Refuses a ruling, a follow-up, or an acceptance that an agent wrote, because only a person rules or transcribes. */
+/**
+ * Refuses a ruling, a follow-up, an acceptance, or a finding text that an agent wrote, because only a person rules,
+ * transcribes, or approves.
+ */
 function checkPersonAuthor(record: { by: Author }, context: z.RefinementCtx): void {
   if (record.by.kind !== 'person') {
     context.addIssue({ code: 'custom', path: ['by', 'kind'], message: 'only a person rules' });
