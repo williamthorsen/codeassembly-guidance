@@ -70,7 +70,14 @@ describe('record, seal, and status', () => {
       runId: retest[0]?.['runId'],
       sealed: false,
       findings: [
-        { finding: 'M01', status: 'fixed', severity: null, earlierSeverity: { severity: 'high' }, draft: true },
+        {
+          finding: 'M01',
+          status: 'fixed',
+          severity: null,
+          earlierSeverity: { severity: 'high' },
+          draft: true,
+          text: { title: buildFindingText().title, runId: first[0]?.['runId'], record: 'r-4', draft: false },
+        },
       ],
     });
   });
