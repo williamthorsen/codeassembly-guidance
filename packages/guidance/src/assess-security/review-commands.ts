@@ -50,6 +50,9 @@ export const RECOMMENDATIONS_FILE = 'recommendations.json';
 /** The file, inside the run directory, in which the reviewer writes the dispositions. */
 export const DISPOSITIONS_FILE = 'dispositions.json';
 
+/** The client-facing text of each reported finding, which the run writes once the reviewer approves it. */
+export const FINDING_TEXTS_FILE = 'finding-texts.json';
+
 /** The file, inside the run directory, in which the run writes its stage 6 judgments. */
 export const REPORT_NOTES_FILE = 'report-notes.json';
 

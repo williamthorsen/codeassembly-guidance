@@ -351,6 +351,64 @@ describe('rule', () => {
   });
 });
 
+describe('rule with finding texts', () => {
+  it('appends each approved text after the rulings, nothing on a rerun, and supersedes a text that changed', () => {
+    const runDir = queueReviewedRun(DISPOSITIONS);
+    writeFindingTexts(runDir, [buildTextEntry('M01'), buildTextEntry('M03', { reviewer: 'Bo' })]);
+
+    const first = rule(runDir);
+    const rerun = rule(runDir);
+    writeFindingTexts(runDir, [
+      buildTextEntry('M01', { title: 'Session cookies travel in clear text' }),
+      buildTextEntry('M03', { reviewer: 'Bo' }),
+    ]);
+    const changed = rule(runDir);
+
+    expect(first).toEqual({ ok: true, appended: ['r-5', 'r-6', 'r-7', 'r-8', 'r-9'], unchanged: 0 });
+    expect(rerun).toEqual({ ok: true, appended: [], unchanged: 5 });
+    expect(changed).toEqual({ ok: true, appended: ['r-10'], unchanged: 4 });
+    expect(listTexts(runDir)).toEqual([
+      ['O01', 'Ada', 'M01 in plain words', null],
+      ['O03', 'Bo', 'M03 in plain words', null],
+      ['O01', 'Ada', 'Session cookies travel in clear text', 'r-8'],
+    ]);
+  });
+
+  it('journals each appended text with its observation', () => {
+    const runDir = queueReviewedRun(DISPOSITIONS);
+    writeFindingTexts(runDir, [buildTextEntry('M01')]);
+
+    rule(runDir);
+
+    expect(readJournal(runDir).at(-1)).toEqual(
+      expect.objectContaining({
+        type: 'record-appended',
+        subjects: ['r-8', 'O01'],
+        data: expect.objectContaining({ recordType: 'finding-text', authorKind: 'person' }),
+      }),
+    );
+  });
+
+  it('refuses a text for a rejected finding, and one for a row that the queue lacks, and appends nothing', () => {
+    const rejected = queueReviewedRun(DISPOSITIONS);
+    writeFindingTexts(rejected, [buildTextEntry('M02')]);
+    const unknown = queueReviewedRun(DISPOSITIONS);
+    writeFindingTexts(unknown, [buildTextEntry('M09')]);
+
+    expect(rule(rejected)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining('O02 is rejected'),
+    });
+    expect(listRulings(rejected)).toEqual([]);
+    expect(rule(unknown)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining('no finding row M09'),
+    });
+  });
+});
+
 describe('rule in a retest', () => {
   /** A confirmation of each finding row of `buildQueuedRetest`'s retest. */
   const CONFIRMED_ITEMS = ['M06', 'M07', 'M08'].map((row) => ({ row, disposition: 'confirmed', reason: 'Holds.' }));
@@ -485,6 +543,18 @@ describe('rule in a retest', () => {
 
 // region | Helpers
 
+/** Builds an entry of `finding-texts.json` for the row, whose title names the row. */
+function buildTextEntry(row: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    row,
+    title: `${row} in plain words`,
+    description: 'An attacker on the network can take over a signed-in session.',
+    attackPath: 'Read the cookie from an unencrypted request, then replay it.',
+    fix: 'Mark the session cookie Secure.',
+    ...overrides,
+  };
+}
+
 /** Lists the run's follow-ups in force as finding, outcome, observation, duplicate, and reviewer. */
 function listFollowUps(runDir: string): Array<[string, string, string | null, string | null, string]> {
   const records = readRunRecords(runDir);
@@ -503,6 +573,13 @@ function listRulings(runDir: string): Array<Record<string, unknown>> {
     const { id: _id, at: _at, type: _type, ...ruling } = stored;
     return [ruling];
   });
+}
+
+/** Lists each finding text of the run as its observation, reviewer, title, and the record that it supersedes. */
+function listTexts(runDir: string): Array<[string, string, string, string | null]> {
+  return readRunRecords(runDir).flatMap((stored) =>
+    stored.type === 'finding-text' ? [[stored.observation, stored.by.name, stored.title, stored.supersedes]] : [],
+  );
 }
 
 /** Builds a reviewed run, queues it, and writes `dispositions.json` with the entries. */
@@ -532,6 +609,11 @@ function rule(runDir: string): CommandResult {
 /** Writes `dispositions.json` with the entries, by the reviewer Ada unless an entry names another. */
 function writeDispositions(runDir: string, items: ReadonlyArray<Record<string, unknown>>): void {
   writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', items }));
+}
+
+/** Writes `finding-texts.json` with the entries, by the reviewer Ada unless an entry names another. */
+function writeFindingTexts(runDir: string, texts: ReadonlyArray<Record<string, unknown>>): void {
+  writeFileSync(path.join(runDir, 'finding-texts.json'), JSON.stringify({ reviewer: 'Ada', texts }));
 }
 
 // endregion | Helpers

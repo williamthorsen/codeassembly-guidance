@@ -1,15 +1,16 @@
 /**
  * Derives the observation rulings that the reviewer's dispositions of a run's finding rows state, the follow-ups that
- * the reviewer's outcomes of its follow-up rows state, and the acceptances that the reviewer transcribes from the
- * client.
+ * the reviewer's outcomes of its follow-up rows state, the acceptances that the reviewer transcribes from the client,
+ * and the finding texts that the reviewer approves.
  */
 import { CommandError } from './command-error.ts';
-import type { AcceptanceEntry, Dispositions, FollowUpEntry } from './input-schemas.ts';
+import type { AcceptanceEntry, Dispositions, FindingTexts, FollowUpEntry } from './input-schemas.ts';
 import type { RunIndex } from './records-file.ts';
 import { type RecordInput, RecordInputSchema, type StoredRecordOf } from './records-schemas.ts';
 import type { FollowUpRow, QueueFile, ResolvedDisposition } from './schemas.ts';
 
 type AcceptanceInput = Extract<RecordInput, { type: 'acceptance' }>;
+type FindingTextInput = Extract<RecordInput, { type: 'finding-text' }>;
 type FollowUpInput = Extract<RecordInput, { type: 'follow-up' }>;
 type RulingInput = Extract<RecordInput, { type: 'observation-ruling' }>;
 
@@ -72,6 +73,43 @@ export function planFollowUps(
     followUps.push({ ...followUp, supersedes: inForce?.id ?? null });
   }
   return { followUps, unchanged };
+}
+
+/**
+ * Builds the finding text that each entry of `finding-texts.json` states for its row's observation, `O{nn}` for
+ * `M{nn}`, by the entry's or the file's reviewer, and returns those that differ from the text in force, each
+ * superseding it, with the count already in force as stated. An entry for a row that is not a finding row of the queue
+ * is `invalid-input`.
+ */
+export function planTexts(
+  file: FindingTexts,
+  queue: QueueFile,
+  index: RunIndex,
+): { texts: FindingTextInput[]; unchanged: number } {
+  const findingRows = new Set(queue.rows.filter(({ type }) => type === 'finding').map(({ id }) => id));
+  const texts: FindingTextInput[] = [];
+  let unchanged = 0;
+  for (const entry of file.texts) {
+    if (!findingRows.has(entry.row)) refuse(`finding-texts.json: the queue has no finding row ${entry.row}`);
+    const { title, description, attackPath, fix } = entry;
+    const text: FindingTextInput = {
+      type: 'finding-text',
+      by: { kind: 'person', name: entry.reviewer ?? file.reviewer },
+      observation: `O${entry.row.slice(1)}`,
+      title,
+      description,
+      attackPath,
+      fix,
+      supersedes: null,
+    };
+    const inForce = index.texts.get(text.observation);
+    if (inForce !== undefined && isSameText(text, inForce)) {
+      unchanged += 1;
+      continue;
+    }
+    texts.push({ ...text, supersedes: inForce?.id ?? null });
+  }
+  return { texts, unchanged };
 }
 
 /**
@@ -172,6 +210,17 @@ function isSameFollowUp(followUp: FollowUpInput, inForce: StoredRecordOf<'follow
     followUp.duplicateOf === inForce.duplicateOf &&
     followUp.reason === inForce.reason &&
     followUp.by.name === inForce.by.name
+  );
+}
+
+/** Returns whether a derived finding text states what the text in force states, by the same reviewer. */
+function isSameText(text: FindingTextInput, inForce: StoredRecordOf<'finding-text'>): boolean {
+  return (
+    text.title === inForce.title &&
+    text.description === inForce.description &&
+    text.attackPath === inForce.attackPath &&
+    text.fix === inForce.fix &&
+    text.by.name === inForce.by.name
   );
 }
 

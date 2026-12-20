@@ -10,6 +10,7 @@ import {
   findChallengeSeverityIssue,
   findConsolidationIssue,
   findEntrySeverityIssue,
+  FINDING_TITLE_MAX_LENGTH,
   FindingReferenceSchema,
   FOLLOW_UP_OUTCOMES,
   LocationsSchema,
@@ -55,9 +56,6 @@ const AuthorSchema = z.strictObject({
 const SupersedesSchema = RecordIdSchema.nullable().describe(
   'The earlier ruling, follow-up, acceptance, or finding text of the same run and subject that this record replaces before the seal, or null.',
 );
-
-/** The longest title that a finding's client-facing text takes, since the report uses it as a heading. */
-export const FINDING_TITLE_MAX_LENGTH = 120;
 
 /** What an observation states about a flaw at its run's commit, which a minted finding keeps as its evidence. */
 const ObservationEvidenceShape = {

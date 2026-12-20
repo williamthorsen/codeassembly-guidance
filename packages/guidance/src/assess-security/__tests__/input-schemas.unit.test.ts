@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import {
   DispositionsSchema,
+  FindingTextsSchema,
   LensReportSchema,
   RecommendationsSchema,
   RefutationSchema,
@@ -213,6 +214,27 @@ describe('RecommendationsSchema and DispositionsSchema', () => {
 
   it('requires a reviewer on the dispositions', () => {
     expect(DispositionsSchema.safeParse({ items: [entry('M01')] }).success).toBe(false);
+  });
+});
+
+describe('FindingTextsSchema', () => {
+  const text = { row: 'M01', title: 'Anyone can read every record', description: 'D.', attackPath: 'A.', fix: 'F.' };
+
+  it('accepts a text per finding row, with an optional reviewer', () => {
+    expect(
+      FindingTextsSchema.safeParse({ reviewer: 'Ada', texts: [text, { ...text, row: 'M02', reviewer: 'Bo' }] }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ['a row that is not a finding row', [{ ...text, row: 'U01' }], 'a finding text names a finding row'],
+    ['a row named twice', [text, text], 'duplicate row M01'],
+    ['a title longer than 120 characters', [{ ...text, title: 'x'.repeat(121) }], '120'],
+  ])('refuses %s', (_label, texts, message) => {
+    const parsed = FindingTextsSchema.safeParse({ reviewer: 'Ada', texts });
+
+    expect(parsed.success).toBe(false);
+    expect(JSON.stringify(parsed.error?.issues)).toContain(message);
   });
 });
 
