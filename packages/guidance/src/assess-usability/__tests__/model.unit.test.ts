@@ -157,8 +157,8 @@ describe(viewAt, () => {
 
   it('does not change the view at an earlier stage when a later record is appended', () => {
     const report = readFixtureReport();
-    const triagedBefore = viewAt(report, 'triaged');
-    const developedBefore = viewAt(report, 'developed');
+    const triagedBefore = structuredClone(viewAt(report, 'triaged'));
+    const developedBefore = structuredClone(viewAt(report, 'developed'));
 
     report.records.push({ stage: 'developed', type: 'solution', subject: 'G2', text: 'Merged.', pullRequest: '#450' });
 

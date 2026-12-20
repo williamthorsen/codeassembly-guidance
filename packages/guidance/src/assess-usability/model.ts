@@ -106,13 +106,12 @@ export function isStageReached(report: Pick<Report, 'records'>, stage: StageId):
 }
 
 /**
- * Builds the report as it stood at one stage, reading only the records at or before that stage: findings ranked by
- * effect, then reach, then id, and each grouping's and idea's status derived from its records.
+ * Builds the report as it stood at one stage, reading and keeping only the records at or before that stage: findings
+ * ranked by effect, then reach, then id, and each grouping's and idea's status derived from its records.
  */
 export function viewAt(report: Report, stage: StageId = latestStage(report)): ReportView {
-  const records = report.records
-    .filter((record) => stageIndex(record.stage) <= stageIndex(stage))
-    .toSorted((first, second) => stageIndex(first.stage) - stageIndex(second.stage));
+  const reached = report.records.filter((record) => stageIndex(record.stage) <= stageIndex(stage));
+  const records = reached.toSorted((first, second) => stageIndex(first.stage) - stageIndex(second.stage));
   const effectRank = new Map(report.vocabulary.effects.map((effect, index) => [effect.id, index]));
   const lensIds = report.lenses.map((lens) => lens.id);
 
@@ -149,6 +148,7 @@ export function viewAt(report: Report, stage: StageId = latestStage(report)): Re
     groupings,
     ideas,
     useCases,
+    records: reached,
     title: `${report.subject.product}: Usability report`,
     stage,
     counts: countAll(report, findings, useCases),
