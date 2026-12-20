@@ -92,9 +92,31 @@ describe(runAssessUsability, () => {
       expect(readFileSync(out, 'utf8')).not.toContain('Copy report as JSON');
     });
 
+    it('writes the drawer script with --form drawer, the same twice', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const first = path.join(dir, 'drawer.js');
+      const second = path.join(dir, 'again.js');
+
+      const output = await runAssessUsability(['render', FIXTURE, '--out', first, '--form', 'drawer']);
+      await runAssessUsability(['render', FIXTURE, '--out', second, '--form', 'drawer']);
+
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: true, form: 'drawer', stage: 'developed' });
+      expect(readFileSync(first, 'utf8')).toContain("customElements.define('usability-drawer'");
+      expect(readFileSync(first, 'utf8')).toBe(readFileSync(second, 'utf8'));
+    });
+
+    it('names every form when the form is unknown', async () => {
+      const output = await runAssessUsability(['render', FIXTURE, '--out', 'unused.html', '--form', 'pdf']);
+
+      expect(JSON.parse(output.stdout)).toMatchObject({
+        error: 'unknown-form',
+        message: '--form "pdf" is not one of detailed, client, drawer',
+      });
+    });
+
     it.each([
       ['an invalid file', { method: '' }, [], 'invalid-report'],
-      ['an unknown form', {}, ['--form', 'drawer'], 'unknown-form'],
+      ['an unknown form', {}, ['--form', 'pdf'], 'unknown-form'],
       [
         'an unknown form before an unreached stage',
         { records: [] },
@@ -137,8 +159,9 @@ describe(runAssessUsability, () => {
       expect(output.stdout).toContain('The report file is one JSON object');
       for (const word of [
         'validate <report.json>',
-        'render <report.json> --out <page.html> [--stage <stage>] [--form <form>]',
+        'render <report.json> --out <file> [--stage <stage>] [--form <form>]',
         'Forms: detailed (the default)',
+        'drawer, one\nscript',
         'optional client section',
       ]) {
         expect(output.stdout).toContain(word);
