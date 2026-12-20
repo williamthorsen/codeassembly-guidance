@@ -1,6 +1,6 @@
 # Usability report helper
 
-`src/assess-usability/` contains the helper that validates a usability report file and renders it as the detailed report page or as the client report, bundled to `content/skills/assess-usability/assess-usability.mjs`. Each page is one self-contained HTML file: It does not make any external request, it reads without JavaScript, and its script only filters, regroups, and toggles the rows that the helper rendered.
+`src/assess-usability/` contains the helper that validates a usability report file and renders it as the detailed report page, as the client report, or as the prototype drawer, bundled to `content/skills/assess-usability/assess-usability.mjs`. Each page is one self-contained HTML file: It does not make any external request, it reads without JavaScript, and its script only filters, regroups, and toggles the rows that the helper rendered. The drawer is one self-contained script, described under [prototype drawer](#prototype-drawer).
 
 ## Commands
 
@@ -8,11 +8,11 @@ Every command prints one JSON result to stdout. A result has `ok: true` and the 
 
 ```bash
 assess-usability.mjs validate <report.json>
-assess-usability.mjs render <report.json> --out <page.html> [--stage <stage>] [--form <detailed|client>]
+assess-usability.mjs render <report.json> --out <file> [--stage <stage>] [--form <detailed|client|drawer>]
 ```
 
 - **`validate`** checks the report file and returns `stage`, the report's latest stage, and `counts`, the counts of the report's view at that stage: `findings`, `ideas`, `useCases`, and `byEffect`, `byStatus`, and `byOutcome`, each of which lists every id with its count, zero included.
-- **`render`** validates the report file, then writes the page of `--form` at `--stage`, creating the output's directory. `--form` is `detailed`, the default, for the [detailed page](#detailed-page), or `client` for the [client report](#client-report); `--stage` defaults to the latest stage. The result contains `out`, the absolute path of the page, `form`, `stage`, and `bytes`. Two runs on one file write identical pages.
+- **`render`** validates the report file, then writes the output of `--form` at `--stage`, creating the output's directory. `--form` is `detailed`, the default, for the [detailed page](#detailed-page), `client` for the [client report](#client-report), or `drawer` for the [prototype drawer](#prototype-drawer); `--stage` defaults to the latest stage. The result contains `out`, the absolute path of the output, `form`, `stage`, and `bytes`. Two runs on one file write identical output.
 
 | Error               | Meaning                                                                        |
 | ------------------- | ------------------------------------------------------------------------------ |
@@ -20,7 +20,7 @@ assess-usability.mjs render <report.json> --out <page.html> [--stage <stage>] [-
 | `unreadable-file`   | The report file is missing or cannot be read.                                  |
 | `invalid-json`      | The report file is not JSON.                                                   |
 | `invalid-report`    | The report file does not match the schema; `errors` lists every failing field. |
-| `unknown-form`      | `--form` is not `detailed` or `client`.                                        |
+| `unknown-form`      | `--form` is not `detailed`, `client`, or `drawer`.                             |
 | `unknown-stage`     | `--stage` is not one of the four stages.                                       |
 | `stage-not-reached` | The report's records do not reach `--stage`.                                   |
 
@@ -70,3 +70,13 @@ The client report is the report for a client, who reads it as a PDF: The browser
 The page embeds its client view as JSON in `<script type="application/json" id="report-data">`. `src/assess-usability/client-view.ts` defines its shape, and it names each field that it keeps, so that a field added to the report does not reach a client: It does not contain the lenses, the use cases, the sources, the evidence, the repository, the commit, the tickets, the pull requests, the files, the ideas, the unknowns, the method, or the records. A change's `solution` is the text of its latest solution, and its `demo` is the `demo` of the latest of its solutions that has one.
 
 The print form takes the light theme in either screen theme, hides the effect filter and every other screen-only control, shows every finding, and keeps each card, finding, table row, and stat on one page.
+
+## Prototype drawer
+
+The drawer shows a client, on a prototype page, which findings each change on the page addresses. `render --form drawer` writes one script that a prototype page references with `<script src>` or inlines in a `<script>` element. The script defines the `usability-drawer` element once and mounts one drawer into the page, unless the page already contains one. It embeds the same client view as the [client report](#client-report), so that it does not contain any field that the client report omits.
+
+The drawer is a side panel that a tab at the window's edge opens, and that its close button and Escape close. On a window at least 900px wide it opens on load and pushes the page aside; on a narrower one it starts closed and covers the page when opened. It lists the changes, each with the findings that it addresses, or the findings, each with a link to its change, and filters either list by effect. Before triage it omits every status.
+
+A prototype page shows a change on the element whose `data-ur-demo` attribute is the change's `demo`. The drawer places a marker labelled "Change N" on each such element, which opens the change's card, and a locate button on the card, which highlights the element and scrolls it into view. A marked change's card shows the locate button in place of its status. On a narrow window, where the drawer covers the page, locating also closes the drawer and moves focus to the element's marker. A change whose `demo` does not match an element of the page does not get either.
+
+The drawer's styles live in its shadow root, and each marker has a shadow root of its own, so that the page's styles and the drawer's do not reach each other. The drawer and each marker reset their own elements with an inline `all: initial`, which outranks every rule of the page without `!important` that matches them. The drawer changes the page only through inline styles, the highlight, the page's offset, and `position: relative` on an unpositioned marked element, each restored to its previous value when removed. Its theme follows `prefers-color-scheme`.

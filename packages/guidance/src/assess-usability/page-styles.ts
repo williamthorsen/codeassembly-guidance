@@ -2,18 +2,12 @@ import { renderTokenDeclarations } from './tokens.ts';
 
 const EFFECT_HUES = ['blocks', 'slows', 'confuses', 'polish'] as const;
 
-/** The tokens of both themes. The theme follows `prefers-color-scheme` unless the root element sets `data-theme`. */
-const TOKEN_STYLES: string = [
-  `:root { ${renderTokenDeclarations('light')} --ur-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --ur-mono: ui-monospace, Menlo, Consolas, monospace; }`,
-  `@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { color-scheme: dark; ${renderTokenDeclarations('dark')} } }`,
-  `:root[data-theme='dark'] { color-scheme: dark; ${renderTokenDeclarations('dark')} }`,
-].join('\n');
-
-/** The rules that both pages share: base, tags, definitions, controls, and page layout. */
-const SHARED_STYLES = `
-/* -- Base -- */
-body { margin: 0; background: var(--ur-page); }
-.ur-root { color: var(--ur-text); font: 15px/1.55 var(--ur-body); }
+/**
+ * The rules of the report's components, which both pages and the prototype drawer share: base text, tags,
+ * definitions, and controls. They are scoped under `.ur-root` or to their own classes, so that they work inside a
+ * shadow root.
+ */
+export const COMPONENT_STYLES = `.ur-root { color: var(--ur-text); font: 15px/1.55 var(--ur-body); }
 .ur-root *, .ur-root *::before { box-sizing: border-box; }
 .ur-root h1, .ur-root h2, .ur-root h3 { font-weight: 600; margin: 0; text-wrap: balance; }
 .ur-root h1 { font-size: 26px; line-height: 1.2; }
@@ -106,7 +100,15 @@ ${EFFECT_HUES.map(
 .ur-root summary:hover { color: var(--ur-accent); }
 .ur-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .ur-paths { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+`;
 
+const TOKEN_STYLES: string = renderThemeTokens(':root');
+
+/** The rules that both pages share: base, the components, and page layout. */
+const SHARED_STYLES = `
+/* -- Base -- */
+body { margin: 0; background: var(--ur-page); }
+${COMPONENT_STYLES}
 /* -- Page layout -- */
 main { padding: 24px clamp(16px, 2.5vw, 40px) 64px; display: flex; flex-direction: column; gap: 36px; }
 section, header { display: flex; flex-direction: column; gap: 12px; }
@@ -229,3 +231,24 @@ export const DETAILED_PAGE_STYLES: string = [
 
 /** The client report page's stylesheet, with the print form that produces its PDF. */
 export const CLIENT_PAGE_STYLES: string = [TOKEN_STYLES, `${SHARED_STYLES}${TABLE_STYLES}${CLIENT_STYLES}`].join('\n');
+
+/**
+ * Renders the tokens of both themes on a root: the document's `:root`, or a shadow root's `:host`. The theme follows
+ * `prefers-color-scheme` unless the root element sets `data-theme`.
+ */
+export function renderThemeTokens(root: ':root' | ':host'): string {
+  return [
+    `${root} { ${renderTokenDeclarations('light')} --ur-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --ur-mono: ui-monospace, Menlo, Consolas, monospace; }`,
+    `@media (prefers-color-scheme: dark) { ${selectRoot(root, ":not([data-theme='light'])")} { color-scheme: dark; ${renderTokenDeclarations('dark')} } }`,
+    `${selectRoot(root, "[data-theme='dark']")} { color-scheme: dark; ${renderTokenDeclarations('dark')} }`,
+  ].join('\n');
+}
+
+// region | Helpers
+
+/** Returns the selector of a root that meets a condition on its attributes. */
+function selectRoot(root: ':root' | ':host', condition: string): string {
+  return root === ':root' ? `:root${condition}` : `:host(${condition})`;
+}
+
+// endregion | Helpers

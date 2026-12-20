@@ -9,14 +9,18 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { scanFlags, valueFlagMap } from '../lib/parse-flags.ts';
 import { clientViewOf } from './client-view.ts';
-import { isStageReached, latestStage, type ReportCounts, viewAt } from './model.ts';
+import { renderDrawerScript } from './drawer-script.ts';
+import { isStageReached, latestStage, type ReportCounts, type ReportView, viewAt } from './model.ts';
 import { renderClientPage } from './render-client-page.ts';
 import { renderReportPage } from './render-page.ts';
 import { type Report, STAGE_IDS, type StageId } from './schema.ts';
 import { validateReport, type ValidationError } from './validate.ts';
 
-/** The forms in which `render` writes a report: the detailed page for the developer, and the client report. */
-const FORMS = ['detailed', 'client'] as const;
+/**
+ * The forms in which `render` writes a report: the detailed page for the developer, the client report, and the drawer
+ * script that a prototype page loads.
+ */
+const FORMS = ['detailed', 'client', 'drawer'] as const;
 
 type Form = (typeof FORMS)[number];
 
@@ -46,20 +50,24 @@ export interface CliOutput {
 
 const USAGE = `Usage: assess-usability <command> [options]
 
-Validates a usability report file and renders it as the detailed report page or as the client report.
+Validates a usability report file and renders it as the detailed report page, as the client report, or as
+the drawer that a prototype page loads.
 
 Commands:
   validate <report.json>
       Checks the report file and prints { ok, stage, counts }: the latest stage and the counts of the
       report's view at that stage.
-  render <report.json> --out <page.html> [--stage <stage>] [--form <form>]
-      Validates the report file, then writes the page of the form at the stage, which defaults to the
+  render <report.json> --out <file> [--stage <stage>] [--form <form>]
+      Validates the report file, then writes the output of the form at the stage, which defaults to the
       latest stage, and prints { ok, out, form, stage, bytes }. Writes nothing when the file is invalid,
       the form is unknown, or the records do not reach the stage.
 
 Forms: detailed (the default), the page for the developer, with every section of the report; client,
 the report for a client, which shows the findings and the changes that address them, omits the
-lenses, sources, evidence, tickets, pull requests, files, and ideas, and prints as the PDF.
+lenses, sources, evidence, tickets, pull requests, files, and ideas, and prints as the PDF; drawer, one
+script that a prototype page references with <script src> or inlines, which defines and mounts the
+usability-drawer element: It lists the client report's changes and findings, and marks each change on
+the element of the page whose data-ur-demo attribute names the change's demo.
 
 Stages, in order: ${STAGE_IDS.join(', ')}.
 
@@ -126,6 +134,18 @@ function isStageId(value: string): value is StageId {
   return STAGE_IDS.some((stage) => stage === value);
 }
 
+/** Renders the report's view in a form: a page, or the drawer's script. */
+function renderForm(form: Form, view: ReportView): string {
+  switch (form) {
+    case 'client':
+      return renderClientPage(clientViewOf(view));
+    case 'detailed':
+      return renderReportPage(view);
+    case 'drawer':
+      return renderDrawerScript(clientViewOf(view));
+  }
+}
+
 /** Reads and validates a report file, returning the report or the failure. */
 async function readReport(filePath: string): Promise<Report | AssessUsabilityResult> {
   let text: string;
@@ -170,7 +190,7 @@ async function render(
     return fail('stage-not-reached', `the records reach ${latestStage(report)}, not ${target}`);
   }
   const view = viewAt(report, target);
-  const page = form === 'client' ? renderClientPage(clientViewOf(view)) : renderReportPage(view);
+  const page = renderForm(form, view);
   const outPath = path.resolve(out);
   await mkdir(path.dirname(outPath), { recursive: true });
   await writeFile(outPath, page, 'utf8');
@@ -211,7 +231,7 @@ async function runCommand(argv: readonly string[]): Promise<AssessUsabilityResul
   }
   const out = values['out'];
   if (out === undefined) {
-    return fail('invalid-args', 'render requires --out <page.html>; see --help');
+    return fail('invalid-args', 'render requires --out <file>; see --help');
   }
   return render(filePath, out, values['stage'], values['form']);
 }

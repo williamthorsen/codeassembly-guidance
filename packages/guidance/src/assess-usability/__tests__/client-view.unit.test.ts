@@ -4,22 +4,8 @@ import { clientViewOf } from '../client-view.ts';
 import { viewAt } from '../model.ts';
 import type { Report } from '../schema.ts';
 import { buildReport } from '../test-utils/build-report.ts';
+import { collectKeys, FORBIDDEN_KEYS, internalValuesOf } from '../test-utils/client-view-leaks.ts';
 import { readFixtureReport } from '../test-utils/fixture-report.ts';
-
-const FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
-  'commit',
-  'disposition',
-  'evidence',
-  'evidenceRoot',
-  'files',
-  'ideas',
-  'lenses',
-  'pullRequest',
-  'records',
-  'repository',
-  'sources',
-  'ticket',
-]);
 
 describe(clientViewOf, () => {
   it('does not contain any key that the client view omits', () => {
@@ -122,29 +108,3 @@ describe(clientViewOf, () => {
     expect(client.findings[0]?.change).toBeNull();
   });
 });
-
-// region | Helpers
-
-/** Returns every object key at any depth of a value. */
-function collectKeys(value: unknown): string[] {
-  if (Array.isArray(value)) return value.flatMap(collectKeys);
-  if (typeof value !== 'object' || value === null) return [];
-  return Object.entries(value).flatMap(([key, child]) => [key, ...collectKeys(child)]);
-}
-
-/** Returns the report's values that only the developer reads: source ids, evidence paths, tickets, PRs, and files. */
-function internalValuesOf(report: Report): string[] {
-  const values = [
-    ...report.findings.flatMap((finding) => [...finding.sources, ...finding.evidence]),
-    report.subject.ticket,
-    report.subject.evidenceRoot,
-    report.subject.repository,
-    report.subject.commit,
-    ...report.records.flatMap((record) =>
-      record.type === 'disposition' ? (record.ticket ?? '') : [record.pullRequest ?? '', ...(record.files ?? [])],
-    ),
-  ];
-  return [...new Set(values.filter((value) => value !== ''))];
-}
-
-// endregion | Helpers
