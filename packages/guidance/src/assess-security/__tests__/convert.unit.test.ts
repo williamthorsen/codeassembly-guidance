@@ -2,17 +2,25 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { type CommandResult, runCli } from '../cli.ts';
 import { readRunRecords, RECORDS_FILE } from '../records-file.ts';
 import { RUN_RECORD_FILE } from '../run-record.ts';
-import { MergedFileSchema } from '../schemas.ts';
+import { MergedFileSchema, QueueFileSchema } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
+import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
 import { buildReportedRun } from '../test-utils/build-reported-run.ts';
+import { buildRun } from '../test-utils/build-run.ts';
 import { BRIEF_FILE } from '../test-utils/library-content.ts';
 
 const NOW = new Date('2026-12-20T12:00:00.000Z');
+
+/** The parts of `match-input.json` that the retest reads. */
+const MatchInputSchema = z.looseObject({
+  findings: z.array(z.looseObject({ finding: z.string(), evidence: z.looseObject({ locations: z.unknown() }) })),
+});
 
 describe('convert', () => {
   it("mints the report section's findings, with every observation, ruling, and advisory record", () => {
@@ -218,6 +226,87 @@ describe('convert', () => {
   });
 });
 
+describe('a retest of a converted run', () => {
+  it('follows up every location that the client holds, and seals without reading a run record of the converted run', () => {
+    const root = makeScratchDir('security-converted-');
+    const locations = [
+      { file: 'app/auth/session.ts', startLine: 4, endLine: 6 },
+      { file: 'app/auth/cookie.ts', startLine: 2, endLine: null },
+    ];
+    const texts = writeJson(root, 'finding-texts.json', {
+      reviewer: 'Ada',
+      texts: [{ ...buildTextEntry('M01'), locations }],
+    });
+    const predecessor = path.join(root, 'earlier-run');
+    expect(convert(buildFinishedRun(), predecessor, '--finding-texts', texts)).toMatchObject({ ok: true });
+
+    const files = { 'app/auth/session.ts': 'export {};\n' };
+    const runDir = buildRun({
+      files,
+      predecessor,
+      reports: {
+        top10: buildLensReport({
+          filesRead: Object.keys(files),
+          findings: [buildFinding({ id: 'F01', file: 'app/auth/session.ts', startLine: 4, endLine: null })],
+        }),
+      },
+    });
+    expect(run('merge', runDir, '--brief', BRIEF_FILE)).toMatchObject({ ok: true });
+
+    expect(run('match-input', runDir)).toMatchObject({ ok: true });
+    const input = MatchInputSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'match-input.json'), 'utf8')));
+    expect(input.findings.map(({ finding }) => finding)).toEqual(['M01', 'M03']);
+    expect(input.findings[0]?.evidence.locations).toEqual(locations);
+    const match = writeJson(runDir, 'match.json', {
+      links: [{ item: 'M04', finding: 'M01', reason: 'The cookie still lacks Secure.' }],
+      carried: [],
+      outside: [{ finding: 'M03', reason: 'app/server.ts is outside the scope.' }],
+    });
+    expect(run('match', runDir, '--file', match, '--brief', BRIEF_FILE)).toMatchObject({ ok: true });
+
+    writeJson(runDir, 'refutation.json', {
+      items: [
+        {
+          item: 'M04',
+          verdict: 'upheld',
+          argument: 'The flag is missing.',
+          fromMemory: false,
+          likelihood: 2,
+          impact: 2,
+          condition: null,
+        },
+      ],
+    });
+    expect(run('queue', runDir)).toMatchObject({ ok: true });
+    const queue = QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
+    const followUps = queue.rows.flatMap((row) => (row.type === 'follow-up' ? [row] : []));
+    expect(followUps.map(({ id }) => id)).toEqual(['M01', 'M03']);
+    expect(followUps[0]?.evidence.locations).toEqual(locations.map((position) => ({ ...position, sources: [] })));
+
+    writeJson(runDir, 'dispositions.json', {
+      reviewer: 'Ada',
+      items: [{ row: 'M04', disposition: 'confirmed', reason: 'The flag is missing.' }],
+      followUps: [
+        { finding: 'M01', outcome: 'open', reason: 'The cookie still lacks Secure.' },
+        { finding: 'M03', outcome: 'not-retested', reason: 'app/server.ts is outside the scope.' },
+      ],
+    });
+    writeJson(runDir, 'finding-texts.json', { reviewer: 'Ada', texts: [buildTextEntry('M04')] });
+    expect(run('rule', runDir)).toMatchObject({ ok: true });
+    expect(run('seal', runDir)).toMatchObject({ ok: true, minted: [] });
+
+    expect(existsSync(path.join(predecessor, RUN_RECORD_FILE))).toBe(false);
+    expect(status(runDir)).toMatchObject({
+      ok: true,
+      sealed: true,
+      findings: [
+        { finding: 'M01', status: 'open', earlierSeverity: { severity: 'medium' } },
+        { finding: 'M03', status: 'not-retested', severity: { severity: 'medium' } },
+      ],
+    });
+  });
+});
+
 // region | Helpers
 
 /** The parts of a run record that the tests edit. */
@@ -263,6 +352,17 @@ function buildFinishedRun(edit: (record: RawRunRecord) => unknown = () => undefi
   return runDir;
 }
 
+/** Builds an entry of `finding-texts.json` for the row. */
+function buildTextEntry(row: string): Record<string, string> {
+  return {
+    row,
+    title: `${row} for the client`,
+    description: `${row}: an attacker on the network can take over a signed-in session.`,
+    attackPath: `${row}: read the cookie from an unencrypted request, then replay it.`,
+    fix: `${row}: mark the session cookie Secure.`,
+  };
+}
+
 /** Runs `convert` on the run into `out`, with `extra` flags. */
 function convert(runDir: string, out: string, ...extra: string[]): CommandResult {
   const context = { ...buildContext('/nowhere'), now: () => NOW };
@@ -287,6 +387,11 @@ function snapshotFiles(directory: string): Record<string, string> {
         return [path.relative(directory, file), readFileSync(file, 'utf8')];
       }),
   );
+}
+
+/** Runs a command on the run, with `extra` flags. */
+function run(command: string, runDir: string, ...extra: string[]): CommandResult {
+  return runCli([command, '--run-dir', runDir, ...extra], { ...buildContext('/nowhere'), now: () => NOW });
 }
 
 /** Runs `status` on the run. */
