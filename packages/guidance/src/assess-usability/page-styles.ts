@@ -2,15 +2,15 @@ import { renderTokenDeclarations } from './tokens.ts';
 
 const EFFECT_HUES = ['blocks', 'slows', 'confuses', 'polish'] as const;
 
-/**
- * The report page's stylesheet. The theme follows `prefers-color-scheme` unless the root element sets `data-theme`.
- * The page fills the width of a wide screen, and only running text has a line-length cap, set through columns.
- */
-export const PAGE_STYLES: string = [
+/** The tokens of both themes. The theme follows `prefers-color-scheme` unless the root element sets `data-theme`. */
+const TOKEN_STYLES: string = [
   `:root { ${renderTokenDeclarations('light')} --ur-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --ur-mono: ui-monospace, Menlo, Consolas, monospace; }`,
   `@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { color-scheme: dark; ${renderTokenDeclarations('dark')} } }`,
   `:root[data-theme='dark'] { color-scheme: dark; ${renderTokenDeclarations('dark')} }`,
-  `
+].join('\n');
+
+/** The rules that both pages share: base, tags, definitions, controls, and page layout. */
+const SHARED_STYLES = `
 /* -- Base -- */
 body { margin: 0; background: var(--ur-page); }
 .ur-root { color: var(--ur-text); font: 15px/1.55 var(--ur-body); }
@@ -131,8 +131,11 @@ section, header { display: flex; flex-direction: column; gap: 12px; }
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); gap: 36px 24px;
   align-items: start;
 }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
 
-/* -- Findings -- */
+`;
+
+const DETAILED_FINDINGS_STYLES = `/* -- Findings -- */
 .findings-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .findings-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .legend {
@@ -144,10 +147,11 @@ section, header { display: flex; flex-direction: column; gap: 12px; }
   .findings-layout[data-legend] { grid-template-columns: minmax(0, 1fr) 21rem; }
   .legend { position: sticky; top: 16px; order: 2; }
 }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
 .toolbar .end { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 
-/* -- Tables -- */
+`;
+
+const TABLE_STYLES = `/* -- Tables -- */
 .wrap { overflow-x: auto; background: var(--ur-surface); border: 1px solid var(--ur-line); border-radius: 8px; }
 table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
 th, td { text-align: start; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--ur-line); }
@@ -171,5 +175,57 @@ td.finding .ur-blocks > div:last-child { grid-column: auto / -1; }
 .history li { display: flex; flex-direction: column; gap: 4px; }
 .history .stage { color: var(--ur-muted); font-size: 12.5px; }
 .cell-stack { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-`,
+`;
+
+const CLIENT_STYLES = `
+/* -- Client report -- */
+/* The summary's text and its counts share the width: The counts take what the text leaves. */
+.summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 28px; align-items: center; }
+@media (min-width: 1100px) { .summary { grid-template-columns: minmax(0, 62ch) minmax(0, 1fr); } }
+.toolbar .end { margin-left: auto; font-size: 13.5px; }
+.stack { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.ur-root h4 { margin: 0 0 4px; font-size: 12.5px; font-weight: 600; color: var(--ur-muted); }
+/* Change cards sit two to a row once the page is wide enough, and inside each card the findings and the change sit
+   side by side once the card is wide enough. */
+.change-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(46rem, 100%), 1fr)); gap: 14px; }
+.change { container-type: inline-size; display: flex; flex-direction: column; gap: 14px; }
+.change-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.change h3 { text-wrap: wrap; }
+.sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 32px; }
+@container (min-width: 40rem) { .sides { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.found { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.found li { padding: 8px 0; border-top: 1px solid var(--ur-line); }
+.found li:first-child { border-top: 0; padding-top: 2px; }
+.found-head { display: grid; grid-template-columns: 2.4rem 5.4rem 1fr; justify-items: start; gap: 8px; align-items: start; }
+.found-head .id { color: var(--ur-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.found .ur-definitions { margin: 8px 0 2px 2.9rem; }
+.box.stack p + p { margin-top: 2px; }
+
+/* -- Print -- */
+/* The print form is the PDF: It takes the light theme in either theme, hides the controls, and keeps each card,
+   finding, row, and stat on one page. */
+@media print {
+  @page { margin: 16mm 14mm; }
+  :root:root:root { color-scheme: light; ${renderTokenDeclarations('light')} }
+  main { padding: 0; gap: 22px; }
+  .screen-only { display: none !important; }
+  .wrap { overflow: visible; }
+  .columns, .change-grid { grid-template-columns: 1fr; }
+  .columns { gap: 22px; }
+  .change, .found li, tr, .stat { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
+  .ur-tag { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+`;
+
+/**
+ * The detailed report page's stylesheet. The page fills the width of a wide screen, and only running text has a
+ * line-length cap, set through columns.
+ */
+export const DETAILED_PAGE_STYLES: string = [
+  TOKEN_STYLES,
+  `${SHARED_STYLES}${DETAILED_FINDINGS_STYLES}${TABLE_STYLES}`,
 ].join('\n');
+
+/** The client report page's stylesheet, with the print form that produces its PDF. */
+export const CLIENT_PAGE_STYLES: string = [TOKEN_STYLES, `${SHARED_STYLES}${TABLE_STYLES}${CLIENT_STYLES}`].join('\n');

@@ -65,6 +65,7 @@ describe(runAssessUsability, () => {
         ok: true,
         command: 'render',
         out: first,
+        form: 'detailed',
         stage: 'developed',
         bytes: Buffer.byteLength(readFileSync(first, 'utf8')),
       });
@@ -80,8 +81,32 @@ describe(runAssessUsability, () => {
       expect(readFileSync(out, 'utf8')).toContain('Proposed groupings');
     });
 
+    it('writes the client report with --form client', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const out = path.join(dir, 'client.html');
+
+      const output = await runAssessUsability(['render', FIXTURE, '--out', out, '--form', 'client']);
+
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: true, form: 'client', stage: 'developed' });
+      expect(readFileSync(out, 'utf8')).toContain('What was found, and what changed');
+      expect(readFileSync(out, 'utf8')).not.toContain('Copy report as JSON');
+    });
+
     it.each([
       ['an invalid file', { method: '' }, [], 'invalid-report'],
+      ['an unknown form', {}, ['--form', 'drawer'], 'unknown-form'],
+      [
+        'an unknown form before an unreached stage',
+        { records: [] },
+        ['--form', 'pdf', '--stage', 'triaged'],
+        'unknown-form',
+      ],
+      [
+        'a stage that the records do not reach, in the client form',
+        { records: [] },
+        ['--form', 'client', '--stage', 'triaged'],
+        'stage-not-reached',
+      ],
       ['an unknown stage', {}, ['--stage', 'shipped'], 'unknown-stage'],
       ['a stage that the records do not reach', { records: [] }, ['--stage', 'triaged'], 'stage-not-reached'],
     ])('writes nothing for %s', async (_case, change, flags, error) => {
@@ -110,7 +135,12 @@ describe(runAssessUsability, () => {
 
       expect(output.exitCode).toBe(0);
       expect(output.stdout).toContain('The report file is one JSON object');
-      for (const word of ['validate <report.json>', 'render <report.json> --out <page.html> [--stage <stage>]']) {
+      for (const word of [
+        'validate <report.json>',
+        'render <report.json> --out <page.html> [--stage <stage>] [--form <form>]',
+        'Forms: detailed (the default)',
+        'optional client section',
+      ]) {
         expect(output.stdout).toContain(word);
       }
       expect(output.stdout).toContain('Stages, in order: assessed, triaged, prototyped, developed.');

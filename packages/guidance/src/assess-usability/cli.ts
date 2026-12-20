@@ -8,19 +8,32 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { scanFlags, valueFlagMap } from '../lib/parse-flags.ts';
+import { clientViewOf } from './client-view.ts';
 import { isStageReached, latestStage, type ReportCounts, viewAt } from './model.ts';
+import { renderClientPage } from './render-client-page.ts';
 import { renderReportPage } from './render-page.ts';
 import { type Report, STAGE_IDS, type StageId } from './schema.ts';
 import { validateReport, type ValidationError } from './validate.ts';
 
+/** The forms in which `render` writes a report: the detailed page for the developer, and the client report. */
+const FORMS = ['detailed', 'client'] as const;
+
+type Form = (typeof FORMS)[number];
+
 /** The JSON result of a command. */
 export type AssessUsabilityResult =
   | { ok: true; command: 'validate'; stage: StageId; counts: ReportCounts }
-  | { ok: true; command: 'render'; out: string; stage: StageId; bytes: number }
+  | { ok: true; command: 'render'; out: string; form: Form; stage: StageId; bytes: number }
   | {
       ok: false;
       error:
-        'invalid-args' | 'unreadable-file' | 'invalid-json' | 'invalid-report' | 'unknown-stage' | 'stage-not-reached';
+        | 'invalid-args'
+        | 'unreadable-file'
+        | 'invalid-json'
+        | 'invalid-report'
+        | 'unknown-form'
+        | 'unknown-stage'
+        | 'stage-not-reached';
       message: string;
       errors?: ValidationError[];
     };
@@ -33,22 +46,27 @@ export interface CliOutput {
 
 const USAGE = `Usage: assess-usability <command> [options]
 
-Validates a usability report file and renders it as the detailed report page.
+Validates a usability report file and renders it as the detailed report page or as the client report.
 
 Commands:
   validate <report.json>
       Checks the report file and prints { ok, stage, counts }: the latest stage and the counts of the
       report's view at that stage.
-  render <report.json> --out <page.html> [--stage <stage>]
-      Validates the report file, then writes the detailed report page at the stage, which defaults to the
-      latest stage, and prints { ok, out, stage, bytes }. Writes nothing when the file is invalid or the
-      records do not reach the stage.
+  render <report.json> --out <page.html> [--stage <stage>] [--form <form>]
+      Validates the report file, then writes the page of the form at the stage, which defaults to the
+      latest stage, and prints { ok, out, form, stage, bytes }. Writes nothing when the file is invalid,
+      the form is unknown, or the records do not reach the stage.
+
+Forms: detailed (the default), the page for the developer, with every section of the report; client,
+the report for a client, which shows the findings and the changes that address them, omits the
+lenses, sources, evidence, tickets, pull requests, files, and ideas, and prints as the PDF.
 
 Stages, in order: ${STAGE_IDS.join(', ')}.
 
 The report file is one JSON object: the subject that was assessed, the vocabulary of effects and kinds,
 the lenses, the use cases that each lens walked, the findings, the groupings of findings that one change
-would fix, the ideas, the unknowns, the method, and an append-only list of stage records. A disposition
+would fix, the ideas, the unknowns, the method, an optional client section of the text written for a
+client (summary, scope, and limits), and an append-only list of stage records. A disposition
 record is written at triage; a solution record at triage, prototyping, or development. The stage of a
 report is the stage of its latest-staged record, or assessed without any. The helper's doc,
 docs/assess-usability-helper.md, describes every field.
@@ -98,6 +116,11 @@ function fail(
   return { ok: false, error, message, ...(errors !== undefined && { errors }) };
 }
 
+/** Returns whether a value names a form. */
+function isForm(value: string): value is Form {
+  return FORMS.some((form) => form === value);
+}
+
 /** Returns whether a value names a stage. */
 function isStageId(value: string): value is StageId {
   return STAGE_IDS.some((stage) => stage === value);
@@ -125,11 +148,19 @@ async function readReport(filePath: string): Promise<Report | AssessUsabilityRes
   return result.report;
 }
 
-/** Renders the report at the requested stage and writes the page. */
-async function render(filePath: string, out: string, stage: string | undefined): Promise<AssessUsabilityResult> {
+/** Renders the report in the requested form at the requested stage and writes the page. */
+async function render(
+  filePath: string,
+  out: string,
+  stage: string | undefined,
+  form = 'detailed',
+): Promise<AssessUsabilityResult> {
   const report = await readReport(filePath);
   if ('ok' in report) {
     return report;
+  }
+  if (!isForm(form)) {
+    return fail('unknown-form', `--form "${form}" is not one of ${FORMS.join(', ')}`);
   }
   const target = stage ?? latestStage(report);
   if (!isStageId(target)) {
@@ -138,11 +169,12 @@ async function render(filePath: string, out: string, stage: string | undefined):
   if (!isStageReached(report, target)) {
     return fail('stage-not-reached', `the records reach ${latestStage(report)}, not ${target}`);
   }
-  const page = renderReportPage(viewAt(report, target));
+  const view = viewAt(report, target);
+  const page = form === 'client' ? renderClientPage(clientViewOf(view)) : renderReportPage(view);
   const outPath = path.resolve(out);
   await mkdir(path.dirname(outPath), { recursive: true });
   await writeFile(outPath, page, 'utf8');
-  return { ok: true, command: 'render', out: outPath, stage: target, bytes: Buffer.byteLength(page, 'utf8') };
+  return { ok: true, command: 'render', out: outPath, form, stage: target, bytes: Buffer.byteLength(page, 'utf8') };
 }
 
 /** Parses the argv and runs its command. */
@@ -151,6 +183,7 @@ async function runCommand(argv: readonly string[]): Promise<AssessUsabilityResul
   let scanned;
   try {
     scanned = scanFlags(rest, [
+      { name: 'form', takesValue: true },
       { name: 'out', takesValue: true },
       { name: 'stage', takesValue: true },
     ]);
@@ -180,7 +213,7 @@ async function runCommand(argv: readonly string[]): Promise<AssessUsabilityResul
   if (out === undefined) {
     return fail('invalid-args', 'render requires --out <page.html>; see --help');
   }
-  return render(filePath, out, values['stage']);
+  return render(filePath, out, values['stage'], values['form']);
 }
 
 // endregion | Helpers

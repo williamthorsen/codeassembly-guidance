@@ -1,6 +1,7 @@
 import { escapeHtml } from '../lib/escape-html.ts';
 import { type FindingView, OUTCOMES, type ReportView, STAGES, STATUSES } from './model.ts';
 import {
+  embedJson,
   formatDate,
   labelOf,
   renderDefinitions,
@@ -14,13 +15,14 @@ import {
   renderSection,
   renderSelect,
   renderSolutionHistory,
+  renderStat,
   renderStatusTag,
   renderTable,
   renderText,
   renderToggle,
 } from './page-markup.ts';
 import { PAGE_SCRIPT } from './page-script.ts';
-import { PAGE_STYLES } from './page-styles.ts';
+import { DETAILED_PAGE_STYLES } from './page-styles.ts';
 
 /**
  * Renders the detailed report page for one view as one self-contained HTML document: every section as static markup,
@@ -46,7 +48,7 @@ export function renderReportPage(view: ReportView): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(view.title)}</title>
 <style>
-${PAGE_STYLES}
+${DETAILED_PAGE_STYLES}
 </style>
 </head>
 <body class="ur-root">
@@ -62,11 +64,6 @@ ${PAGE_SCRIPT}</script>
 }
 
 // region | Helpers
-
-/** Serializes the view for a JSON script element, escaping `<` so that the data cannot close the element. */
-function embedJson(view: ReportView): string {
-  return JSON.stringify(view).replaceAll('<', String.raw`\u003c`);
-}
 
 /** Renders one finding's row, with its detail behind a `<details>` element. */
 function renderFindingRow(view: ReportView, finding: FindingView, triaged: boolean): string {
@@ -99,7 +96,7 @@ function renderFindingRow(view: ReportView, finding: FindingView, triaged: boole
   ].join(' ');
   const cells = [
     `<th scope="row">${escapeHtml(finding.id)}</th>`,
-    `<td>${renderEffectTag(view, finding.effect)}</td>`,
+    `<td>${renderEffectTag(view.vocabulary.effects, finding.effect)}</td>`,
     `<td class="finding"><details><summary>${renderText(finding.title)}</summary>${renderDefinitions(details, 'ur-definitions ur-blocks')}</details></td>`,
     `<td class="num">${finding.reach}</td>`,
     `<td class="ids nowrap">${escapeHtml(finding.sources.join(', '))}</td>`,
@@ -146,7 +143,7 @@ ${renderSelect('group-by', 'Group by', groupOptions)}
 
   const legendParts = [
     `<div><h3>Effect on the user</h3>${renderDefinitions(
-      effects.map((effect) => [renderEffectTag(view, effect.id), renderText(effect.definition)]),
+      effects.map((effect) => [renderEffectTag(view.vocabulary.effects, effect.id), renderText(effect.definition)]),
       'ur-definitions ur-legend',
     )}<p class="ur-muted">Findings are ranked by effect, then by reach.</p></div>`,
     `<div><h3>Reach</h3><p class="ur-muted">${renderText(view.vocabulary.reach)}</p></div>`,
@@ -172,7 +169,7 @@ ${toolbar}
 <aside class="legend" id="legend" aria-label="Legend" hidden>${legendParts}</aside>
 <div class="findings-main">
 <p class="ur-muted" id="no-findings" hidden>No finding matches these filters.</p>
-<div class="wrap" id="findings-wrap" tabindex="0" role="region" aria-labelledby="findings">
+<div class="wrap" id="findings-wrap" tabindex="0" role="region" aria-label="Findings table">
 <table class="findings" data-columns="${columns.length}"><thead><tr>${head}</tr></thead>
 <tbody>
 ${rows}
@@ -209,7 +206,7 @@ function renderGroupings(view: ReportView, triaged: boolean): string {
     'groupings',
     triaged ? 'Groupings and solutions' : 'Proposed groupings',
     '<p class="ur-muted">Each grouping holds the findings that one change would fix.</p>',
-    renderTable('groupings', columns, rows),
+    renderTable('Groupings table', columns, rows),
   );
 }
 
@@ -248,7 +245,7 @@ function renderIdeas(view: ReportView, triaged: boolean): string {
     'ideas',
     'Ideas',
     '<p class="ur-muted">Suggestions from the lenses. An idea is not a finding.</p>',
-    renderTable('ideas', ['ID', 'Idea', 'Lens', 'Relates to', ...(triaged ? ['Disposition'] : [])], rows),
+    renderTable('Ideas table', ['ID', 'Idea', 'Lens', 'Relates to', ...(triaged ? ['Disposition'] : [])], rows),
   );
 }
 
@@ -270,12 +267,6 @@ function renderNotes(view: ReportView): string {
   return `<div class="columns">\n${unknowns}${method}\n</div>`;
 }
 
-/** Renders one stat of the summary strip: a count, its label, and the tags that break it down. */
-function renderStat(count: number, label: string, tags: readonly string[]): string {
-  const breakdown = tags.length > 0 ? `<div class="tags">${tags.join('')}</div>` : '';
-  return `<div class="stat"><div><strong>${count}</strong><span class="label">${label}</span></div>${breakdown}</div>`;
-}
-
 /** Renders the summary strip: the findings by effect, by status from triage on, the use cases, and the ideas. */
 function renderSummary(view: ReportView, triaged: boolean): string {
   const { counts } = view;
@@ -283,7 +274,9 @@ function renderSummary(view: ReportView, triaged: boolean): string {
     renderStat(
       counts.findings,
       'findings',
-      view.vocabulary.effects.map((effect) => renderEffectTag(view, effect.id, counts.byEffect[effect.id])),
+      view.vocabulary.effects.map((effect) =>
+        renderEffectTag(view.vocabulary.effects, effect.id, counts.byEffect[effect.id]),
+      ),
     ),
     triaged
       ? renderStat(
@@ -322,7 +315,7 @@ function renderUseCases(view: ReportView): string {
   return renderSection(
     'use-cases',
     'Use cases',
-    renderTable('use-cases', ['ID', 'Lens', 'Use case', 'Outcome', 'Findings'], rows),
+    renderTable('Use cases table', ['ID', 'Lens', 'Use case', 'Outcome', 'Findings'], rows),
   );
 }
 
