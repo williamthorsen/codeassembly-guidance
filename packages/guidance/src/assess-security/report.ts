@@ -565,7 +565,7 @@ function indexQuestions(questions: ReportNotes['questions']): Map<string, string
   return index;
 }
 
-/** Returns whether a recommendation and a disposition agree, including a changed severity and a consolidation's rows. */
+/** Returns whether a recommendation and a disposition agree, with the same changed severity or consolidated rows. */
 function isSameEntry(entry: QueueEntry, recommendation: Omit<QueueEntry, 'row'>): boolean {
   if (entry.disposition !== recommendation.disposition) return false;
   if (entry.disposition === 'consolidated') {
