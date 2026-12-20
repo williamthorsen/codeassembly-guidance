@@ -12,6 +12,7 @@ import { buildMatchRetest } from '../test-utils/build-match-retest.ts';
 import {
   buildAcceptance,
   buildChallenge,
+  buildFindingText,
   buildFollowUp,
   buildMatch,
   buildObservation,
@@ -20,6 +21,9 @@ import {
 } from '../test-utils/build-records.ts';
 
 const NOW = new Date('2026-12-19T10:00:00.000Z');
+
+/** The seal's options in a run begun before finding texts. */
+const NO_TEXTS = { requireTexts: false };
 
 describe('appendRecord', () => {
   it('assigns sequential IDs and the time, and starts every run with its run record', () => {
@@ -281,7 +285,7 @@ describe('follow-ups', () => {
     const retest = buildRetest(root);
     appendRecord(retest, buildFollowUp({ outcome: 'duplicate-of', observation: null, duplicateOf: 'M02' }), NOW);
     appendRecord(retest, buildFollowUp({ finding: 'M02', outcome: 'not-retested', observation: null }), NOW);
-    sealRun(retest, NOW);
+    sealRun(retest, NOW, NO_TEXTS);
     const next = path.join(root, 'next');
     appendRecord(next, buildRunInput({ predecessor: retest }), NOW);
 
@@ -310,7 +314,7 @@ describe('acceptances', () => {
     for (const finding of ['M01', 'M02']) {
       appendRecord(retest, buildFollowUp({ finding, outcome: 'not-retested', observation: null }), NOW);
     }
-    sealRun(retest, NOW);
+    sealRun(retest, NOW, NO_TEXTS);
     const next = path.join(root, 'next');
     appendRecord(next, buildRunInput({ predecessor: retest }), NOW);
 
@@ -357,7 +361,7 @@ describe('acceptances', () => {
     ]) {
       appendRecord(retest, input, NOW);
     }
-    sealRun(retest, NOW);
+    sealRun(retest, NOW, NO_TEXTS);
     const next = path.join(root, 'next');
     appendRecord(next, buildRunInput({ predecessor: retest }), NOW);
     const review = path.join(root, 'review');
@@ -375,7 +379,54 @@ describe('acceptances', () => {
     const retest = buildRetest(makeScratchDir('security-records-'));
     appendRecord(retest, buildAcceptance(), NOW);
 
-    expect(listSealGaps(readChain(retest)).missing).toEqual(['M01', 'M02']);
+    expect(listSealGaps(readChain(retest), NO_TEXTS).missing).toEqual(['M01', 'M02']);
+  });
+});
+
+describe('finding texts', () => {
+  it('appends a text for a confirmed observation, and indexes the one in force', () => {
+    const runDir = makeScratchDir('security-records-');
+    for (const input of [buildRunInput(), buildObservation(), buildRuling(), buildFindingText()]) {
+      appendRecord(runDir, input, NOW);
+    }
+
+    const corrected = appendRecord(
+      runDir,
+      buildFindingText({ title: 'Customer records are public', supersedes: 'r-4' }),
+      NOW,
+    );
+
+    expect(readChain(runDir).at(-1)?.index.texts).toEqual(new Map([['O01', corrected]]));
+  });
+
+  it('accepts a ruling and a text for the same observation in one batch', () => {
+    const runDir = makeScratchDir('security-records-');
+    appendRecord(runDir, buildRunInput(), NOW);
+    appendRecord(runDir, buildObservation(), NOW);
+
+    const appended = appendRecords(runDir, [buildRuling(), buildFindingText()], NOW);
+
+    expect(appended.map(({ type }) => type)).toEqual(['observation-ruling', 'finding-text']);
+  });
+
+  it.each([
+    ['an observation that the run does not contain', [], 'does not contain observation O01'],
+    ['an observation without a ruling', [buildObservation()], 'O01 is not ruled'],
+    [
+      'a rejected observation',
+      [buildObservation(), buildRuling({ ruling: { decision: 'rejected' } })],
+      'O01 is rejected',
+    ],
+    [
+      'a second text without superseding the first',
+      [buildObservation(), buildRuling(), buildFindingText()],
+      'O01 already has r-4',
+    ],
+  ])('refuses a text for %s', (_label, inputs: RecordInput[], message) => {
+    const runDir = makeScratchDir('security-records-');
+    for (const input of [buildRunInput(), ...inputs]) appendRecord(runDir, input, NOW);
+
+    expect(() => appendRecord(runDir, buildFindingText(), NOW)).toThrow(message);
   });
 });
 
@@ -391,7 +442,12 @@ describe('listSealGaps', () => {
       appendRecord(retest, input, NOW);
     }
 
-    expect(listSealGaps(readChain(retest))).toEqual({ unruled: [], contradicting: [], missing: [] });
+    expect(listSealGaps(readChain(retest), NO_TEXTS)).toEqual({
+      unruled: [],
+      contradicting: [],
+      missing: [],
+      untexted: [],
+    });
   });
 
   it('lists each unruled observation, contradicting follow-up, and missing follow-up', () => {
@@ -406,7 +462,45 @@ describe('listSealGaps', () => {
       appendRecord(retest, input, NOW);
     }
 
-    expect(listSealGaps(readChain(retest))).toEqual({ unruled: ['O02'], contradicting: ['M01'], missing: ['M02'] });
+    expect(listSealGaps(readChain(retest), NO_TEXTS)).toEqual({
+      unruled: ['O02'],
+      contradicting: ['M01'],
+      missing: ['M02'],
+      untexted: [],
+    });
+  });
+});
+
+describe('finding texts before the seal', () => {
+  const TEXTS = { requireTexts: true };
+
+  it('lists each minted or open-cited observation without a text, and seals once each has one', () => {
+    const retest = buildRetest(makeScratchDir('security-records-'));
+    for (const input of [
+      buildObservation({ observation: 'O01', sources: [], carriedFrom: 'M01' }),
+      buildObservation({ observation: 'O03', file: 'src/other.ts' }),
+      buildObservation({ observation: 'O04', file: 'src/new.ts' }),
+      buildObservation({ observation: 'O05', file: 'src/new.ts' }),
+      buildRuling({ observation: 'O01' }),
+      buildRuling({ observation: 'O03', ruling: { decision: 'rejected' } }),
+      buildRuling({ observation: 'O04' }),
+      buildRuling({ observation: 'O05', ruling: { decision: 'consolidated', into: ['O04'] } }),
+      buildFollowUp({ observation: 'O01' }),
+      buildFollowUp({ finding: 'M02', outcome: 'not-retested', observation: null }),
+      buildFindingText({ observation: 'O04' }),
+    ]) {
+      appendRecord(retest, input, NOW);
+    }
+
+    expect(listSealGaps(readChain(retest), TEXTS).untexted).toEqual(['O01']);
+    expect(listSealGaps(readChain(retest), NO_TEXTS).untexted).toEqual([]);
+    expect(() => sealRun(retest, NOW, TEXTS)).toThrow(
+      expect.objectContaining({ code: 'missing-finding-texts', details: { observations: ['O01'] } }),
+    );
+
+    appendRecord(retest, buildFindingText({ observation: 'O01' }), NOW);
+
+    expect(sealRun(retest, NOW, TEXTS).minted.map(({ finding }) => finding)).toEqual(['M04']);
   });
 });
 
@@ -426,7 +520,7 @@ describe('sealRun', () => {
       appendRecord(retest, input, NOW);
     }
 
-    const seal = sealRun(retest, NOW);
+    const seal = sealRun(retest, NOW, NO_TEXTS);
 
     expect(seal.minted).toEqual([
       { finding: 'M04', observation: 'O04', evidence: expect.objectContaining({ file: 'src/new.ts' }) },
@@ -444,7 +538,7 @@ describe('sealRun', () => {
     appendRecord(runDir, buildRunInput(), NOW);
     appendRecord(runDir, buildObservation(), NOW);
 
-    expect(() => sealRun(runDir, NOW)).toThrow(
+    expect(() => sealRun(runDir, NOW, NO_TEXTS)).toThrow(
       expect.objectContaining({ code: 'missing-rulings', details: { observations: ['O01'] } }),
     );
   });
@@ -461,7 +555,7 @@ describe('sealRun', () => {
       appendRecord(retest, input, NOW);
     }
 
-    expect(() => sealRun(retest, NOW)).toThrow(
+    expect(() => sealRun(retest, NOW, NO_TEXTS)).toThrow(
       expect.objectContaining({ code: 'contradicting-follow-ups', details: { findings: ['M01'] } }),
     );
   });
@@ -470,7 +564,7 @@ describe('sealRun', () => {
     const retest = buildRetest(makeScratchDir('security-records-'));
     appendRecord(retest, buildFollowUp({ outcome: 'not-retested', observation: null }), NOW);
 
-    expect(() => sealRun(retest, NOW)).toThrow(
+    expect(() => sealRun(retest, NOW, NO_TEXTS)).toThrow(
       expect.objectContaining({ code: 'missing-follow-ups', details: { findings: ['M02'] } }),
     );
   });
@@ -481,7 +575,7 @@ describe('sealRun', () => {
     expect(() => appendRecord(runDir, buildObservation({ observation: 'O09' }), NOW)).toThrow(
       expect.objectContaining({ code: 'sealed-run' }),
     );
-    expect(() => sealRun(runDir, NOW)).toThrow(expect.objectContaining({ code: 'sealed-run' }));
+    expect(() => sealRun(runDir, NOW, NO_TEXTS)).toThrow(expect.objectContaining({ code: 'sealed-run' }));
   });
 });
 
@@ -499,7 +593,7 @@ function buildSealedReview(root: string): string {
   ]) {
     appendRecord(runDir, input, NOW);
   }
-  sealRun(runDir, NOW);
+  sealRun(runDir, NOW, NO_TEXTS);
   return runDir;
 }
 

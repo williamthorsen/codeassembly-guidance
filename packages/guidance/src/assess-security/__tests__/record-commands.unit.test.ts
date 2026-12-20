@@ -13,7 +13,13 @@ import type { RecordInput } from '../records-schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildQueuedRetest } from '../test-utils/build-match-retest.ts';
 import { writeRecords } from '../test-utils/build-record-chain.ts';
-import { buildFollowUp, buildObservation, buildRuling, buildRunInput } from '../test-utils/build-records.ts';
+import {
+  buildFindingText,
+  buildFollowUp,
+  buildObservation,
+  buildRuling,
+  buildRunInput,
+} from '../test-utils/build-records.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
 
 /** A disposition of every row of the queue that `queueReviewedRun` builds. */
@@ -37,7 +43,7 @@ const DISPOSITIONS = [
 describe('record, seal, and status', () => {
   it('records a first review and a retest, seals each, and prints each finding across the chain', () => {
     const root = makeScratchDir('security-record-commands-');
-    const first = record(root, 'first', [buildRunInput(), buildObservation(), buildRuling()]);
+    const first = record(root, 'first', [buildRunInput(), buildObservation(), buildRuling(), buildFindingText()]);
     const sealed = runCli(['seal', '--run-dir', 'first'], buildContext(root));
     const retest = record(root, 'retest', [
       buildRunInput({ predecessor: 'first' }),
@@ -52,8 +58,9 @@ describe('record, seal, and status', () => {
     expect(first.slice(1)).toEqual([
       { ok: true, id: 'r-2' },
       { ok: true, id: 'r-3' },
+      { ok: true, id: 'r-4' },
     ]);
-    expect(sealed).toEqual({ ok: true, id: 'r-4', minted: [{ finding: 'M01', observation: 'O01' }] });
+    expect(sealed).toEqual({ ok: true, id: 'r-5', minted: [{ finding: 'M01', observation: 'O01' }] });
     expect(retest.every((result) => result.ok)).toBe(true);
     expect(readRunRecords(path.join(root, 'retest'))[0]).toMatchObject({
       predecessor: { path: path.join(root, 'first'), runId: first[0]?.['runId'] },
@@ -63,7 +70,14 @@ describe('record, seal, and status', () => {
       runId: retest[0]?.['runId'],
       sealed: false,
       findings: [
-        { finding: 'M01', status: 'fixed', severity: null, earlierSeverity: { severity: 'high' }, draft: true },
+        {
+          finding: 'M01',
+          status: 'fixed',
+          severity: null,
+          earlierSeverity: { severity: 'high' },
+          draft: true,
+          text: { title: buildFindingText().title, runId: first[0]?.['runId'], record: 'r-4', draft: false },
+        },
       ],
     });
   });
@@ -76,6 +90,7 @@ describe('record, seal, and status', () => {
       buildObservation({ observation: 'O02', file: 'src/auth.ts', startLine: 7, endLine: null }),
       buildRuling({ ruling: { decision: 'consolidated', into: ['O02'] } }),
       buildRuling({ observation: 'O02' }),
+      buildFindingText({ observation: 'O02' }),
     ]);
 
     const sealed = runCli(['seal', '--run-dir', 'first'], buildContext(root));
@@ -95,7 +110,7 @@ describe('record, seal, and status', () => {
 describe('the journal', () => {
   it('journals each appended record and the seal, without their text', () => {
     const root = makeScratchDir('security-record-commands-');
-    record(root, 'first', [buildRunInput(), buildObservation(), buildRuling()]);
+    record(root, 'first', [buildRunInput(), buildObservation(), buildRuling(), buildFindingText()]);
     runCli(['seal', '--run-dir', 'first'], buildContext(root));
 
     expect(readJournal(path.join(root, 'first')).map(({ type, subjects, data }) => ({ type, subjects, data }))).toEqual(
@@ -107,7 +122,12 @@ describe('the journal', () => {
           data: { stage: null, recordType: 'observation', authorKind: 'agent', reasonFile: 'records.jsonl' },
         },
         { type: 'record-appended', subjects: ['r-3', 'O01'], data: expect.objectContaining({ authorKind: 'person' }) },
-        { type: 'run-sealed', subjects: ['r-4', 'M01'], data: { stage: null, counts: { minted: 1 } } },
+        {
+          type: 'record-appended',
+          subjects: ['r-4', 'O01'],
+          data: expect.objectContaining({ recordType: 'finding-text', authorKind: 'person' }),
+        },
+        { type: 'run-sealed', subjects: ['r-5', 'M01'], data: { stage: null, counts: { minted: 1 } } },
       ],
     );
   });
@@ -153,7 +173,11 @@ describe('refusals', () => {
       buildRuling(),
     ]);
     const unruled = runCli(['seal', '--run-dir', 'first'], buildContext(root));
-    record(root, 'first', [buildRuling({ observation: 'O02' })]);
+    record(root, 'first', [
+      buildRuling({ observation: 'O02' }),
+      buildFindingText(),
+      buildFindingText({ observation: 'O02' }),
+    ]);
     runCli(['seal', '--run-dir', 'first'], buildContext(root));
     record(root, 'retest', [
       buildRunInput({ predecessor: 'first' }),
@@ -170,6 +194,20 @@ describe('refusals', () => {
     expect(unruled).toMatchObject({ ok: false, error: 'missing-rulings', observations: ['O02'] });
     expect(contradicting).toMatchObject({ ok: false, error: 'contradicting-follow-ups', findings: ['M01'] });
     expect(missing).toMatchObject({ ok: false, error: 'missing-follow-ups', findings: ['M02'] });
+  });
+
+  it('reports missing-finding-texts in a run begun under brief 24, and seals a run begun under brief 23 without them', () => {
+    const root = makeScratchDir('security-record-commands-');
+    for (const runDir of ['current', 'earlier'])
+      record(root, runDir, [buildRunInput(), buildObservation(), buildRuling()]);
+    writeFileSync(path.join(root, 'earlier', 'run.json'), JSON.stringify({ briefVersion: 23, stages: {} }));
+
+    expect(runCli(['seal', '--run-dir', 'current'], buildContext(root))).toMatchObject({
+      ok: false,
+      error: 'missing-finding-texts',
+      observations: ['O01'],
+    });
+    expect(runCli(['seal', '--run-dir', 'earlier'], buildContext(root))).toMatchObject({ ok: true });
   });
 
   it('refuses to seal an observation consolidated into one that is not confirmed', () => {
@@ -190,7 +228,7 @@ describe('refusals', () => {
 
   it('refuses a follow-up resting on a consolidated observation', () => {
     const root = makeScratchDir('security-record-commands-');
-    record(root, 'first', [buildRunInput(), buildObservation(), buildRuling()]);
+    record(root, 'first', [buildRunInput(), buildObservation(), buildRuling(), buildFindingText()]);
     runCli(['seal', '--run-dir', 'first'], buildContext(root));
 
     const results = record(root, 'retest', [
@@ -296,6 +334,7 @@ describe('rule', () => {
 
   it('lets a first review seal, minting each confirmed observation as a finding', () => {
     const runDir = queueReviewedRun(DISPOSITIONS);
+    writeFindingTexts(runDir, [buildTextEntry('M01'), buildTextEntry('M03')]);
     rule(runDir);
 
     const sealed = runCli(['seal', '--run-dir', runDir], buildContext('/nowhere'));
@@ -339,6 +378,7 @@ describe('rule', () => {
   it('reports undisposed-items, sealed-run, and missing-records, and appends nothing', () => {
     const undisposed = queueReviewedRun(DISPOSITIONS.filter(({ row }) => row !== 'U01'));
     const sealed = queueReviewedRun(DISPOSITIONS);
+    writeFindingTexts(sealed, [buildTextEntry('M01'), buildTextEntry('M03')]);
     rule(sealed);
     runCli(['seal', '--run-dir', sealed], buildContext('/nowhere'));
     const unrecorded = queueReviewedRun(DISPOSITIONS);
@@ -348,6 +388,64 @@ describe('rule', () => {
     expect(listRulings(undisposed)).toEqual([]);
     expect(rule(sealed)).toMatchObject({ ok: false, error: 'sealed-run' });
     expect(rule(unrecorded)).toMatchObject({ ok: false, error: 'missing-records' });
+  });
+});
+
+describe('rule with finding texts', () => {
+  it('appends each approved text after the rulings, nothing on a rerun, and supersedes a text that changed', () => {
+    const runDir = queueReviewedRun(DISPOSITIONS);
+    writeFindingTexts(runDir, [buildTextEntry('M01'), buildTextEntry('M03', { reviewer: 'Bo' })]);
+
+    const first = rule(runDir);
+    const rerun = rule(runDir);
+    writeFindingTexts(runDir, [
+      buildTextEntry('M01', { title: 'Session cookies travel in clear text' }),
+      buildTextEntry('M03', { reviewer: 'Bo' }),
+    ]);
+    const changed = rule(runDir);
+
+    expect(first).toEqual({ ok: true, appended: ['r-5', 'r-6', 'r-7', 'r-8', 'r-9'], unchanged: 0 });
+    expect(rerun).toEqual({ ok: true, appended: [], unchanged: 5 });
+    expect(changed).toEqual({ ok: true, appended: ['r-10'], unchanged: 4 });
+    expect(listTexts(runDir)).toEqual([
+      ['O01', 'Ada', 'M01 in plain words', null],
+      ['O03', 'Bo', 'M03 in plain words', null],
+      ['O01', 'Ada', 'Session cookies travel in clear text', 'r-8'],
+    ]);
+  });
+
+  it('journals each appended text with its observation', () => {
+    const runDir = queueReviewedRun(DISPOSITIONS);
+    writeFindingTexts(runDir, [buildTextEntry('M01')]);
+
+    rule(runDir);
+
+    expect(readJournal(runDir).at(-1)).toEqual(
+      expect.objectContaining({
+        type: 'record-appended',
+        subjects: ['r-8', 'O01'],
+        data: expect.objectContaining({ recordType: 'finding-text', authorKind: 'person' }),
+      }),
+    );
+  });
+
+  it('refuses a text for a rejected finding, and one for a row that the queue lacks, and appends nothing', () => {
+    const rejected = queueReviewedRun(DISPOSITIONS);
+    writeFindingTexts(rejected, [buildTextEntry('M02')]);
+    const unknown = queueReviewedRun(DISPOSITIONS);
+    writeFindingTexts(unknown, [buildTextEntry('M09')]);
+
+    expect(rule(rejected)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining('O02 is rejected'),
+    });
+    expect(listRulings(rejected)).toEqual([]);
+    expect(rule(unknown)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining('no finding row M09'),
+    });
   });
 });
 
@@ -485,6 +583,18 @@ describe('rule in a retest', () => {
 
 // region | Helpers
 
+/** Builds an entry of `finding-texts.json` for the row, whose title names the row. */
+function buildTextEntry(row: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    row,
+    title: `${row} in plain words`,
+    description: 'An attacker on the network can take over a signed-in session.',
+    attackPath: 'Read the cookie from an unencrypted request, then replay it.',
+    fix: 'Mark the session cookie Secure.',
+    ...overrides,
+  };
+}
+
 /** Lists the run's follow-ups in force as finding, outcome, observation, duplicate, and reviewer. */
 function listFollowUps(runDir: string): Array<[string, string, string | null, string | null, string]> {
   const records = readRunRecords(runDir);
@@ -503,6 +613,13 @@ function listRulings(runDir: string): Array<Record<string, unknown>> {
     const { id: _id, at: _at, type: _type, ...ruling } = stored;
     return [ruling];
   });
+}
+
+/** Lists each finding text of the run as its observation, reviewer, title, and the record that it supersedes. */
+function listTexts(runDir: string): Array<[string, string, string, string | null]> {
+  return readRunRecords(runDir).flatMap((stored) =>
+    stored.type === 'finding-text' ? [[stored.observation, stored.by.name, stored.title, stored.supersedes]] : [],
+  );
 }
 
 /** Builds a reviewed run, queues it, and writes `dispositions.json` with the entries. */
@@ -532,6 +649,11 @@ function rule(runDir: string): CommandResult {
 /** Writes `dispositions.json` with the entries, by the reviewer Ada unless an entry names another. */
 function writeDispositions(runDir: string, items: ReadonlyArray<Record<string, unknown>>): void {
   writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', items }));
+}
+
+/** Writes `finding-texts.json` with the entries, by the reviewer Ada unless an entry names another. */
+function writeFindingTexts(runDir: string, texts: ReadonlyArray<Record<string, unknown>>): void {
+  writeFileSync(path.join(runDir, 'finding-texts.json'), JSON.stringify({ reviewer: 'Ada', texts }));
 }
 
 // endregion | Helpers

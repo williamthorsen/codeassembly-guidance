@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { runCli } from '../cli.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import {
+  buildFindingTextEntry,
   buildQueuedRetest,
   buildSealedRetest,
   CARRIED_M02,
@@ -50,7 +51,7 @@ describe('report in a retest', () => {
     });
   });
 
-  it('gives a carried finding its carried attack path and fix, and its location at its origin commit', () => {
+  it("keeps a carried finding's carried attack path and fix as evidence, shows its approved text, and its origin", () => {
     const runDir = buildSealedRetest();
 
     const result = report(runDir);
@@ -77,8 +78,10 @@ describe('report in a retest', () => {
       ]),
     });
     const rendered = readFileSync(path.join(runDir, 'report.md'), 'utf8');
-    expect(rendered).toContain(CARRIED_M02.attackPath);
-    expect(rendered).toContain(CARRIED_M02.fix);
+    const { attackPath, fix } = buildFindingTextEntry('M08');
+    expect(rendered).toContain(`**Attack path**:\n\n${attackPath ?? ''}`);
+    expect(rendered).toContain(`**Fix**:\n\n${fix ?? ''}`);
+    expect(rendered).not.toContain(CARRIED_M02.attackPath);
   });
 
   it('builds a finding that was not retested from its origin evidence, at its last known severity', () => {
@@ -153,11 +156,11 @@ describe('report in a retest', () => {
     report(runDir);
 
     expect(readSummaryRows(runDir)).toEqual([
-      '| M02 | OWASP Top 10:2025 A05: Injection | open | high (L2×I3) → critical (L3×I3) | app/db.ts:3 |',
-      '| M01 | OWASP Top 10:2025 A01: Broken Access Control | open (regression) | high (L2×I3) → high (L2×I3) | app/server.ts:10-12 |',
-      '| M03 | SQL injection in the search query A03 | not retested | high (L2×I3) → high (L2×I3) | `app/gone.ts:1` at `aaaaaaaaaaaa` |',
-      '| M06 | OWASP Top 10:2025 A05: Injection | open | — → medium (L2×I2) | app/db.ts:3 |',
-      '| M04 | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
+      '| M02: M08 for the client | OWASP Top 10:2025 A05: Injection | open | high (L2×I3) → critical (L3×I3) | app/db.ts:3 |',
+      '| M01: M07 for the client | OWASP Top 10:2025 A01: Broken Access Control | open (regression) | high (L2×I3) → high (L2×I3) | app/server.ts:10-12 |',
+      '| M03: M03 for the client | SQL injection in the search query A03 | not retested | high (L2×I3) → high (L2×I3) | `app/gone.ts:1` at `aaaaaaaaaaaa` |',
+      '| M06: M06 for the client | OWASP Top 10:2025 A05: Injection | open | — → medium (L2×I2) | app/db.ts:3 |',
+      '| M04: M04 for the client | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
     ]);
   });
 
@@ -175,7 +178,7 @@ describe('report in a retest', () => {
     expect(readEntry(runDir, 'M06')).not.toContain('origin commit');
   });
 
-  it("gives a finding that was not retested the reason and its origin commit's location, attack path, and fix", () => {
+  it("gives a finding that was not retested the reason, its origin commit's location, and the earlier run's text", () => {
     const runDir = buildSealedRetest();
 
     report(runDir);
@@ -184,7 +187,27 @@ describe('report in a retest', () => {
     expect(entry).toContain('- **Status**: not retested');
     expect(entry).toContain('- **Location at its origin commit**: `app/gone.ts:1` at `aaaaaaaaaaaa`');
     expect(entry).not.toContain('- **Location**:');
-    expect(entry).toContain('**Not retested**: app/gone.ts was deleted.');
+    expect(entry).toContain(
+      '**Not retested**: app/gone.ts was deleted. The description, the attack path, and the fix are those that the reviewer last approved.',
+    );
+    const { title, description, attackPath, fix } = buildFindingTextEntry('M03');
+    expect(entry.startsWith(`${title ?? ''}\n`)).toBe(true);
+    expect(entry).toContain(`**Description**: ${description ?? ''}`);
+    expect(entry).toContain(`**Attack path**:\n\n${attackPath ?? ''}`);
+    expect(entry).toContain(`**Fix**:\n\n${fix ?? ''}`);
+    expect(entry).not.toContain('A user submits a crafted search term.');
+  });
+
+  it('gives a finding that was not retested its lens wording when no earlier run approved a text for it', () => {
+    const runDir = buildSealedRetest(OPEN_RULINGS, { earlierTexts: false });
+
+    expect(report(runDir)).toMatchObject({
+      ok: true,
+      findings: expect.arrayContaining([expect.objectContaining({ id: 'M03', text: null })]),
+    });
+
+    const entry = readEntry(runDir, 'M03');
+    expect(entry).toContain('The description, the attack path, and the fix are those of the origin commit.');
     expect(entry).toContain('A user submits a crafted search term.');
     expect(entry).toContain('Pass the term as a bound parameter.');
   });
@@ -216,9 +239,9 @@ describe('report in a retest', () => {
     expect(entry).not.toContain('**Attack path**');
     expect(readFileSync(path.join(runDir, 'report.md'), 'utf8')).not.toContain('### M04');
     expect(readSummaryRows(runDir).slice(-3)).toEqual([
-      '| M01 | SQL injection in the search query A03 | fixed | high (L2×I3) → — | `app/server.ts:10-12` at `aaaaaaaaaaaa` |',
-      '| M02 | SQL injection in the search query A03 | fixed | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
-      '| M04 | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
+      '| M01: M01 for the client | SQL injection in the search query A03 | fixed | high (L2×I3) → — | `app/server.ts:10-12` at `aaaaaaaaaaaa` |',
+      '| M02: M02 for the client | SQL injection in the search query A03 | fixed | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
+      '| M04: M04 for the client | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
     ]);
   });
 
@@ -229,10 +252,10 @@ describe('report in a retest', () => {
 
     const rendered = readFileSync(path.join(runDir, 'report.md'), 'utf8');
     expect(rendered).toContain(
-      '- **M03** A03, not retested, high (L2×I3) → high (L2×I3), `app/gone.ts:1` at `aaaaaaaaaaaa`:',
+      '- **M03** M03 for the client, not retested, high (L2×I3) → high (L2×I3), `app/gone.ts:1` at `aaaaaaaaaaaa`:',
     );
-    expect(rendered).toContain('- **M06** A05 Injection, open, — → medium (L2×I2), `app/db.ts:3`:');
-    expect(rendered).toContain('- **M02** A03, fixed, high (L2×I3) → —: The query binds its parameter.');
+    expect(rendered).toContain('- **M06** M06 for the client, open, — → medium (L2×I2), `app/db.ts:3`:');
+    expect(rendered).toContain('- **M02** M02 for the client, fixed, high (L2×I3) → —: The query binds its parameter.');
   });
 
   it('shows a held acceptance as risk accepted and a stale one beside the status, both still counted as risk', () => {
@@ -278,7 +301,7 @@ describe('report in a retest', () => {
     expect(report(runDir, {}, writeCondensedTemplate(runDir))).toMatchObject({ ok: true });
 
     expect(readFileSync(path.join(runDir, 'report.md'), 'utf8')).toContain(
-      '- **M03** A03, risk accepted (not retested), high (L2×I3) → high (L2×I3), `app/gone.ts:1` at `aaaaaaaaaaaa`:',
+      '- **M03** M03 for the client, risk accepted (not retested), high (L2×I3) → high (L2×I3), `app/gone.ts:1` at `aaaaaaaaaaaa`:',
     );
   });
 

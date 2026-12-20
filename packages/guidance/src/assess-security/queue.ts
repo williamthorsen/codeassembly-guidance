@@ -16,18 +16,19 @@ import {
 import type { NamedLensReport } from './lens-reports.ts';
 import { listLocations } from './locations.ts';
 import { listSealGaps } from './records.ts';
-import type {
-  CoverageRecord,
-  ExportRecord,
-  MergedFile,
-  MergedItem,
-  Purpose,
-  QueueFile,
-  QueueRow,
-  ReadingDepth,
-  RulingReason,
-  RunRecord,
-  ScanResult,
+import {
+  type CoverageRecord,
+  type ExportRecord,
+  FINDING_TEXT_BRIEF_VERSION,
+  type MergedFile,
+  type MergedItem,
+  type Purpose,
+  type QueueFile,
+  type QueueRow,
+  type ReadingDepth,
+  type RulingReason,
+  type RunRecord,
+  type ScanResult,
 } from './schemas.ts';
 
 /** Everything from which `buildQueue` derives the rows. */
@@ -118,7 +119,7 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
       const challenge = challengeOf?.get(row.id) ?? null;
       return { ...row, recommendation, challenge, ruling: decideRuling(row.item, recommendation, challenge) };
     }),
-    ...(inputs.chain !== undefined && { gaps: listDraftGaps(inputs.chain) }),
+    ...(inputs.chain !== undefined && { gaps: listDraftGaps(inputs.chain, inputs.briefVersion) }),
   };
 }
 
@@ -298,11 +299,14 @@ function checkReadingRows(notes: readonly ReadingNote[], rows: readonly QueueRow
   }
 }
 
-/** Returns what the chain's head lacks before its seal, or null while its records contain no ruling or follow-up. */
-function listDraftGaps(chain: readonly ChainRun[]): QueueFile['gaps'] {
+/**
+ * Returns what the chain's head lacks before its seal, the finding texts included in a run begun under the brief that
+ * introduced them, or null while its records contain no ruling or follow-up.
+ */
+function listDraftGaps(chain: readonly ChainRun[], briefVersion: number): QueueFile['gaps'] {
   const head = chain.at(-1);
   if (head === undefined || (head.index.rulings.size === 0 && head.index.followUps.size === 0)) return null;
-  return listSealGaps(chain);
+  return listSealGaps(chain, { requireTexts: briefVersion >= FINDING_TEXT_BRIEF_VERSION });
 }
 
 /**

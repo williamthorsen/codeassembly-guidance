@@ -1,19 +1,20 @@
 /** The commands that append a run's records, seal the run, and print each finding's status across the chain. */
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { readChain, readChainStatus } from './chain-status.ts';
 import type { CommandContext, CommandResult } from './cli.ts';
 import { CommandError } from './command-error.ts';
 import { type ParsedFlags, readRequired } from './flags.ts';
-import { DispositionsSchema } from './input-schemas.ts';
+import { DispositionsSchema, FindingTextsSchema } from './input-schemas.ts';
 import { readInput } from './read-input.ts';
 import { appendRecord, appendRecords, sealRun } from './records.ts';
 import { RecordInputSchema } from './records-schemas.ts';
 import { resolveDispositions } from './report.ts';
-import { DISPOSITIONS_FILE } from './review-commands.ts';
-import { planAcceptances, planFollowUps, planRulings } from './rulings.ts';
+import { DISPOSITIONS_FILE, FINDING_TEXTS_FILE } from './review-commands.ts';
+import { planAcceptances, planFollowUps, planRulings, planTexts } from './rulings.ts';
 import { readRunRecord } from './run-record.ts';
-import { QueueFileSchema } from './schemas.ts';
+import { FINDING_TEXT_BRIEF_VERSION, QueueFileSchema } from './schemas.ts';
 
 /**
  * Validates the record in `--file` and appends it to the run's `records.jsonl`, resolving a run record's predecessor
@@ -32,8 +33,9 @@ export function runRecord(flags: ParsedFlags, context: CommandContext): CommandR
 
 /**
  * Appends the acceptance that each `acceptances` entry states, the observation ruling that each finding row's
- * disposition states, and the follow-up that each follow-up row's outcome states, all of them or none, superseding a
- * record in force that differs, and prints the appended record IDs and the count of records already in force as stated.
+ * disposition states, the follow-up that each follow-up row's outcome states, and the finding text that each entry of
+ * `finding-texts.json` states when the file exists, all of them or none, superseding a record in force that differs,
+ * and prints the appended record IDs and the count of records already in force as stated.
  */
 export function runRule(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = path.resolve(context.root, readRequired(flags, 'run-dir'));
@@ -49,16 +51,24 @@ export function runRule(flags: ParsedFlags, context: CommandContext): CommandRes
   const rulings = planRulings(resolved, head.index);
   const followUps = planFollowUps(queue, dispositions, head.index);
   const acceptances = planAcceptances(dispositions, head.index);
-  const inputs = [...acceptances.acceptances, ...rulings.rulings, ...followUps.followUps];
+  const textsFile = path.join(runDir, FINDING_TEXTS_FILE);
+  const texts = existsSync(textsFile)
+    ? planTexts(readInput(textsFile, FindingTextsSchema), queue, head.index)
+    : { texts: [], unchanged: 0 };
+  const inputs = [...acceptances.acceptances, ...rulings.rulings, ...followUps.followUps, ...texts.texts];
   const appended = appendRecords(runDir, inputs, context.now());
-  const unchanged = acceptances.unchanged + rulings.unchanged + followUps.unchanged;
+  const unchanged = acceptances.unchanged + rulings.unchanged + followUps.unchanged + texts.unchanged;
   return { ok: true, appended: appended.map(({ id }) => id), unchanged };
 }
 
-/** Seals the run and prints the findings that the seal minted. */
+/**
+ * Seals the run, requiring a finding text for each reported finding in a run begun under the brief that introduced
+ * them, and prints the findings that the seal minted.
+ */
 export function runSeal(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = path.resolve(context.root, readRequired(flags, 'run-dir'));
-  const seal = sealRun(runDir, context.now());
+  const requireTexts = readRunRecord(runDir).briefVersion >= FINDING_TEXT_BRIEF_VERSION;
+  const seal = sealRun(runDir, context.now(), { requireTexts });
   return { ok: true, id: seal.id, minted: seal.minted.map(({ finding, observation }) => ({ finding, observation })) };
 }
 

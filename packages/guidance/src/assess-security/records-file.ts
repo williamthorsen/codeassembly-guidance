@@ -23,6 +23,8 @@ export interface RunIndex {
   followUps: ReadonlyMap<string, StoredRecordOf<'follow-up'>>;
   /** The client's decision in force on each earlier finding's risk, by finding ID. */
   acceptances: ReadonlyMap<string, StoredRecordOf<'acceptance'>>;
+  /** Each observation's client-facing finding text in force, by observation ID. */
+  texts: ReadonlyMap<string, StoredRecordOf<'finding-text'>>;
   /** The IDs of the records that a later record supersedes. */
   superseded: ReadonlySet<string>;
   seal: StoredRecordOf<'seal'> | undefined;
@@ -37,7 +39,10 @@ export function indexRun(records: readonly StoredRecord[], file: string): RunInd
   const superseded = new Set<string>();
   for (const record of records) {
     const supersedes =
-      record.type === 'observation-ruling' || record.type === 'follow-up' || record.type === 'acceptance';
+      record.type === 'observation-ruling' ||
+      record.type === 'follow-up' ||
+      record.type === 'acceptance' ||
+      record.type === 'finding-text';
     if (supersedes && record.supersedes !== null) {
       superseded.add(record.supersedes);
     }
@@ -46,6 +51,7 @@ export function indexRun(records: readonly StoredRecord[], file: string): RunInd
   const rulings = new Map<string, StoredRecordOf<'observation-ruling'>>();
   const followUps = new Map<string, StoredRecordOf<'follow-up'>>();
   const acceptances = new Map<string, StoredRecordOf<'acceptance'>>();
+  const texts = new Map<string, StoredRecordOf<'finding-text'>>();
   const matches: Array<StoredRecordOf<'match'>> = [];
   let seal: StoredRecordOf<'seal'> | undefined;
   for (const record of records) {
@@ -61,6 +67,9 @@ export function indexRun(records: readonly StoredRecord[], file: string): RunInd
       case 'acceptance':
         acceptances.set(record.finding, record);
         break;
+      case 'finding-text':
+        texts.set(record.observation, record);
+        break;
       case 'match':
         matches.push(record);
         break;
@@ -71,7 +80,7 @@ export function indexRun(records: readonly StoredRecord[], file: string): RunInd
         break;
     }
   }
-  return { manifest, observations, rulings, matches, followUps, acceptances, superseded, seal };
+  return { manifest, observations, rulings, matches, followUps, acceptances, texts, superseded, seal };
 }
 
 /**

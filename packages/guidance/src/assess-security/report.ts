@@ -3,7 +3,7 @@
  * and the report notes' judgments, rendered through a template.
  */
 import { buildSensitive, resolveAttestations, type ResolvedReview, type SensitiveReportRow } from './attestation.ts';
-import type { ChainRun } from './chain-status.ts';
+import type { ChainRun, FindingText } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import { resolveItemSources, resolveLensEntry } from './finding-evidence.ts';
 import {
@@ -21,7 +21,7 @@ import { findHeadlineSeverity, joinLocations, listLocations } from './locations.
 import { formatLocation, formatPrimaryLocation } from './markdown.ts';
 import { checkEntries } from './queue.ts';
 import { renderBlock } from './report-blocks.ts';
-import { buildRetestFindings, type FindingFollowUp, type ResolvedFinding } from './report-retest.ts';
+import { buildRetestFindings, type FindingFollowUp, type ResolvedFinding, toReportText } from './report-retest.ts';
 import {
   listTemplateBlocks,
   listTemplateSections,
@@ -30,19 +30,20 @@ import {
   type ReportTemplate,
   type TemplateVariant,
 } from './report-template.ts';
-import type {
-  CoverageRecord,
-  ExportRecord,
-  MergedItem,
-  Purpose,
-  QueueFile,
-  QueueRow,
-  QueueRowType,
-  ReadingDepth,
-  ResolvedDisposition,
-  ScoredSeverity,
-  ToolRecord,
-  ToolStatus,
+import {
+  type CoverageRecord,
+  type ExportRecord,
+  FINDING_TEXT_BRIEF_VERSION,
+  type MergedItem,
+  type Purpose,
+  type QueueFile,
+  type QueueRow,
+  type QueueRowType,
+  type ReadingDepth,
+  type ResolvedDisposition,
+  type ScoredSeverity,
+  type ToolRecord,
+  type ToolStatus,
 } from './schemas.ts';
 
 /** What `report` reads besides the queue: the run's records, the lens files, the notes, and the templates. */
@@ -159,7 +160,12 @@ export interface ReportFinding {
   questions: string[];
   /** In a retest, the finding's status and history; null in a first review. */
   followUp: FindingFollowUp | null;
+  /** The client-facing text that the reviewer approved, which the report shows in place of the lens wording. */
+  text: ReportText | null;
 }
+
+/** A finding's client-facing text, as the reviewer approved it. */
+export type ReportText = Pick<FindingText, 'attackPath' | 'description' | 'fix' | 'title'>;
 
 /** A cell of the risk matrix, as `{likelihood}x{impact}`. */
 export type MatrixCell = `${Score}x${Score}`;
@@ -209,6 +215,7 @@ export function buildFinding(
     references,
     questions: questionsOf.get(item.id) ?? [],
     followUp: null,
+    text: null,
   };
 }
 
@@ -266,9 +273,16 @@ export function buildReport(inputs: ReportInputs): ReportResult {
     if (row.type === 'finding' && (disposition.severity !== null || findingOfRow.has(row.id))) {
       if (retest === undefined && disposition.severity !== null) {
         const absorbed = absorbedOf.get(row.id);
-        findings.push(
-          buildFinding(row.item, disposition.severity, disposition, reports, inputs.lenses, questionsOf, absorbed),
+        const built = buildFinding(
+          row.item,
+          disposition.severity,
+          disposition,
+          reports,
+          inputs.lenses,
+          questionsOf,
+          absorbed,
         );
+        findings.push({ ...built, text: findRowText(inputs.chain, row.id) });
       }
     } else if (row.type === 'coverage') {
       const { id, directory, files, reason: unreadReason } = row;
@@ -289,6 +303,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
     }
   }
   findings.sort(compareFindings);
+  checkTexts(findings, queue.briefVersion);
   checkNotes(notes, findings, inputs.tools, template);
   const blocks = new Set(listTemplateBlocks(template));
   const sectionOf = new Map(notes.sections.map((section) => [section.key, section]));
@@ -482,6 +497,27 @@ function checkNotes(
   }
 }
 
+/**
+ * Refuses, in a run begun under the brief that introduced finding texts, a final finding without the reviewer's
+ * approved text, as the seal does. A finding not retested keeps the text of an earlier run, which a run begun under an
+ * earlier brief did not record, so it shows its lens wording without one.
+ */
+function checkTexts(findings: readonly ReportFinding[], briefVersion: number): void {
+  if (briefVersion < FINDING_TEXT_BRIEF_VERSION) return;
+  const untexted = findings
+    .filter(({ text, followUp }) => text === null && followUp?.status !== 'not-retested')
+    .map(({ id }) => id);
+  if (untexted.length > 0) {
+    throw new CommandError(
+      'missing-finding-texts',
+      `findings without an approved finding text: ${untexted.join(', ')}`,
+      {
+        findings: untexted,
+      },
+    );
+  }
+}
+
 /** Compares two strings by JavaScript's default string order. */
 function compare(a: string, b: string): number {
   if (a === b) return 0;
@@ -522,6 +558,11 @@ function describeRow(row: QueueRow): string {
     case 'coverage':
       return row.directory;
   }
+}
+
+/** Returns the finding text in force on the observation `O{nn}` of a first review's finding row `M{nn}`, or null. */
+function findRowText(chain: ReportInputs['chain'], row: string): ReportText | null {
+  return toReportText(chain?.at(-1)?.index.texts.get(`O${row.slice(1)}`) ?? null);
 }
 
 /** Maps each absorbing finding row to the items consolidated into it, in queue order. */

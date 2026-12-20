@@ -75,6 +75,9 @@ const JOINED_MERGE = ['merge', '--brief', BRIEF_FILE, '--join', 'top10/F01,suppl
 
 const NOW = new Date('2026-12-19T10:00:00.000Z');
 
+/** The seal's options in a run begun before finding texts. */
+const NO_TEXTS = { requireTexts: false };
+
 /** The files that the closure reports' flows name. */
 const CLOSURE_FILES = { 'app/queue.ts': 'export {};\n', 'lib/b.ts': 'export {};\n' };
 
@@ -594,7 +597,7 @@ describe('the observations that merge records', () => {
     runCli([...JOINED_MERGE, '--run-dir', runDir], buildContext('/nowhere'));
 
     for (const observation of ['O01', 'O02']) appendRecord(runDir, buildRuling({ observation }), NOW);
-    sealRun(runDir, NOW);
+    sealRun(runDir, NOW, NO_TEXTS);
 
     expect(readChainStatus(runDir).findings.map(({ finding, status }) => [finding, status])).toEqual([
       ['M01', 'open'],

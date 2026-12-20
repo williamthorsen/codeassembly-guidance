@@ -371,6 +371,33 @@ const AcceptanceEntrySchema = z.strictObject({
   reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this acceptance."),
 });
 
+/** The longest title that a finding's client-facing text takes, since the report uses it as a heading. */
+export const FINDING_TITLE_MAX_LENGTH = 120;
+
+/** The client-facing text that the reviewer approved for each finding row, which `rule` records. */
+export const FindingTextsSchema = z
+  .strictObject({
+    reviewer: z.string().trim().min(1),
+    texts: z.array(
+      z.strictObject({
+        row: RowIdSchema.regex(FINDING_ROW_ID, 'a finding text names a finding row'),
+        title: z.string().trim().min(1).max(FINDING_TITLE_MAX_LENGTH),
+        description: z.string().trim().min(1).describe('The flaw in plain words, leading with its consequence.'),
+        attackPath: z.string().trim().min(1),
+        fix: z.string().trim().min(1),
+        reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this row."),
+      }),
+    ),
+  })
+  .superRefine((file, context) => {
+    const rows = new Set<string>();
+    for (const [index, { row }] of file.texts.entries()) {
+      if (rows.has(row))
+        context.addIssue({ code: 'custom', path: ['texts', index, 'row'], message: `duplicate row ${row}` });
+      rows.add(row);
+    }
+  });
+
 /**
  * The reviewer's disposition of each queue row other than a sensitive-code row or a follow-up row, the outcome of each
  * follow-up row, the client's decisions on the risk of earlier findings, and the sensitive files that the reviewer
@@ -496,6 +523,7 @@ export const ReportNotesSchema = z
 export const INPUT_KINDS = {
   challenge: ChallengeSchema,
   dispositions: DispositionsSchema,
+  'finding-texts': FindingTextsSchema,
   'lens-report': LensReportSchema,
   'reading-guide': ReadingGuideSchema,
   recommendations: RecommendationsSchema,
@@ -509,6 +537,7 @@ export type ChallengeItem = z.infer<typeof ChallengeItemSchema>;
 export type Closure = z.infer<typeof ClosureSchema>;
 export type Confidence = (typeof CONFIDENCES)[number];
 export type Dispositions = z.infer<typeof DispositionsSchema>;
+export type FindingTexts = z.infer<typeof FindingTextsSchema>;
 export type FollowUpEntry = z.infer<typeof FollowUpEntrySchema>;
 export type Guide = z.infer<typeof GuideSchema>;
 export type LensFinding = z.infer<typeof FindingSchema>;

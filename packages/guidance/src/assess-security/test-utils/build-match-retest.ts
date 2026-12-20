@@ -9,7 +9,7 @@ import { buildContext } from './build-context.ts';
 import { buildFinding, buildLensReport } from './build-lens-report.ts';
 import { writeRecommendations } from './build-recommended-run.ts';
 import { buildRecordChain } from './build-record-chain.ts';
-import { buildFollowUp, buildObservation, buildRuling } from './build-records.ts';
+import { buildFindingText, buildFollowUp, buildObservation, buildRuling } from './build-records.ts';
 import { buildRun } from './build-run.ts';
 import { BRIEF_FILE } from './library-content.ts';
 
@@ -46,13 +46,26 @@ export const CARRIED_M02 = {
 /** A match that links M01, carries M02, and lists M03 as outside the export. */
 export const CARRYING_MATCH = { links: [LINK_M01], carried: [CARRIED_M02], outside: [OUTSIDE_M03] };
 
+/** Builds the entry of `finding-texts.json` that `buildSealedRetest` approves for a finding row. */
+export function buildFindingTextEntry(row: string): Record<string, string> {
+  return {
+    row,
+    title: `${row} for the client`,
+    description: `${row}: an attacker can reach data that belongs to another user.`,
+    attackPath: `${row}: send the crafted request that the finding describes.`,
+    fix: `${row}: apply the fix that the finding describes.`,
+  };
+}
+
 /**
  * Builds a chain of two sealed runs and a retest that follows them, merged into M06 at `app/db.ts:3` and M07 at
  * `app/server.ts:10`. The chain's findings at the retest are M01 `fixed` (server.ts:10), M02 `not-retested`
- * (db.ts:3), M03 `not-retested` (gone.ts:1, outside the export), and M04 a duplicate of M02. With `m03Locations`,
- * M03's observation records those locations. Returns the retest's run directory.
+ * (db.ts:3), M03 `not-retested` (gone.ts:1, outside the export), and M04 a duplicate of M02, each with the text that
+ * `buildFindingTextEntry` approves for it unless `earlierTexts` is false. With `m03Locations`, M03's observation
+ * records those locations. Returns the retest's run directory.
  */
-export function buildMatchRetest(options: { m03Locations?: Location[] } = {}): string {
+export function buildMatchRetest(options: { earlierTexts?: boolean; m03Locations?: Location[] } = {}): string {
+  const { earlierTexts = true } = options;
   const [, predecessor] = buildRecordChain(makeScratchDir('security-chain-'), [
     {
       records: [
@@ -67,6 +80,10 @@ export function buildMatchRetest(options: { m03Locations?: Location[] } = {}): s
         }),
         buildObservation({ observation: 'O04', file: 'app/db.ts', startLine: 3, endLine: null }),
         ...['O01', 'O02', 'O03', 'O04'].map((observation) => buildRuling({ observation })),
+        ...(earlierTexts ? ['O01', 'O02', 'O03', 'O04'] : []).map((observation) => {
+          const { row: _row, ...text } = buildFindingTextEntry(`M${observation.slice(1)}`);
+          return buildFindingText({ observation, ...text });
+        }),
       ],
       minted: [
         { finding: 'M01', observation: 'O01' },
@@ -173,7 +190,8 @@ export const FIXED_RULINGS: RetestRulings = {
 
 /**
  * Builds `buildQueuedRetest`'s retest, passing `options` to `buildMatchRetest`, records `rulings` as the reviewer's
- * dispositions and follow-ups, and seals it. Returns the run directory.
+ * dispositions and follow-ups, with a finding text titled `{row} for the client` for each confirmed or changed row,
+ * and seals it. Returns the run directory.
  */
 export function buildSealedRetest(
   rulings: RetestRulings = OPEN_RULINGS,
@@ -181,6 +199,10 @@ export function buildSealedRetest(
 ): string {
   const runDir = buildQueuedRetest(CONFIRMING_RECOMMENDATIONS, options);
   writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', ...rulings }));
+  const texts = rulings.items
+    .filter(({ disposition }) => disposition === 'confirmed' || disposition === 'changed')
+    .map(({ row }) => buildFindingTextEntry(String(row)));
+  writeFileSync(path.join(runDir, 'finding-texts.json'), JSON.stringify({ reviewer: 'Ada', texts }));
   const context = buildContext('/nowhere');
   for (const command of ['rule', 'seal']) {
     const result = runCli([command, '--run-dir', runDir], context);

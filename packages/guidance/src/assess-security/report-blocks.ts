@@ -83,9 +83,12 @@ function formatEntry({ entry, entryName }: Pick<ReportFinding, 'entry' | 'entryN
   return entryName === '' ? entry : `${entry} ${entryName}`;
 }
 
-/** Formats a finding's heading, which the condensed entries name as the place of the full entry. */
-function formatFindingHeading(finding: Pick<ReportFinding, 'entry' | 'entryName' | 'id'>): string {
-  return `${finding.id}: ${formatEntry(finding)}`;
+/**
+ * Formats a finding's heading, which the condensed entries name as the place of the full entry: its approved title, or
+ * its entry when it has no text.
+ */
+function formatFindingHeading(finding: Pick<ReportFinding, 'entry' | 'entryName' | 'id' | 'text'>): string {
+  return `${finding.id}: ${finding.text?.title ?? formatEntry(finding)}`;
 }
 
 /**
@@ -129,11 +132,20 @@ function formatSeverityPair(earlier: ScoredSeverity | null, current: ScoredSever
   return `${from} → ${to}`;
 }
 
-/** Lists the distinct values of one field of a finding's sources: one paragraph, or one item per source. */
+/**
+ * Returns one field of a finding's approved text, or else lists the distinct values of that field of its sources: one
+ * paragraph, or one item per source.
+ */
 function formatSourceField(finding: ReportFinding, field: 'attackPath' | 'fix'): string {
+  if (finding.text !== null) return finding.text[field];
   const distinct = [...new Set(finding.sources.map((source) => source[field]))];
   if (distinct.length === 1) return distinct[0] ?? '';
   return finding.sources.map((source) => `- ${source.reference}: ${source[field]}`).join('\n');
+}
+
+/** Formats a finding's cell in the summary of findings: its ID, followed by its approved title when it has one. */
+function formatSummaryItem({ id, text }: Pick<ReportFinding, 'id' | 'text'>): string {
+  return text === null ? id : `${id}: ${text.title}`;
 }
 
 /**
@@ -182,13 +194,13 @@ function renderFullFinding(finding: ReportFinding): string {
       : [
           retested
             ? '**Not observed again**: No lens reported this flaw in this retest. The reviewer confirmed it against the current code.'
-            : `**Not retested**: ${endSentence(followUp.reason ?? 'not recorded')} The description, the attack path, and the fix are those of the origin commit.`,
+            : `**Not retested**: ${endSentence(followUp.reason ?? 'not recorded')} ${finding.text === null ? 'The description, the attack path, and the fix are those of the origin commit.' : 'The description, the attack path, and the fix are those that the reviewer last approved.'}`,
         ];
   return [
     `### ${formatFindingHeading(finding)}`,
     facts.join('\n'),
     ...unobserved,
-    `**Description**: ${finding.flaw}`,
+    `**Description**: ${finding.text?.description ?? finding.flaw}`,
     `**Attack path**:\n\n${formatSourceField(finding, 'attackPath')}`,
     `**Fix**:\n\n${formatSourceField(finding, 'fix')}`,
     ...(finding.closedTraces.length > 0 ? [`**Traces closed in review**:\n\n${renderList(finding.closedTraces)}`] : []),
@@ -232,7 +244,7 @@ function renderResolvedFinding(finding: ResolvedFinding): string {
       `- **Severity**: ${formatSeverityPair(finding.earlierSeverity, null)}`,
       `- **Location at its origin commit**: ${formatOrigin(finding.origin, true)}`,
     ].join('\n'),
-    `**Description**: ${finding.flaw}`,
+    `**Description**: ${finding.text?.description ?? finding.flaw}`,
     `**Reviewer's reason**: ${finding.reason}`,
   ].join('\n\n');
 }
@@ -262,18 +274,20 @@ function renderDetailedFindings({ report }: BlockContext, condensed: boolean): s
   if (condensed) {
     return [
       ...report.findings.map((finding) => {
-        const fix = [...new Set(finding.sources.map(({ fix: text }) => text))].join(' ');
+        const fix = finding.text?.fix ?? [...new Set(finding.sources.map(({ fix: text }) => text))].join(' ');
+        const name = finding.text?.title ?? formatEntry(finding);
+        const description = finding.text?.description ?? finding.flaw;
         const location = formatCurrentOrOrigin(finding);
         const status = formatStatus(finding);
         const severity =
           finding.followUp === null
             ? formatScoredSeverity(finding)
             : `${status}, ${formatSeverityPair(finding.followUp.earlierSeverity, finding)}`;
-        return `- **${finding.id}** ${formatEntry(finding)}, ${severity}, ${location}: ${endSentence(finding.flaw)} **Fix**: ${endSentence(fix)} The attack path, the references, and the open questions are under "${formatFindingHeading(finding)}".`;
+        return `- **${finding.id}** ${name}, ${severity}, ${location}: ${endSentence(description)} **Fix**: ${endSentence(fix)} The attack path, the references, and the open questions are under "${formatFindingHeading(finding)}".`;
       }),
       ...resolved.map(
         (finding) =>
-          `- **${finding.id}** ${formatEntry(finding)}, ${formatResolvedStatus(finding)}, ${formatSeverityPair(finding.earlierSeverity, null)}: ${endSentence(finding.reason)}`,
+          `- **${finding.id}** ${finding.text?.title ?? formatEntry(finding)}, ${formatResolvedStatus(finding)}, ${formatSeverityPair(finding.earlierSeverity, null)}: ${endSentence(finding.reason)}`,
       ),
     ].join('\n');
   }
@@ -468,7 +482,7 @@ function renderSummaryOfFindings({ report }: BlockContext): string {
     ],
     [
       ...report.findings.map((finding) => [
-        finding.id,
+        formatSummaryItem(finding),
         formatCategory(finding),
         ...(isRetest ? [formatStatus(finding) ?? '—'] : []),
         finding.followUp === null
@@ -480,7 +494,7 @@ function renderSummaryOfFindings({ report }: BlockContext): string {
         ...(hasQuestions ? [finding.questions.join(', ') || '—'] : []),
       ]),
       ...report.resolved.map((finding) => [
-        finding.id,
+        formatSummaryItem(finding),
         formatCategory(finding),
         formatResolvedStatus(finding),
         formatSeverityPair(finding.earlierSeverity, null),
