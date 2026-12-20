@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { listSecrets, runBaseline } from './baseline.ts';
 import { validateChallenge } from './challenge-input.ts';
+import { COMMAND_SPECS, type CommandName, type CommandSpec, isCommandName } from './command-specs.ts';
 import { CommandError } from './command-error.ts';
 import { convertRun } from './convert.ts';
 import { runCoverage, runMerge, runReadingDepth, runRefuterInput, runTraceInput } from './data-commands.ts';
@@ -73,53 +74,54 @@ export type CommandResult =
 export const DEFAULT_CACHE_DIR = path.join(os.tmpdir(), 'assess-security', 'osv-db');
 
 /** Each command's handler, which reads its flags and its context. */
-const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: CommandContext) => CommandResult>> = {
-  baseline: runBaselineCommand,
-  'challenge-input': (flags, context) => runChallengeInput(resolveRunDir(flags, context)),
-  clock: runClock,
-  convert: runConvert,
-  coverage: (flags, context) => runCoverage(resolveRunDir(flags, context)),
-  'dispose-lead': runDisposeLead,
-  export: runExport,
-  'init-run': runInitRun,
-  journal: runJournalCommand,
-  'locate-run': runLocateRun,
-  match: (flags, context) =>
-    runMatch(resolveRunDir(flags, context), {
-      file: resolveRequiredPath(flags, 'file', context),
-      brief: resolveRequiredPath(flags, 'brief', context),
-      now: context.now(),
-    }),
-  'match-input': (flags, context) => runMatchInput(resolveRunDir(flags, context)),
-  merge: (flags, context) => {
-    const brief = readSingle(flags, 'brief');
-    return runMerge(resolveRunDir(flags, context), flags, {
-      brief: brief === undefined ? undefined : path.resolve(context.root, brief),
-      now: context.now(),
-    });
-  },
-  'pii-scan': (flags, context) => runPiiScan(resolveRunDir(flags, context), flags.get('class') ?? []),
-  preflight: runPreflightCommand,
-  queue: (flags, context) => runQueue(resolveRunDir(flags, context), flags),
-  'reading-depth': (flags, context) => runReadingDepth(resolveRunDir(flags, context), flags),
-  'reading-guide-input': (flags, context) => runReadingGuideInput(resolveRunDir(flags, context)),
-  record: runRecord,
-  'refuter-input': (flags, context) => runRefuterInput(resolveRunDir(flags, context)),
-  report: (flags, context) =>
-    runReport(resolveRunDir(flags, context), {
-      out: resolveOut(flags, context),
-      template: resolveRequiredPath(flags, 'template', context),
-      brief: resolveRequiredPath(flags, 'brief', context),
-    }),
-  rule: runRule,
-  schema: (flags) => runSchema(flags),
-  seal: runSeal,
-  show: runShow,
-  'stage-semgrep-rules': runStageRules,
-  status: runStatus,
-  'trace-input': (flags, context) => runTraceInput(resolveRunDir(flags, context)),
-  validate: runValidate,
-};
+const COMMAND_HANDLERS: Readonly<Record<CommandName, (flags: ParsedFlags, context: CommandContext) => CommandResult>> =
+  {
+    baseline: runBaselineCommand,
+    'challenge-input': (flags, context) => runChallengeInput(resolveRunDir(flags, context)),
+    clock: runClock,
+    convert: runConvert,
+    coverage: (flags, context) => runCoverage(resolveRunDir(flags, context)),
+    'dispose-lead': runDisposeLead,
+    export: runExport,
+    'init-run': runInitRun,
+    journal: runJournalCommand,
+    'locate-run': runLocateRun,
+    match: (flags, context) =>
+      runMatch(resolveRunDir(flags, context), {
+        file: resolveRequiredPath(flags, 'file', context),
+        brief: resolveRequiredPath(flags, 'brief', context),
+        now: context.now(),
+      }),
+    'match-input': (flags, context) => runMatchInput(resolveRunDir(flags, context)),
+    merge: (flags, context) => {
+      const brief = readSingle(flags, 'brief');
+      return runMerge(resolveRunDir(flags, context), flags, {
+        brief: brief === undefined ? undefined : path.resolve(context.root, brief),
+        now: context.now(),
+      });
+    },
+    'pii-scan': (flags, context) => runPiiScan(resolveRunDir(flags, context), flags.get('class') ?? []),
+    preflight: runPreflightCommand,
+    queue: (flags, context) => runQueue(resolveRunDir(flags, context), flags),
+    'reading-depth': (flags, context) => runReadingDepth(resolveRunDir(flags, context), flags),
+    'reading-guide-input': (flags, context) => runReadingGuideInput(resolveRunDir(flags, context)),
+    record: runRecord,
+    'refuter-input': (flags, context) => runRefuterInput(resolveRunDir(flags, context)),
+    report: (flags, context) =>
+      runReport(resolveRunDir(flags, context), {
+        out: resolveOut(flags, context),
+        template: resolveRequiredPath(flags, 'template', context),
+        brief: resolveRequiredPath(flags, 'brief', context),
+      }),
+    rule: runRule,
+    schema: (flags) => runSchema(flags),
+    seal: runSeal,
+    show: runShow,
+    'stage-semgrep-rules': runStageRules,
+    status: runStatus,
+    'trace-input': (flags, context) => runTraceInput(resolveRunDir(flags, context)),
+    validate: runValidate,
+  };
 
 /** The helper's commands, by name. */
 export const COMMAND_NAMES: readonly string[] = Object.keys(COMMAND_HANDLERS);
@@ -152,14 +154,13 @@ if (isEntryPoint(import.meta.url, 'assess-security')) {
 export function runCli(argv: readonly string[], context: CommandContext): CommandResult {
   const [command, ...rest] = argv;
   try {
-    const flags = parseFlags(rest);
-    const handler =
-      command !== undefined && Object.hasOwn(COMMAND_HANDLERS, command) ? COMMAND_HANDLERS[command] : undefined;
-    if (command === undefined || handler === undefined) {
+    if (command === undefined || !isCommandName(command)) {
       const commands = Object.keys(COMMAND_HANDLERS).join(', ');
       throw new CommandError('invalid-args', `expected a command (${commands}), got "${command ?? ''}"`);
     }
-    return runJournaled(command, handler, flags, context);
+    const spec: CommandSpec = COMMAND_SPECS[command];
+    const flags = parseFlags(rest, { name: command, flags: spec.flags.map((flag) => flag.name) });
+    return runJournaled(command, COMMAND_HANDLERS[command], flags, context);
   } catch (error) {
     if (error instanceof CommandError) {
       return { ok: false, error: error.code, message: error.message, ...error.details };
