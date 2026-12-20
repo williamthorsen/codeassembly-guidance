@@ -371,11 +371,6 @@ const AcceptanceEntrySchema = z.strictObject({
   reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this acceptance."),
 });
 
-/**
- * The reviewer's disposition of each queue row other than a sensitive-code row or a follow-up row, the outcome of each
- * follow-up row, the client's decisions on the risk of earlier findings, and the sensitive files that the reviewer
- * read, `dispositions.json` in the run directory.
- */
 /** The longest title that a finding's client-facing text takes, since the report uses it as a heading. */
 export const FINDING_TITLE_MAX_LENGTH = 120;
 
@@ -403,6 +398,11 @@ export const FindingTextsSchema = z
     }
   });
 
+/**
+ * The reviewer's disposition of each queue row other than a sensitive-code row or a follow-up row, the outcome of each
+ * follow-up row, the client's decisions on the risk of earlier findings, and the sensitive files that the reviewer
+ * read, `dispositions.json` in the run directory.
+ */
 export const DispositionsSchema = z
   .strictObject({
     reviewer: z.string().trim().min(1),
