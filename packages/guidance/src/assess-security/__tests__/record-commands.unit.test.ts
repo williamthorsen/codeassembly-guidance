@@ -67,6 +67,29 @@ describe('record, seal, and status', () => {
       ],
     });
   });
+
+  it("mints an absorbing observation with the consolidated one's locations, and lists only the absorber", () => {
+    const root = makeScratchDir('security-record-commands-');
+    record(root, 'first', [
+      buildRunInput(),
+      buildObservation(),
+      buildObservation({ observation: 'O02', file: 'src/auth.ts', startLine: 7, endLine: null }),
+      buildRuling({ ruling: { decision: 'consolidated', into: ['O02'] } }),
+      buildRuling({ observation: 'O02' }),
+    ]);
+
+    const sealed = runCli(['seal', '--run-dir', 'first'], buildContext(root));
+    const status = runCli(['status', '--run-dir', 'first'], buildContext(root));
+
+    expect(sealed).toMatchObject({ ok: true, minted: [{ finding: 'M02', observation: 'O02' }] });
+    const records = readRunRecords(path.join(root, 'first'));
+    const seal = records.find((stored) => stored.type === 'seal');
+    expect(seal?.type === 'seal' ? seal.minted[0]?.evidence.locations?.map(({ file }) => file) : []).toEqual([
+      'src/auth.ts',
+      buildObservation().file,
+    ]);
+    expect(status).toMatchObject({ ok: true, findings: [{ finding: 'M02' }] });
+  });
 });
 
 describe('the journal', () => {
@@ -147,6 +170,22 @@ describe('refusals', () => {
     expect(unruled).toMatchObject({ ok: false, error: 'missing-rulings', observations: ['O02'] });
     expect(contradicting).toMatchObject({ ok: false, error: 'contradicting-follow-ups', findings: ['M01'] });
     expect(missing).toMatchObject({ ok: false, error: 'missing-follow-ups', findings: ['M02'] });
+  });
+
+  it('refuses to seal an observation consolidated into one that is not confirmed', () => {
+    const root = makeScratchDir('security-record-commands-');
+    record(root, 'first', [
+      buildRunInput(),
+      buildObservation(),
+      buildObservation({ observation: 'O02', file: 'src/auth.ts' }),
+      buildRuling({ ruling: { decision: 'consolidated', into: ['O02'] } }),
+      buildRuling({ observation: 'O02', ruling: { decision: 'rejected' } }),
+    ]);
+
+    const sealed = runCli(['seal', '--run-dir', 'first'], buildContext(root));
+
+    expect(sealed).toMatchObject({ ok: false, error: 'invalid-records' });
+    expect(JSON.stringify(sealed)).toContain('consolidated into one that is not confirmed: O01');
   });
 
   it('refuses a follow-up resting on a consolidated observation', () => {
