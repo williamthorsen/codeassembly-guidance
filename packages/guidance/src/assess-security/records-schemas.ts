@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import {
   ACCEPTANCE_DECISIONS,
+  ApprovedLocationsSchema,
   ChallengeItemSchema,
   findChallengeSeverityIssue,
   findConsolidationIssue,
@@ -19,6 +20,7 @@ import {
   ScoreSchema,
   SEVERITIES,
   startsAtPrimary,
+  WeaknessSchema,
 } from './input-schemas.ts';
 
 /** A record's ID within its run: `r-{n}`, counted from 1 in the order of `records.jsonl`. */
@@ -141,6 +143,10 @@ const FindingTextShape = {
   description: z.string().trim().min(1).describe('The flaw in plain words, leading with its consequence.'),
   attackPath: z.string().trim().min(1),
   fix: z.string().trim().min(1),
+  locations: ApprovedLocationsSchema.optional().describe(
+    "Every location that the client was given, the primary location first, in place of the evidence's locations.",
+  ),
+  weakness: WeaknessSchema.optional().describe('The weakness that the client was given for the finding.'),
   supersedes: SupersedesSchema,
 };
 

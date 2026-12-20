@@ -91,7 +91,10 @@ export function planTexts(
   let unchanged = 0;
   for (const entry of file.texts) {
     if (!findingRows.has(entry.row)) refuse(`finding-texts.json: the queue has no finding row ${entry.row}`);
-    const { title, description, attackPath, fix } = entry;
+    if (entry.condition !== undefined) {
+      refuse(`finding-texts.json: ${entry.row} states a condition, which only \`convert\` records`);
+    }
+    const { title, description, attackPath, fix, locations, weakness } = entry;
     const text: FindingTextInput = {
       type: 'finding-text',
       by: { kind: 'person', name: entry.reviewer ?? file.reviewer },
@@ -100,6 +103,8 @@ export function planTexts(
       description,
       attackPath,
       fix,
+      ...(locations !== undefined && { locations }),
+      ...(weakness !== undefined && { weakness }),
       supersedes: null,
     };
     const inForce = index.texts.get(text.observation);
@@ -220,6 +225,8 @@ function isSameText(text: FindingTextInput, inForce: StoredRecordOf<'finding-tex
     text.description === inForce.description &&
     text.attackPath === inForce.attackPath &&
     text.fix === inForce.fix &&
+    JSON.stringify(text.locations) === JSON.stringify(inForce.locations) &&
+    JSON.stringify(text.weakness) === JSON.stringify(inForce.weakness) &&
     text.by.name === inForce.by.name
   );
 }

@@ -16,7 +16,7 @@ import {
 import { CommandError } from './command-error.ts';
 import { type Position, severityOf } from './input-schemas.ts';
 import { readLensEntries } from './lens-entries.ts';
-import { listLocations, type LocatedHolder } from './locations.ts';
+import { listLocations, type LocatedHolder, withFindingLocations } from './locations.ts';
 import type { EarlierMatch } from './queue.ts';
 import { readInput } from './read-input.ts';
 import { type AppendableRecordInput, appendRecords, HELPER } from './records.ts';
@@ -355,16 +355,17 @@ function toInputFinding(
   const run = chain.find(({ index }) => index.manifest.runId === cited?.runId);
   const observation =
     cited === null || run === undefined ? undefined : readObservationEvidence(run.index, cited.observation);
-  if (run === undefined || observation === undefined) {
+  if (cited === null || run === undefined || observation === undefined) {
     throw new CommandError('invalid-records', `the chain does not contain the evidence of ${finding.finding}`);
   }
-  const { label, entry, file, startLine, endLine, flaw, attackPath, fix } = observation;
+  const located = withFindingLocations(observation, run.index.texts.get(cited.observation) ?? null);
+  const { label, entry, file, startLine, endLine, flaw, attackPath, fix } = located;
   return {
     finding: finding.finding,
     status: finding.status,
     severity: finding.severity,
     duplicateOf: finding.duplicateOf,
-    inExport: toPositions(observation).some((position) => exportedFiles.has(position.file)),
+    inExport: toPositions(located).some((position) => exportedFiles.has(position.file)),
     evidence: {
       runId: run.index.manifest.runId,
       commit: run.index.manifest.commit,
@@ -374,7 +375,7 @@ function toInputFinding(
       file,
       startLine,
       endLine,
-      locations: toPositions(observation),
+      locations: toPositions(located),
       flaw,
       attackPath,
       fix,

@@ -68,6 +68,13 @@ describe('RecordInputSchema', () => {
     ['an acceptance', buildAcceptance()],
     ['a withdrawal', buildAcceptance({ decision: 'withdrawn', severity: null })],
     ['a finding text', buildFindingText()],
+    [
+      'a finding text with approved locations and a weakness',
+      buildFindingText({
+        locations: [{ file: 'src/db.ts', startLine: 12, endLine: null }],
+        weakness: { cwe: 'CWE-89', name: 'SQL Injection' },
+      }),
+    ],
   ])('accepts %s', (_label, record) => {
     expect(RecordInputSchema.safeParse(record).success).toBe(true);
   });
@@ -79,6 +86,17 @@ describe('RecordInputSchema', () => {
     ['a finding text by an agent', buildFindingText({ by: AGENT }), 'only a person rules'],
     ['a finding text with an empty fix', buildFindingText({ fix: ' ' }), ''],
     ['a title longer than a heading takes', buildFindingText({ title: 'x'.repeat(121) }), ''],
+    ['a finding text with an empty list of locations', buildFindingText({ locations: [] }), ''],
+    [
+      'an approved location whose end is above its start',
+      buildFindingText({ locations: [{ file: 'src/db.ts', startLine: 12, endLine: 3 }] }),
+      'is below startLine',
+    ],
+    [
+      'a weakness that is not a CWE',
+      buildFindingText({ weakness: { cwe: 'OWASP-A03', name: 'Injection' } }),
+      'expected CWE- followed by digits',
+    ],
     ['an acceptance without a severity', buildAcceptance({ severity: null }), '`accepted` needs the severity'],
     ['a withdrawal with a severity', buildAcceptance({ decision: 'withdrawn' }), '`withdrawn` takes no severity'],
     ['an acceptance dated with a time', buildAcceptance({ decidedOn: '2026-12-01T10:00:00Z' }), ''],

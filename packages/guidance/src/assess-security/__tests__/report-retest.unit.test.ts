@@ -12,6 +12,7 @@ import {
   buildSealedRetest,
   CARRIED_M02,
   FIXED_RULINGS,
+  M03_APPROVED,
   OPEN_RULINGS,
 } from '../test-utils/build-match-retest.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
@@ -226,6 +227,50 @@ describe('report in a retest', () => {
       '- **Location at its origin commit**: `app/gone.ts:1`; `app/old.ts:7-9` at `aaaaaaaaaaaa`',
     );
     expect(readFileSync(path.join(runDir, 'report.md'), 'utf8')).toContain('`app/gone.ts:1 (+1)` at `aaaaaaaaaaaa`');
+  });
+
+  it('gives a finding the locations and the weakness that the client was given, in place of the evidence', () => {
+    const runDir = buildSealedRetest(OPEN_RULINGS, { approved: { M03: M03_APPROVED } });
+
+    expect(report(runDir)).toMatchObject({
+      ok: true,
+      findings: expect.arrayContaining([
+        expect.objectContaining({
+          id: 'M03',
+          file: 'app/gone.ts',
+          startLine: 2,
+          references: expect.arrayContaining(['CWE-89: SQL Injection']),
+          followUp: expect.objectContaining({
+            origin: expect.objectContaining({ locations: M03_APPROVED.locations }),
+          }),
+        }),
+      ]),
+    });
+    const entry = readEntry(runDir, 'M03');
+    expect(entry).toContain('`app/gone.ts:2-4`; `app/legacy.ts:8` at `aaaaaaaaaaaa`');
+    expect(entry).toContain('CWE-89: SQL Injection');
+  });
+
+  it('keeps the locations that the client was given for an open finding whose text this run recorded', () => {
+    const approved = [
+      { file: 'app/server.ts', startLine: 10, endLine: 14 },
+      { file: 'app/routes.ts', startLine: 5, endLine: null },
+    ];
+    const runDir = buildSealedRetest(OPEN_RULINGS, { approved: { M01: { locations: approved } } });
+
+    expect(report(runDir)).toMatchObject({
+      ok: true,
+      findings: expect.arrayContaining([
+        expect.objectContaining({
+          id: 'M01',
+          text: expect.objectContaining({ title: 'M07 for the client' }),
+          followUp: expect.objectContaining({
+            status: 'open',
+            origin: expect.objectContaining({ locations: approved }),
+          }),
+        }),
+      ]),
+    });
   });
 
   it("gives each finding that the run resolved a short entry with the reviewer's reason, and no other one", () => {

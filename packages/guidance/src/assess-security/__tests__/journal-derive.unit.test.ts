@@ -23,6 +23,7 @@ const CONTEXT = buildContext('/nowhere');
 
 /** The commands that do not change a run, and `journal`, which appends its own entry. */
 const UNJOURNALED_COMMANDS = [
+  'convert',
   'init-run',
   'journal',
   'locate-run',

@@ -712,6 +712,32 @@ describe('report with finding texts', () => {
     expect(readAllFiles(path.join(runDir, LENS_REPORTS_DIR))).toEqual(lensReports);
   });
 
+  it("gives a finding the locations and the weakness that its text states, in place of the lenses'", () => {
+    const runDir = queueRun({ briefVersion: 24 });
+    writeDispositions(runDir, DISPOSITIONS);
+    const locations = [
+      { file: 'app/accounts.ts', startLine: 7, endLine: 9 },
+      { file: 'app/server.ts', startLine: 30, endLine: null },
+    ];
+    const weakness = { cwe: 'CWE-639', name: 'Authorization Bypass Through User-Controlled Key' };
+    writeFindingTexts(runDir, ['M01', 'M03'], { M03: { locations, weakness } });
+    expect(runCli(['rule', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true });
+
+    expect(report(runDir)).toMatchObject({
+      ok: true,
+      findings: expect.arrayContaining([
+        expect.objectContaining({
+          id: 'M03',
+          file: 'app/accounts.ts',
+          startLine: 7,
+          endLine: 9,
+          locations: locations.map((position) => ({ ...position, sources: [] })),
+          references: expect.arrayContaining(['CWE-639: Authorization Bypass Through User-Controlled Key']),
+        }),
+      ]),
+    });
+  });
+
   it('refuses a final finding without an approved text in a run begun under brief 24', () => {
     const runDir = queueRun({ briefVersion: 24 });
     writeDispositions(runDir, DISPOSITIONS);
@@ -807,14 +833,19 @@ function writeDispositions(
   writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', items, read }));
 }
 
-/** Writes `finding-texts.json` with a text for each row, by the reviewer Ada. */
-function writeFindingTexts(runDir: string, rows: readonly string[]): void {
+/** Writes `finding-texts.json` with a text for each row, by the reviewer Ada, adding each row's `approved` fields. */
+function writeFindingTexts(
+  runDir: string,
+  rows: readonly string[],
+  approved: Partial<Record<string, Record<string, unknown>>> = {},
+): void {
   const texts = rows.map((row) => ({
     row,
     title: `${row} for the client`,
     description: `${row}: any user can read another user's account.`,
     attackPath: `${row}: request the account by its ID.`,
     fix: `${row}: check the owner of the account.`,
+    ...approved[row],
   }));
   writeFileSync(path.join(runDir, 'finding-texts.json'), JSON.stringify({ reviewer: 'Ada', texts }));
 }

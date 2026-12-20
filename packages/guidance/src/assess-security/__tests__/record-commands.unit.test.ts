@@ -414,6 +414,36 @@ describe('rule with finding texts', () => {
     ]);
   });
 
+  it("records a text's approved locations and weakness, and supersedes a text whose locations changed", () => {
+    const runDir = queueReviewedRun(DISPOSITIONS);
+    const locations = [{ file: 'app/session.ts', startLine: 4, endLine: 6 }];
+    const weakness = { cwe: 'CWE-614', name: 'Sensitive Cookie Without Secure Attribute' };
+    writeFindingTexts(runDir, [buildTextEntry('M01', { locations, weakness })]);
+
+    rule(runDir);
+    const rerun = rule(runDir);
+    const added = { file: 'app/session.ts', startLine: 9, endLine: null };
+    writeFindingTexts(runDir, [buildTextEntry('M01', { locations: [...locations, added], weakness })]);
+    const changed = rule(runDir);
+
+    expect(rerun).toMatchObject({ ok: true, appended: [] });
+    expect(changed).toMatchObject({ ok: true, appended: ['r-9'] });
+    const texts = readRunRecords(runDir).filter((stored) => stored.type === 'finding-text');
+    expect(texts[0]).toMatchObject({ observation: 'O01', locations, weakness, supersedes: null });
+    expect(texts[1]).toMatchObject({ locations: [...locations, added], supersedes: texts[0]?.id });
+  });
+
+  it('refuses a text that states a condition, which only `convert` records', () => {
+    const runDir = queueReviewedRun(DISPOSITIONS);
+    writeFindingTexts(runDir, [buildTextEntry('M01', { condition: 'when the site is served over HTTP' })]);
+
+    expect(rule(runDir)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining('only `convert` records'),
+    });
+  });
+
   it('journals each appended text with its observation', () => {
     const runDir = queueReviewedRun(DISPOSITIONS);
     writeFindingTexts(runDir, [buildTextEntry('M01')]);

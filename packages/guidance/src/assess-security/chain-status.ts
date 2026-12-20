@@ -6,7 +6,7 @@
 import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
-import { type Severity, severityOf } from './input-schemas.ts';
+import { type Position, type Severity, severityOf, type Weakness } from './input-schemas.ts';
 import { indexRun, readRunRecords, RECORDS_FILE, type RunIndex } from './records-file.ts';
 import type { FollowUpOutcome, StoredRecord, StoredRecordOf } from './records-schemas.ts';
 import type { ScoredSeverity } from './schemas.ts';
@@ -39,6 +39,10 @@ export interface FindingText {
   description: string;
   attackPath: string;
   fix: string;
+  /** Every location that the client was given, the primary location first, when the reviewer approved them. */
+  locations?: Position[];
+  /** The weakness that the client was given, when the reviewer approved one. */
+  weakness?: Weakness;
   /** The run that holds the text record, and the record's ID in it. */
   runId: string;
   record: string;
@@ -289,8 +293,18 @@ function findText(index: RunIndex, observation: string | null, runId: string, dr
   if (observation === null || findConfirmedSeverity(index, observation) === null) return undefined;
   const record = index.texts.get(observation);
   if (record === undefined) return undefined;
-  const { title, description, attackPath, fix } = record;
-  return { title, description, attackPath, fix, runId, record: record.id, draft };
+  const { title, description, attackPath, fix, locations, weakness } = record;
+  return {
+    title,
+    description,
+    attackPath,
+    fix,
+    ...(locations !== undefined && { locations }),
+    ...(weakness !== undefined && { weakness }),
+    runId,
+    record: record.id,
+    draft,
+  };
 }
 
 /** Returns whether a finding is open after its latest outcome other than `not-retested` before it was `fixed`. */
