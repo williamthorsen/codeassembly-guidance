@@ -25,12 +25,27 @@ describe('refuter-input', () => {
         file: 'app/server.ts',
         startLine: 10,
         endLine: 12,
+        locations: [{ file: 'app/server.ts', startLine: 10, endLine: 12 }],
         flaw: 'The handler returns any account without checking its owner.',
       },
     ];
     expect(result).toEqual({ ok: true, output: 'refuter-input.json', items });
     expect(JSON.parse(readFileSync(path.join(runDir, 'refuter-input.json'), 'utf8'))).toEqual(items);
     expect(readRunRecord(runDir).refuterInput).toEqual({ output: 'refuter-input.json' });
+  });
+
+  it('lists every location of a joined item, without the lens findings that report each', () => {
+    const findings = [buildFinding(), buildFinding({ id: 'F02', file: 'app/db.ts', startLine: 3, endLine: null })];
+    const runDir = buildRun({ reports: { top10: buildLensReport({ findings }) } });
+    runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir, '--join', 'top10/F01,top10/F02'], buildContext('/'));
+
+    runCli(['refuter-input', '--run-dir', runDir], buildContext('/nowhere'));
+
+    const [item] = JSON.parse(readFileSync(path.join(runDir, 'refuter-input.json'), 'utf8'));
+    expect(item.locations).toEqual([
+      { file: 'app/server.ts', startLine: 10, endLine: 12 },
+      { file: 'app/db.ts', startLine: 3, endLine: null },
+    ]);
   });
 
   it('reports missing-merge before a merge, and refuses a second run', () => {

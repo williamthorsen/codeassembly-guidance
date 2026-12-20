@@ -14,6 +14,7 @@ import {
   severityOf,
 } from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
+import { listLocations } from './locations.ts';
 import { listSealGaps } from './records.ts';
 import type {
   CoverageRecord,
@@ -122,9 +123,8 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
 }
 
 /**
- * Refuses an entry for a row that the queue does not contain or for a follow-up row, `changed` on a row that is not a
- * finding, and `confirmed` on a finding whose item has more than one lens severity, which would leave the confirmed
- * severity ambiguous.
+ * Refuses an entry for a row that the queue does not contain or for a follow-up row, and `changed` on a row that is
+ * not a finding.
  */
 export function checkEntries(entries: readonly QueueEntry[], rows: readonly QueueRow[], file: string): void {
   const rowOf = new Map(rows.map((row) => [row.id, row]));
@@ -136,12 +136,6 @@ export function checkEntries(entries: readonly QueueEntry[], rows: readonly Queu
     }
     if (entry.disposition === 'changed' && row.type !== 'finding') {
       throw new CommandError('invalid-input', `${file}: ${entry.row} is not a finding, so it cannot be changed`);
-    }
-    if (entry.disposition === 'confirmed' && row.type === 'finding' && row.item.severities.length > 1) {
-      throw new CommandError(
-        'invalid-input',
-        `${file}: ${entry.row} has more than one severity, so it takes \`changed\` with the confirmed severity`,
-      );
     }
   }
 }
@@ -266,13 +260,13 @@ function buildSensitiveRow(sensitivePath: string, index: number, inputs: QueueIn
     id: `C${pad(index + 1)}`,
     path: sensitivePath,
     files,
-    items: inputs.merged.items.filter((item) => fileSet.has(item.file)).map((item) => item.id),
+    items: inputs.merged.items.filter((item) => hasLocationIn(item, fileSet)).map((item) => item.id),
     reports: inputs.reports
       .filter(({ report }) => report.filesRead.some((file) => fileSet.has(file)))
       .map(({ name }) => name),
     byFile: files.map((file) => ({
       file,
-      items: inputs.merged.items.filter((item) => item.file === file).map((item) => item.id),
+      items: inputs.merged.items.filter((item) => hasLocationIn(item, new Set([file]))).map((item) => item.id),
       reports: inputs.reports.filter(({ report }) => report.filesRead.includes(file)).map(({ name }) => name),
       readers: inputs.reports
         .filter(({ report }) => report.filesRead.includes(file))
@@ -281,6 +275,11 @@ function buildSensitiveRow(sensitivePath: string, index: number, inputs: QueueIn
     reading: null,
     recommendation: null,
   };
+}
+
+/** Returns whether one of the item's locations is in one of the files. */
+function hasLocationIn(item: MergedItem, files: ReadonlySet<string>): boolean {
+  return listLocations(item).some((location) => files.has(location.file));
 }
 
 /** Refuses a reading note for a row that the queue does not contain. */

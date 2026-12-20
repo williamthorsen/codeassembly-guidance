@@ -16,6 +16,7 @@ import {
 } from './input-schemas.ts';
 import type { LensEntries } from './lens-entries.ts';
 import type { NamedLensReport } from './lens-reports.ts';
+import { findHeadlineSeverity } from './locations.ts';
 import { formatLocation } from './markdown.ts';
 import { checkEntries } from './queue.ts';
 import { renderBlock } from './report-blocks.ts';
@@ -576,14 +577,19 @@ function resolveLensEvidence(
   };
 }
 
-/** Returns a finding row's final severity: its one lens severity when confirmed, the new one when changed. */
+/** Returns a finding row's final severity: its headline lens severity when confirmed, the new one when changed. */
 function resolveSeverity(row: QueueRow, entry: QueueEntry): ScoredSeverity | null {
   if (row.type !== 'finding' || entry.disposition === 'rejected') return null;
   if (entry.disposition === 'confirmed') {
-    const [only] = row.item.severities;
-    return only === undefined
+    const headline = findHeadlineSeverity(row.item.severities);
+    return headline === undefined
       ? null
-      : { likelihood: only.likelihood, impact: only.impact, severity: only.severity, condition: only.condition };
+      : {
+          likelihood: headline.likelihood,
+          impact: headline.impact,
+          severity: headline.severity,
+          condition: headline.condition,
+        };
   }
   const { likelihood, impact } = entry;
   if (likelihood === undefined || impact === undefined) return null;

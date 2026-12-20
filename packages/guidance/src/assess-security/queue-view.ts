@@ -3,6 +3,7 @@
  * and the sensitive files that the skill's halt names.
  */
 import type { ChallengeItem } from './input-schemas.ts';
+import { type LocatedHolder, listLocations } from './locations.ts';
 import { formatEntry, formatLocation, formatSeverity } from './markdown.ts';
 import { decideRuling, queuesUnreadFiles, splitReportName } from './queue.ts';
 import type { FollowUpRow, QueueFile, QueueRow, RulingReason } from './schemas.ts';
@@ -335,7 +336,7 @@ export function listFindingFields(row: FindingRow): Array<[string, string]> {
   const earlier: Array<[string, string]> =
     row.earlier.length === 0 ? [] : [['Earlier findings', formatEarlierMatches(row)]];
   return [
-    ['Location', locateRow(row)],
+    ['Location', formatLocations(row.item, true)],
     ['Flaw', row.item.flaw],
     ['Lens severity', formatLensSeverities(row)],
     ...closedTraces,
@@ -354,7 +355,7 @@ export function listFollowUpFields(row: FollowUpRow): Array<[string, string]> {
     row.followUp === null ? [] : [['Recorded follow-up', formatRecordedFollowUp(row.followUp)]];
   return [
     ['Earlier finding', row.evidence.flaw],
-    ['Location', locateRow(row)],
+    ['Location', formatLocations(row.evidence, false)],
     ['Status before this run', `${row.status}${severity}`],
     ['Linked observation', formatLinkedObservation(row)],
     ['Allowed outcomes', formatAllowedOutcomes(row)],
@@ -385,13 +386,16 @@ export function listSensitiveFiles(rows: readonly QueueRow[]): SensitiveFile[] {
   return orderWithoutFindingsFirst(byPath.values().toArray());
 }
 
-/** Returns a row's location as `file:line`, or `—` for a row without one. */
+/**
+ * Returns a row's location as `file:line`, followed by `(+N)` when its flaw has N more locations, or `—` for a row
+ * without one.
+ */
 export function locateRow(row: QueueRow): string {
   switch (row.type) {
     case 'finding':
-      return formatLocation(row.item.file, row.item.startLine, row.item.endLine);
+      return locatePrimary(row.item);
     case 'follow-up':
-      return formatLocation(row.evidence.file, row.evidence.startLine, row.evidence.endLine);
+      return locatePrimary(row.evidence);
     case 'dismissed-lead':
       return formatLocation(row.file, row.startLine);
     case 'untraced-flow':
@@ -425,6 +429,21 @@ function buildClass(type: ClassType, rows: QueueRow[]): QueueClass {
   return { type, rows, tally, exceptions: rows.filter((row) => readTallyKey(row) !== 'confirmed') };
 }
 
+/**
+ * Formats every location of a flaw, separated by semicolons. When there are several and `attributed` is set, each names
+ * the lens findings that report the flaw there.
+ */
+function formatLocations(holder: LocatedHolder, attributed: boolean): string {
+  const locations = listLocations(holder);
+  const named = attributed && locations.length > 1;
+  return locations
+    .map(({ file, startLine, endLine, sources }) => {
+      const place = formatLocation(file, startLine, endLine);
+      return named && sources.length > 0 ? `${place} (${sources.join(', ')})` : place;
+    })
+    .join('; ');
+}
+
 /** Formats a recorded follow-up as `` `{outcome}` `` with what it names, its reviewer, and its reason. */
 function formatRecordedFollowUp(followUp: NonNullable<FollowUpRow['followUp']>): string {
   const { outcome, observation, duplicateOf, reviewer, reason } = followUp;
@@ -446,6 +465,13 @@ function listGapEntries(gaps: QueueFile['gaps']): GapEntry[] {
     })),
     ...gaps.missing.map((row) => ({ row, text: 'the earlier finding has no follow-up' })),
   ];
+}
+
+/** Formats a flaw's primary location, followed by `(+N)` when it has N more. */
+function locatePrimary(holder: LocatedHolder): string {
+  const more = listLocations(holder).length - 1;
+  const primary = formatLocation(holder.file, holder.startLine, holder.endLine);
+  return more > 0 ? `${primary} (+${more})` : primary;
 }
 
 /** Orders follow-up rows that need an outcome ahead of the rest, keeping the queue's finding order within each group. */

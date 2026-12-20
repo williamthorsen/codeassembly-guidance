@@ -529,12 +529,22 @@ describe('report', () => {
       '`changed` on a row that is not a finding',
       { row: 'C01', disposition: 'changed', likelihood: 1, impact: 1, reason: 'x' },
     ],
-    ['`confirmed` on an item with two severities', { row: 'M03', disposition: 'confirmed', reason: 'x' }],
   ])('refuses a disposition for %s', (_label, entry) => {
     const runDir = queueRun();
     writeDispositions(runDir, [...DISPOSITIONS.filter(({ row }) => row !== entry.row && row !== 'M03'), entry]);
 
     expect(report(runDir)).toMatchObject({ ok: false, error: 'invalid-input' });
+  });
+
+  it("gives `confirmed` on an item with two severities the item's headline severity", () => {
+    const runDir = queueRun();
+    const confirmed = { row: 'M03', disposition: 'confirmed', reason: 'Both lenses hold.' };
+    writeDispositions(runDir, [...DISPOSITIONS.filter(({ row }) => row !== 'M03'), confirmed]);
+
+    expect(report(runDir)).toMatchObject({ ok: true });
+
+    const m03 = readRunRecord(runDir).report?.dispositions.find(({ row }) => row === 'M03');
+    expect(m03?.severity).toEqual({ likelihood: 3, impact: 3, severity: 'critical', condition: null });
   });
 
   it('lists the traces that a closing read closed beside the findings that depended on them', () => {
