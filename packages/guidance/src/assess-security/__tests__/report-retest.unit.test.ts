@@ -309,7 +309,7 @@ describe('report in a retest', () => {
     const result = report(runDir);
 
     expect(result).toMatchObject({ ok: true });
-    expect(listIds(result.ok ? result.findings : [])).not.toContain('M06');
+    expect(listIds(result['findings'])).not.toContain('M06');
     expect(readEntry(runDir, 'M01')).toContain(
       '- **Locations**: `app/server.ts:10-12` (top10/F01); `app/db.ts:3` (top10/F02)',
     );
