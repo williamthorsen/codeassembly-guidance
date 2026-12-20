@@ -2,7 +2,7 @@ import type { Report } from '../schema.ts';
 
 type Finding = Report['findings'][number];
 
-/** Builds a small valid report with two lenses, three use cases, and two groupings, and the given findings and records. */
+/** Builds a valid report of two lenses, three use cases, and two groupings around the given findings and records. */
 export function buildReport(input: {
   findings: readonly (Partial<Finding> & Pick<Finding, 'id'>)[];
   records?: Report['records'];
