@@ -26,7 +26,10 @@ All artifacts are stored under a configurable base directory (`base_dir`, defaul
         │       │   ├── manifest.json
         │       │   ├── shots/{slug}-v{n}.png
         │       │   └── {slug}-v{n}.html
-        │       ├── usability/                                ← a usability assessment's lens reports and evidence, kept by `assess-usability`
+        │       ├── usability/                                ← a usability assessment's report file, its pages, lens reports, and evidence, kept by `assess-usability`
+        │       │   ├── report.json
+        │       │   ├── report.html
+        │       │   ├── client-report.html
         │       │   ├── {lens}-report.md
         │       │   └── {lens}/{finding-id}-{slug}.png
         │       ├── code-health/                              ← a code-health assessment's sense document, reports, and proposals, kept by `assess-code-health`
@@ -86,7 +89,7 @@ A `project.ticket_ref_prefix` other than `#` is part of the ticket ID, so it nam
 
 ### Usability evidence
 
-`usability/` contains the working files of the ticket's usability assessment: each lens's report and each lens's evidence, which is screenshots in a browser assessment and transcripts in a CLI assessment. The `usability-findings` artifact cites the evidence by paths relative to the ticket directory, so the evidence stays in the ticket directory. A CLI assessment's fixtures are scratch directories outside the ticket directory, and nothing keeps them.
+`usability/` contains the ticket's usability assessment: `report.json`, the report file, which is the assessment's output and to which each later stage appends its records; `report.html` and `client-report.html`, which the `assess-usability` helper renders from it; each lens's report; and each lens's evidence, which is screenshots in a browser assessment and transcripts in a CLI assessment. The report file cites the evidence by paths relative to the ticket directory, so the evidence stays in the ticket directory. A CLI assessment's fixtures are scratch directories outside the ticket directory, and nothing keeps them.
 
 ### Code-health working files
 
@@ -422,7 +425,7 @@ The first `coder_change-summary` in a run does not have dispositions (nothing to
 - `spike-findings`: The findings and recommendation of a spike: the answer to each of the ticket's questions to answer, the recommendation on each decision to enable, the residual unknowns, the evidence, and any proposed work; `investigate-spike` saves it, and `triage-spike-findings` reads it
 - `ticket`: Issue ticket
 - `usability-brief`: The brief that every lens of a usability assessment reads: the medium, the targets and their write rules, the lenses with their minimum use cases, and the exclusions; `assess-usability` saves it at its checkpoint
-- `usability-findings`: The merged findings of a usability assessment, ranked by effect and reach, with the use-case outcomes, the ideas, the proposed groupings, the residual unknowns, and the lens reports; `assess-usability` saves it, and `triage-spike-findings` reads it
+- `usability-findings`: The record of a usability assessment: the paths of its report file and pages, the page's URL, its counts, and its lens reports. The report file, `usability/report.json`, contains the findings. `assess-usability` saves the record, and `triage-spike-findings` reads the findings from the report file that it names
 
 ### Non-ticket artifacts
 

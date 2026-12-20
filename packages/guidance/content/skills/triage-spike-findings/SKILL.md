@@ -12,7 +12,7 @@ Dispose of every item that a findings artifact leaves undisposed: the proposals,
 
 ## Inputs
 
-- **The findings artifact**: A `spike-findings` artifact, a `usability-findings` artifact, a `code-health-findings` artifact, or a `performance-findings` artifact, by local path or by artifact URL. Read a URL with the Artifact tool and save the content to `{ticket_dir}/triage/findings.md`, so that the challenger can read it from a path; on a harness without that tool, the input is a local path.
+- **The findings artifact**: A `spike-findings` artifact, a `usability-findings` artifact, a `code-health-findings` artifact, or a `performance-findings` artifact, by local path or by artifact URL. Read a URL with the Artifact tool and save the content to `{ticket_dir}/triage/findings.md`, so that the challenger can read it from a path; on a harness without that tool, the input is a local path. A `usability-findings` artifact whose `Report file:` line names a usability report file is a record of the run: Its findings, groupings, use cases, and ideas are in that report file, and wherever this skill reads the findings, read them there. An earlier `usability-findings` artifact without the line contains the findings itself.
 - **The triage ticket**: The ticket on which the dispositions are posted and under which the working files are kept, resolved per [ticket source resolution](../_data/ticket-source-resolution.md); when none is given, the session's ticket. The umbrella is created as a separate ticket, so the triage ticket may be the spike's own ticket.
 - **The batch**, optional: the item ids, each with its title, that a follow-up triage ticket names. When it is given, the inventory covers those items alone.
 
@@ -63,7 +63,7 @@ Write `recommendations.md`: one line per item, with its id, title, disposition, 
 
 ### 4. Challenge
 
-Send one {tool:Task} call, `subagent_type: disposition-challenger`, with this block and nothing else composed into it. `findings` is the copy saved in step 1, or the local path that was given:
+Send one {tool:Task} call, `subagent_type: disposition-challenger`, with this block and nothing else composed into it. `findings` is the report file that a `usability-findings` artifact names, or else the copy saved in step 1 or the local path that was given:
 
 ```dispatch
 findings: {ticket_dir}/triage/findings.md
