@@ -192,7 +192,7 @@ function isSameRuling(ruling: RulingInput, inForce: StoredRecordOf<'observation-
   const [derived, recorded] = [ruling.ruling, inForce.ruling];
   if (derived.decision === 'consolidated' || recorded.decision === 'consolidated') {
     if (derived.decision !== 'consolidated' || recorded.decision !== 'consolidated') return false;
-    return derived.into.toSorted().join() === recorded.into.toSorted().join();
+    return derived.into.toSorted().join(',') === recorded.into.toSorted().join(',');
   }
   if (derived.decision === 'rejected' || recorded.decision === 'rejected')
     return derived.decision === recorded.decision;
