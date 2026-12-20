@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { Score, Severity } from '../input-schemas.ts';
 import { findHeadlineSeverity, listLocations } from '../locations.ts';
 import { ObservationEvidenceSchema } from '../records-schemas.ts';
 import { MatchFileSchema, MergedItemSchema } from '../schemas.ts';
@@ -39,7 +40,9 @@ describe('findHeadlineSeverity', () => {
   });
 
   it('returns undefined for no severities', () => {
-    expect(findHeadlineSeverity([])).toBeUndefined();
+    const none: Array<{ severity: Severity; likelihood: Score; impact: Score }> = [];
+
+    expect(findHeadlineSeverity(none)).toBeUndefined();
   });
 });
 

@@ -374,7 +374,7 @@ describe('merge in a retest', () => {
     ];
     const [item] = readMerged(runDir).items;
     expect(item).toMatchObject({ file: 'app/server.ts', startLine: 10, locations: expected });
-    const [observation] = readRunRecords(runDir).filter((record) => record.type === 'observation');
+    const observation = readRunRecords(runDir).find((record) => record.type === 'observation');
     expect(observation).toMatchObject({ file: 'app/server.ts', startLine: 10, locations: expected });
   });
 

@@ -3,7 +3,7 @@
  * and the sensitive files that the skill's halt names.
  */
 import type { ChallengeItem } from './input-schemas.ts';
-import { type LocatedHolder, listLocations } from './locations.ts';
+import { listLocations, type LocatedHolder } from './locations.ts';
 import { formatEntry, formatLocation, formatPrimaryLocation, formatSeverity } from './markdown.ts';
 import { decideRuling, queuesUnreadFiles, splitReportName } from './queue.ts';
 import type { FollowUpRow, QueueFile, QueueRow, RulingReason } from './schemas.ts';

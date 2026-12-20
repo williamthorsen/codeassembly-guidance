@@ -16,7 +16,7 @@ import {
 import { CommandError } from './command-error.ts';
 import { type Position, severityOf } from './input-schemas.ts';
 import { readLensEntries } from './lens-entries.ts';
-import { type LocatedHolder, listLocations } from './locations.ts';
+import { listLocations, type LocatedHolder } from './locations.ts';
 import type { EarlierMatch } from './queue.ts';
 import { readInput } from './read-input.ts';
 import { type AppendableRecordInput, appendRecords, HELPER } from './records.ts';
@@ -302,7 +302,8 @@ function checkMatch(match: MatchFile, input: MatchInput, exportedFiles: Readonly
     if (kind === 'outside' && finding.inExport) refuse(`${id} is in the export, so it is linked or carried`);
   }
   for (const carried of match.carried) {
-    for (const { file } of carried.locations ?? [carried]) {
+    const positions = carried.locations ?? [carried];
+    for (const { file } of positions) {
       if (!exportedFiles.has(file)) refuse(`${carried.finding} is carried at ${file}, which is not in the export`);
     }
   }

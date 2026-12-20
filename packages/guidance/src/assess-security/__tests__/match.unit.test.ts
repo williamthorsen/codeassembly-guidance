@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { runCli } from '../cli.ts';
 import { JOURNAL_FILE } from '../journal.ts';
@@ -22,6 +23,13 @@ import {
 import { writeRecommendations } from '../test-utils/build-recommended-run.ts';
 import { buildRun } from '../test-utils/build-run.ts';
 import { BRIEF_FILE } from '../test-utils/library-content.ts';
+
+/** The parts of `match-input.json` that the location tests read. */
+const MatchInputSchema = z.looseObject({
+  findings: z.array(
+    z.looseObject({ finding: z.string(), inExport: z.boolean(), evidence: z.looseObject({ locations: z.unknown() }) }),
+  ),
+});
 
 describe('match-input', () => {
   it("lists every chain finding with its evidence and whether its file is exported, and the run's items", () => {
@@ -259,10 +267,10 @@ describe('match', () => {
     });
 
     run('match-input', runDir);
-    const input = JSON.parse(readFileSync(path.join(runDir, 'match-input.json'), 'utf8'));
-    const m03 = input.findings.find(({ finding }: { finding: string }) => finding === 'M03');
+    const input = MatchInputSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'match-input.json'), 'utf8')));
+    const m03 = input.findings.find(({ finding }) => finding === 'M03');
     expect(m03).toMatchObject({ inExport: true });
-    expect(m03.evidence.locations).toEqual([
+    expect(m03?.evidence.locations).toEqual([
       { file: 'app/gone.ts', startLine: 1, endLine: null },
       { file: 'app/server.ts', startLine: 30, endLine: null },
     ]);

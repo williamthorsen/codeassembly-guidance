@@ -39,7 +39,7 @@ export const PositionSchema = z
   })
   .refine(({ startLine, endLine }) => endLine === null || endLine >= startLine, {
     path: ['endLine'],
-    message: 'is below startLine',
+    error: 'is below startLine',
   });
 
 /** One location of a flaw: a position and the lens findings that report the flaw there, empty for a carried flaw. */
@@ -52,7 +52,7 @@ export const LocationSchema = z
   })
   .refine(({ startLine, endLine }) => endLine === null || endLine >= startLine, {
     path: ['endLine'],
-    message: 'is below startLine',
+    error: 'is below startLine',
   });
 
 /** Every location of one flaw, the primary location first; absent from a file or record that an older helper wrote. */

@@ -41,10 +41,14 @@ describe('refuter-input', () => {
 
     runCli(['refuter-input', '--run-dir', runDir], buildContext('/nowhere'));
 
-    const [item] = JSON.parse(readFileSync(path.join(runDir, 'refuter-input.json'), 'utf8'));
-    expect(item.locations).toEqual([
-      { file: 'app/server.ts', startLine: 10, endLine: 12 },
-      { file: 'app/db.ts', startLine: 3, endLine: null },
+    const written: unknown = JSON.parse(readFileSync(path.join(runDir, 'refuter-input.json'), 'utf8'));
+    expect(written).toMatchObject([
+      {
+        locations: [
+          { file: 'app/server.ts', startLine: 10, endLine: 12 },
+          { file: 'app/db.ts', startLine: 3, endLine: null },
+        ],
+      },
     ]);
   });
 
