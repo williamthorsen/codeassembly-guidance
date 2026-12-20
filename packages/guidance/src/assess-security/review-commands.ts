@@ -202,6 +202,19 @@ export function runReadingGuideInput(runDir: string): CommandSuccess {
   return { ok: true, batches: recorded };
 }
 
+/** Returns the merge and coverage sections that the queue needs, throwing for each one that is missing. */
+export function requireQueueInputs(record: RunRecord): {
+  merge: NonNullable<RunRecord['merge']>;
+  coverage: NonNullable<RunRecord['coverage']>;
+} {
+  if (record.merge === undefined)
+    throw new CommandError('missing-merge', 'the run record has no merge; run `merge` first');
+  if (record.coverage === undefined) {
+    throw new CommandError('missing-coverage', 'the run record has no coverage; run `coverage` first');
+  }
+  return { merge: record.merge, coverage: record.coverage };
+}
+
 // region | Helpers
 
 /**
@@ -320,19 +333,6 @@ function readReadingGuides(runDir: string, record: RunRecord): ReadingGuide['fil
     }
     return readInput(file, ReadingGuideSchema).files;
   });
-}
-
-/** Returns the merge and coverage sections that the queue needs, throwing for each one that is missing. */
-export function requireQueueInputs(record: RunRecord): {
-  merge: NonNullable<RunRecord['merge']>;
-  coverage: NonNullable<RunRecord['coverage']>;
-} {
-  if (record.merge === undefined)
-    throw new CommandError('missing-merge', 'the run record has no merge; run `merge` first');
-  if (record.coverage === undefined) {
-    throw new CommandError('missing-coverage', 'the run record has no coverage; run `coverage` first');
-  }
-  return { merge: record.merge, coverage: record.coverage };
 }
 
 // endregion | Helpers

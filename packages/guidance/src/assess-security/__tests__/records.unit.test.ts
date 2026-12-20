@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { readChain, readChainStatus } from '../chain-status.ts';
-import { appendRecord, appendRecords, listSealGaps, RECORDS_LOCK_FILE, sealRun, SUCCESSOR_FILE } from '../records.ts';
+import { appendRecord, appendRecords, RECORDS_LOCK_FILE, SUCCESSOR_FILE } from '../records.ts';
 import { indexRun, readRunRecords } from '../records-file.ts';
 import type { RecordInput } from '../records-schemas.ts';
+import { listSealGaps, sealRun } from '../records-seal.ts';
 import { buildMatchRetest } from '../test-utils/build-match-retest.ts';
 import {
   buildAcceptance,

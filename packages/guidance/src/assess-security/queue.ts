@@ -9,7 +9,7 @@ import { listLocations } from './locations.ts';
 import type { MergedFile, MergedItem } from './merge-schemas.ts';
 import type { ChallengeItem, Guide, QueueEntry, ReadingNote, Recommendations } from './queue-input-schemas.ts';
 import type { QueueFile, QueueRow, RulingReason } from './queue-schemas.ts';
-import { listSealGaps } from './records.ts';
+import { listSealGaps } from './records-seal.ts';
 import type { RunRecord } from './run-record-schemas.ts';
 import {
   type CoverageRecord,

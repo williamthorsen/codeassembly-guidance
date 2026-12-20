@@ -11,6 +11,7 @@ import {
   severityOf,
 } from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
+import { checkDecisions, groupConnected, isJoined, listPairs, overlaps, pairKey } from './merge-groups.ts';
 import type { MergedFile, MergedItem, UntracedFlow } from './merge-schemas.ts';
 import type { RunRecord } from './run-record-schemas.ts';
 
@@ -97,18 +98,6 @@ export function planDismissals(runDir: string, record: RunRecord, reports: reado
     else plan.skipped.push(id);
   }
   return plan;
-}
-
-// region | Helpers
-
-/** One finding of one report, with its reference, its place in reference order, and the scores that it carries. */
-interface Source {
-  reference: string;
-  order: number;
-  label: string;
-  supplementary: boolean;
-  finding: LensFinding;
-  scores: Scored[];
 }
 
 /** A likelihood and impact with the condition on which they depend. */
@@ -230,32 +219,6 @@ function collectLocations(group: readonly Source[], winner: Source): Location[] 
 }
 
 /**
- * Refuses an unknown reference, a group of fewer than two, overlapping join groups, and a pair both joined and kept
- * apart.
- */
-function checkDecisions(decisions: MergeDecisions, byReference: ReadonlyMap<string, Source>): void {
-  const groups = [...decisions.join, ...decisions.keepApart];
-  for (const reference of groups.flat()) {
-    if (!byReference.has(reference))
-      throw new CommandError('invalid-args', `no finding has the reference ${reference}`);
-  }
-  if (groups.some((group) => group.length < 2 || new Set(group).size < group.length)) {
-    throw new CommandError('invalid-args', '--join and --keep-apart each name two or more different findings');
-  }
-  const joined = decisions.join.flat();
-  if (new Set(joined).size < joined.length) {
-    throw new CommandError('invalid-args', 'a finding may be in only one --join group');
-  }
-  const joinedPairs = new Set(decisions.join.flatMap((group) => listPairs(group).map(([a, b]) => pairKey(a, b))));
-  const keptApartPairs = decisions.keepApart.flatMap((group) => listPairs(group));
-  for (const [a, b] of keptApartPairs) {
-    if (joinedPairs.has(pairKey(a, b))) {
-      throw new CommandError('invalid-args', `${a} and ${b} are both joined and kept apart`);
-    }
-  }
-}
-
-/**
  * Collects every report's closures and checks each against the flows: `invalid-input` for a flow closed twice, a flow
  * that no report has, a flow that a read cannot close, and a restated finding that the flow does not name.
  */
@@ -327,51 +290,9 @@ function findLowestConfidence(group: readonly Source[]): Confidence {
   return lowest;
 }
 
-/** Groups the sources of the pairs into connected groups, each in reference order, ordered by their first source. */
-function groupConnected(pairs: ReadonlyArray<readonly [Source, Source]>): Source[][] {
-  const neighbors = new Map<Source, Source[]>();
-  for (const [a, b] of pairs) {
-    neighbors.set(a, [...(neighbors.get(a) ?? []), b]);
-    neighbors.set(b, [...(neighbors.get(b) ?? []), a]);
-  }
-  const seen = new Set<Source>();
-  const groups: Source[][] = [];
-  const starts = neighbors
-    .keys()
-    .toArray()
-    .toSorted((a, b) => a.order - b.order);
-  for (const start of starts) {
-    if (seen.has(start)) continue;
-    const group: Source[] = [];
-    const pending = [start];
-    seen.add(start);
-    for (let source = pending.pop(); source !== undefined; source = pending.pop()) {
-      group.push(source);
-      const nextSources = neighbors.get(source) ?? [];
-      for (const next of nextSources) {
-        if (seen.has(next)) continue;
-        seen.add(next);
-        pending.push(next);
-      }
-    }
-    groups.push(group.toSorted((a, b) => a.order - b.order));
-  }
-  return groups;
-}
-
-/** Returns whether two findings' join groups are one group. */
-function isJoined(a: number | undefined, b: number | undefined): boolean {
-  return a !== undefined && a === b;
-}
-
 /** Narrows out `undefined`. */
 function isDefined<Value>(value: Value | undefined): value is Value {
   return value !== undefined;
-}
-
-/** Returns every unordered pair of the values, in order. */
-function listPairs<Value>(values: readonly Value[]): Array<[Value, Value]> {
-  return values.flatMap((a, index) => values.slice(index + 1).map((b): [Value, Value] => [a, b]));
 }
 
 /**
@@ -422,15 +343,14 @@ function numberUntraced(
     }));
 }
 
-/** Returns whether two findings name the same file and line ranges that intersect. */
-function overlaps(a: LensFinding, b: LensFinding): boolean {
-  if (a.file !== b.file) return false;
-  return a.startLine <= (b.endLine ?? b.startLine) && b.startLine <= (a.endLine ?? a.startLine);
-}
+// endregion | Helpers// region | Helpers
 
-/** Returns a key for an unordered pair of references. */
-function pairKey(a: string, b: string): string {
-  return a < b ? `${a}\n${b}` : `${b}\n${a}`;
+/** One finding of one report, with its reference, its place in reference order, and the scores that it carries. */
+export interface Source {
+  reference: string;
+  order: number;
+  label: string;
+  supplementary: boolean;
+  finding: LensFinding;
+  scores: Scored[];
 }
-
-// endregion | Helpers
