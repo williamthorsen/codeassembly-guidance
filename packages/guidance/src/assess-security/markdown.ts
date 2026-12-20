@@ -1,7 +1,8 @@
 /** Markdown rendering shared by the queue and the report. */
-import { type QueueEntry, severityOf } from './input-schemas.ts';
+import { severityOf } from './input-schemas.ts';
 import { listLocations, type LocatedHolder } from './locations.ts';
-import type { ScoredSeverity } from './schemas.ts';
+import type { QueueEntry } from './queue-input-schemas.ts';
+import type { ScoredSeverity } from './queue-schemas.ts';
 
 /**
  * Formats a recommendation or a disposition as `{disposition}: {reason}`, with the severity of a `changed` one and the

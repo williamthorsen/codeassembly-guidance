@@ -1,8 +1,9 @@
 /** The kinds of file whose schema `schema` prints and against which `validate` checks a file. */
-import { INPUT_KINDS } from './input-schemas.ts';
+import { INPUT_KINDS } from './input-kinds.ts';
 import { JournalEntrySchema } from './journal-schemas.ts';
+import { MatchFileSchema } from './merge-schemas.ts';
+import { QueueFileSchema } from './queue-schemas.ts';
 import { RecordInputSchema, StoredRecordSchema } from './records-schemas.ts';
-import { MatchFileSchema, QueueFileSchema } from './schemas.ts';
 
 /**
  * The files that the review's agents and the reviewer write, among them a `match` for `match --file` and a `record`

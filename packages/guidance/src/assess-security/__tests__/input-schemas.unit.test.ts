@@ -4,17 +4,10 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
-import {
-  DispositionsSchema,
-  FindingTextsSchema,
-  LensReportSchema,
-  RecommendationsSchema,
-  RefutationSchema,
-  ReportNotesSchema,
-  type Score,
-  severityOf,
-} from '../input-schemas.ts';
+import { LensReportSchema, RefutationSchema, type Score, severityOf } from '../input-schemas.ts';
+import { RecommendationsSchema } from '../queue-input-schemas.ts';
 import { readInput } from '../read-input.ts';
+import { DispositionsSchema, FindingTextsSchema, ReportNotesSchema } from '../report-input-schemas.ts';
 import { buildClosure, buildFinding, buildFlow, buildLensReport } from '../test-utils/build-lens-report.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
 

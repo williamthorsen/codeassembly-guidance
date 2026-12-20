@@ -1,6 +1,6 @@
 import type { Position } from './input-schemas.ts';
 import { listLocations } from './locations.ts';
-import type { MergedFile } from './schemas.ts';
+import type { MergedFile } from './merge-schemas.ts';
 
 /** One item as the refuter sees it: what it needs to argue against the flaw, and nothing about its sources. */
 export interface RefuterItem {

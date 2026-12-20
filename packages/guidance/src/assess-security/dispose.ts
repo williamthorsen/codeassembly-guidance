@@ -2,7 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
-import { type ResultsFile, ResultsFileSchema, type RunRecord, type ScanResult } from './schemas.ts';
+import type { RunRecord } from './run-record-schemas.ts';
+import { type ResultsFile, ResultsFileSchema, type ScanResult } from './schemas.ts';
 
 /**
  * Marks one saved result as dismissed, with its reason, in the results file that contains it, and returns the result

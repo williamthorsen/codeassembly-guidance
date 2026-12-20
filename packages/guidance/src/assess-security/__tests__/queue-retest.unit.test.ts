@@ -3,9 +3,9 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { type FollowUpRow, type QueueFile, QueueFileSchema } from '../queue-schemas.ts';
 import { buildQueueView } from '../queue-view.ts';
 import { appendRecords } from '../records.ts';
-import { type FollowUpRow, type QueueFile, QueueFileSchema } from '../schemas.ts';
 import {
   buildQueuedRetest,
   CONFIRMING_RECOMMENDATIONS,

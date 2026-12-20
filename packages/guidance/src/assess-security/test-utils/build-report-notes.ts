@@ -1,4 +1,4 @@
-import type { ReportNotes } from '../input-schemas.ts';
+import type { ReportNotes } from '../report-input-schemas.ts';
 
 /** Builds valid report notes without open questions, limitations, or sections, with any field replaced. */
 export function buildReportNotes(overrides: Partial<ReportNotes> = {}): ReportNotes {

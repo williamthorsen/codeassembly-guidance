@@ -9,17 +9,9 @@ import process from 'node:process';
 
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
-import {
-  type ChainRun,
-  type FindingStatus,
-  foldChain,
-  parseFindingNumber,
-  planMint,
-  readChain,
-  UNRESOLVED_STATUSES,
-} from './chain-status.ts';
+import { type ChainRun, type FindingStatus, foldChain, readChain, UNRESOLVED_STATUSES } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
-import { indexRun, readObservationEvidence, readRunRecords, RECORDS_FILE, type RunIndex } from './records-file.ts';
+import { indexRun, readRunRecords, RECORDS_FILE, type RunIndex } from './records-file.ts';
 import type { MatchRecordInput, RecordInput, StoredRecord, StoredRecordOf } from './records-schemas.ts';
 
 /** The file that a run holds while it appends, so that two appends never assign one record ID. */
@@ -27,12 +19,6 @@ export const RECORDS_LOCK_FILE = 'records.lock';
 
 /** The file in a predecessor's directory that names the one run that follows it. */
 export const SUCCESSOR_FILE = 'successor.json';
-
-/**
- * The author of every record that the helper writes itself: the run manifest, the observations, the matches, and the
- * seal.
- */
-export const HELPER = { kind: 'agent', name: 'assess-security' } as const;
 
 /** A record that an append after the manifest takes: one that `record` appends, or a match that `match` appends. */
 export type AppendableRecordInput = Exclude<RecordInput, { type: 'run' }> | MatchRecordInput;
@@ -105,108 +91,47 @@ export function checkPredecessor(runDir: string, predecessorDir: string): { path
   return { path: predecessorDir, runId: predecessorHead.index.manifest.runId };
 }
 
-/** What a chain's head run lacks before its seal. */
-export interface SealGaps {
-  /** The observations without a ruling in force. */
-  unruled: string[];
-  /** The findings whose follow-up's linked observation lacks the ruling that the outcome needs. */
-  contradicting: string[];
-  /** The unresolved findings of the chain before the head without a follow-up in force. */
-  missing: string[];
-  /**
-   * The confirmed observations that the seal would mint, or that an `open` follow-up cites, without a finding text in
-   * force; empty unless the run needs finding texts.
-   */
-  untexted: string[];
+/** Returns why a follow-up's outcome disagrees with the ruling in force on its linked observation, or undefined. */
+export function findContradiction(
+  followUp: Pick<StoredRecordOf<'follow-up'>, 'finding' | 'observation' | 'outcome'>,
+  index: RunIndex,
+): string | undefined {
+  if (followUp.observation === null) return undefined;
+  const decision = index.rulings.get(followUp.observation)?.ruling.decision;
+  if (decision === undefined) return undefined;
+  const needed = followUp.outcome === 'open' ? 'confirmed' : 'rejected';
+  if (decision === needed) return undefined;
+  return `\`${followUp.outcome}\` for ${followUp.finding} needs ${followUp.observation} ${needed}, but it is ${decision}`;
 }
 
-/** Whether the run needs the reviewer's client-facing text for each finding that it reports. */
-export interface SealOptions {
-  requireTexts: boolean;
+/** Returns the chain's head run. */
+export function requireHead(chain: readonly ChainRun[]): ChainRun {
+  const head = chain.at(-1);
+  if (head === undefined) throw new CommandError('missing-records', 'the chain does not contain a run');
+  return head;
 }
 
-/** Lists what the head run of `chain` lacks before `sealRun` accepts it, as `sealRun` checks it. */
-export function listSealGaps(chain: readonly ChainRun[], options: SealOptions): SealGaps {
-  const { index } = requireHead(chain);
-  const unruled = index.observations
-    .keys()
-    .filter((observation) => !index.rulings.has(observation))
-    .toArray();
-  const contradicting = index.followUps
-    .values()
-    .filter((followUp) => findContradiction(followUp, index) !== undefined)
-    .map((followUp) => followUp.finding)
-    .toArray();
-  const missing = foldChain(chain.slice(0, -1))
-    .filter((finding) => UNRESOLVED_STATUSES.has(finding.status) && !index.followUps.has(finding.finding))
-    .map((finding) => finding.finding);
-  const untexted = options.requireTexts
-    ? listReportedObservations(chain).filter((observation) => !index.texts.has(observation))
-    : [];
-  return { unruled, contradicting, missing, untexted };
+/** Runs `action` while holding the run's records lock, refusing a held lock as `locked-run`. */
+export function withRunLock<Result>(runDir: string, action: () => Result): Result {
+  const lock = path.join(runDir, RECORDS_LOCK_FILE);
+  try {
+    writeFileSync(lock, `${process.pid}\n`, { flag: 'wx' });
+  } catch (error) {
+    if (isFileExistsError(error)) {
+      throw new CommandError('locked-run', `${lock} exists: another command is appending, or one stopped mid-append`);
+    }
+    throw new CommandError('command-failed', `cannot create ${lock}: ${describeError(error)}`);
+  }
+  try {
+    return action();
+  } finally {
+    rmSync(lock, { force: true });
+  }
 }
 
-/**
- * Seals the run: Refuses while an observation lacks a ruling, a follow-up's linked observation lacks the ruling that
- * its outcome needs, an unresolved finding of the chain lacks a follow-up, a reported observation lacks the finding
- * text that `options` requires, or an observation is consolidated into one that is not confirmed, and otherwise appends
- * the seal, which mints a finding for each confirmed observation that no follow-up cites, with the locations of each
- * observation consolidated into it after its own.
- */
-export function sealRun(runDir: string, now: Date, options: SealOptions): StoredRecordOf<'seal'> {
-  return withRunLock(runDir, () => {
-    const chain = readChain(runDir);
-    const head = requireHead(chain);
-    const { index } = head;
-    if (index.seal !== undefined) throw new CommandError('sealed-run', `${runDir} is sealed`);
-    const { unruled, contradicting, missing, untexted } = listSealGaps(chain, options);
-    if (unruled.length > 0) {
-      throw new CommandError('missing-rulings', `observations without a ruling: ${unruled.join(', ')}`, {
-        observations: unruled,
-      });
-    }
-    if (contradicting.length > 0) {
-      throw new CommandError(
-        'contradicting-follow-ups',
-        `follow-ups whose observation's ruling contradicts their outcome: ${contradicting.join(', ')}`,
-        { findings: contradicting },
-      );
-    }
-    if (missing.length > 0) {
-      throw new CommandError('missing-follow-ups', `unresolved findings without a follow-up: ${missing.join(', ')}`, {
-        findings: missing,
-      });
-    }
-    if (untexted.length > 0) {
-      throw new CommandError(
-        'missing-finding-texts',
-        `observations without an approved finding text: ${untexted.join(', ')}`,
-        { observations: untexted },
-      );
-    }
-    const unconfirmed = listUnconfirmedAbsorbers(index);
-    if (unconfirmed.length > 0) {
-      throw new CommandError(
-        'invalid-records',
-        `observations consolidated into one that is not confirmed: ${unconfirmed.join(', ')}`,
-      );
-    }
-    const earlier = foldChain(chain.slice(0, -1)).map(({ finding }) => finding);
-    const minted = planMint(index, earlier).map(({ finding, observation }) => ({
-      finding,
-      observation,
-      evidence: copyEvidence(index, observation),
-    }));
-    const seal: StoredRecordOf<'seal'> = {
-      id: `r-${head.records.length + 1}`,
-      at: now.toISOString(),
-      type: 'seal',
-      by: HELPER,
-      minted,
-    };
-    writeLine(runDir, seal);
-    return seal;
-  });
+/** Appends one record as a line of the run's `records.jsonl`. */
+export function writeLine(runDir: string, record: StoredRecord): void {
+  appendFileSync(path.join(runDir, RECORDS_FILE), `${JSON.stringify(record)}\n`, 'utf8');
 }
 
 // region | Helpers
@@ -403,59 +328,6 @@ function claimSuccession(predecessorDir: string, successor: { path: string; runI
   writeFileSync(file, text);
 }
 
-/** Returns an observation's evidence, without its record fields, as a minted finding's evidence. */
-function copyEvidence(index: RunIndex, observation: string): StoredRecordOf<'seal'>['minted'][number]['evidence'] {
-  const record = readObservationEvidence(index, observation);
-  if (record === undefined) throw new CommandError('invalid-records', `the run does not contain ${observation}`);
-  const { id: _id, at: _at, by: _by, type: _type, ...evidence } = record;
-  return evidence;
-}
-
-/**
- * Lists the head's observations whose finding the report shows: each confirmed observation that the seal would mint,
- * and each confirmed one that an `open` follow-up in force cites, in observation order.
- */
-function listReportedObservations(chain: readonly ChainRun[]): string[] {
-  const { index } = requireHead(chain);
-  const earlier = foldChain(chain.slice(0, -1)).map(({ finding }) => finding);
-  const minted = planMint(index, earlier).map(({ observation }) => observation);
-  const cited = index.followUps
-    .values()
-    .flatMap(({ outcome, observation }) => (outcome === 'open' && observation !== null ? [observation] : []))
-    .filter((observation) => index.rulings.get(observation)?.ruling.decision === 'confirmed')
-    .toArray();
-  return [...new Set([...minted, ...cited])].toSorted(
-    (left, right) => parseFindingNumber(left) - parseFindingNumber(right),
-  );
-}
-
-/** Lists each observation whose ruling in force consolidates it into an observation that is not confirmed. */
-function listUnconfirmedAbsorbers(index: RunIndex): string[] {
-  return index.rulings
-    .values()
-    .filter(
-      ({ ruling }) =>
-        ruling.decision === 'consolidated' &&
-        ruling.into.some((target) => index.rulings.get(target)?.ruling.decision !== 'confirmed'),
-    )
-    .map(({ observation }) => observation)
-    .toArray()
-    .toSorted();
-}
-
-/** Returns why a follow-up's outcome disagrees with the ruling in force on its linked observation, or undefined. */
-function findContradiction(
-  followUp: Pick<StoredRecordOf<'follow-up'>, 'finding' | 'observation' | 'outcome'>,
-  index: RunIndex,
-): string | undefined {
-  if (followUp.observation === null) return undefined;
-  const decision = index.rulings.get(followUp.observation)?.ruling.decision;
-  if (decision === undefined) return undefined;
-  const needed = followUp.outcome === 'open' ? 'confirmed' : 'rejected';
-  if (decision === needed) return undefined;
-  return `\`${followUp.outcome}\` for ${followUp.finding} needs ${followUp.observation} ${needed}, but it is ${decision}`;
-}
-
 /** Returns whether a filesystem error reports that the file exists. */
 function isFileExistsError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'EEXIST';
@@ -479,39 +351,9 @@ function refuse(message: string): never {
   throw new CommandError('invalid-input', message);
 }
 
-/** Returns the chain's head run. */
-function requireHead(chain: readonly ChainRun[]): ChainRun {
-  const head = chain.at(-1);
-  if (head === undefined) throw new CommandError('missing-records', 'the chain does not contain a run');
-  return head;
-}
-
 /** Refuses an observation ID that the run does not contain. */
 function requireObservation(index: RunIndex, observation: string): void {
   if (!index.observations.has(observation)) refuse(`the run does not contain observation ${observation}`);
-}
-
-/** Runs `action` while holding the run's records lock, refusing a held lock as `locked-run`. */
-function withRunLock<Result>(runDir: string, action: () => Result): Result {
-  const lock = path.join(runDir, RECORDS_LOCK_FILE);
-  try {
-    writeFileSync(lock, `${process.pid}\n`, { flag: 'wx' });
-  } catch (error) {
-    if (isFileExistsError(error)) {
-      throw new CommandError('locked-run', `${lock} exists: another command is appending, or one stopped mid-append`);
-    }
-    throw new CommandError('command-failed', `cannot create ${lock}: ${describeError(error)}`);
-  }
-  try {
-    return action();
-  } finally {
-    rmSync(lock, { force: true });
-  }
-}
-
-/** Appends one record as a line of the run's `records.jsonl`. */
-function writeLine(runDir: string, record: StoredRecord): void {
-  appendFileSync(path.join(runDir, RECORDS_FILE), `${JSON.stringify(record)}\n`, 'utf8');
 }
 
 // endregion | Helpers

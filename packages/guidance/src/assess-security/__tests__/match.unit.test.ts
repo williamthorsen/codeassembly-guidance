@@ -8,9 +8,10 @@ import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
 import { JOURNAL_FILE } from '../journal.ts';
 import { JournalEntrySchema } from '../journal-schemas.ts';
+import { type MergedFile, MergedFileSchema } from '../merge-schemas.ts';
+import { QueueFileSchema } from '../queue-schemas.ts';
 import { readRunRecords } from '../records-file.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
-import { type MergedFile, MergedFileSchema, QueueFileSchema } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
 import {

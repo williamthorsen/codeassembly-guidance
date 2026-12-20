@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { readChain, readChainStatus } from '../chain-status.ts';
+import type { ScoredSeverity } from '../queue-schemas.ts';
 import { readRunRecords, RECORDS_FILE } from '../records-file.ts';
-import type { ScoredSeverity } from '../schemas.ts';
 import { buildRecordChain, buildRunId, type RunSpec, writeRecords } from '../test-utils/build-record-chain.ts';
 import {
   buildAcceptance,

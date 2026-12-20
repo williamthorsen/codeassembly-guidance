@@ -5,8 +5,8 @@ import { type Document, Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 
 import { renderQueueHtml } from '../queue-html.ts';
+import { type QueueFile, QueueFileSchema } from '../queue-schemas.ts';
 import { appendRecords } from '../records.ts';
-import { type QueueFile, QueueFileSchema } from '../schemas.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 import { buildQueuedRetest, requeue } from '../test-utils/build-match-retest.ts';
 import { buildFollowUp } from '../test-utils/build-records.ts';

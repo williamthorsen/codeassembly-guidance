@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { Score, Severity } from '../input-schemas.ts';
 import { findHeadlineSeverity, listLocations } from '../locations.ts';
-import { ObservationEvidenceSchema } from '../records-schemas.ts';
-import { MatchFileSchema, MergedItemSchema } from '../schemas.ts';
+import { MatchFileSchema, MergedItemSchema } from '../merge-schemas.ts';
+import { ObservationEvidenceSchema } from '../observation-evidence.ts';
 
 describe('listLocations', () => {
   it('returns the recorded locations', () => {

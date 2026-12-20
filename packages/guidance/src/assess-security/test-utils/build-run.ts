@@ -4,7 +4,8 @@ import path from 'node:path';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import type { LensReport } from '../input-schemas.ts';
 import { LENS_REPORTS_DIR } from '../lens-reports.ts';
-import { appendRecord, HELPER } from '../records.ts';
+import { appendRecord } from '../records.ts';
+import { HELPER } from '../records-seal.ts';
 import { updateRunRecord } from '../run-record.ts';
 import type { Purpose, ScanResult } from '../schemas.ts';
 

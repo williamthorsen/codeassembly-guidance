@@ -4,7 +4,7 @@ import path from 'node:path';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
 import type { Location, Position, Weakness } from '../input-schemas.ts';
-import { type QueueFile, QueueFileSchema } from '../schemas.ts';
+import { type QueueFile, QueueFileSchema } from '../queue-schemas.ts';
 import { buildContext } from './build-context.ts';
 import { buildFinding, buildLensReport } from './build-lens-report.ts';
 import { writeRecommendations } from './build-recommended-run.ts';
