@@ -1,8 +1,8 @@
 ---
 slug: visual-design-conventions
-description: 'Visual design of interfaces: marks for the exception, explained where they are drawn, colour as an encoding channel with fixed severities, padding inside bounded containers, proximity, alignment, SVG icons, the use of the width of a wide screen, group headings set apart from their labels, an appearance that follows each element''s role, buttons as wide as their labels, tags with a modest corner radius, matching controls side by side, product identity, and the browser check of a visible change. Consult before writing an artifact page, a prototype, or a mockup, before writing CSS or a UI component, and before finishing or reviewing a change to a visible component.'
+description: 'Visual design of interfaces: marks for the exception, explained where they are drawn, colour as an encoding channel with fixed severities, padding inside bounded containers, proximity, alignment, SVG icons, the use of the width of a wide screen, group headings set apart from their labels, an appearance that follows each element''s role, buttons as wide as their labels, tags with a modest corner radius, matching controls side by side, product identity, the build information that an app shows, and the browser check of a visible change. Consult before writing an artifact page, a prototype, or a mockup, before writing CSS or a UI component, before building an app''s interface, and before finishing or reviewing a change to a visible component.'
 delivery: [skill]
-version: '6'
+version: '7'
 ---
 
 # Visual design conventions
@@ -63,6 +63,10 @@ Controls that stand side by side share size, shape, and type, and a component th
 
 The product's name and a link to its home view are visible on every view. A product does not ship a template's placeholder identity, such as the template's favicon.
 
+An app that a build produces shows which build it is running, from its first deployed iteration, a prototype or an MVP included. An About page or an About popup, reachable from the app's settings or its main menu, shows at least the version, the short commit, linked to the commit when the repository is known, the build time, and the environment. Without that view, neither the developer nor a user can tell which build a device runs, such as a web app saved to a phone's Home Screen during a period of rapid releases, so nobody can assess the risk of the next change to it. A page without a build, such as a single-file artifact page or a mockup, does not have a build to report.
+
+[`@williamthorsen/build-info`](https://github.com/williamthorsen/node-monorepo-tools/tree/main/packages/build-info#readme) collects the report at build time, and [`@williamthorsen/build-info-react`](https://github.com/williamthorsen/node-monorepo-tools/tree/main/packages/build-info-react#readme) renders it in a DOM app; that package's README states what a React Native app renders instead. An implementation can start from them, and the rule above remains the contract whether or not it uses them.
+
 ## Checking in a browser
 
 Check every change to a visible component in a browser before reporting it finished or reviewed, alongside the check in {rulebook:accessibility-conventions}. On each new or changed view, confirm each of these:
@@ -78,5 +82,6 @@ Check every change to a visible component in a browser before reporting it finis
 - Each severity style matches its meaning.
 - Each link, navigation item, button, and tag looks like its role, each button is as wide as its label unless the platform calls for full width, each tag has a modest radius rather than a pill's ends, each selected or on state is set apart from the primary action without taking its fill, and controls side by side share size, shape, and type.
 - The product's name and home link are visible, and the favicon is the product's own.
+- In an app that a build produces, the About view is reachable from the settings or the main menu and shows the version, the commit, the build time, and the environment.
 
 A reading of the diff does not replace this check: Padding and alignment show only once the page renders. When a browser is not available, report that the check did not run and name the views that it would have covered. Never report it as passed.
