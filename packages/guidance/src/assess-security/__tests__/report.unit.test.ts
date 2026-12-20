@@ -165,6 +165,88 @@ describe('report', () => {
     expect(dispositions[2]?.severity).toEqual({ likelihood: 3, impact: 3, severity: 'critical', condition: null });
   });
 
+  it.each([
+    [
+      'one finding',
+      [{ row: 'M03', disposition: 'consolidated', into: ['M01'], reason: 'The same flaw as M01.' }],
+      { M01: 'critical' },
+    ],
+    [
+      'two findings',
+      [
+        { row: 'M02', disposition: 'confirmed', reason: 'The query is concatenated.' },
+        { row: 'M03', disposition: 'consolidated', into: ['M01', 'M02'], reason: 'The same flaw as M01 and M02.' },
+      ],
+      { M01: 'critical', M02: 'critical' },
+    ],
+  ])('consolidates a finding into %s, which each take its higher headline severity', (_label, entries, expected) => {
+    const runDir = queueRun();
+    const rows = new Set(entries.map(({ row }) => row));
+    writeDispositions(runDir, [...DISPOSITIONS.filter(({ row }) => !rows.has(row)), ...entries]);
+
+    expect(report(runDir)).toMatchObject({ ok: true });
+
+    const dispositions = readRunRecord(runDir).report?.dispositions ?? [];
+    expect(dispositions.find(({ row }) => row === 'M03')).toMatchObject({
+      disposition: 'consolidated',
+      severity: null,
+      into: entries.at(-1)?.into,
+    });
+    for (const [row, severity] of Object.entries(expected)) {
+      expect(dispositions.find((disposition) => disposition.row === row)?.severity).toEqual({
+        likelihood: 3,
+        impact: 3,
+        severity,
+        condition: null,
+      });
+    }
+  });
+
+  it('keeps the severity of an absorber at the same or a higher level than the consolidated finding', () => {
+    const runDir = queueRun();
+    const entries = [
+      { row: 'M01', disposition: 'consolidated', into: ['M03'], reason: 'The same flaw as M03.' },
+      { row: 'M02', disposition: 'consolidated', into: ['M03'], reason: 'The same flaw as M03.' },
+      { row: 'M03', disposition: 'changed', likelihood: 3, impact: 2, condition: null, reason: 'Any user.' },
+    ];
+    writeDispositions(runDir, [...DISPOSITIONS.filter(({ row }) => !row.startsWith('M')), ...entries]);
+
+    expect(report(runDir)).toMatchObject({ ok: true });
+
+    const m03 = readRunRecord(runDir).report?.dispositions.find(({ row }) => row === 'M03');
+    expect(m03?.severity).toEqual({ likelihood: 3, impact: 2, severity: 'high', condition: null });
+  });
+
+  it("lists a consolidated finding's locations under its absorber, and neither as a finding nor as rejected", () => {
+    const runDir = queueRun();
+    const consolidated = { row: 'M03', disposition: 'consolidated', into: ['M01'], reason: 'The same flaw as M01.' };
+    writeDispositions(runDir, [...DISPOSITIONS.filter(({ row }) => row !== 'M03'), consolidated]);
+
+    expect(report(runDir)).toMatchObject({ ok: true });
+
+    const markdown = readReport(runDir);
+    const m01 = markdown.slice(
+      markdown.indexOf('### M01'),
+      markdown.indexOf('\n### ', markdown.indexOf('### M01') + 1),
+    );
+    expect(m01).toContain('- **Severity**: critical, likelihood 3 × impact 3');
+    expect(m01).toMatch(/- \*\*Locations\*\*: .*app\/auth\/session\.ts.*app\/server\.ts/);
+    expect(markdown).not.toContain('### M03');
+    expect(markdown).not.toMatch(/\| M03 \|/);
+    expect(markdown).toContain('| U01 | app/queue.ts:8: The job leaves the process. | M01 |');
+  });
+
+  it('refuses a disposition that consolidates a finding into a rejected one', () => {
+    const runDir = queueRun();
+    const consolidated = { row: 'M03', disposition: 'consolidated', into: ['M02'], reason: 'The same flaw as M02.' };
+    writeDispositions(runDir, [...DISPOSITIONS.filter(({ row }) => row !== 'M03'), consolidated]);
+
+    const result = report(runDir);
+
+    expect(result).toMatchObject({ ok: false, error: 'invalid-input' });
+    expect(result.ok ? '' : result.message).toContain('M03 is consolidated into M02, which is itself rejected');
+  });
+
   it("renders the default template's nine sections in order, and records the template and the notes", () => {
     const runDir = queueRun();
     writeDispositions(runDir, DISPOSITIONS);

@@ -60,7 +60,7 @@ export const GAP_GUIDE = 'The run is sealed once each entry below is answered.';
 export const NEEDS_OUTCOME_TAG = 'Needs an outcome';
 
 /** The disposition that a row's recommendation sets, or `none` for a row without one. */
-export type TallyKey = 'confirmed' | 'changed' | 'rejected' | 'none';
+export type TallyKey = 'confirmed' | 'changed' | 'rejected' | 'consolidated' | 'none';
 
 /** One class of rows that the view collapses: every row, the count per recommended disposition, and the exceptions. */
 export interface QueueClass {
@@ -234,10 +234,10 @@ export function formatAllowedOutcomes({ allowed }: FollowUpRow): string {
  */
 export function formatChallenge(challenge: Omit<ChallengeItem, 'row'> | null | undefined): string {
   if (challenge === null || challenge === undefined) return '—';
-  const { verdict, disposition, likelihood, impact, condition, argument, evidence } = challenge;
+  const { verdict, disposition, likelihood, impact, condition, into, argument, evidence } = challenge;
   const evidenceList = ` (${evidence.join(', ')})`;
   if (verdict === 'agree' || disposition === undefined) return `agrees: ${argument}${evidenceList}`;
-  return `disagrees, would be ${formatEntry({ disposition, likelihood, impact, condition, reason: argument })}${evidenceList}`;
+  return `disagrees, would be ${formatEntry({ disposition, likelihood, impact, condition, into, reason: argument })}${evidenceList}`;
 }
 
 /** Formats a class's tally followed by its exceptions, as `{tally}. Exceptions: {id} ({disposition}), …`. */

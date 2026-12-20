@@ -67,6 +67,29 @@ describe('record, seal, and status', () => {
       ],
     });
   });
+
+  it("mints an absorbing observation with the consolidated one's locations, and lists only the absorber", () => {
+    const root = makeScratchDir('security-record-commands-');
+    record(root, 'first', [
+      buildRunInput(),
+      buildObservation(),
+      buildObservation({ observation: 'O02', file: 'src/auth.ts', startLine: 7, endLine: null }),
+      buildRuling({ ruling: { decision: 'consolidated', into: ['O02'] } }),
+      buildRuling({ observation: 'O02' }),
+    ]);
+
+    const sealed = runCli(['seal', '--run-dir', 'first'], buildContext(root));
+    const status = runCli(['status', '--run-dir', 'first'], buildContext(root));
+
+    expect(sealed).toMatchObject({ ok: true, minted: [{ finding: 'M02', observation: 'O02' }] });
+    const records = readRunRecords(path.join(root, 'first'));
+    const seal = records.find((stored) => stored.type === 'seal');
+    expect(seal?.type === 'seal' ? seal.minted[0]?.evidence.locations?.map(({ file }) => file) : []).toEqual([
+      'src/auth.ts',
+      buildObservation().file,
+    ]);
+    expect(status).toMatchObject({ ok: true, findings: [{ finding: 'M02' }] });
+  });
 });
 
 describe('the journal', () => {
@@ -149,6 +172,40 @@ describe('refusals', () => {
     expect(missing).toMatchObject({ ok: false, error: 'missing-follow-ups', findings: ['M02'] });
   });
 
+  it('refuses to seal an observation consolidated into one that is not confirmed', () => {
+    const root = makeScratchDir('security-record-commands-');
+    record(root, 'first', [
+      buildRunInput(),
+      buildObservation(),
+      buildObservation({ observation: 'O02', file: 'src/auth.ts' }),
+      buildRuling({ ruling: { decision: 'consolidated', into: ['O02'] } }),
+      buildRuling({ observation: 'O02', ruling: { decision: 'rejected' } }),
+    ]);
+
+    const sealed = runCli(['seal', '--run-dir', 'first'], buildContext(root));
+
+    expect(sealed).toMatchObject({ ok: false, error: 'invalid-records' });
+    expect(JSON.stringify(sealed)).toContain('consolidated into one that is not confirmed: O01');
+  });
+
+  it('refuses a follow-up resting on a consolidated observation', () => {
+    const root = makeScratchDir('security-record-commands-');
+    record(root, 'first', [buildRunInput(), buildObservation(), buildRuling()]);
+    runCli(['seal', '--run-dir', 'first'], buildContext(root));
+
+    const results = record(root, 'retest', [
+      buildRunInput({ predecessor: 'first' }),
+      buildObservation(),
+      buildObservation({ observation: 'O02', file: 'src/auth.ts' }),
+      buildRuling({ ruling: { decision: 'consolidated', into: ['O02'] } }),
+      buildRuling({ observation: 'O02' }),
+      buildFollowUp(),
+    ]);
+
+    expect(results.at(-1)).toMatchObject({ ok: false });
+    expect(JSON.stringify(results.at(-1))).toContain('needs O01 confirmed, but it is consolidated');
+  });
+
   it('reports missing-records, predecessor-mismatch, invalid-records, and locked-run', () => {
     const root = makeScratchDir('security-record-commands-');
     record(root, 'first', [buildRunInput()]);
@@ -214,6 +271,27 @@ describe('rule', () => {
     expect(rerun).toEqual({ ok: true, appended: [], unchanged: 3 });
     expect(changed).toEqual({ ok: true, appended: ['r-8'], unchanged: 2 });
     expect(listRulings(runDir).at(-1)).toMatchObject({ observation: 'O02', supersedes: 'r-6' });
+  });
+
+  it('appends a consolidating ruling, nothing on a rerun, and a superseding one when its rows change', () => {
+    const consolidated = { row: 'M02', disposition: 'consolidated', into: ['M01'], reason: 'The same flaw as M01.' };
+    const items = DISPOSITIONS.map((entry) => (entry.row === 'M02' ? consolidated : entry));
+    const runDir = queueReviewedRun(items);
+
+    expect(rule(runDir)).toMatchObject({ ok: true, unchanged: 0 });
+    expect(rule(runDir)).toEqual({ ok: true, appended: [], unchanged: 3 });
+    writeDispositions(
+      runDir,
+      items.map((entry) => (entry.row === 'M02' ? { ...consolidated, into: ['M01', 'M03'] } : entry)),
+    );
+    const changed = rule(runDir);
+
+    expect(changed).toMatchObject({ ok: true, unchanged: 2 });
+    const o02 = listRulings(runDir).filter(({ observation }) => observation === 'O02');
+    expect(o02.map(({ ruling, supersedes }) => [ruling, supersedes === null])).toEqual([
+      [{ decision: 'consolidated', into: ['O01'] }, true],
+      [{ decision: 'consolidated', into: ['O01', 'O03'] }, false],
+    ]);
   });
 
   it('lets a first review seal, minting each confirmed observation as a finding', () => {

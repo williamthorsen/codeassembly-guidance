@@ -123,11 +123,18 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
 }
 
 /**
- * Refuses an entry for a row that the queue does not contain or for a follow-up row, and `changed` on a row that is
- * not a finding.
+ * Refuses an entry for a row that the queue does not contain or for a follow-up row, `changed` or `consolidated` on a
+ * row that is not a finding, and a consolidation that the queue cannot honor: into a row that it does not contain, into
+ * a row that the same file consolidates or rejects, or, in a retest, of a row whose observation a follow-up row links.
  */
 export function checkEntries(entries: readonly QueueEntry[], rows: readonly QueueRow[], file: string): void {
   const rowOf = new Map(rows.map((row) => [row.id, row]));
+  const entryOf = new Map(entries.map((entry) => [entry.row, entry]));
+  const linked = new Map(
+    rows.flatMap((row) =>
+      row.type === 'follow-up' && row.link !== null && row.link.row !== null ? [[row.link.row, row.id] as const] : [],
+    ),
+  );
   for (const entry of entries) {
     const row = rowOf.get(entry.row);
     if (row === undefined) throw new CommandError('invalid-input', `${file}: the queue has no row ${entry.row}`);
@@ -137,6 +144,7 @@ export function checkEntries(entries: readonly QueueEntry[], rows: readonly Queu
     if (entry.disposition === 'changed' && row.type !== 'finding') {
       throw new CommandError('invalid-input', `${file}: ${entry.row} is not a finding, so it cannot be changed`);
     }
+    if (entry.disposition === 'consolidated') checkConsolidation(entry, row, { rowOf, entryOf, linked, file });
   }
 }
 
@@ -297,6 +305,42 @@ function listDraftGaps(chain: readonly ChainRun[]): QueueFile['gaps'] {
   return listSealGaps(chain);
 }
 
+/**
+ * Refuses a consolidation of a row that is not a finding, into a row that the queue does not contain or that the same
+ * file consolidates or rejects, and of a row whose observation a follow-up row links.
+ */
+function checkConsolidation(
+  entry: QueueEntry,
+  row: QueueRow,
+  context: {
+    rowOf: ReadonlyMap<string, QueueRow>;
+    entryOf: ReadonlyMap<string, QueueEntry>;
+    linked: ReadonlyMap<string, string>;
+    file: string;
+  },
+): void {
+  const { rowOf, entryOf, linked, file } = context;
+  function refuse(message: string): never {
+    throw new CommandError('invalid-input', `${file}: ${message}`);
+  }
+  if (row.type !== 'finding') refuse(`${entry.row} is not a finding, so it cannot be consolidated`);
+  const finding = linked.get(entry.row);
+  if (finding !== undefined) {
+    refuse(
+      `${entry.row} reports earlier finding ${finding}, so it cannot be consolidated; name the absorbing row as the follow-up's \`observation\`, or follow up ${finding} as \`duplicate-of\``,
+    );
+  }
+  const targets = entry.into ?? [];
+  for (const target of targets) {
+    if (rowOf.get(target)?.type !== 'finding')
+      refuse(`${entry.row} is consolidated into ${target}, which the queue has no finding row for`);
+    const disposition = entryOf.get(target)?.disposition;
+    if (disposition === 'consolidated' || disposition === 'rejected') {
+      refuse(`${entry.row} is consolidated into ${target}, which is itself ${disposition}`);
+    }
+  }
+}
+
 /** Pads a row number to two digits. */
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -313,6 +357,15 @@ function readChallenges(
   if (challenges === undefined) return undefined;
   const findings = rows.filter((row) => row.type === 'finding').map((row) => row.id);
   checkChallengeCoverage(challenges, findings, 'challenges/');
+  for (const { row, into } of challenges) {
+    const missing = (into ?? []).find((target) => !findings.includes(target));
+    if (missing !== undefined) {
+      throw new CommandError(
+        'invalid-input',
+        `challenges/: ${row} is consolidated into ${missing}, which the queue has no finding row for`,
+      );
+    }
+  }
   return new Map(challenges.map(({ row, ...challenge }) => [row, challenge]));
 }
 

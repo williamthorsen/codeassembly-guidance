@@ -338,6 +338,50 @@ describe('queue', () => {
     });
   });
 
+  it.each([
+    [
+      'into a row that the queue does not contain',
+      [{ row: 'M01', into: ['M09'], disposition: 'consolidated', reason: 'x' }],
+      'which the queue has no finding row for',
+    ],
+    [
+      'of a row that is not a finding',
+      [{ row: 'U01', into: ['M01'], disposition: 'consolidated', reason: 'x' }],
+      'U01 is not a finding',
+    ],
+    [
+      'into a consolidated row',
+      [
+        { row: 'M01', into: ['M02'], disposition: 'consolidated', reason: 'x' },
+        { row: 'M02', into: ['M03'], disposition: 'consolidated', reason: 'x' },
+      ],
+      'M01 is consolidated into M02, which is itself consolidated',
+    ],
+    [
+      'into a rejected row',
+      [
+        { row: 'M01', into: ['M02'], disposition: 'consolidated', reason: 'x' },
+        { row: 'M02', disposition: 'rejected', reason: 'x' },
+      ],
+      'M01 is consolidated into M02, which is itself rejected',
+    ],
+  ])('refuses a consolidation %s', (_label, entries, message) => {
+    const runDir = buildReviewedRun();
+    writeRecommendations(runDir, entries);
+
+    const result = runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+
+    expect(result).toMatchObject({ ok: false, error: 'invalid-input' });
+    expect(JSON.stringify(result)).toContain(message);
+  });
+
+  it('accepts a consolidation into a row without a recommendation', () => {
+    const runDir = buildReviewedRun();
+    writeRecommendations(runDir, [{ row: 'M01', into: ['M02', 'M03'], disposition: 'consolidated', reason: 'x' }]);
+
+    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({ ok: true });
+  });
+
   it('accepts a recommendation for `confirmed` on an item with two severities', () => {
     const runDir = buildReviewedRun();
     writeRecommendations(runDir, [{ row: 'M03', disposition: 'confirmed', reason: 'Both lenses hold.' }]);
@@ -426,6 +470,43 @@ describe('queue with challenges', () => {
     expect(markdown).toContain(
       '- Challenge: disagrees, would be confirmed: The query is concatenated. (app/db.ts:3)\n',
     );
+  });
+
+  it('renders a consolidating recommendation and challenge with the rows that absorb the finding', () => {
+    const runDir = buildReviewedRun();
+    writeRecommendations(runDir, [
+      { row: 'M01', disposition: 'confirmed', reason: 'The cookie is sent over HTTP.' },
+      { row: 'M02', disposition: 'consolidated', into: ['M01'], reason: 'The same flaw as M01.' },
+      { row: 'M03', disposition: 'confirmed', reason: 'Both lenses hold.' },
+    ]);
+    runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
+    writeChallenge(runDir, [
+      agreeWith('M01'),
+      agreeWith('M02'),
+      { ...agreeWith('M03'), verdict: 'disagree', disposition: 'consolidated', into: ['M01', 'M02'] },
+    ]);
+
+    expect(runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT)).toMatchObject({ ok: true });
+
+    const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
+    expect(markdown).toContain('consolidated into M01: The same flaw as M01.');
+    expect(markdown).toContain('- Challenge: disagrees, would be consolidated into M01, M02: ');
+  });
+
+  it('refuses a challenge that consolidates a finding into a row that the queue does not contain', () => {
+    const runDir = buildRecommendedRun();
+    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
+    writeChallenge(runDir, [
+      agreeWith('M01'),
+      { ...agreeWith('M02'), verdict: 'disagree', disposition: 'consolidated', into: ['M09'] },
+      agreeWith('M03'),
+    ]);
+
+    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+
+    expect(result).toMatchObject({ ok: false, error: 'invalid-input' });
+    expect(JSON.stringify(result)).toContain('M02 is consolidated into M09');
   });
 
   it('refuses a recorded batch without its challenge', () => {

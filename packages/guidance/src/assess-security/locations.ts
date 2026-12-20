@@ -32,6 +32,22 @@ export function findHeadlineSeverity<Value extends Scored>(severities: readonly 
 }
 
 /**
+ * Returns the locations of a flaw followed by each location of the flaws joined to it, in order, leaving out a
+ * position already listed.
+ */
+export function joinLocations(own: readonly Location[], joined: ReadonlyArray<readonly Location[]>): Location[] {
+  const listed = new Set(own.map(formatPositionKey));
+  const locations = [...own];
+  for (const location of joined.flat()) {
+    const key = formatPositionKey(location);
+    if (listed.has(key)) continue;
+    listed.add(key);
+    locations.push(location);
+  }
+  return locations;
+}
+
+/**
  * Returns every location of the flaw, the primary location first, a position without sources taking none. A holder
  * written before locations were recorded has one: its primary location, with all of its sources.
  */
@@ -53,6 +69,11 @@ export function listLocations(holder: LocatedHolder): Location[] {
 /** Orders two scored severities by severity, then likelihood, then impact, the higher one first. */
 function compareScored(a: Scored, b: Scored): number {
   return SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.likelihood - b.likelihood || a.impact - b.impact;
+}
+
+/** Formats a location's position as a key that identifies it among a flaw's locations. */
+function formatPositionKey({ file, startLine, endLine }: Position): string {
+  return JSON.stringify([file, startLine, endLine]);
 }
 
 // endregion | Helpers

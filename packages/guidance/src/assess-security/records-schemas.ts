@@ -8,6 +8,7 @@ import {
   ACCEPTANCE_DECISIONS,
   ChallengeItemSchema,
   findChallengeSeverityIssue,
+  findConsolidationIssue,
   findEntrySeverityIssue,
   FindingReferenceSchema,
   FOLLOW_UP_OUTCOMES,
@@ -94,6 +95,10 @@ const RulingSchema = z.discriminatedUnion('decision', [
     condition: z.string().min(1).nullable(),
   }),
   z.strictObject({ decision: z.literal('rejected') }),
+  z.strictObject({
+    decision: z.literal('consolidated'),
+    into: z.array(ObservationIdSchema).min(1).describe('Each observation that absorbs this one.'),
+  }),
 ]);
 
 const ObservationRulingShape = {
@@ -262,7 +267,7 @@ function checkAcceptance(
 
 /** Refuses an advisory challenge whose verdict, disposition, and severity disagree. */
 function checkChallenge(record: z.infer<z.ZodObject<typeof ChallengeShape>>, context: z.RefinementCtx): void {
-  const issue = findChallengeSeverityIssue(record);
+  const issue = findChallengeSeverityIssue(record) ?? findConsolidationIssue(withRow(record));
   if (issue !== undefined) context.addIssue({ code: 'custom', path: [], message: issue });
 }
 
@@ -331,8 +336,13 @@ function checkPersonAuthor(record: { by: Author }, context: z.RefinementCtx): vo
 
 /** Refuses an advisory recommendation whose disposition and severity disagree. */
 function checkRecommendation(record: z.infer<z.ZodObject<typeof RecommendationShape>>, context: z.RefinementCtx): void {
-  const issue = findEntrySeverityIssue(record);
+  const issue = findEntrySeverityIssue(record) ?? findConsolidationIssue(withRow(record));
   if (issue !== undefined) context.addIssue({ code: 'custom', path: [], message: issue });
+}
+
+/** Returns a record's fields with the ID of its observation's finding row, `M{nn}` for `O{nn}`. */
+function withRow<Record extends { observation: string }>(record: Record): Record & { row: string } {
+  return { ...record, row: `M${record.observation.slice(1)}` };
 }
 
 // endregion | Helpers

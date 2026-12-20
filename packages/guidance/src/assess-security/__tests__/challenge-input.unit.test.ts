@@ -134,8 +134,17 @@ describe('ChallengeSchema', () => {
     ['a severity on `rejected`', [{ ...disagree('M01'), likelihood: 1, impact: 1 }]],
     ['evidence without a line', [{ ...agree('M01'), evidence: ['app/db.ts'] }]],
     ['a row that is not a finding', [agree('U01')]],
+    ['`consolidated` without `into`', [{ ...disagree('M01'), disposition: 'consolidated' }]],
+    ['`into` on `rejected`', [{ ...disagree('M01'), into: ['M02'] }]],
+    ['a consolidation into itself', [{ ...disagree('M01'), disposition: 'consolidated', into: ['M01'] }]],
   ])('refuses %s', (_label, items) => {
     expect(ChallengeSchema.safeParse({ items }).success).toBe(false);
+  });
+
+  it('accepts a disagreement that consolidates the finding into another', () => {
+    const item = { ...disagree('M03'), disposition: 'consolidated', into: ['M01'] };
+
+    expect(ChallengeSchema.safeParse({ items: [item] }).success).toBe(true);
   });
 
   it('accepts a disagreement that changes only the severity', () => {

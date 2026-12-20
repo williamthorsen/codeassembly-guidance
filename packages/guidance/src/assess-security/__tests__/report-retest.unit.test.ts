@@ -296,6 +296,25 @@ describe('report in a retest', () => {
     expect(listIds(accepted['resolved'])).toEqual(listIds(plain['resolved']));
   });
 
+  it("lists a consolidated observation's locations under the earlier finding that absorbs it, and no finding for it", () => {
+    const runDir = buildSealedRetest({
+      ...OPEN_RULINGS,
+      items: [
+        { row: 'M06', disposition: 'consolidated', into: ['M07'], reason: 'The same flaw as M07.' },
+        { row: 'M07', disposition: 'confirmed', reason: 'It holds.' },
+        { row: 'M08', disposition: 'confirmed', reason: 'It holds.' },
+      ],
+    });
+
+    const result = report(runDir);
+
+    expect(result).toMatchObject({ ok: true });
+    expect(listIds(result['findings'])).not.toContain('M06');
+    expect(readEntry(runDir, 'M01')).toContain(
+      '- **Locations**: `app/server.ts:10-12` (top10/F01); `app/db.ts:3` (top10/F02)',
+    );
+  });
+
   it('refuses an unsealed retest, and writes nothing', () => {
     const runDir = buildQueuedRetest();
     writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', ...OPEN_RULINGS }));

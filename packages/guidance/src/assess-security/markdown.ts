@@ -3,10 +3,14 @@ import { type QueueEntry, severityOf } from './input-schemas.ts';
 import { listLocations, type LocatedHolder } from './locations.ts';
 import type { ScoredSeverity } from './schemas.ts';
 
-/** Formats a recommendation or a disposition as `{disposition}: {reason}`, with the severity of a `changed` one. */
+/**
+ * Formats a recommendation or a disposition as `{disposition}: {reason}`, with the severity of a `changed` one and the
+ * rows into which a `consolidated` one goes.
+ */
 export function formatEntry(entry: Omit<QueueEntry, 'row'> | null): string {
   if (entry === null) return '—';
-  const { disposition, likelihood, impact, condition, reason } = entry;
+  const { disposition, likelihood, impact, condition, into, reason } = entry;
+  if (disposition === 'consolidated') return `consolidated into ${(into ?? []).join(', ')}: ${reason}`;
   if (disposition !== 'changed' || likelihood === undefined || impact === undefined) return `${disposition}: ${reason}`;
   const severity = severityOf(likelihood, impact);
   return `changed to ${formatSeverity({ likelihood, impact, severity, condition: condition ?? null })}: ${reason}`;

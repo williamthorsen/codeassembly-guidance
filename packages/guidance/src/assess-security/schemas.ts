@@ -8,6 +8,7 @@ import {
   GuideSchema,
   LocationsSchema,
   PositionSchema,
+  QUEUE_DISPOSITIONS,
   QueueEntrySchema,
   RowIdSchema,
   ScoreSchema,
@@ -17,7 +18,7 @@ import {
 import { FindingIdSchema, ObservationEvidenceSchema, ObservationIdSchema } from './records-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 22;
+export const BRIEF_VERSION = 23;
 
 /** The first brief version whose runs record their manifest and observations in `records.jsonl`. */
 export const RECORDS_BRIEF_VERSION = 15;
@@ -563,8 +564,13 @@ export const QueueRecordSchema = z.strictObject({
 export const ResolvedDispositionSchema = z.strictObject({
   row: RowIdSchema,
   type: z.enum(QUEUE_ROW_TYPES),
-  disposition: z.enum(['confirmed', 'rejected', 'changed']),
+  disposition: z.enum(QUEUE_DISPOSITIONS),
   severity: ScoredSeveritySchema.nullable(),
+  into: z
+    .array(RowIdSchema)
+    .min(1)
+    .optional()
+    .describe('The finding rows that absorb a `consolidated` row; absent otherwise.'),
   reason: z.string().min(1),
   reviewer: z.string().min(1),
   acceptedRecommendation: z.boolean().nullable(),

@@ -18,7 +18,7 @@ import {
   UNRESOLVED_STATUSES,
 } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
-import { indexRun, readRunRecords, RECORDS_FILE, type RunIndex } from './records-file.ts';
+import { indexRun, readObservationEvidence, readRunRecords, RECORDS_FILE, type RunIndex } from './records-file.ts';
 import type { MatchRecordInput, RecordInput, StoredRecord, StoredRecordOf } from './records-schemas.ts';
 
 /** The file that a run holds while it appends, so that two appends never assign one record ID. */
@@ -134,8 +134,9 @@ export function listSealGaps(chain: readonly ChainRun[]): SealGaps {
 
 /**
  * Seals the run: Refuses while an observation lacks a ruling, a follow-up's linked observation lacks the ruling that
- * its outcome needs, or an unresolved finding of the chain lacks a follow-up, and otherwise appends the seal, which
- * mints a finding for each confirmed observation that no follow-up cites.
+ * its outcome needs, an unresolved finding of the chain lacks a follow-up, or an observation is consolidated into one
+ * that is not confirmed, and otherwise appends the seal, which mints a finding for each confirmed observation that no
+ * follow-up cites, with the locations of each observation consolidated into it after its own.
  */
 export function sealRun(runDir: string, now: Date): StoredRecordOf<'seal'> {
   return withRunLock(runDir, () => {
@@ -160,6 +161,13 @@ export function sealRun(runDir: string, now: Date): StoredRecordOf<'seal'> {
       throw new CommandError('missing-follow-ups', `unresolved findings without a follow-up: ${missing.join(', ')}`, {
         findings: missing,
       });
+    }
+    const unconfirmed = listUnconfirmedAbsorbers(index);
+    if (unconfirmed.length > 0) {
+      throw new CommandError(
+        'invalid-records',
+        `observations consolidated into one that is not confirmed: ${unconfirmed.join(', ')}`,
+      );
     }
     const earlier = foldChain(chain.slice(0, -1)).map(({ finding }) => finding);
     const minted = planMint(index, earlier).map(({ finding, observation }) => ({
@@ -352,12 +360,26 @@ function claimSuccession(predecessorDir: string, successor: { path: string; runI
   writeFileSync(file, text);
 }
 
-/** Returns a copy of an observation's fields other than its record fields, as a minted finding's evidence. */
+/** Returns an observation's evidence, without its record fields, as a minted finding's evidence. */
 function copyEvidence(index: RunIndex, observation: string): StoredRecordOf<'seal'>['minted'][number]['evidence'] {
-  const record = index.observations.get(observation);
+  const record = readObservationEvidence(index, observation);
   if (record === undefined) throw new CommandError('invalid-records', `the run does not contain ${observation}`);
   const { id: _id, at: _at, by: _by, type: _type, ...evidence } = record;
   return evidence;
+}
+
+/** Lists each observation whose ruling in force consolidates it into an observation that is not confirmed. */
+function listUnconfirmedAbsorbers(index: RunIndex): string[] {
+  return index.rulings
+    .values()
+    .filter(
+      ({ ruling }) =>
+        ruling.decision === 'consolidated' &&
+        ruling.into.some((target) => index.rulings.get(target)?.ruling.decision !== 'confirmed'),
+    )
+    .map(({ observation }) => observation)
+    .toArray()
+    .toSorted();
 }
 
 /** Returns why a follow-up's outcome disagrees with the ruling in force on its linked observation, or undefined. */
