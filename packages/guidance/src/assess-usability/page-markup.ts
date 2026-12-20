@@ -1,6 +1,30 @@
 import { escapeHtml } from '../lib/escape-html.ts';
 import { type GroupingView, OUTCOMES, type ReportView, STAGES, STATUSES, type StatusId } from './model.ts';
-import type { DispositionRecord, OutcomeId } from './schema.ts';
+import { type DispositionRecord, EFFECT_IDS, type OutcomeId } from './schema.ts';
+
+/** The ids of the page's own elements, which a finding, grouping, or idea row cannot take as its anchor. */
+export const PAGE_ELEMENT_IDS: ReadonlySet<string> = new Set([
+  'copy-data',
+  'copy-status',
+  'effect-all',
+  ...EFFECT_IDS.map((id) => `effect-${id}`),
+  'expand-all',
+  'findings',
+  'findings-wrap',
+  'group-by',
+  'groupings',
+  'ideas',
+  'legend',
+  'legend-toggle',
+  'method',
+  'no-findings',
+  'report',
+  'report-data',
+  'shown-count',
+  'status-filter',
+  'unknowns',
+  'use-cases',
+]);
 
 const STATUS_ICONS: Record<StatusId, IconName> = {
   open: 'circle',

@@ -1,3 +1,4 @@
+import { PAGE_ELEMENT_IDS } from './page-markup.ts';
 import { EFFECT_IDS, type Report, ReportSchema } from './schema.ts';
 
 /** A defect in a report file: the path of the failing field, such as `findings[3].effect`, and the problem. */
@@ -23,11 +24,39 @@ export function validateReport(input: unknown): ValidationResult {
   const errors: ValidationError[] = [];
   checkEffects(parsed.data, errors);
   checkUniqueIds(parsed.data, errors);
+  checkAnchorIds(parsed.data, errors);
   checkReferences(parsed.data, errors);
   return errors.length === 0 ? { ok: true, report: parsed.data } : { ok: false, errors };
 }
 
 // region | Helpers
+
+/**
+ * Adds an error for each finding, grouping, or idea id that another of those sections or the page's own elements also
+ * use: Each becomes a row's anchor on the page, and a record's subject names a grouping or an idea by it.
+ */
+function checkAnchorIds(report: Report, errors: ValidationError[]): void {
+  const owners = new Map<string, string>();
+  const sections = [
+    ['findings', 'finding', report.findings],
+    ['groupings', 'grouping', report.groupings],
+    ['ideas', 'idea', report.ideas],
+  ] as const;
+  for (const [name, noun, entries] of sections) {
+    for (const [index, entry] of entries.entries()) {
+      const owner = owners.get(entry.id);
+      if (PAGE_ELEMENT_IDS.has(entry.id)) {
+        errors.push({
+          path: `${name}[${index}].id`,
+          message: `"${entry.id}" is the id of one of the page's own elements`,
+        });
+      } else if (owner !== undefined && owner !== noun) {
+        errors.push({ path: `${name}[${index}].id`, message: `"${entry.id}" is also a ${owner} id` });
+      }
+      if (owner === undefined) owners.set(entry.id, noun);
+    }
+  }
+}
 
 /** Adds an error for each effect that the vocabulary repeats or lacks. */
 function checkEffects(report: Report, errors: ValidationError[]): void {
@@ -71,12 +100,6 @@ function checkReferences(report: Report, errors: ValidationError[]): void {
   }
   for (const [index, useCase] of report.useCases.entries()) check(`useCases[${index}].lens`, 'lens', useCase.lens);
   for (const [index, idea] of report.ideas.entries()) {
-    if (ids.grouping.has(idea.id)) {
-      errors.push({
-        path: `ideas[${index}].id`,
-        message: `"${idea.id}" is also a grouping id, so a record that names it is ambiguous`,
-      });
-    }
     check(`ideas[${index}].lens`, 'lens', idea.lens);
     for (const [position, id] of idea.relates.entries()) check(`ideas[${index}].relates[${position}]`, 'finding', id);
   }

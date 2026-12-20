@@ -56,6 +56,27 @@ describe(validateReport, () => {
     expect(paths(validateReport(input))).toEqual(['ideas[1].id']);
   });
 
+  it('rejects a finding that shares an id with an idea or a grouping', () => {
+    const report = readFixtureReport();
+    const input = {
+      ...report,
+      ideas: report.ideas.map((idea, i) => (i === 1 ? { ...idea, id: 'F19' } : idea)),
+      groupings: [...report.groupings, { id: 'F18', title: 'A grouping named like a finding' }],
+    };
+
+    expect(errors(validateReport(input))).toEqual([
+      { path: 'groupings[8].id', message: '"F18" is also a finding id' },
+      { path: 'ideas[1].id', message: '"F19" is also a finding id' },
+    ]);
+  });
+
+  it("rejects an id of one of the page's own elements", () => {
+    const report = readFixtureReport();
+    const input = { ...report, findings: report.findings.map((f, i) => (i === 0 ? { ...f, id: 'legend' } : f)) };
+
+    expect(paths(validateReport(input))).toContain('findings[0].id');
+  });
+
   it('rejects an unknown key', () => {
     const report = readFixtureReport();
     const input = { ...report, subject: { ...report.subject, owner: 'someone' } };

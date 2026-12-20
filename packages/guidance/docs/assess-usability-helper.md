@@ -40,7 +40,7 @@ The report file is one JSON object. `src/assess-usability/schema.ts` defines the
 - **`unknowns`** and **`method`**: what the assessment could not settle, and how it was run.
 - **`records`**: the append-only stage records described below.
 
-Report text may contain backticked spans, which the page renders as code. The helper checks the references between sections after the shape: Ids are unique within each section, a grouping and an idea do not share an id, and every effect, kind, grouping, use case, lens, related finding, and record subject that an entry names exists.
+Report text may contain backticked spans, which the page renders as code. The helper checks the references between sections after the shape: Ids are unique within each section; a finding, a grouping, and an idea do not share an id, because each id anchors a row of the page, and none of them takes the id of one of the page's own elements, which `PAGE_ELEMENT_IDS` in `src/assess-usability/page-markup.ts` lists; and every effect, kind, grouping, use case, lens, related finding, and record subject that an entry names exists.
 
 ## Stages and records
 

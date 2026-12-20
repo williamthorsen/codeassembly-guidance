@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { viewAt } from '../model.ts';
+import { PAGE_ELEMENT_IDS } from '../page-markup.ts';
 import { renderReportPage } from '../render-page.ts';
 import { buildReport } from '../test-utils/build-report.ts';
 import { readFixtureReport } from '../test-utils/fixture-report.ts';
@@ -61,6 +62,18 @@ describe(renderReportPage, () => {
         renderReportPage(viewAt(readFixtureReport(), 'developed')),
       );
     });
+  });
+
+  it('gives its own elements only the ids that the validator reserves', () => {
+    const view = viewAt(readFixtureReport(), 'developed');
+    const rowIds = new Set([...view.findings, ...view.groupings, ...view.ideas].map((entry) => entry.id));
+    const pageIds = new Set(
+      renderReportPage(view)
+        .matchAll(/\sid="([^"]+)"/g)
+        .map((match) => match[1] ?? ''),
+    );
+
+    expect([...pageIds].filter((id) => !rowIds.has(id) && !PAGE_ELEMENT_IDS.has(id))).toEqual([]);
   });
 
   it('omits each section whose list is empty', () => {
