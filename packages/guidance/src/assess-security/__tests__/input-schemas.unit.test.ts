@@ -169,9 +169,22 @@ describe('RecommendationsSchema and DispositionsSchema', () => {
     ['`changed` without a severity', [{ ...entry('M01'), disposition: 'changed' }]],
     ['a severity without `changed`', [{ ...entry('M01'), likelihood: 1, impact: 1 }]],
     ['an empty reason', [{ ...entry('M01'), reason: ' ' }]],
+    ['`consolidated` without `into`', [{ ...entry('M01'), disposition: 'consolidated' }]],
+    ['`into` without `consolidated`', [{ ...entry('M01'), into: ['M02'] }]],
+    ['a consolidation into itself', [{ ...consolidated('M01', ['M01']) }]],
+    ['a consolidation that names a row twice', [{ ...consolidated('M01', ['M02', 'M02']) }]],
+    ['a consolidation into a row that is not a finding', [{ ...consolidated('M01', ['U01']) }]],
+    ['a consolidation with a severity', [{ ...consolidated('M01', ['M02']), likelihood: 1, impact: 1 }]],
   ])('reject %s', (_label, items) => {
     expect(RecommendationsSchema.safeParse({ items }).success).toBe(false);
     expect(DispositionsSchema.safeParse({ reviewer: 'A', items }).success).toBe(false);
+  });
+
+  it('accept a consolidation into one finding and into two', () => {
+    const items = [consolidated('M01', ['M02']), consolidated('M03', ['M02', 'M04']), entry('M02'), entry('M04')];
+
+    expect(RecommendationsSchema.safeParse({ items }).success).toBe(true);
+    expect(DispositionsSchema.safeParse({ reviewer: 'A', items }).success).toBe(true);
   });
 
   it('accepts the sensitive files that the reviewer read, and refuses one named twice', () => {
@@ -257,6 +270,10 @@ describe('readInput', () => {
 // region | Helpers
 
 /** Builds a confirmed entry for `row`. */
+function consolidated(row: string, into: string[]): Record<string, unknown> {
+  return { row, disposition: 'consolidated', into, reason: 'The same flaw as the absorbing finding.' };
+}
+
 function entry(row: string): Record<string, unknown> {
   return { row, disposition: 'confirmed', reason: 'Checked against the code.' };
 }

@@ -81,16 +81,20 @@ type Link = NonNullable<FollowUpRow['link']>;
 
 const NO_DECISION = { decision: null, source: null } as const;
 
-/** Decides a linked observation: by its ruling in force, or before one by its finding row's recommendation. */
+/**
+ * Decides a linked observation: by its ruling in force, or before one by its finding row's recommendation. A
+ * consolidated observation decides nothing, because its flaw is reported by the observations that absorb it.
+ */
 function decideLink(
   row: string,
   head: ChainRun,
   recommendationOf: ReadonlyMap<string, Omit<QueueEntry, 'row'>>,
 ): Pick<Link, 'decision' | 'source'> {
   const ruling = head.index.rulings.get(`O${row.slice(1)}`);
+  if (ruling?.ruling.decision === 'consolidated') return NO_DECISION;
   if (ruling !== undefined) return { decision: ruling.ruling.decision, source: 'ruling' };
   const recommendation = recommendationOf.get(row);
-  if (recommendation === undefined) return NO_DECISION;
+  if (recommendation === undefined || recommendation.disposition === 'consolidated') return NO_DECISION;
   return { decision: recommendation.disposition === 'rejected' ? 'rejected' : 'confirmed', source: 'recommendation' };
 }
 

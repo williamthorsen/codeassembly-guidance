@@ -116,6 +116,24 @@ describe('readRunRecord', () => {
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(buildRecordWithCounts());
   });
 
+  it('reads a report section that consolidates a finding into others', () => {
+    const runDir = makeScratchDir('security-record-');
+    const consolidated = {
+      row: 'M02',
+      type: 'finding',
+      disposition: 'consolidated',
+      severity: null,
+      into: ['M01', 'M03'],
+      reason: 'The same flaw as M01 and M03.',
+      reviewer: 'Ada',
+      acceptedRecommendation: null,
+    };
+    const record = { ...buildRecordWithCounts(), report: { output: 'report.md', dispositions: [consolidated] } };
+    writeFileSync(path.join(runDir, RUN_RECORD_FILE), JSON.stringify(record));
+
+    expect(readRunRecord(runDir).report?.dispositions).toEqual([consolidated]);
+  });
+
   it('reports invalid-run-record for a section that has both a bare count and `counts`', () => {
     const runDir = makeScratchDir('security-record-');
     const record = buildRecordWithCounts();

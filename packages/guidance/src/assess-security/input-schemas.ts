@@ -189,7 +189,7 @@ export const RefutationSchema = z.strictObject({
   ),
 });
 
-export const QUEUE_DISPOSITIONS = ['confirmed', 'rejected', 'changed'] as const;
+export const QUEUE_DISPOSITIONS = ['confirmed', 'rejected', 'changed', 'consolidated'] as const;
 
 /** A queue row's ID: a merged item, an untraced flow, sensitive code, a coverage group, or a saved scanner result. */
 export const RowIdSchema = z
@@ -197,15 +197,31 @@ export const RowIdSchema = z
   .regex(/^(?:[MUCG]\d{2,}|[a-z][a-z-]*-\d{2,})$/)
   .describe('The ID of a row of queue.json.');
 
-/** One entry of the recommendations or the dispositions: a row's disposition, its reason, and a changed severity. */
+/** The ID of a finding row, the only row type whose IDs start with `M`. */
+export const FINDING_ROW_ID = /^M\d{2,}$/;
+
+/** The finding rows that absorb a consolidated finding. */
+const IntoSchema = z
+  .array(RowIdSchema.regex(FINDING_ROW_ID, 'a consolidation names finding rows'))
+  .min(1)
+  .optional()
+  .describe('Required by `consolidated` alone: each finding row that absorbs this finding.');
+
+/**
+ * One entry of the recommendations or the dispositions: a row's disposition, its reason, a changed severity, and the
+ * findings that absorb a consolidated one.
+ */
 export const QueueEntrySchema = z.strictObject({
   row: RowIdSchema,
   disposition: z
     .enum(QUEUE_DISPOSITIONS)
-    .describe('`changed` applies to a finding row only, and changes its severity to likelihood × impact.'),
+    .describe(
+      '`changed` and `consolidated` apply to a finding row only: `changed` changes its severity to likelihood × impact, and `consolidated` joins it to the findings that `into` names.',
+    ),
   likelihood: ScoreSchema.optional(),
   impact: ScoreSchema.optional(),
   condition: z.string().min(1).nullable().optional(),
+  into: IntoSchema,
   reason: z.string().trim().min(1),
 });
 
@@ -240,10 +256,13 @@ export const ChallengeItemSchema = z.strictObject({
   disposition: z
     .enum(QUEUE_DISPOSITIONS)
     .optional()
-    .describe('Required on `disagree`, absent on `agree`; `changed` adds likelihood and impact.'),
+    .describe(
+      'Required on `disagree`, absent on `agree`; `changed` adds likelihood and impact, `consolidated` adds `into`.',
+    ),
   likelihood: ScoreSchema.optional(),
   impact: ScoreSchema.optional(),
   condition: z.string().min(1).nullable().optional(),
+  into: IntoSchema,
   argument: z.string().trim().min(1).describe('The argument against the recommendation, in one or two sentences.'),
   evidence: z
     .array(z.string().regex(/^[^\s:][^:]*:\d+(?:-\d+)?$/, 'expected file:line or file:start-end'))
@@ -263,7 +282,7 @@ export const ChallengeSchema = z
         context.addIssue({ code: 'custom', path: ['items', index, 'row'], message: `duplicate row ${item.row}` });
       }
       rows.add(item.row);
-      const issue = findChallengeSeverityIssue(item);
+      const issue = findChallengeSeverityIssue(item) ?? findConsolidationIssue(item);
       if (issue !== undefined) context.addIssue({ code: 'custom', path: ['items', index], message: issue });
     }
   });
@@ -523,6 +542,23 @@ export function findChallengeSeverityIssue(item: Omit<ChallengeItem, 'row'>): st
   return undefined;
 }
 
+/**
+ * Returns why an entry's or a challenge item's `into` disagrees with its disposition, or undefined: `consolidated`
+ * needs `into`, which names neither its own row nor one row twice, and every other disposition takes none.
+ */
+export function findConsolidationIssue(entry: {
+  row?: string;
+  disposition?: QueueDisposition | undefined;
+  into?: readonly string[] | undefined;
+}): string | undefined {
+  const { row, disposition, into } = entry;
+  if (disposition !== 'consolidated') return into === undefined ? undefined : 'only `consolidated` takes `into`';
+  if (into === undefined) return '`consolidated` needs `into`';
+  if (row !== undefined && into.includes(row)) return `${row} cannot be consolidated into itself`;
+  if (new Set(into).size !== into.length) return '`into` names a row twice';
+  return undefined;
+}
+
 /** Returns why an entry's disposition and severity disagree, or undefined: Only `changed` takes a full severity. */
 export function findEntrySeverityIssue(entry: Omit<QueueEntry, 'row'>): string | undefined {
   if (entry.disposition === 'changed') {
@@ -570,7 +606,7 @@ function checkEntries(entries: readonly QueueEntry[], context: z.RefinementCtx):
       context.addIssue({ code: 'custom', path: ['items', index, 'row'], message: `duplicate row ${entry.row}` });
     }
     rows.add(entry.row);
-    const issue = findEntrySeverityIssue(entry);
+    const issue = findEntrySeverityIssue(entry) ?? findConsolidationIssue(entry);
     if (issue !== undefined) context.addIssue({ code: 'custom', path: ['items', index], message: issue });
   }
 }

@@ -190,6 +190,10 @@ function buildRuling(disposition: ResolvedDisposition): RulingInput {
 function isSameRuling(ruling: RulingInput, inForce: StoredRecordOf<'observation-ruling'>): boolean {
   if (ruling.reason !== inForce.reason || ruling.by.name !== inForce.by.name) return false;
   const [derived, recorded] = [ruling.ruling, inForce.ruling];
+  if (derived.decision === 'consolidated' || recorded.decision === 'consolidated') {
+    if (derived.decision !== 'consolidated' || recorded.decision !== 'consolidated') return false;
+    return derived.into.toSorted().join() === recorded.into.toSorted().join();
+  }
   if (derived.decision === 'rejected' || recorded.decision === 'rejected')
     return derived.decision === recorded.decision;
   return (

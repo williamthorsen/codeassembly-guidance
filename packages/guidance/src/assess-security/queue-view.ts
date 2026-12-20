@@ -60,7 +60,7 @@ export const GAP_GUIDE = 'The run is sealed once each entry below is answered.';
 export const NEEDS_OUTCOME_TAG = 'Needs an outcome';
 
 /** The disposition that a row's recommendation sets, or `none` for a row without one. */
-export type TallyKey = 'confirmed' | 'changed' | 'rejected' | 'none';
+export type TallyKey = 'confirmed' | 'changed' | 'rejected' | 'consolidated' | 'none';
 
 /** One class of rows that the view collapses: every row, the count per recommended disposition, and the exceptions. */
 export interface QueueClass {
