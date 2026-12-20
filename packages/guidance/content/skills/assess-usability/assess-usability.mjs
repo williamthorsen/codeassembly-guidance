@@ -331,6 +331,8 @@ ${pg.map(e=>`.ur-effect-${e} { color: var(--ur-${e}-text); background: var(--ur-
   border-color: var(--ur-accent); box-shadow: inset 0 0 0 1px var(--ur-accent); background: var(--ur-accent-soft);
   font-weight: 600;
 }
+/* A pressed button's ring thickens on hover, because its fill already matches the hover fill. */
+.ur-button[aria-pressed='true']:hover { box-shadow: inset 0 0 0 2px var(--ur-accent); }
 /* An effect filter has a pale fill of its effect at rest, and the full fill on hover and when it is on. */
 ${pg.map(e=>`.ur-filter-${e} {
   color: var(--ur-${e}-text); border-color: color-mix(in srgb, var(--ur-${e}-text) 55%, var(--ur-surface));
@@ -339,7 +341,8 @@ ${pg.map(e=>`.ur-filter-${e} {
 .ur-filter-${e}:hover { background: var(--ur-${e}-fill); }
 .ur-filter-${e}[aria-pressed='true'] {
   background: var(--ur-${e}-fill); border-color: var(--ur-${e}-text); box-shadow: inset 0 0 0 1px var(--ur-${e}-text);
-}`).join(`
+}
+.ur-filter-${e}[aria-pressed='true']:hover { box-shadow: inset 0 0 0 2px var(--ur-${e}-text); }`).join(`
 `)}
 .ur-control { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ur-control > label { color: var(--ur-muted); font-size: 13px; }
