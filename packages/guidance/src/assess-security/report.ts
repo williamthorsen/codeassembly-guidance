@@ -17,7 +17,7 @@ import {
 } from './input-schemas.ts';
 import type { LensEntries } from './lens-entries.ts';
 import type { NamedLensReport } from './lens-reports.ts';
-import { findHeadlineSeverity, listLocations } from './locations.ts';
+import { findHeadlineSeverity, joinLocations, listLocations } from './locations.ts';
 import { formatLocation, formatPrimaryLocation } from './markdown.ts';
 import { checkEntries } from './queue.ts';
 import { renderBlock } from './report-blocks.ts';
@@ -170,9 +170,9 @@ const QUESTION_CITING_BLOCKS: readonly ReportBlock[] = ['summary-of-findings', '
 const SEVERITY_RANK: Readonly<Record<Severity, number>> = { critical: 0, high: 1, medium: 2, low: 3 };
 
 /**
- * Builds a report finding from a merged item, its disposition, its sources, and its lens entry. A carried item, which
- * has no lens sources, takes its lens entry, attack path, and fix from the evidence that `match` stored on it, as one
- * source named by its earlier finding.
+ * Builds a report finding from a merged item, its disposition, its sources, and its lens entry, with the locations of
+ * each item consolidated into it after its own. A carried item, which has no lens sources, takes its lens entry, attack
+ * path, and fix from the evidence that `match` stored on it, as one source named by its earlier finding.
  */
 export function buildFinding(
   item: Extract<QueueRow, { type: 'finding' }>['item'],
@@ -181,6 +181,7 @@ export function buildFinding(
   reports: readonly NamedLensReport[],
   lenses: ReadonlyMap<string, LensEntries>,
   questionsOf: ReadonlyMap<string, string[]>,
+  absorbed: readonly MergedItem[] = [],
 ): ReportFinding {
   const evidence =
     item.carried === undefined ? resolveLensEvidence(item, reports, lenses) : resolveCarried(item.carried, lenses);
@@ -197,7 +198,10 @@ export function buildFinding(
     file: item.file,
     startLine: item.startLine,
     endLine: item.endLine,
-    locations: listLocations(item),
+    locations: joinLocations(
+      listLocations(item),
+      absorbed.map((other) => listLocations(other)),
+    ),
     flaw: item.flaw,
     disposition: disposition.disposition === 'changed' ? 'changed' : 'confirmed',
     sources,
@@ -225,6 +229,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
   const dispositionOf = new Map(review.dispositions.map((disposition) => [disposition.row, disposition]));
   const attestationOf = new Map(review.attestations.map((attestation) => [attestation.row, attestation]));
   const questionsOf = indexQuestions(notes.questions);
+  const absorbedOf = indexAbsorbed(queue, review.dispositions);
   const retest =
     inputs.chain === undefined || inputs.chain.length < 2
       ? undefined
@@ -236,7 +241,8 @@ export function buildReport(inputs: ReportInputs): ReportResult {
             const row = queue.rows.find((candidate) => candidate.id === rowId);
             const disposition = dispositionOf.get(rowId);
             if (row?.type !== 'finding' || disposition === undefined) return;
-            const built = buildFinding(row.item, severity, disposition, reports, inputs.lenses, questionsOf);
+            const absorbed = absorbedOf.get(rowId);
+            const built = buildFinding(row.item, severity, disposition, reports, inputs.lenses, questionsOf, absorbed);
             return {
               finding: { ...built, id, questions: questionsOf.get(id) ?? [] },
               observedByLens: row.item.carried === undefined,
@@ -244,15 +250,25 @@ export function buildReport(inputs: ReportInputs): ReportResult {
           },
         });
   const findingOfRow = retest?.findingOfRow ?? new Map<string, string>();
+  const citedOf = indexCitations(review.dispositions, findingOfRow);
   const findings: ReportFinding[] = retest?.findings ?? [];
   const others: ReportResult['others'] = [];
   const coverageGroups: ReportResult['coverage']['groups'] = [];
+  // Leave out a consolidated finding, which the findings that absorb it report.
+  const shownOf = new Map(
+    review.dispositions
+      .filter((disposition) => disposition.disposition !== 'consolidated')
+      .map((disposition) => [disposition.row, disposition]),
+  );
   for (const row of queue.rows) {
-    const disposition = dispositionOf.get(row.id);
+    const disposition = shownOf.get(row.id);
     if (disposition === undefined || row.type === 'sensitive-code' || row.type === 'follow-up') continue;
     if (row.type === 'finding' && (disposition.severity !== null || findingOfRow.has(row.id))) {
       if (retest === undefined && disposition.severity !== null) {
-        findings.push(buildFinding(row.item, disposition.severity, disposition, reports, inputs.lenses, questionsOf));
+        const absorbed = absorbedOf.get(row.id);
+        findings.push(
+          buildFinding(row.item, disposition.severity, disposition, reports, inputs.lenses, questionsOf, absorbed),
+        );
       }
     } else if (row.type === 'coverage') {
       const { id, directory, files, reason: unreadReason } = row;
@@ -265,7 +281,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
         id: row.id,
         type: row.type,
         subject,
-        detail: describeDetail(row, findingOfRow),
+        detail: describeDetail(row, citedOf),
         disposition: value,
         reason,
         reviewer,
@@ -481,10 +497,11 @@ function compareFindings(a: ReportFinding, b: ReportFinding): number {
  * Returns why a lead was dismissed, or the findings that depend on an untraced flow, each named as the earlier finding
  * that its row reports when `findingOfRow` has one.
  */
-function describeDetail(row: QueueRow, findingOfRow: ReadonlyMap<string, string>): string | null {
+function describeDetail(row: QueueRow, citedOf: ReadonlyMap<string, readonly string[]>): string | null {
   if (row.type === 'dismissed-lead') return row.reason;
   if (row.type === 'untraced-flow') {
-    return row.flow.items.map((item) => findingOfRow.get(item) ?? item).join(', ') || null;
+    const cited = row.flow.items.flatMap((item) => citedOf.get(item) ?? [item]);
+    return [...new Set(cited)].join(', ') || null;
   }
   return null;
 }
@@ -505,6 +522,37 @@ function describeRow(row: QueueRow): string {
     case 'coverage':
       return row.directory;
   }
+}
+
+/** Maps each absorbing finding row to the items consolidated into it, in queue order. */
+function indexAbsorbed(queue: QueueFile, dispositions: readonly ResolvedDisposition[]): Map<string, MergedItem[]> {
+  const intoOf = new Map(dispositions.map(({ row, into }) => [row, into ?? []]));
+  const absorbed = new Map<string, MergedItem[]>();
+  for (const row of queue.rows) {
+    if (row.type !== 'finding') continue;
+    const targets = intoOf.get(row.id) ?? [];
+    for (const target of targets) absorbed.set(target, [...(absorbed.get(target) ?? []), row.item]);
+  }
+  return absorbed;
+}
+
+/**
+ * Maps each finding row to the IDs under which the report names it: a consolidated row as each row that absorbs it,
+ * and in a retest a row that a follow-up cites as its earlier finding.
+ */
+function indexCitations(
+  dispositions: readonly ResolvedDisposition[],
+  findingOfRow: ReadonlyMap<string, string>,
+): Map<string, string[]> {
+  const citedOf = new Map(findingOfRow.entries().map(([row, finding]) => [row, [finding]]));
+  for (const { row, into } of dispositions) {
+    if (into !== undefined)
+      citedOf.set(
+        row,
+        into.map((target) => findingOfRow.get(target) ?? target),
+      );
+  }
+  return citedOf;
 }
 
 /** Maps each finding ID to the IDs of the questions that list it, in question order. */

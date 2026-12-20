@@ -217,6 +217,25 @@ describe('report', () => {
     expect(m03?.severity).toEqual({ likelihood: 3, impact: 2, severity: 'high', condition: null });
   });
 
+  it("lists a consolidated finding's locations under its absorber, and neither as a finding nor as rejected", () => {
+    const runDir = queueRun();
+    const consolidated = { row: 'M03', disposition: 'consolidated', into: ['M01'], reason: 'The same flaw as M01.' };
+    writeDispositions(runDir, [...DISPOSITIONS.filter(({ row }) => row !== 'M03'), consolidated]);
+
+    expect(report(runDir)).toMatchObject({ ok: true });
+
+    const markdown = readReport(runDir);
+    const m01 = markdown.slice(
+      markdown.indexOf('### M01'),
+      markdown.indexOf('\n### ', markdown.indexOf('### M01') + 1),
+    );
+    expect(m01).toContain('- **Severity**: critical, likelihood 3 × impact 3');
+    expect(m01).toMatch(/- \*\*Locations\*\*: .*app\/auth\/session\.ts.*app\/server\.ts/);
+    expect(markdown).not.toContain('### M03');
+    expect(markdown).not.toMatch(/\| M03 \|/);
+    expect(markdown).toContain('| U01 | app/queue.ts:8: The job leaves the process. | M01 |');
+  });
+
   it('refuses a disposition that consolidates a finding into a rejected one', () => {
     const runDir = queueRun();
     const consolidated = { row: 'M03', disposition: 'consolidated', into: ['M02'], reason: 'The same flaw as M02.' };
