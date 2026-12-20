@@ -221,6 +221,7 @@ section, header { display: flex; flex-direction: column; gap: 12px; }
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); gap: 36px 24px;
   align-items: start;
 }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
 
 `,Cb=`/* -- Findings -- */
 .findings-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -234,7 +235,6 @@ section, header { display: flex; flex-direction: column; gap: 12px; }
   .findings-layout[data-legend] { grid-template-columns: minmax(0, 1fr) 21rem; }
   .legend { position: sticky; top: 16px; order: 2; }
 }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
 .toolbar .end { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 
 `,_g=`/* -- Tables -- */
@@ -266,7 +266,6 @@ td.finding .ur-blocks > div:last-child { grid-column: auto / -1; }
 /* The summary's text and its counts share the width: The counts take what the text leaves. */
 .summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 28px; align-items: center; }
 @media (min-width: 1100px) { .summary { grid-template-columns: minmax(0, 62ch) minmax(0, 1fr); } }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
 .toolbar .end { margin-left: auto; font-size: 13.5px; }
 .stack { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .ur-root h4 { margin: 0 0 4px; font-size: 12.5px; font-weight: 600; color: var(--ur-muted); }
