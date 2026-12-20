@@ -22,7 +22,7 @@ import { readSiteCheck, type SiteCheck } from './check-site.ts';
 import { closeWorkItem, readFirstLine } from './close-work-item.ts';
 import { convertMarkdownToAdf } from './convert-body.ts';
 import { createWorkItem } from './create-work-item.ts';
-import { readOriginUrl, runAcli, runThorJira } from './effects.ts';
+import { runAcli, runThorJira } from './effects.ts';
 import { recordRepo } from './record-repo.ts';
 import {
   readJiraPreferences,
@@ -319,13 +319,13 @@ async function runDoneStatus(argv: readonly string[]): Promise<void> {
 }
 
 /**
- * Records the repo of the work item `--key` in `thor-jira`'s ledger, naming it after the project's `origin` remote.
- * Exits non-zero, after printing the result, only when `thor-jira` ran and failed.
+ * Records the repo of the work item `--key` in `thor-jira`'s ledger under the name that `thor-jira` resolves for the
+ * project root. Exits non-zero, after printing the result, only when `thor-jira` ran and failed.
  */
 async function runRecordRepo(argv: readonly string[]): Promise<void> {
   const { values } = parseFlags(argv, [{ name: 'key', takesValue: true }], ['key']);
-  const remoteUrl = await readOriginUrl(resolveProjectRoot());
-  const outcome = await recordRepo({ key: values['key'] ?? '', remoteUrl }, runThorJira);
+  const projectRoot = resolveProjectRoot();
+  const outcome = await recordRepo({ key: values['key'] ?? '' }, (args) => runThorJira(args, projectRoot));
   writeJson(outcome.result);
   if ('error' in outcome.result) {
     process.stderr.write(`manage-jira-ticket: thor-jira repo set failed: ${outcome.result.error}\n`);

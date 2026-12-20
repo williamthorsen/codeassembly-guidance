@@ -77,12 +77,13 @@ Once a client has returned a key, whichever client created the work item, record
 node {harness_home_dir}/scripts/manage-jira-ticket.mjs record-repo --key {ticket_id}
 ```
 
-The helper names the repository after its `origin` remote, runs `thor-jira repo set` once, and prints JSON naming the repo that it recorded, the reason that it skipped the record (`skipped`), or the error from `thor-jira` (`error`, with a non-zero exit). Report the result in the completion output. Run it once and never again: Its result, a failure included, does not change the work item or stop the run. Skip it when returning `fallback` and whenever a key was not returned.
+The helper runs `thor-jira repo set` once without naming a repo, so that `thor-jira` resolves the working directory's repo by the rule that `thor-jira repo set --help` states, and prints JSON naming the repo that `thor-jira` recorded (`repo`, null when its output does not name one), the reason that it skipped the record (`skipped`), or the error from `thor-jira` (`error`, with a non-zero exit). Report the result in the completion output. Run it once and never again: Its result, a failure included, does not change the work item or stop the run. Skip it when returning `fallback` and whenever a key was not returned.
 
 Return the result as one of these `completion_lines`:
 
 ```
-Repo recorded: {repo}                      <- when `record-repo` recorded the repo
+Repo recorded: {repo}                      <- when `record-repo` recorded the repo and `repo` is not null
+Repo recorded                              <- when `record-repo` recorded the repo and `repo` is null
 Repo record skipped: {reason}              <- when `record-repo` skipped the record
 Repo record failed: {error}                <- when `thor-jira` failed
 ```

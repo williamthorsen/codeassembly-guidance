@@ -48,28 +48,27 @@ if (args[1] === 'auth' && args[2] === 'status') {
 `;
 
 // A `git` stand-in: The CLI resolves its project root through `git -C <dir> rev-parse --show-toplevel`, for which the
-// stand-in prints `STUB_GIT_TOPLEVEL`, and reads `origin` through `git -C <dir> remote get-url origin`, for which it
-// prints `STUB_GIT_ORIGIN`; it fails every other invocation.
+// stand-in prints `STUB_GIT_TOPLEVEL`; it fails every other invocation.
 const GIT_STUB = String.raw`#!${process.execPath}
 const args = process.argv.slice(2);
 if (args[0] === '-C' && args[2] === 'rev-parse' && args[3] === '--show-toplevel') {
   process.stdout.write(process.env.STUB_GIT_TOPLEVEL + '\n');
-} else if (args[0] === '-C' && args[2] === 'remote' && args[3] === 'get-url' && process.env.STUB_GIT_ORIGIN) {
-  process.stdout.write(process.env.STUB_GIT_ORIGIN + '\n');
 } else {
   process.stderr.write('git stub: unexpected invocation: ' + args.join(' ') + '\n');
   process.exitCode = 128;
 }
 `;
 
-// A `thor-jira` stand-in: It appends its argv to `STUB_THOR_LOG` as one JSON line, and fails with `STUB_THOR_ERROR` on
-// stderr when that is set.
+// A `thor-jira` stand-in: It appends its argv to `STUB_THOR_LOG` as one JSON line, then fails with `STUB_THOR_ERROR` on
+// stderr when that is set, and otherwise reports the key as recorded for `widgets`, as `repo set` does.
 const THOR_JIRA_STUB = String.raw`#!${process.execPath}
 const fs = require('node:fs');
 fs.appendFileSync(process.env.STUB_THOR_LOG, JSON.stringify(process.argv.slice(2)) + '\n');
 if (process.env.STUB_THOR_ERROR) {
   process.stderr.write(process.env.STUB_THOR_ERROR + '\n');
   process.exitCode = 1;
+} else {
+  process.stdout.write('Recorded ' + process.argv[4] + ': widgets.\n');
 }
 `;
 
@@ -407,23 +406,20 @@ describe('manage-jira-ticket CLI', () => {
     expect(JSON.parse(await readFile(outFile, 'utf8'))).toMatchObject({ content: [{ type: 'taskList' }] });
   });
 
-  it("records the work item's repo under the name of the project's origin", async () => {
+  it("records the work item's repo under the name that thor-jira reports", async () => {
     await writeStub('thor-jira', THOR_JIRA_STUB);
 
-    const result = await runCli(['record-repo', '--key', 'ABC-7'], {
-      STUB_GIT_ORIGIN: 'git@github.com:acme/widgets.git',
-    });
+    const result = await runCli(['record-repo', '--key', 'ABC-7']);
 
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({ recorded: true, repo: 'widgets' });
-    expect(await readFile(path.join(workDir, 'thor.log'), 'utf8')).toBe('["repo","set","ABC-7","widgets"]\n');
+    expect(await readFile(path.join(workDir, 'thor.log'), 'utf8')).toBe('["repo","set","ABC-7"]\n');
   });
 
   it('reports a failed record and exits non-zero', async () => {
     await writeStub('thor-jira', THOR_JIRA_STUB);
 
     const result = await runCli(['record-repo', '--key', 'ABC-7'], {
-      STUB_GIT_ORIGIN: 'https://github.com/acme/widgets',
       STUB_THOR_ERROR: 'EPERM: operation not permitted',
     });
 
@@ -431,7 +427,7 @@ describe('manage-jira-ticket CLI', () => {
     expect(JSON.parse(result.stdout)).toEqual({
       error: 'EPERM: operation not permitted',
       recorded: false,
-      repo: 'widgets',
+      repo: null,
     });
     expect(result.stderr).toContain('thor-jira repo set failed: EPERM: operation not permitted');
   });
