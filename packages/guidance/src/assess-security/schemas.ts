@@ -17,7 +17,7 @@ import {
 import { FindingIdSchema, ObservationEvidenceSchema, ObservationIdSchema } from './records-schemas.ts';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 20;
+export const BRIEF_VERSION = 21;
 
 /** The first brief version whose runs record their manifest and observations in `records.jsonl`. */
 export const RECORDS_BRIEF_VERSION = 15;
@@ -41,6 +41,7 @@ const BriefVersionSchema = z.union([
   z.literal(16),
   z.literal(17),
   z.literal(18),
+  z.literal(20),
   z.literal(BRIEF_VERSION),
 ]);
 
@@ -129,8 +130,8 @@ const MergeDecisionsSchema = z.strictObject({
 });
 
 /**
- * One item of `merged.json`: the findings, from any lens or batch, that report one flaw at one location, or the
- * observation that `match` carries from an earlier finding that no lens reported.
+ * One item of `merged.json`: the findings, from any lens or batch, that report one flaw at one location or several, or
+ * the observation that `match` carries from an earlier finding that no lens reported.
  */
 export const MergedItemObjectSchema = z.strictObject({
   id: z.string().regex(/^M\d{2,}$/),
@@ -254,7 +255,7 @@ export const MatchFileSchema = z.strictObject({
       })
       .refine((entry) => entry.locations === undefined || startsAtPrimary(entry.locations, entry), {
         path: ['locations'],
-        message: 'starts at a location other than the primary one',
+        error: 'starts at a location other than the primary one',
       }),
   ),
   outside: z.array(z.strictObject({ finding: z.string().regex(/^M\d{2,}$/), reason: z.string().trim().min(1) })),
