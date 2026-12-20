@@ -119,6 +119,15 @@ describe('follow-up rows', () => {
     });
   });
 
+  it('refuses to consolidate a row that a follow-up row links, and consolidates one that none links', () => {
+    expect(() =>
+      buildQueuedRetest([{ row: 'M07', disposition: 'consolidated', into: ['M06'], reason: 'Same flaw.' }]),
+    ).toThrow('M07 reports earlier finding M01, so it cannot be consolidated');
+    expect(() =>
+      buildQueuedRetest([{ row: 'M06', disposition: 'consolidated', into: ['M07'], reason: 'Same flaw.' }]),
+    ).not.toThrow();
+  });
+
   it('refuses a recommendation for a follow-up row', () => {
     expect(() => buildQueuedRetest([{ row: 'M02', disposition: 'confirmed', reason: 'Still open.' }])).toThrow(
       'M02 is a follow-up row, which takes a follow-up',
