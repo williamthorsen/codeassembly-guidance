@@ -2,7 +2,14 @@ import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
 import { readResults } from './dispose.ts';
-import { type Closure, type Confidence, type LensFinding, type Score, severityOf } from './input-schemas.ts';
+import {
+  type Closure,
+  type Confidence,
+  type LensFinding,
+  type Location,
+  type Score,
+  severityOf,
+} from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
 import type { MergedFile, MergedItem, RunRecord, UntracedFlow } from './schemas.ts';
 
@@ -19,12 +26,12 @@ export interface DismissalPlan {
 }
 
 /**
- * Joins the findings that report one flaw at one location into merged items and numbers the untraced flows. Every pair
- * of findings whose locations overlap must be decided by the groups in `decisions`; any undecided pair fails the merge
- * with `undecided-overlaps`, whose `groups` list the undecided findings by connected group. A flow that a report's
- * closure closed is not numbered: Each finding that depends on it takes the closure's restated score in place of its
- * own, and its merged item records the closure. Items are numbered after `lastNumber`, which a retest sets to its
- * chain's highest finding number, so that an item's ID never names an earlier finding.
+ * Joins the findings that report one flaw, at one location or several, into merged items and numbers the untraced
+ * flows. Every pair of findings whose locations overlap must be decided by the groups in `decisions`; any undecided
+ * pair fails the merge with `undecided-overlaps`, whose `groups` list the undecided findings by connected group. A flow
+ * that a report's closure closed is not numbered: Each finding that depends on it takes the closure's restated score in
+ * place of its own, and its merged item records the closure. Items are numbered after `lastNumber`, which a retest sets
+ * to its chain's highest finding number, so that an item's ID never names an earlier finding.
  */
 export function mergeFindings(
   reports: readonly NamedLensReport[],
@@ -188,10 +195,37 @@ function buildItem(group: readonly Source[]): Omit<MergedItem, 'id'> {
     file: winner.finding.file,
     startLine: winner.finding.startLine,
     endLine: winner.finding.endLine,
+    locations: collectLocations(group, winner),
     flaw: winner.finding.flaw,
     confidence: findLowestConfidence(group),
     seenInPassing: group.every((source) => source.finding.seenInPassing),
   };
+}
+
+/**
+ * Collects the distinct locations of the sources, each with the sources that report it: the winner's first, then the
+ * rest by file and start line.
+ */
+function collectLocations(group: readonly Source[], winner: Source): Location[] {
+  const byKey = new Map<string, Location>();
+  for (const { reference, finding } of group) {
+    const key = `${finding.file}\n${finding.startLine}\n${finding.endLine ?? ''}`;
+    const known = byKey.get(key);
+    if (known === undefined) {
+      const { file, startLine, endLine } = finding;
+      byKey.set(key, { file, startLine, endLine, sources: [reference] });
+    } else {
+      known.sources.push(reference);
+    }
+  }
+  const primary = byKey.values().find((location) => location.sources.includes(winner.reference));
+  if (primary === undefined) throw new Error('the winner has no location');
+  const rest = byKey
+    .values()
+    .filter((location) => location !== primary)
+    .toArray()
+    .toSorted((a, b) => compareStrings(a.file, b.file) || a.startLine - b.startLine);
+  return [primary, ...rest];
 }
 
 /**

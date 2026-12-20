@@ -4,7 +4,7 @@
 import type { JournalEntry } from '@williamthorsen/readout-journal';
 import { z } from 'zod';
 
-import { CONFIDENCES, QUEUE_DISPOSITIONS, ScoreSchema, SEVERITIES } from './input-schemas.ts';
+import { CONFIDENCES, PositionSchema, QUEUE_DISPOSITIONS, ScoreSchema, SEVERITIES } from './input-schemas.ts';
 import { APPENDED_RECORD_TYPES, AUTHOR_KINDS } from './records-schemas.ts';
 import { PURPOSES, QUEUE_ROW_TYPES, READING_DEPTHS, STAGE_NUMBERS } from './schemas.ts';
 
@@ -71,6 +71,7 @@ const HELPER_EVENT_DATA = {
     file: z.string().min(1),
     startLine: z.number().int().positive(),
     endLine: LineSchema,
+    locations: z.array(PositionSchema).min(1).optional(),
   }),
   'lead-dismissed': z.strictObject({
     stage: StageSchema,

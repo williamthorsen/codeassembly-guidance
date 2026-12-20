@@ -1,12 +1,12 @@
 /** Reads every location of one flaw, and the headline severity of a flaw scored more than one way. */
-import type { Location, Score, Severity } from './input-schemas.ts';
+import type { Location, Position, Score, Severity } from './input-schemas.ts';
 
 /** Something that states one flaw's primary location, and every location when its writer recorded them. */
 export interface LocatedHolder {
   file: string;
   startLine: number;
   endLine: number | null;
-  locations?: readonly Location[] | undefined;
+  locations?: ReadonlyArray<Position & { sources?: readonly string[] }> | undefined;
   sources?: readonly string[] | undefined;
 }
 
@@ -32,11 +32,18 @@ export function findHeadlineSeverity<Value extends Scored>(severities: readonly 
 }
 
 /**
- * Returns every location of the flaw, the primary location first. A holder written before locations were recorded has
- * one: its primary location, with all of its sources.
+ * Returns every location of the flaw, the primary location first, a position without sources taking none. A holder
+ * written before locations were recorded has one: its primary location, with all of its sources.
  */
 export function listLocations(holder: LocatedHolder): Location[] {
-  if (holder.locations !== undefined) return holder.locations.map((location) => ({ ...location }));
+  if (holder.locations !== undefined) {
+    return holder.locations.map(({ file, startLine, endLine, sources }) => ({
+      file,
+      startLine,
+      endLine,
+      sources: [...(sources ?? [])],
+    }));
+  }
   const { file, startLine, endLine } = holder;
   return [{ file, startLine, endLine, sources: [...(holder.sources ?? [])] }];
 }
