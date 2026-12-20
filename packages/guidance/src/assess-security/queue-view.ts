@@ -436,8 +436,8 @@ function formatRecordedFollowUp(followUp: NonNullable<FollowUpRow['followUp']>):
 }
 
 /**
- * Lists the gaps before the seal, by the row that each names: an observation without a ruling by its finding row,
- * and a contradicting or missing follow-up by its follow-up row.
+ * Lists the gaps before the seal, by the row that each names: an observation without a ruling or a finding text by its
+ * finding row, and a contradicting or missing follow-up by its follow-up row.
  */
 function listGapEntries(gaps: QueueFile['gaps']): GapEntry[] {
   if (gaps === undefined || gaps === null) return [];
@@ -448,6 +448,10 @@ function listGapEntries(gaps: QueueFile['gaps']): GapEntry[] {
       text: "the follow-up's outcome contradicts the ruling on its observation",
     })),
     ...gaps.missing.map((row) => ({ row, text: 'the earlier finding has no follow-up' })),
+    ...(gaps.untexted ?? []).map((observation) => ({
+      row: `M${observation.slice(1)}`,
+      text: 'the finding has no approved client-facing text',
+    })),
   ];
 }
 

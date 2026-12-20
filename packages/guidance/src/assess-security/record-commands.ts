@@ -14,7 +14,7 @@ import { resolveDispositions } from './report.ts';
 import { DISPOSITIONS_FILE, FINDING_TEXTS_FILE } from './review-commands.ts';
 import { planAcceptances, planFollowUps, planRulings, planTexts } from './rulings.ts';
 import { readRunRecord } from './run-record.ts';
-import { QueueFileSchema } from './schemas.ts';
+import { FINDING_TEXT_BRIEF_VERSION, QueueFileSchema } from './schemas.ts';
 
 /**
  * Validates the record in `--file` and appends it to the run's `records.jsonl`, resolving a run record's predecessor
@@ -61,10 +61,14 @@ export function runRule(flags: ParsedFlags, context: CommandContext): CommandRes
   return { ok: true, appended: appended.map(({ id }) => id), unchanged };
 }
 
-/** Seals the run and prints the findings that the seal minted. */
+/**
+ * Seals the run, requiring a finding text for each reported finding in a run begun under the brief that introduced
+ * them, and prints the findings that the seal minted.
+ */
 export function runSeal(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = path.resolve(context.root, readRequired(flags, 'run-dir'));
-  const seal = sealRun(runDir, context.now());
+  const requireTexts = readRunRecord(runDir).briefVersion >= FINDING_TEXT_BRIEF_VERSION;
+  const seal = sealRun(runDir, context.now(), { requireTexts });
   return { ok: true, id: seal.id, minted: seal.minted.map(({ finding, observation }) => ({ finding, observation })) };
 }
 

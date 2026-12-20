@@ -13,6 +13,7 @@ import {
   type ChainRun,
   type FindingStatus,
   foldChain,
+  parseFindingNumber,
   planMint,
   readChain,
   UNRESOLVED_STATUSES,
@@ -112,10 +113,20 @@ export interface SealGaps {
   contradicting: string[];
   /** The unresolved findings of the chain before the head without a follow-up in force. */
   missing: string[];
+  /**
+   * The confirmed observations that the seal would mint, or that an `open` follow-up cites, without a finding text in
+   * force; empty unless the run needs finding texts.
+   */
+  untexted: string[];
+}
+
+/** Whether the run needs the reviewer's client-facing text for each finding that it reports. */
+export interface SealOptions {
+  requireTexts: boolean;
 }
 
 /** Lists what the head run of `chain` lacks before `sealRun` accepts it, as `sealRun` checks it. */
-export function listSealGaps(chain: readonly ChainRun[]): SealGaps {
+export function listSealGaps(chain: readonly ChainRun[], options: SealOptions): SealGaps {
   const { index } = requireHead(chain);
   const unruled = index.observations
     .keys()
@@ -129,22 +140,26 @@ export function listSealGaps(chain: readonly ChainRun[]): SealGaps {
   const missing = foldChain(chain.slice(0, -1))
     .filter((finding) => UNRESOLVED_STATUSES.has(finding.status) && !index.followUps.has(finding.finding))
     .map((finding) => finding.finding);
-  return { unruled, contradicting, missing };
+  const untexted = options.requireTexts
+    ? listReportedObservations(chain).filter((observation) => !index.texts.has(observation))
+    : [];
+  return { unruled, contradicting, missing, untexted };
 }
 
 /**
  * Seals the run: Refuses while an observation lacks a ruling, a follow-up's linked observation lacks the ruling that
- * its outcome needs, an unresolved finding of the chain lacks a follow-up, or an observation is consolidated into one
- * that is not confirmed, and otherwise appends the seal, which mints a finding for each confirmed observation that no
- * follow-up cites, with the locations of each observation consolidated into it after its own.
+ * its outcome needs, an unresolved finding of the chain lacks a follow-up, a reported observation lacks the finding
+ * text that `options` requires, or an observation is consolidated into one that is not confirmed, and otherwise appends
+ * the seal, which mints a finding for each confirmed observation that no follow-up cites, with the locations of each
+ * observation consolidated into it after its own.
  */
-export function sealRun(runDir: string, now: Date): StoredRecordOf<'seal'> {
+export function sealRun(runDir: string, now: Date, options: SealOptions): StoredRecordOf<'seal'> {
   return withRunLock(runDir, () => {
     const chain = readChain(runDir);
     const head = requireHead(chain);
     const { index } = head;
     if (index.seal !== undefined) throw new CommandError('sealed-run', `${runDir} is sealed`);
-    const { unruled, contradicting, missing } = listSealGaps(chain);
+    const { unruled, contradicting, missing, untexted } = listSealGaps(chain, options);
     if (unruled.length > 0) {
       throw new CommandError('missing-rulings', `observations without a ruling: ${unruled.join(', ')}`, {
         observations: unruled,
@@ -161,6 +176,13 @@ export function sealRun(runDir: string, now: Date): StoredRecordOf<'seal'> {
       throw new CommandError('missing-follow-ups', `unresolved findings without a follow-up: ${missing.join(', ')}`, {
         findings: missing,
       });
+    }
+    if (untexted.length > 0) {
+      throw new CommandError(
+        'missing-finding-texts',
+        `observations without an approved finding text: ${untexted.join(', ')}`,
+        { observations: untexted },
+      );
     }
     const unconfirmed = listUnconfirmedAbsorbers(index);
     if (unconfirmed.length > 0) {
@@ -387,6 +409,24 @@ function copyEvidence(index: RunIndex, observation: string): StoredRecordOf<'sea
   if (record === undefined) throw new CommandError('invalid-records', `the run does not contain ${observation}`);
   const { id: _id, at: _at, by: _by, type: _type, ...evidence } = record;
   return evidence;
+}
+
+/**
+ * Lists the head's observations whose finding the report shows: each confirmed observation that the seal would mint,
+ * and each confirmed one that an `open` follow-up in force cites, in observation order.
+ */
+function listReportedObservations(chain: readonly ChainRun[]): string[] {
+  const { index } = requireHead(chain);
+  const earlier = foldChain(chain.slice(0, -1)).map(({ finding }) => finding);
+  const minted = planMint(index, earlier).map(({ observation }) => observation);
+  const cited = index.followUps
+    .values()
+    .flatMap(({ outcome, observation }) => (outcome === 'open' && observation !== null ? [observation] : []))
+    .filter((observation) => index.rulings.get(observation)?.ruling.decision === 'confirmed')
+    .toArray();
+  return [...new Set([...minted, ...cited])].toSorted(
+    (left, right) => parseFindingNumber(left) - parseFindingNumber(right),
+  );
 }
 
 /** Lists each observation whose ruling in force consolidates it into an observation that is not confirmed. */

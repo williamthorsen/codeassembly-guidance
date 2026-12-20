@@ -477,6 +477,10 @@ export const QueueFileSchema = z.strictObject({
       unruled: z.array(ObservationIdSchema),
       contradicting: z.array(FindingIdSchema),
       missing: z.array(FindingIdSchema),
+      untexted: z
+        .array(ObservationIdSchema)
+        .optional()
+        .describe('The reported observations without an approved finding text; absent from an earlier queue.'),
     })
     .nullable()
     .optional()

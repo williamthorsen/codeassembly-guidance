@@ -3,10 +3,11 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { buildQueueView } from '../queue-view.ts';
 import { appendRecords } from '../records.ts';
 import { type FollowUpRow, type QueueFile, QueueFileSchema } from '../schemas.ts';
 import { buildQueuedRetest, OUTSIDE_M03, requeue } from '../test-utils/build-match-retest.ts';
-import { buildFollowUp, buildRuling } from '../test-utils/build-records.ts';
+import { buildFindingText, buildFollowUp, buildRuling } from '../test-utils/build-records.ts';
 
 const NOW = new Date('2026-12-19T12:00:00.000Z');
 
@@ -155,7 +156,29 @@ describe('the gaps before the seal', () => {
     appendRecords(runDir, [rejection], NOW);
     const queue = requeue(runDir);
 
-    expect(queue.gaps).toEqual({ unruled: ['O06', 'O07'], contradicting: ['M02'], missing: ['M03'] });
+    expect(queue.gaps).toEqual({ unruled: ['O06', 'O07'], contradicting: ['M02'], missing: ['M03'], untexted: [] });
+  });
+
+  it('lists each confirmed observation that an open follow-up cites or the seal mints, until it has a text', () => {
+    const runDir = buildQueuedRetest();
+    appendRecords(
+      runDir,
+      [
+        buildRuling({ observation: 'O06' }),
+        buildRuling({ observation: 'O08' }),
+        buildFollowUp({ finding: 'M02', outcome: 'open', observation: 'O08' }),
+        buildFindingText({ observation: 'O06' }),
+      ],
+      NOW,
+    );
+
+    const queue = requeue(runDir);
+
+    expect(queue.gaps?.untexted).toEqual(['O08']);
+    expect(buildQueueView(queue).gaps).toContainEqual({
+      row: 'M08',
+      text: 'the finding has no approved client-facing text',
+    });
   });
 });
 
