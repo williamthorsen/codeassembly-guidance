@@ -1,5 +1,5 @@
 ---
-version: 21
+version: 22
 ---
 
 # Security review procedure
@@ -200,6 +200,19 @@ An engagement that defines a deliverable format constrains the selected template
 | Commit        | The SHA of the reviewed commit                                                                 |
 
 A finding that maps both to an entry of a standard's lens and to a supplementary check takes the standard's label.
+
+A finding states one flaw: the one that one fix removes, from one root cause. Two flaws met at one place, or on one path, are two findings, each with its own label, location, description, and fix, because the merge in stage 3 joins whole findings and cannot split one. For example, this finding states two flaws:
+
+| Finding | Location                  | Description                                                                                                                  | Suggested fix                                                            |
+| ------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| F01     | `src/llm/client.ts:40-52` | Personal data reaches a model provider that the configuration does not pin, and the pipeline routes skip the residency check | Pin the provider in the configuration, and check residency on each route |
+
+A lens reports it as two findings, which the merge can join to other findings or keep apart, one flaw at a time:
+
+| Finding | Location                       | Description                                                                | Suggested fix                         |
+| ------- | ------------------------------ | -------------------------------------------------------------------------- | ------------------------------------- |
+| F01     | `src/llm/client.ts:40-52`      | Personal data reaches a model provider that the configuration does not pin | Pin the provider in the configuration |
+| F02     | `src/pipeline/routes.ts:12-88` | The pipeline routes send personal data onward without the residency check  | Check residency on each route         |
 
 ## Severity scale
 
