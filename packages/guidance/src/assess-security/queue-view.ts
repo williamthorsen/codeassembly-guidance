@@ -234,10 +234,10 @@ export function formatAllowedOutcomes({ allowed }: FollowUpRow): string {
  */
 export function formatChallenge(challenge: Omit<ChallengeItem, 'row'> | null | undefined): string {
   if (challenge === null || challenge === undefined) return '—';
-  const { verdict, disposition, likelihood, impact, condition, argument, evidence } = challenge;
+  const { verdict, disposition, likelihood, impact, condition, into, argument, evidence } = challenge;
   const evidenceList = ` (${evidence.join(', ')})`;
   if (verdict === 'agree' || disposition === undefined) return `agrees: ${argument}${evidenceList}`;
-  return `disagrees, would be ${formatEntry({ disposition, likelihood, impact, condition, reason: argument })}${evidenceList}`;
+  return `disagrees, would be ${formatEntry({ disposition, likelihood, impact, condition, into, reason: argument })}${evidenceList}`;
 }
 
 /** Formats a class's tally followed by its exceptions, as `{tally}. Exceptions: {id} ({disposition}), …`. */

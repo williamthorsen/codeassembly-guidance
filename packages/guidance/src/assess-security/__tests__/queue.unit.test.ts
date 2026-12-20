@@ -472,6 +472,28 @@ describe('queue with challenges', () => {
     );
   });
 
+  it('renders a consolidating recommendation and challenge with the rows that absorb the finding', () => {
+    const runDir = buildReviewedRun();
+    writeRecommendations(runDir, [
+      { row: 'M01', disposition: 'confirmed', reason: 'The cookie is sent over HTTP.' },
+      { row: 'M02', disposition: 'consolidated', into: ['M01'], reason: 'The same flaw as M01.' },
+      { row: 'M03', disposition: 'confirmed', reason: 'Both lenses hold.' },
+    ]);
+    runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
+    writeChallenge(runDir, [
+      agreeWith('M01'),
+      agreeWith('M02'),
+      { ...agreeWith('M03'), verdict: 'disagree', disposition: 'consolidated', into: ['M01', 'M02'] },
+    ]);
+
+    expect(runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT)).toMatchObject({ ok: true });
+
+    const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
+    expect(markdown).toContain('consolidated into M01: The same flaw as M01.');
+    expect(markdown).toContain('- Challenge: disagrees, would be consolidated into M01, M02: ');
+  });
+
   it('refuses a challenge that consolidates a finding into a row that the queue does not contain', () => {
     const runDir = buildRecommendedRun();
     runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
