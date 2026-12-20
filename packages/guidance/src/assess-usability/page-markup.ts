@@ -2,12 +2,15 @@ import { escapeHtml } from '../lib/escape-html.ts';
 import { type GroupingView, OUTCOMES, type ReportView, STAGES, STATUSES, type StatusId } from './model.ts';
 import { type DispositionRecord, EFFECT_IDS, type OutcomeId } from './schema.ts';
 
-/** The ids of the page's own elements, which a finding, grouping, or idea row cannot take as its anchor. */
+/** The ids of the report pages' own elements, which a finding, grouping, or idea cannot take as its anchor. */
 export const PAGE_ELEMENT_IDS: ReadonlySet<string> = new Set([
+  'about',
+  'changes',
   'copy-data',
   'copy-status',
   'effect-all',
   ...EFFECT_IDS.map((id) => `effect-${id}`),
+  'effects',
   'expand-all',
   'findings',
   'findings-wrap',
@@ -16,12 +19,16 @@ export const PAGE_ELEMENT_IDS: ReadonlySet<string> = new Set([
   'ideas',
   'legend',
   'legend-toggle',
+  'limits',
   'method',
   'no-findings',
   'report',
   'report-data',
+  'scope',
   'shown-count',
   'status-filter',
+  'summary',
+  'unaddressed',
   'unknowns',
   'use-cases',
 ]);
@@ -55,6 +62,11 @@ const ICON_PATHS = {
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;
+
+/** Serializes a value for a JSON script element, escaping `<` so that the data cannot close the element. */
+export function embedJson(value: unknown): string {
+  return JSON.stringify(value).replaceAll('<', String.raw`\u003c`);
+}
 
 /** Formats an ISO date as `18 Dec 2026`, in UTC, so that the output does not depend on the machine. */
 export function formatDate(iso: string): string {
@@ -92,9 +104,9 @@ export function renderDisposition(view: ReportView, record: DispositionRecord | 
   return `<span>${label}${record.note === undefined ? '' : `. ${renderText(record.note)}`}</span>`;
 }
 
-/** Renders the chip of an effect, with a count when one is given. */
-export function renderEffectTag(view: ReportView, id: string, count?: number): string {
-  const label = labelOf(view.vocabulary.effects, id);
+/** Renders the chip of an effect, labelled from the report's effects, with a count when one is given. */
+export function renderEffectTag(effects: readonly { id: string; label: string }[], id: string, count?: number): string {
+  const label = labelOf(effects, id);
   return `<span class="ur-tag ur-effect-${escapeHtml(id)}">${escapeHtml(label)}${count === undefined ? '' : ` ${count}`}</span>`;
 }
 
@@ -153,6 +165,12 @@ export function renderSolutionHistory(view: ReportView, grouping: GroupingView):
     return `<li><span class="stage">${labelOf(STAGES, solution.stage)}${pullRequest}</span><span>${renderText(solution.text)}</span>${files}</li>`;
   });
   return `<ol class="history">${items.join('')}</ol>`;
+}
+
+/** Renders one stat of a summary strip: a count, its label, and the tags that break it down. */
+export function renderStat(count: number | string, label: string, tags: readonly string[]): string {
+  const breakdown = tags.length > 0 ? `<div class="tags">${tags.join('')}</div>` : '';
+  return `<div class="stat"><div><strong>${count}</strong><span class="label">${label}</span></div>${breakdown}</div>`;
 }
 
 /** Renders the chip of a status, with its icon. */

@@ -77,6 +77,13 @@ describe(validateReport, () => {
     expect(paths(validateReport(input))).toContain('findings[0].id');
   });
 
+  it("rejects a grouping whose id is one of the client page's own elements", () => {
+    const report = readFixtureReport();
+    const input = { ...report, groupings: report.groupings.map((g, i) => (i === 0 ? { ...g, id: 'changes' } : g)) };
+
+    expect(paths(validateReport(input))).toContain('groupings[0].id');
+  });
+
   it('rejects an unknown key', () => {
     const report = readFixtureReport();
     const input = { ...report, subject: { ...report.subject, owner: 'someone' } };

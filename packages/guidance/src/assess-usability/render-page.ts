@@ -1,6 +1,7 @@
 import { escapeHtml } from '../lib/escape-html.ts';
 import { type FindingView, OUTCOMES, type ReportView, STAGES, STATUSES } from './model.ts';
 import {
+  embedJson,
   formatDate,
   labelOf,
   renderDefinitions,
@@ -14,6 +15,7 @@ import {
   renderSection,
   renderSelect,
   renderSolutionHistory,
+  renderStat,
   renderStatusTag,
   renderTable,
   renderText,
@@ -63,11 +65,6 @@ ${PAGE_SCRIPT}</script>
 
 // region | Helpers
 
-/** Serializes the view for a JSON script element, escaping `<` so that the data cannot close the element. */
-function embedJson(view: ReportView): string {
-  return JSON.stringify(view).replaceAll('<', String.raw`\u003c`);
-}
-
 /** Renders one finding's row, with its detail behind a `<details>` element. */
 function renderFindingRow(view: ReportView, finding: FindingView, triaged: boolean): string {
   const grouping = view.groupings.find((entry) => entry.id === finding.grouping);
@@ -99,7 +96,7 @@ function renderFindingRow(view: ReportView, finding: FindingView, triaged: boole
   ].join(' ');
   const cells = [
     `<th scope="row">${escapeHtml(finding.id)}</th>`,
-    `<td>${renderEffectTag(view, finding.effect)}</td>`,
+    `<td>${renderEffectTag(view.vocabulary.effects, finding.effect)}</td>`,
     `<td class="finding"><details><summary>${renderText(finding.title)}</summary>${renderDefinitions(details, 'ur-definitions ur-blocks')}</details></td>`,
     `<td class="num">${finding.reach}</td>`,
     `<td class="ids nowrap">${escapeHtml(finding.sources.join(', '))}</td>`,
@@ -146,7 +143,7 @@ ${renderSelect('group-by', 'Group by', groupOptions)}
 
   const legendParts = [
     `<div><h3>Effect on the user</h3>${renderDefinitions(
-      effects.map((effect) => [renderEffectTag(view, effect.id), renderText(effect.definition)]),
+      effects.map((effect) => [renderEffectTag(view.vocabulary.effects, effect.id), renderText(effect.definition)]),
       'ur-definitions ur-legend',
     )}<p class="ur-muted">Findings are ranked by effect, then by reach.</p></div>`,
     `<div><h3>Reach</h3><p class="ur-muted">${renderText(view.vocabulary.reach)}</p></div>`,
@@ -270,12 +267,6 @@ function renderNotes(view: ReportView): string {
   return `<div class="columns">\n${unknowns}${method}\n</div>`;
 }
 
-/** Renders one stat of the summary strip: a count, its label, and the tags that break it down. */
-function renderStat(count: number, label: string, tags: readonly string[]): string {
-  const breakdown = tags.length > 0 ? `<div class="tags">${tags.join('')}</div>` : '';
-  return `<div class="stat"><div><strong>${count}</strong><span class="label">${label}</span></div>${breakdown}</div>`;
-}
-
 /** Renders the summary strip: the findings by effect, by status from triage on, the use cases, and the ideas. */
 function renderSummary(view: ReportView, triaged: boolean): string {
   const { counts } = view;
@@ -283,7 +274,9 @@ function renderSummary(view: ReportView, triaged: boolean): string {
     renderStat(
       counts.findings,
       'findings',
-      view.vocabulary.effects.map((effect) => renderEffectTag(view, effect.id, counts.byEffect[effect.id])),
+      view.vocabulary.effects.map((effect) =>
+        renderEffectTag(view.vocabulary.effects, effect.id, counts.byEffect[effect.id]),
+      ),
     ),
     triaged
       ? renderStat(
