@@ -83,15 +83,20 @@ function findInvocations(file: string, text: string, ownFile: boolean): Invocati
     fenced.push(...body.split('\n'));
     return '';
   });
-  const spans = [...[...prose.matchAll(/`([^`\n]+)`/g)].map((match) => match[1] ?? ''), ...fenced];
+  const spans = [...prose.matchAll(/`([^`\n]+)`/g).map((match) => match[1] ?? ''), ...fenced];
   const pattern = ownFile ? /^(?:.*assess-security\.mjs )?([a-z-]+)( --.*)$/ : /assess-security\.mjs ([a-z-]+)(.*)$/;
-  return spans.flatMap((span) => {
+  const invocations: Invocation[] = [];
+  for (const span of spans) {
     const match = pattern.exec(span.trim());
     const command = match?.[1];
-    if (command === undefined || !isCommandName(command)) return [];
-    const flags = [...(match?.[2] ?? '').matchAll(/(?:^|[\s[])--([a-z][a-z-]*)/g)].map((flag) => flag[1] ?? '');
-    return [{ file, command, flags }];
-  });
+    if (command === undefined || !isCommandName(command)) continue;
+    const flags = (match?.[2] ?? '')
+      .matchAll(/(?:^|[\s[])--([a-z][a-z-]*)/g)
+      .map((flag) => flag[1] ?? '')
+      .toArray();
+    invocations.push({ file, command, flags });
+  }
+  return invocations;
 }
 
 /** Lists an invocation's flags that its command does not declare, each as `{file}: {command} --{flag}`. */
@@ -99,7 +104,7 @@ function findUndeclaredFlags(invocation: Invocation): string[] {
   if (!isCommandName(invocation.command)) return [];
   const spec: CommandSpec = COMMAND_SPECS[invocation.command];
   return invocation.flags
-    .filter((flag) => !spec.flags.some((declared) => declared.name === flag))
+    .filter((flag) => spec.flags.every((declared) => declared.name !== flag))
     .map((flag) => `${path.basename(invocation.file)}: ${invocation.command} --${flag}`);
 }
 

@@ -80,7 +80,10 @@ function isFlagName(value: string): value is FlagName {
 
 /** Splits an example invocation into its arguments as a shell would, for single-quoted values. */
 function splitExample(example: string): string[] {
-  return [...example.matchAll(/'([^']*)'|(\S+)/g)].map((match) => match[1] ?? match[2] ?? '');
+  return example
+    .matchAll(/'([^']*)'|(\S+)/g)
+    .map((match) => match[1] ?? match[2] ?? '')
+    .toArray();
 }
 
 // endregion | Helpers
