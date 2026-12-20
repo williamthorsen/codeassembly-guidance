@@ -80,6 +80,9 @@ export const ReportSchema = z.strictObject({
   ideas: z.array(z.strictObject({ id: Text, lens: Text, relates: z.array(Text), text: Text })),
   unknowns: z.array(Text),
   method: Text,
+  client: z
+    .strictObject({ summary: Text.optional(), scope: Text.optional(), limits: z.array(Text).optional() })
+    .optional(),
   records: z.array(z.discriminatedUnion('type', [DispositionRecordSchema, SolutionRecordSchema])),
 });
 

@@ -84,6 +84,20 @@ describe(validateReport, () => {
     expect(paths(validateReport(input))).toEqual(['subject']);
   });
 
+  it('accepts a file without a client section, and a client section without any of its fields', () => {
+    const { client: _client, ...report } = readFixtureReport();
+
+    expect(validateReport(report).ok).toBe(true);
+    expect(validateReport({ ...report, client: {} }).ok).toBe(true);
+  });
+
+  it('rejects an unknown key in the client section', () => {
+    const report = readFixtureReport();
+    const input = { ...report, client: { ...report.client, audience: 'everyone' } };
+
+    expect(paths(validateReport(input))).toEqual(['client']);
+  });
+
   it('reports every shape defect in one result', () => {
     const report = readFixtureReport();
     const input = {
