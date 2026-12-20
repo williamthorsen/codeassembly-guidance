@@ -1,6 +1,6 @@
 ---
 slug: visual-design-conventions
-description: 'Visual design of interfaces: marks for the exception, explained where they are drawn, colour as an encoding channel with fixed severities, padding inside bounded containers, proximity, alignment, SVG icons, the use of the width of a wide screen, group headings set apart from their labels, an appearance that follows each element''s role, buttons as wide as their labels, tags with a modest corner radius, matching controls side by side, tags, product identity, and the browser check of a visible change. Consult before writing an artifact page, a prototype, or a mockup, before writing CSS or a UI component, and before finishing or reviewing a change to a visible component.'
+description: 'Visual design of interfaces: marks for the exception, explained where they are drawn, colour as an encoding channel with fixed severities, padding inside bounded containers, proximity, alignment, SVG icons, the use of the width of a wide screen, group headings set apart from their labels, an appearance that follows each element''s role, buttons as wide as their labels, tags with a modest corner radius, matching controls side by side, product identity, and the browser check of a visible change. Consult before writing an artifact page, a prototype, or a mockup, before writing CSS or a UI component, and before finishing or reviewing a change to a visible component.'
 delivery: [skill]
 version: '6'
 ---
