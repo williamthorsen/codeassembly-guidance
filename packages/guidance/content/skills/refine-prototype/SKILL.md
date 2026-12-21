@@ -34,6 +34,7 @@ On:
 - {rulebook:visual-design-conventions} is the floor for layout: Apply its spacing, alignment, mark, and role rules when a command adds or moves a block, a mark, or a control.
 - A new string on the product surface follows {rulebook:ui-copy-conventions}.
 - One working file. A batch edits it in place; a fork is written next to it and is deleted once the developer picks.
+- When the ticket names [report subjects](#usability-report-records), every batch keeps each subject's `data-ur-demo` element, and a transplant brings the mark with the mechanism.
 
 ## Process
 
@@ -95,12 +96,37 @@ Snapshot when the developer asks for one, in any words ("snapshot", "keep this",
 
 When the developer says that the refinement is done:
 
-1. Snapshot whatever has changed since the last one.
-2. When the ticket or the design doc names a component library, dispatch one reader with {tool:Task} (`subagent_type: general-purpose`, model `sonnet`) to list every element of the final page that the library does not supply, each with the nearest thing that the library has. The decisions on those belong to the end vision, not to this skill.
-3. Save the log per [The refinement log](#the-refinement-log).
-4. Stop the reloading server, and give the developer the index link, the final id, and the log's path. Under `claude-artifact` or a bound target, the index link is the manifest's `indexUrl`. Under `local`, it is the URL of the `serve` process, which stays running while the developer reviews the set.
+1. When the ticket names [report subjects](#usability-report-records), record the prototype in the report, as that section states.
+2. Snapshot whatever has changed since the last one.
+3. When the ticket or the design doc names a component library, dispatch one reader with {tool:Task} (`subagent_type: general-purpose`, model `sonnet`) to list every element of the final page that the library does not supply, each with the nearest thing that the library has. The decisions on those belong to the end vision, not to this skill.
+4. Save the log per [The refinement log](#the-refinement-log).
+5. Stop the reloading server, and give the developer the index link, the final id, and the log's path. Under `claude-artifact` or a bound target, the index link is the manifest's `indexUrl`. Under `local`, it is the URL of the `serve` process, which stays running while the developer reviews the set.
 
 The end vision writes the design doc from the log and the `idea-decisions` artifact. This skill edits neither.
+
+## Usability report records
+
+A ticket that triage filed for a usability change names its **report subjects** in its `## Context`, one `Usability report:` line per subject, as {skill?:triage-spike-findings} "Usability report records" states. At the close, before the final snapshot, record the prototype in each named report file, so that the report's pages show each subject as prototyped and the drawer locates each change on the page:
+
+1. Expand each report file's `~/` to an absolute path. Write `{ticket_dir}/prototype-report-records.json`, with `{ticket_dir}` from the session-context manifest, as a JSON array of one `solution` record per subject at stage `prototyped`. Its `text` is one sentence of what the final page shows for the change, in the style of a grouping's title: an imperative, with UI labels quoted, never a noun phrase. A grouping's record has `demo` set to the subject id when the working file contains an element whose `data-ur-demo` is that id; otherwise the record omits `demo`, and the close reports the subject as unmarked. Only a grouping is a change that the drawer marks, so an idea's or an ungrouped finding's record omits `demo`. On a re-run of the close, keep the file as first written unless the page changed since.
+2. Append the records, and stop on a result whose `ok` is false:
+
+   ```bash
+   node {harness_home_dir}/skills/assess-usability/assess-usability.mjs record {report file} --records {ticket_dir}/prototype-report-records.json
+   ```
+
+   `record` skips each record that the report already contains; `docs/assess-usability-helper.md` in the guidance package states how a record sets a subject's status.
+
+3. Render `report.html` and `client-report.html` in the report file's directory, replacing the earlier ones, with the two `render` commands of {skill?:assess-usability} step 6. When the `usability-findings` artifact in the report's ticket directory, the parent of the report file's directory, names a `Page URL:` and the Artifact tool is loaded, republish `report.html` to it; never publish the client report.
+4. Remove any `<script src>` that loads a drawer from the working file, then inline the drawer at the report's latest stage:
+
+   ```bash
+   node {harness_home_dir}/skills/assess-usability/assess-usability.mjs render {report file} --form drawer --page {working file}
+   ```
+
+   With more than one report file, inline the drawer of the first; a page shows one drawer.
+
+The close's report names each report file, its `appended` and `skipped` counts, the rendered pages' paths, and each unmarked subject.
 
 ## The refinement log
 
