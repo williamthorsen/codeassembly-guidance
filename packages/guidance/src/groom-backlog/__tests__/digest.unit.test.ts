@@ -60,6 +60,18 @@ describe(renderDigest, () => {
     expect(page?.markdown).toContain('Not a child of #5, whose outcome is met without it: The umbrella ships without');
   });
 
+  it('shows the work that no child covers', () => {
+    const [page] = renderDigest({
+      escalations: [buildEscalation(20, { uncoveredWork: ['The docs are written.', 'The CLI documents it.'] })],
+      pageSize: 20,
+      titles: new Map(),
+    });
+
+    expect(page?.markdown).toContain(
+      'Work that no child covers; file a child for it: The docs are written.; The CLI documents it.',
+    );
+  });
+
   it('shows the in-progress signal with commits ahead and the last-commit date', () => {
     const inProgress = {
       signal: 'manifest' as const,

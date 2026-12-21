@@ -407,7 +407,7 @@ A decline at step 6's gate, or at the gate that step 8 re-renders, is the develo
 
 ### 13. Offer to close the parent
 
-A parent ticket stays open when its last child closes, so offer to close it when this merge closed that child. Skip this step silently when `scm` is not `"github"`, since the check reads GitHub's sub-issues, or when `effective_record.ticket_ref` from step 3 is null or is not a GitHub `#{N}` reference. Take the ticket from that field rather than from session context: It names the ticket that the merge commit closes, and session context names the current branch's ticket, which is another one when `--pr` merges another branch's PR. Otherwise read the merged ticket's parent:
+A parent ticket stays open when its last child closes, so offer to close it when this merge closed that child, or to file the child that its remaining work needs. Skip this step silently when `scm` is not `"github"`, since the check reads GitHub's sub-issues, or when `effective_record.ticket_ref` from step 3 is null or is not a GitHub `#{N}` reference. Take the ticket from that field rather than from session context: It names the ticket that the merge commit closes, and session context names the current branch's ticket, which is another one when `--pr` merges another branch's PR. Otherwise read the merged ticket's parent:
 
 ```bash
 node {harness_home_dir}/skills/groom-backlog/groom-backlog.mjs parent-status --ticket {N}
@@ -417,11 +417,13 @@ The command writes nothing. Act on its result:
 
 - **`ok: false`**: Report its `message` in one line and offer nothing.
 - **`offer` is false**: Say nothing. The ticket does not have a parent, the parent is closed, another child is open, or the merge left the ticket open.
-- **`offer` is true**: Ask in the closing [action-items block](../_data/action-items.md): "Close parent #{P} ({title}), whose children are all closed? 👍🏼👎🏼", with `{P}` and `{title}` from the result's `parent`. When `parent.uncheckedCriteria` is not empty, list each criterion beneath the question, so that the user does not close a parent whose own criteria are unmet. Closing a ticket is remote shared state, so close nothing without a clear yes. On a clear yes, close it with a comment that names the last child and `effective_record.pr_number`:
+- **`offer` is true and `parent.uncheckedCriteria` is empty**: Ask in the closing [action-items block](../_data/action-items.md): "Close parent #{P} ({title}), whose children are all closed? 👍🏼👎🏼", with `{P}` and `{title}` from the result's `parent`. Closing a ticket is remote shared state, so close nothing without a clear yes. On a clear yes, close it with a comment that names the last child and `effective_record.pr_number`:
 
   ```bash
   gh issue close {P} --reason completed --comment "Every child is closed; #{N} closed last, merged in #{pr_number}."
   ```
+
+- **`offer` is true and `parent.uncheckedCriteria` is not empty**: Do not offer to close the parent. Each criterion is work that none of its children covers, which is a missing child per "Recording relationships" in the ticketing preferences. Ask in the closing action-items block: "File a child of #{P} ({title}) for the work that none of its children covers? 👍🏼👎🏼", and list each criterion beneath the question. Creating a ticket is remote shared state, so file nothing without a clear yes. On a clear yes, invoke {skill:create-ticket} with `--parent {P}`, composing one child whose acceptance criteria are the listed criteria.
 
 ## Important
 
