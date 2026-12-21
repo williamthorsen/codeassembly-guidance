@@ -9,6 +9,8 @@ import { ISO_DATE, SLUG, TEXT } from './schema-patterns.ts';
 /** Who wrote a message: the customer, a staff member, or an automated agent. */
 export const MESSAGE_ROLES = ['customer', 'staff', 'automated'] as const;
 
+export type MessageRole = (typeof MESSAGE_ROLES)[number];
+
 /** How the conversations were selected: all of the population, or a sample in proportion per calendar month. */
 export const SAMPLE_METHODS = ['whole', 'stratified-by-month'] as const;
 
