@@ -75,7 +75,12 @@ export function checkPlan(input: { runDir: string; source: string; round: number
   const misrouted: MisroutedQuestion[] = [];
   for (const question of plan.questions) {
     if (question.entry === null) continue;
-    const reason = findMisrouting(question.id, entries.get(question.entry), input.source);
+    const reason = findMisrouting({
+      id: question.id,
+      entry: entries.get(question.entry),
+      source: input.source,
+      routed: (entry) => entry.relay,
+    });
     if (reason !== null) misrouted.push({ question: question.id, entry: question.entry, reason });
   }
   const asksSource = plan.questions.some((question) => isSourceQuestion(question.id));
@@ -94,6 +99,26 @@ export function checkPlan(input: { runDir: string; source: string; round: number
     .filter((question) => question.addresses === 'totals-do-not-reconcile' && !related.has(question.id))
     .map((question) => question.id);
   return { misrouted, unresolved, unreconciled, asksSource };
+}
+
+/**
+ * Returns why the routing does not send the entry of a question or an aggregate to a source, or null when it does.
+ * `routed` selects the entry's sources of the plan's kind: its relay sources or its file sources.
+ */
+export function findMisrouting(input: {
+  id: string;
+  entry: CoverageEntry | undefined;
+  source: string;
+  routed: (entry: CoverageEntry) => readonly string[];
+}): string | null {
+  const { entry } = input;
+  if (entry === undefined) return "the run's lenses do not contain the entry";
+  const prefix = /^[A-Z]+/.exec(entry.id)?.[0] ?? '';
+  if (!input.id.startsWith(`${prefix}-`)) return `the question's ID does not start with the entry's prefix ${prefix}`;
+  if (!input.routed(entry).includes(input.source)) {
+    return `the entry's domains (${entry.domains.join(', ')}) do not include the domain of ${input.source}`;
+  }
+  return null;
 }
 
 /** Returns whether a question asks a relay source what it records, by its ID's prefix. */
@@ -130,17 +155,6 @@ export function writeCoverage(input: { runDir: string; briefPath: string }): {
 }
 
 // region | Helpers
-
-/** Returns why the routing does not send a question's entry to a source, or null when it does. */
-function findMisrouting(questionId: string, entry: CoverageEntry | undefined, source: string): string | null {
-  if (entry === undefined) return "the run's lenses do not contain the entry";
-  const prefix = /^[A-Z]+/.exec(entry.id)?.[0] ?? '';
-  if (!questionId.startsWith(`${prefix}-`)) return `the question's ID does not start with the entry's prefix ${prefix}`;
-  if (!entry.relay.includes(source)) {
-    return `the entry's domains (${entry.domains.join(', ')}) do not include the domain of ${source}`;
-  }
-  return null;
-}
 
 /** Returns the reference of each figure that a plan of the source expects, up to and including a round. */
 function listExpectedFigures(runDir: string, source: string, round: number, plan: QuestionPlan): Set<string> {

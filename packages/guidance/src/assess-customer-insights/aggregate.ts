@@ -13,8 +13,15 @@ import { ColumnStore } from './column-store.ts';
 import { readDump } from './dump-reader.ts';
 import { AggregatePlanSchema, type FieldReference, type Profile, ProfileSchema } from './dump-schemas.ts';
 import { getFileSourceDir } from './profile.ts';
-import { readJsonFile, requireDumpFormat, requireFileSource, resolveSourcePath, writeJsonFile } from './run-files.ts';
-import type { Answers } from './schemas.ts';
+import {
+  readInputs,
+  readJsonFile,
+  requireDumpFormat,
+  requireFileSource,
+  resolveSourcePath,
+  writeJsonFile,
+} from './run-files.ts';
+import { type Answers, CoverageSchema } from './schemas.ts';
 
 /**
  * The most distinct combinations of value group-by values, before suppression, that one aggregate may produce. A
@@ -36,7 +43,8 @@ export interface AggregateResult {
 
 /**
  * Computes every aggregate of `file/{source}/plan.json` from the source's dump and writes `file/{source}/answers.json`
- * once all of them have computed. A relative dump path resolves against `root`.
+ * once all of them have computed. The plan is checked against `coverage.json` and the feature areas of `inputs.md`
+ * before the dump is read. A relative dump path resolves against `root`.
  */
 export async function writeAggregates(input: {
   runDir: string;
@@ -49,7 +57,15 @@ export async function writeAggregates(input: {
   const dir = getFileSourceDir(input.runDir, input.source);
   const profile = readJsonFile(path.join(dir, 'profile.json'), ProfileSchema, 'missing-profile');
   const plan = readJsonFile(path.join(dir, 'plan.json'), AggregatePlanSchema, 'missing-plan');
-  const queries = resolveAggregates({ plan, source: input.source, classification, profile });
+  const coverage = readJsonFile(path.join(input.runDir, 'coverage.json'), CoverageSchema, 'missing-coverage');
+  const queries = resolveAggregates({
+    plan,
+    source: input.source,
+    classification,
+    profile,
+    coverage: coverage.entries,
+    featureAreas: readInputs(input.runDir).featureAreas,
+  });
 
   const database = new DatabaseSync(':memory:');
   try {

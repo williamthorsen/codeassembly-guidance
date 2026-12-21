@@ -9,7 +9,12 @@ import { type Aggregate, ClassificationSchema } from '../dump-schemas.ts';
 import { writeProfile } from '../profile.ts';
 import { readJsonFile, writeJsonFile } from '../run-files.ts';
 import { AnswersSchema } from '../schemas.ts';
-import { buildAggregate, buildAggregatePlan } from '../test-utils/aggregate-plan.ts';
+import {
+  buildAggregate,
+  buildAggregateCoverage,
+  buildAggregatePlan,
+  FEATURE_AREAS,
+} from '../test-utils/aggregate-plan.ts';
 import { makeRunDir, writeInputs } from '../test-utils/run-fixture.ts';
 
 const FIXTURE = path.join(import.meta.dirname, 'fixtures/aggregate-dump.sql');
@@ -134,6 +139,7 @@ describe(writeAggregates, () => {
   it('counts the sender column that keys names on a table with two user references', async () => {
     const answer = await aggregateOne(
       buildAggregate({
+        area: 'messaging',
         table: 'public.messages',
         window: { field: { table: 'public.messages', column: 'sent_at' }, from: '2026-01-01', to: '2026-06-30' },
         keys: { user: { table: 'public.messages', column: 'sender_id' } },
@@ -259,7 +265,10 @@ async function aggregateOneWithRun(aggregate: Aggregate) {
   return { runDir, answer, result };
 }
 
-/** Returns a plain dump with one distinct plan per index, and one user of that plan on each of the given days. */
+/**
+ * Returns a plain dump with one distinct plan per index, and one user of that plan on each of the given days. It also
+ * defines `public.messages`, the table of the test feature areas.
+ */
 function buildWideDump(plans: number, days: readonly string[] = ['2026-02-01']): string {
   const rows = days.flatMap((day, dayIndex) =>
     Array.from(
@@ -281,12 +290,16 @@ function buildWideDump(plans: number, days: readonly string[] = ['2026-02-01']):
     'ALTER TABLE ONLY public.users',
     '    ADD CONSTRAINT users_pkey PRIMARY KEY (id);',
     '',
+    'CREATE TABLE public.messages (',
+    '    sender_id bigint NOT NULL',
+    ');',
+    '',
   ].join('\n');
 }
 
 /**
- * Creates a run that lists the dump as a file source, profiles it, and confirms its classification unless told not
- * to.
+ * Creates a run that lists the dump as a file source with the test feature areas and a coverage that routes `AC01` to
+ * it, profiles it, and confirms its classification unless told not to.
  */
 async function prepareRun(options: { dump?: string; confirm?: boolean } = {}): Promise<string> {
   const runDir = makeRunDir();
@@ -295,9 +308,13 @@ async function prepareRun(options: { dump?: string; confirm?: boolean } = {}): P
     access = path.join(runDir, 'dump.sql');
     writeFileSync(access, options.dump);
   }
-  writeInputs(runDir, [
-    `{ id: app-dump, kind: file, domain: application, name: App dump, access: "${access}", format: postgres-plain }`,
-  ]);
+  writeInputs(
+    runDir,
+    [`{ id: app-dump, kind: file, domain: application, name: App dump, access: "${access}", format: postgres-plain }`],
+    undefined,
+    FEATURE_AREAS,
+  );
+  writeJsonFile(path.join(runDir, 'coverage.json'), { entries: buildAggregateCoverage() });
   await writeProfile({ runDir, source: 'app-dump', root: runDir, now: NOW });
   if (options.confirm !== false) confirmClassification({ runDir, source: 'app-dump', by: 'Dana', now: NOW });
   return runDir;

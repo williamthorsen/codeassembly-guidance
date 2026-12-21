@@ -97,7 +97,13 @@ const ContextItemSchema = z
     error: 'an item settled by the ticket, the developer, or the brief has a value',
   });
 
-/** The YAML block of `inputs.md`: the required context, each item with its source, and the run's settings. */
+/** A feature area of the product, with the dump tables that record its use, which the developer confirms. */
+const FeatureAreaSchema = z.strictObject({ id: SLUG, name: TEXT, tables: z.array(TEXT).default([]) });
+
+/**
+ * The YAML block of `inputs.md`: the required context, each item with its source, the run's settings, and the feature
+ * areas.
+ */
 export const InputsSchema = z.strictObject({
   ticket: TEXT,
   lenses: z.array(TEXT).min(1),
@@ -128,7 +134,15 @@ export const InputsSchema = z.strictObject({
     'protected-fields': ContextItemSchema,
     'metric-definitions': ContextItemSchema,
   }),
+  featureAreas: z
+    .array(FeatureAreaSchema)
+    .default([])
+    .refine((areas) => new Set(areas.map((area) => area.id)).size === areas.length, {
+      error: 'two feature areas share an ID',
+    }),
 });
+
+export type FeatureArea = z.infer<typeof FeatureAreaSchema>;
 
 export type Inputs = z.infer<typeof InputsSchema>;
 
