@@ -192,6 +192,8 @@ describe(runCli, () => {
     [['confirm-classification', '--source', 'app-dump', '--by', 'Dev'], 'missing-classification'],
     [['aggregate', '--source', 'billing'], 'not-file-source'],
     [['aggregate', '--source', 'app-dump'], 'missing-classification'],
+    [['prepare-conversations', '--source', 'app-dump', '--from', '2026-01-01'], 'invalid-args'],
+    [['prepare-conversations', '--source', 'billing', '--from', '2026-01-01', '--to', '2026-01-31'], 'not-file-source'],
   ])('reports %j as %s', async (args, error) => {
     const runDir = makeRunDir();
     writeInputs(runDir, [DUMP_SOURCE]);

@@ -1,5 +1,6 @@
 /** The paths of a run's files, and the reads and writes that check each file against its schema. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 
 import { parse as parseYaml } from 'yaml';
@@ -114,7 +115,10 @@ export function requireFileSource(runDir: string, source: string): InputSource {
   const listed = readInputs(runDir).sources.find((entry) => entry.id === source);
   if (listed === undefined) throw new CommandError('unknown-source', `inputs.md does not list the source "${source}"`);
   if (listed.kind !== 'file') {
-    throw new CommandError('not-file-source', `"${source}" is a ${listed.kind} source, which does not have a dump`);
+    throw new CommandError(
+      'not-file-source',
+      `"${source}" is a ${listed.kind} source, which the run does not read as a file`,
+    );
   }
   return listed;
 }
@@ -126,6 +130,12 @@ export function requireRelaySource(runDir: string, source: string): void {
   if (listed.kind !== 'relay') {
     throw new CommandError('not-relay-source', `"${source}" is a ${listed.kind} source, which does not have rounds`);
   }
+}
+
+/** Resolves a file source's `access` as a path: `~/` against the home directory, a relative path against `root`. */
+export function resolveSourcePath(access: string, root: string): string {
+  if (access.startsWith('~/')) return path.join(homedir(), access.slice(2));
+  return path.resolve(root, access);
 }
 
 /** Reads the run record. */
