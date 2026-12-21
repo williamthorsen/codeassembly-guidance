@@ -17,6 +17,8 @@ Internal delegate that creates a work item on Jira. Invoked by `create-ticket` o
 
 Jira expresses parent, blocked-by, and blocking. It does not apply labels: `--label` is not applied, so return `caller_labels` as `labels_skipped`.
 
+Read whether a candidate blocker has children, for step 4, through the Jira read tool that [Jira's fetch](../_data/ticket-platform-jira.md#fetch) ranks: It has children when its `subtasks` field is not empty, or when a search for `parent = {key}` returns a work item.
+
 Two rules change a relationship decision before the confirmation:
 
 On Jira, an `--umbrella` ticket does not take a parent that `create-ticket`'s step 4 infers: An umbrella is an epic by default, and Jira rejects a level-0 work item or another epic as an epic's parent, which would fail the creation itself. Report the inferred parent skipped in the completion output. A parent given through `--parent` is passed through, because the caller may name a higher-level item, such as an initiative.

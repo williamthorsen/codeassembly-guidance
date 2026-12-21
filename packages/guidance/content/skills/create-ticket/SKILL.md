@@ -115,6 +115,11 @@ Three relationships are available, each stated from the new ticket's side:
 
 Decide which apply from the reason this ticket is being created, narrowed by `branch_ticket_id` (step 1): Work split out of the current branch's ticket relates to it, and a backlog idea raised in passing does not. An argument supplied by the caller replaces the inference for its own relationship.
 
+Name the ticket that each inferred relationship concerns, per "Recording relationships" in the ticketing preferences. The reason for a ticket names whichever umbrella it is about, so do not take that ticket as the target without testing it:
+
+- **An inferred blocker is never a ticket that has children.** When the needed work is in an umbrella, an epic, or an iteration, name the child that does it. When that work does not have a ticket of its own, say so at the confirmation, and propose splitting it out to block on. Read whether a candidate has children as the delegate's constraints state. When the delegate cannot report them, say at the confirmation that the check did not run, rather than treat the candidate as a ticket without children.
+- **An inferred parent passes the parent test.** When the candidate's outcome is met without the new ticket, as for a ticket that extends or refines the feature that the candidate delivers, do not infer the candidate as the parent: Name the unit in which the new ticket is scheduled, such as a later iteration, or do not infer a parent.
+
 For a [target repository](#another-repository), do not infer any relationship from `branch_ticket_id`, which identifies a ticket in the session's repository; apply only those that the arguments state. A reference resolves in the target, so pass a ticket in any other repository as its URL.
 
 Apply the delegate's constraints to the decision: Each rule that they state for a relationship changes the decision here, before the confirmation, and a skip that a rule names is reported in the completion output.
