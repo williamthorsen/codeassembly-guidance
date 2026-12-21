@@ -39,6 +39,20 @@ describe(writeProfile, () => {
     });
   });
 
+  it('reads the date range of a precision-qualified timestamp column', async () => {
+    const { runDir } = await profileFixture();
+    const profile = readJsonFile(path.join(runDir, 'file/app-dump/profile.json'), ProfileSchema, 'missing');
+    const accounts = profile.tables.find((table) => table.table === 'public.accounts');
+
+    expect(accounts?.columns.find((column) => column.column === 'renewed_at')).toEqual({
+      column: 'renewed_at',
+      type: 'timestamp(3) without time zone',
+      nullRate: 0.3333,
+      dateRange: { min: '2026-03-01T00:00:00', max: '2026-07-01T08:15:30.125' },
+      lengths: null,
+    });
+  });
+
   it('leaves out the date range of a protected date column', async () => {
     const { runDir } = await profileFixture();
     const profile = readJsonFile(path.join(runDir, 'file/app-dump/profile.json'), ProfileSchema, 'missing');
@@ -112,6 +126,30 @@ describe(writeProfile, () => {
       classificationKept: true,
     });
     expect(readClassification(runDir)).toEqual(confirmed);
+  });
+
+  it('redacts and counts by a kept classification, with the proposal for columns that it does not list', async () => {
+    const { runDir, result: proposed } = await profileFixture();
+    const file = path.join(runDir, 'file/app-dump/classification.json');
+    const classification = readClassification(runDir);
+    const createdAt = { table: 'public.users', column: 'created_at' };
+    const confirmed = {
+      ...classification,
+      confirmed: { by: 'Dev', at: NOW.toISOString() },
+      fields: [{ ...createdAt, class: 'protected', identifier: false, reason: 'set by the developer' }],
+    };
+    writeFileSync(file, JSON.stringify(confirmed));
+
+    const result = await writeProfile({ runDir, source: 'app-dump', root: runDir, now: NOW });
+    const profile = readJsonFile(path.join(runDir, 'file/app-dump/profile.json'), ProfileSchema, 'missing');
+    const column = profile.tables[0]?.columns.find((entry) => entry.column === createdAt.column);
+
+    expect(column?.dateRange).toBeNull();
+    expect(result.fields).toEqual({
+      ...proposed.fields,
+      readable: proposed.fields.readable - 1,
+      protected: proposed.fields.protected + 1,
+    });
   });
 
   it.each([

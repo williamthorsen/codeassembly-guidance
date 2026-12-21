@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { classifyColumns, type ColumnFacts, isTextType } from '../classify.ts';
+import { classifyColumns, type ColumnFacts, isDateType, isTextType } from '../classify.ts';
 
 describe(classifyColumns, () => {
   it.each([
     ['first_name', 'protected', 'name matches a personal-data hint (first_name)'],
     ['lastName', 'protected', 'name matches a personal-data hint (last_name)'],
     ['ip', 'protected', 'name matches a personal-data hint (ip)'],
+    ['username', 'protected', 'name matches a personal-data hint (username)'],
     ['homephone', 'protected', 'name matches a personal-data hint (phone)'],
     ['home_addresses', 'protected', 'name matches a personal-data hint (address)'],
     ['born_on', 'protected', 'name matches a personal-data hint (born)'],
@@ -106,9 +107,23 @@ describe(isTextType, () => {
     ['integer[]', true],
     ['unknown', true],
     ['timestamp with time zone', false],
+    ['timestamp(3) without time zone', false],
+    ['numeric(10,2)', false],
     ['jsonb', false],
   ])('treats %s as text: %s', (type, expected) => {
     expect(isTextType(type)).toBe(expected);
+  });
+});
+
+describe(isDateType, () => {
+  it.each([
+    ['date', true],
+    ['timestamp(3) without time zone', true],
+    ['timestamp(6) with time zone', true],
+    ['time(3) without time zone', false],
+    ['character varying(20)', false],
+  ])('treats %s as a date: %s', (type, expected) => {
+    expect(isDateType(type)).toBe(expected);
   });
 });
 

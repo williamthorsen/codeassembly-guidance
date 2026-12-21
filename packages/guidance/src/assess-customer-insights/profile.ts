@@ -89,16 +89,21 @@ export async function writeProfile(input: {
     .flatMap((table) => table.columns.map((column) => toFacts(table, column)))
     .toArray();
   const proposal = classifyColumns({ columns, primaryKeys, foreignKeys, protectedFields });
-  const classes = new Map(proposal.fields.map((field) => [`${field.table}\t${field.column}`, field.class]));
 
   const dir = getFileSourceDir(input.runDir, input.source);
   const profilePath = path.join(dir, 'profile.json');
   const classificationPath = path.join(dir, 'classification.json');
-  writeJsonFile(profilePath, buildProfile(input.source, input.now, tables, classes));
   const existing = existsSync(classificationPath)
     ? readJsonFile(classificationPath, ClassificationSchema, 'missing-classification')
     : undefined;
   const classificationKept = existing?.confirmed !== null && existing !== undefined;
+  // A confirmed classification governs the profile's redaction; the proposal covers any column that it does not list.
+  const classes = new Map(proposal.fields.map((field) => [`${field.table}\t${field.column}`, field.class]));
+  const confirmedFields = classificationKept ? existing.fields : [];
+  for (const field of confirmedFields) {
+    classes.set(`${field.table}\t${field.column}`, field.class);
+  }
+  writeJsonFile(profilePath, buildProfile(input.source, input.now, tables, classes));
   if (!classificationKept) {
     const classification: Classification = {
       source: input.source,
@@ -113,7 +118,7 @@ export async function writeProfile(input: {
     classificationPath,
     classificationKept,
     tables: tables.size,
-    fields: countClasses(proposal.fields),
+    fields: countClasses(classes.values()),
     protectedFieldsIgnored: ignored,
   };
 }
@@ -217,10 +222,10 @@ function buildTableStats(
   };
 }
 
-/** Counts each class among the proposed fields. */
-function countClasses(fields: Classification['fields']): Record<FieldClass, number> {
+/** Counts each class among the fields. */
+function countClasses(classes: Iterable<FieldClass>): Record<FieldClass, number> {
   const counts: Record<FieldClass, number> = { readable: 0, 'presence-only': 0, protected: 0 };
-  for (const field of fields) counts[field.class] += 1;
+  for (const fieldClass of classes) counts[fieldClass] += 1;
   return counts;
 }
 

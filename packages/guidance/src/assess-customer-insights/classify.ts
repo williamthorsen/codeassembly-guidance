@@ -54,12 +54,16 @@ export function classifyColumns(input: {
   return { fields, keys: { user, account, references } };
 }
 
-/** Returns the type without its schema, its length modifier, or its array brackets: `character varying`, `citext`. */
+/**
+ * Returns the type without its schema, its precision or length modifiers wherever they appear, or its array brackets:
+ * `character varying`, `timestamp without time zone`, `citext`.
+ */
 export function getBaseType(type: string): string {
   return type
     .replace(/\[\]$/, '')
-    .replace(/\(.*\)$/, '')
+    .replaceAll(/\s*\(\s*\d+(?:\s*,\s*\d+)?\s*\)/g, '')
     .replace(/^\w+\./, '')
+    .replaceAll(/\s+/g, ' ')
     .trim();
 }
 
@@ -130,6 +134,10 @@ const PERSONAL_HINTS = [
   'first_name',
   'last_name',
   'name',
+  'username',
+  'fullname',
+  'nickname',
+  'displayname',
   'address',
   'ip',
   'password',

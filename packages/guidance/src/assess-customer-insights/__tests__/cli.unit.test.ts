@@ -173,7 +173,7 @@ describe(runCli, () => {
       classificationPath: path.join(runDir, 'file/app-dump/classification.json'),
       classificationKept: false,
       tables: 6,
-      fields: { readable: 17, 'presence-only': 3, protected: 6 },
+      fields: { readable: 18, 'presence-only': 3, protected: 6 },
       protectedFieldsIgnored: ['Emails and names'],
     });
     expect(

@@ -36,7 +36,8 @@ CREATE TABLE public.accounts (
     plan character varying(20),
     description text,
     settings jsonb,
-    created_at timestamp without time zone
+    created_at timestamp without time zone,
+    renewed_at timestamp(3) without time zone
 );
 
 CREATE TABLE public.memberships (
@@ -66,10 +67,10 @@ COPY public.users (id, email, first_name, "displayName", zip, birth_date, create
 33333333-3333-3333-3333-333333333333	cy@sentinel-mail.example	\N	Line\nbreak	10003	\N	2026-06-30 23:59:59+00	{}
 \.
 
-COPY public.accounts (id, plan, description, settings, created_at) FROM stdin;
-1	team	SENTINEL-LONG xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	{"k": 1}	2026-01-01 00:00:00
-2	solo	\N	\N	2026-02-01 00:00:00
-3	team	Short	{}	\N
+COPY public.accounts (id, plan, description, settings, created_at, renewed_at) FROM stdin;
+1	team	SENTINEL-LONG xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	{"k": 1}	2026-01-01 00:00:00	2026-07-01 08:15:30.125
+2	solo	\N	\N	2026-02-01 00:00:00	2026-03-01 00:00:00
+3	team	Short	{}	\N	\N
 \.
 
 COPY public.memberships (user_id, account_id, role) FROM stdin;
