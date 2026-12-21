@@ -142,6 +142,7 @@ const HOOK_GUARDS: ReadonlyArray<HookGuard> = [
       { label: 'create-ticket', relativePath: 'skills/create-ticket/SKILL.md' },
       { label: 'design-and-plan', relativePath: 'skills/design-and-plan/SKILL.md' },
       { label: 'respond-to-review', relativePath: 'skills/respond-to-review/SKILL.md' },
+      { label: 'triage-spike-findings', relativePath: 'skills/triage-spike-findings/SKILL.md' },
     ],
     boundRulebooks: [{ slug: 'williamthorsen-ticketing-preferences', rule: 'give each pull request its own ticket' }],
     spliceProbe: {
