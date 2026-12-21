@@ -11,24 +11,26 @@ assess-usability.mjs init --out <file>
 assess-usability.mjs record <report.json> --records <file>
 assess-usability.mjs validate <report.json>
 assess-usability.mjs render <report.json> --out <file> [--stage <stage>] [--form <detailed|client|drawer>]
+assess-usability.mjs render <report.json> --form drawer --page <page.html> [--stage <stage>]
 ```
 
 - **`init`** writes the skeleton of a report file at `--out`, creating its directory, and returns `out`, the absolute path of the file. The skeleton contains the standard vocabulary of effects, kinds, and reach, `STANDARD_VOCABULARY` in `src/assess-usability/vocabulary.ts`, whose definitions are those that the `usability-assessor` subagent applies; empty subject fields and an empty `method`, which `validate` rejects until they are filled in; and empty lists. When anything exists at `--out`, `init` fails with `file-exists` and leaves it unchanged.
 - **`record`** appends the records of `--records`, a JSON array, to a report file that validates, in file order. It skips each record that equals one already in the report or one earlier in the array, comparing content whatever the key order, and validates the result; when the result validates, it replaces the report file and returns `appended`, `skipped`, and the `stage` and `counts` that `validate` returns for the result. A record that differs from an existing one, such as an edited solution, is appended, and the view reads the latest. `record` never edits an earlier record or any other section, and every later stage writes its records through it. When nothing is appended, it leaves the file unchanged.
 - **`validate`** checks the report file and returns `stage`, the report's latest stage, and `counts`, the counts of the report's view at that stage: `findings`, `ideas`, `useCases`, and `byEffect`, `byStatus`, and `byOutcome`, each of which lists every id with its count, zero included.
-- **`render`** validates the report file, then writes the output of `--form` at `--stage`, creating the output's directory. `--form` is `detailed`, the default, for the [detailed page](#detailed-page), `client` for the [client report](#client-report), or `drawer` for the [prototype drawer](#prototype-drawer); `--stage` defaults to the latest stage. The result contains `out`, the absolute path of the output, `form`, `stage`, and `bytes`. Two runs on one file write identical output.
+- **`render`** validates the report file, then writes the output of `--form` at `--stage`, creating the output's directory. `--form` is `detailed`, the default, for the [detailed page](#detailed-page), `client` for the [client report](#client-report), or `drawer` for the [prototype drawer](#prototype-drawer); `--stage` defaults to the latest stage. The result contains `out`, the absolute path of the output, `form`, `stage`, and `bytes`. Two runs on one file write identical output. With `--form drawer`, `--page` takes the place of `--out`: `render` inlines the drawer into the page as one `<script data-usability-drawer>` element, which replaces the element that an earlier run inserted or is inserted before the page's last `</body>`, and leaves every other byte of the page unchanged. `out` is then the page's absolute path, `bytes` the page's size, and `replaced` whether an earlier drawer was replaced.
 
-| Error               | Meaning                                                                                                    |
-| ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `file-exists`       | `init` found a file or a directory at `--out`.                                                             |
-| `invalid-args`      | The command, the report file argument, or a flag is missing or unknown.                                    |
-| `unreadable-file`   | The report file, or the records file, is missing or cannot be read.                                        |
-| `invalid-json`      | The report file, or the records file, is not JSON.                                                         |
-| `invalid-records`   | The records file is not a JSON array.                                                                      |
-| `invalid-report`    | The report file, or the result of `record`, does not match the schema; `errors` lists every failing field. |
-| `unknown-form`      | `--form` is not `detailed`, `client`, or `drawer`.                                                         |
-| `unknown-stage`     | `--stage` is not one of the four stages.                                                                   |
-| `stage-not-reached` | The report's records do not reach `--stage`.                                                               |
+| Error               | Meaning                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `file-exists`       | `init` found a file or a directory at `--out`.                                                                                             |
+| `invalid-args`      | The command, the report file argument, or a flag is missing or unknown, or `--page` comes with `--out` or with a form other than `drawer`. |
+| `unreadable-file`   | The report file, the records file, or the page is missing or cannot be read.                                                               |
+| `invalid-json`      | The report file, or the records file, is not JSON.                                                                                         |
+| `invalid-page`      | The `--page` page has neither `</body>` nor a drawer element, or its drawer element is not closed.                                         |
+| `invalid-records`   | The records file is not a JSON array.                                                                                                      |
+| `invalid-report`    | The report file, or the result of `record`, does not match the schema; `errors` lists every failing field.                                 |
+| `unknown-form`      | `--form` is not `detailed`, `client`, or `drawer`.                                                                                         |
+| `unknown-stage`     | `--stage` is not one of the four stages.                                                                                                   |
+| `stage-not-reached` | The report's records do not reach `--stage`.                                                                                               |
 
 On any failure, `record` and `render` write nothing. Each entry of `errors` has a `path`, such as `findings[3].effect`, or `(root)` for the file itself, and a `message`. For a record that `record` appends, the path names its position in the records file, such as `--records[2].subject`. A system failure while writing, such as a permission error, ends the helper with exit 1 and a message on stderr.
 
@@ -79,7 +81,7 @@ The print form takes the light theme in either screen theme, hides the effect fi
 
 ## Prototype drawer
 
-The drawer shows a client, on a prototype page, which findings each change on the page addresses. `render --form drawer` writes one script that a prototype page references with `<script src>` or inlines in a `<script>` element. The script defines the `usability-drawer` element once and mounts one drawer into the page, unless the page already contains one. It embeds the same client view as the [client report](#client-report), so that it does not contain any field that the client report omits.
+The drawer shows a client, on a prototype page, which findings each change on the page addresses. `render --form drawer` writes one script that a prototype page references with `<script src>` or inlines in a `<script>` element, which `render --form drawer --page` does. The script defines the `usability-drawer` element once and mounts one drawer into the page, unless the page already contains one. It embeds the same client view as the [client report](#client-report), so that it does not contain any field that the client report omits.
 
 The drawer is a side panel that a tab at the window's edge opens, and that its close button and Escape close. On a window at least 900px wide it opens on load and pushes the page aside; on a narrower one it starts closed and covers the page when opened. It lists the changes, each with the findings that it addresses, or the findings, each with a link to its change, and filters either list by effect. Before triage it omits every status.
 

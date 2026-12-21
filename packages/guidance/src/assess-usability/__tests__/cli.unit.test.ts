@@ -19,6 +19,9 @@ const SUBJECT_FIELDS = ['product', 'target', 'medium', 'repository', 'ticket', '
 /** Findings of a built report: one in a grouping, one outside every grouping. */
 const FINDINGS = [{ id: 'F1', grouping: 'G1' }, { id: 'F2' }];
 
+/** A prototype page with an element that shows a change. */
+const PROTOTYPE_PAGE = '<!DOCTYPE html>\n<html><body>\n<main data-ur-demo="G1">Page</main>\n</body></html>\n';
+
 describe(runAssessUsability, () => {
   describe('init', () => {
     it('writes a skeleton with the standard vocabulary that fails validation only on its empty subject and method', async () => {
@@ -215,6 +218,65 @@ describe(runAssessUsability, () => {
       const output = await runAssessUsability(['render', FIXTURE]);
 
       expect(JSON.parse(output.stdout)).toMatchObject({ ok: false, error: 'invalid-args' });
+    });
+
+    it('inlines the drawer into a page with --page, then replaces it on a second run', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const page = path.join(dir, 'prototype.html');
+      writeFileSync(page, PROTOTYPE_PAGE);
+      const script = path.join(dir, 'drawer.js');
+      await runAssessUsability(['render', FIXTURE, '--out', script, '--form', 'drawer']);
+
+      const first = await runAssessUsability(['render', FIXTURE, '--form', 'drawer', '--page', page]);
+      const inlined = readFileSync(page, 'utf8');
+      const second = await runAssessUsability(['render', FIXTURE, '--form', 'drawer', '--page', page]);
+
+      expect(JSON.parse(first.stdout)).toEqual({
+        ok: true,
+        command: 'render',
+        out: page,
+        form: 'drawer',
+        stage: 'developed',
+        bytes: Buffer.byteLength(inlined),
+        replaced: false,
+      });
+      expect(inlined).toBe(
+        PROTOTYPE_PAGE.replace(
+          '</body>',
+          () => `<script data-usability-drawer>${readFileSync(script, 'utf8')}</script></body>`,
+        ),
+      );
+      expect(JSON.parse(second.stdout)).toMatchObject({ ok: true, replaced: true });
+      expect(readFileSync(page, 'utf8')).toBe(inlined);
+    });
+
+    it.each([
+      ['--page with --out', ['--form', 'drawer', '--out', 'drawer.js'], 'invalid-args'],
+      ['--page with another form', ['--form', 'client'], 'invalid-args'],
+      ['--page without a form', [], 'invalid-args'],
+      ['--page on an invalid report', ['--form', 'drawer'], 'invalid-report', { method: '' }],
+      ['a page without </body>', ['--form', 'drawer'], 'invalid-page', {}, '<p>fragment</p>'],
+    ])('leaves the page unchanged for %s', async (_case, flags, error, change = {}, content = PROTOTYPE_PAGE) => {
+      const dir = makeScratchDir('assess-usability-');
+      const file = writeReport(dir, { ...readFixtureJson(), ...change });
+      const page = path.join(dir, 'prototype.html');
+      writeFileSync(page, content);
+
+      const output = await runAssessUsability(['render', file, '--page', page, ...flags]);
+
+      expect(output.exitCode).toBe(1);
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: false, error });
+      expect(readFileSync(page, 'utf8')).toBe(content);
+    });
+
+    it('fails with unreadable-file for a missing page', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const page = path.join(dir, 'missing.html');
+
+      const output = await runAssessUsability(['render', FIXTURE, '--form', 'drawer', '--page', page]);
+
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: false, error: 'unreadable-file' });
+      expect(existsSync(page)).toBe(false);
     });
   });
 
