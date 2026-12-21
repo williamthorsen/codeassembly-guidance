@@ -2,7 +2,7 @@
 slug: visual-design-conventions
 description: 'Visual design of interfaces: marks for the exception, explained where they are drawn, colour as an encoding channel with fixed severities, padding inside bounded containers, proximity, alignment, SVG icons, the use of the width of a wide screen, group headings set apart from their labels, an appearance that follows each element''s role, buttons as wide as their labels, tags with a modest corner radius, matching controls side by side, product identity, the build information that an app shows, and the browser check of a visible change. Consult before writing an artifact page, a prototype, or a mockup, before writing CSS or a UI component, before building an app''s interface, and before finishing or reviewing a change to a visible component.'
 delivery: [skill]
-version: '8'
+version: '9'
 ---
 
 # Visual design conventions
@@ -70,8 +70,6 @@ The Help button behaves the same way at every width. The device-forms rule of {r
 The content decides the container that the Help button opens. Content that is glanced at and dismissed, about one screen without navigation inside it, opens in a popover. Content that is read beside the work or navigated, such as articles or browsable release notes, opens in a side drawer. Example: ❌ A popover holds a scrolling list of release notes with links between them. ✅ A popover shows the build and a "Release notes" link, which opens the notes in a side drawer.
 
 A view for a signed-out person, such as a sign-in page, shows the build label, the version and the short commit, because a person who cannot sign in cannot reach the Help button of the signed-in views. Example: ❌ A user who cannot sign in after an update cannot tell which build rejected them. ✅ The sign-in page's footer reads "v2.4.1 · a1b2c3d".
-
-[`@williamthorsen/build-info`](https://github.com/williamthorsen/node-monorepo-tools/tree/main/packages/build-info#readme) collects the report at build time, and [`@williamthorsen/build-info-react`](https://github.com/williamthorsen/node-monorepo-tools/tree/main/packages/build-info-react#readme) renders it in a DOM app; that package's README states what a React Native app renders instead. An implementation can start from them, and the rule above remains the contract whether or not it uses them.
 
 ## Checking in a browser
 
