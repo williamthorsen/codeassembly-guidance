@@ -125,13 +125,49 @@ describe(renderBand, () => {
     expect(renderBand({ id: '1.1', title: 'Use ` alone' })).toContain('1.1 Use ` alone</span>');
   });
 
-  it('omits the notes host, the Notes toggle, and the step count when the data does not have them', () => {
+  it('omits the notes host, the Notes toggle, and the step picker when the data does not have them', () => {
     // The runtime script names every part, so only the markup outside it is read.
     const block = renderBand({ id: '1.1', title: 'Bare' }).replaceAll(/<script[\s\S]*?<\/script>/g, '');
 
     expect(block).not.toContain('<demo-band-notes');
     expect(block).not.toContain('data-action="notes"');
-    expect(block).not.toContain('data-part="count"');
+    expect(block).not.toContain('<select');
+    expect(block).not.toContain('class="count"');
+    expect(block).toContain('This prototype does not have a scene');
+  });
+
+  it('renders a disabled step picker after Reset, listing the start and every step, with the total after it', () => {
+    const block = renderBand(FULL_DATA);
+
+    expect(block).toContain(
+      [
+        '<span class="picker"><label class="label" for="demo-band-step">Step</label>',
+        '<select id="demo-band-step" data-part="step" disabled>',
+        '<option value="0" selected>Not started</option>',
+        '<option value="1">1. Open the catalog</option>',
+        '<option value="2">2. Pick Starter</option>',
+        '</select><span class="count">of 2</span></span>',
+      ].join(''),
+    );
+    expect(block.indexOf('data-action="reset"')).toBeLessThan(block.indexOf('data-part="step"'));
+  });
+
+  it('escapes a caption in the step picker', () => {
+    expect(renderBand({ id: '1.1', title: 'A', steps: [{ caption: 'Open <dialog>' }] })).toContain(
+      '<option value="1">1. Open &lt;dialog&gt;</option>',
+    );
+  });
+
+  it('removes backtick pairs from a picker entry and leaves an unmatched backtick literal', () => {
+    expect(renderBand({ id: '1.1', title: 'A', steps: [{ caption: 'Pick `Starter` and use ` alone' }] })).toContain(
+      '<option value="1">1. Pick Starter and use ` alone</option>',
+    );
+  });
+
+  it('renders the caption after every control', () => {
+    const block = renderBand(FULL_DATA);
+
+    expect(block.indexOf('data-part="caption"')).toBeGreaterThan(block.indexOf('data-action="notes"'));
   });
 
   it('escapes `<` in the embedded data so that the data cannot end its script element', () => {

@@ -69,7 +69,7 @@ A session that cannot reach the set's recorded target, such as a session without
 
 ## The demo band
 
-Every prototype page carries one standard demo band, which the helper writes: its controls row (the `{id} {title}` line, Previous, Next, Reset, the step count and caption, the view jumps, the demo option groups, and a Notes toggle), which stays at the top of the viewport, and its notes (lens, data model, API), which scroll with the page. Its markup, styles, and script are the helper's, and nobody edits them: The builder or refiner supplies the band's data and the page's scene hooks, and `register` reports a page whose band departs from the standard.
+Every prototype page carries one standard demo band, which the helper writes: its controls row (the `{id} {title}` line, Previous, Next, Reset, the step picker, the view jumps, the demo option groups, a Notes toggle, and the step's caption on a line of its own below them), which stays at the top of the viewport, and its notes (lens, data model, API), which scroll with the page. Its markup, styles, and script are the helper's, and nobody edits them: The builder or refiner supplies the band's data and the page's scene hooks, and `register` reports a page whose band departs from the standard.
 
 Keep the band data beside the page as `{set_dir}/{slug}-v{n}.band.json`. Print a complete sample of the data and a skeleton of the hooks, and adapt them:
 
