@@ -190,6 +190,8 @@ describe(runCli, () => {
     [['profile', '--source', 'billing'], 'not-file-source'],
     [['confirm-classification', '--source', 'app-dump'], 'invalid-args'],
     [['confirm-classification', '--source', 'app-dump', '--by', 'Dev'], 'missing-classification'],
+    [['aggregate', '--source', 'billing'], 'not-file-source'],
+    [['aggregate', '--source', 'app-dump'], 'missing-classification'],
   ])('reports %j as %s', async (args, error) => {
     const runDir = makeRunDir();
     writeInputs(runDir, [DUMP_SOURCE]);
@@ -211,6 +213,7 @@ describe(runCli, () => {
 
     expect(result).toMatchObject({ ok: false, error: 'invalid-args' });
     expect(result['message']).toContain('check-answers');
+    expect(result['message']).toContain('aggregate');
   });
 });
 
