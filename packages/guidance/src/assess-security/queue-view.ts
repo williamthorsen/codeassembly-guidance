@@ -209,6 +209,18 @@ export function formatClassSummary(queueClass: QueueClass): string {
   return exceptions === '' ? formatTally(queueClass) : `${formatTally(queueClass)}. Exceptions: ${exceptions}`;
 }
 
+/**
+ * Formats the start of the line that points from the findings that need a ruling to the others, which ends with the
+ * other findings' class title, or returns null when every finding needs a ruling.
+ */
+export function formatOtherFindingsLead({ classes }: QueueView): string | null {
+  const count = listFindingRows(classes.find(({ type }) => type === 'finding')?.rows ?? []).length;
+  if (count === 0) return null;
+  return count === 1
+    ? 'The 1 finding that does not need a ruling is under'
+    : `The ${count} findings that do not need a ruling are under`;
+}
+
 /** Formats a class's collapsed line as `{count}: {n} {disposition}, …`, or `none` for an empty class. */
 export function formatTally({ rows, tally }: QueueClass): string {
   if (rows.length === 0) return 'none';

@@ -164,6 +164,9 @@ describe('queue', () => {
       'Unread files',
     ]);
     expect(markdown).toContain('Every row not named takes its recommendation');
+    expect(markdown).toContain(
+      'drops it. The 1 finding that does not need a ruling is under Other findings.\n\n### M01',
+    );
     expect(markdown).toContain('A reply of "as recommended" does not cover these files');
     const sensitive = markdown.slice(markdown.indexOf('## Sensitive code'), markdown.indexOf('## Other rows'));
     for (const term of ['dispose', 'all-clear', 'confirmed', 'rejected']) expect(sensitive).not.toContain(term);
@@ -275,7 +278,9 @@ describe('queue', () => {
       disposition: 'rejected',
       reason: 'Trace it.',
     });
-    expect(readFileSync(path.join(runDir, 'queue.html'), 'utf8')).toContain('Exceptions: U01 (rejected)');
+    expect(readFileSync(path.join(runDir, 'queue.html'), 'utf8')).toContain(
+      'Exceptions: <a href="#U01">U01</a> (rejected)',
+    );
   });
 
   it('puts each reading note on its sensitive-code row, without a recommendation', () => {

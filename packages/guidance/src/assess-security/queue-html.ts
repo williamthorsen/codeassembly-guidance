@@ -11,9 +11,11 @@ import {
   buildQueueView,
   CLASS_GUIDES,
   CLASS_TITLES,
+  type ClassType,
   FOLLOW_UP_GUIDE,
   FOLLOW_UP_REPLY_GUIDE,
   formatClassSummary,
+  formatOtherFindingsLead,
   GAP_GUIDE,
   type GapEntry,
   listFindingRows,
@@ -21,6 +23,7 @@ import {
   NEEDS_OUTCOME_TAG,
   needsOutcome,
   type QueueClass,
+  type QueueView,
   REPLY_GUIDE,
   RULING_GUIDE,
   SENSITIVE_GUIDE,
@@ -36,6 +39,17 @@ const LOCATION_PATTERN = /(?<![\w./-])[\w.-]+(?:\/[\w.-]+)*\.\w+:\d+(?:-\d+)?(?!
 /** A severity followed by its score in run text, as `formatSeverity` writes it: `high (L2×I3)`. */
 const SCORED_SEVERITY_PATTERN = /\b(critical|high|medium|low) \(L([1-3])×I([1-3])\)/g;
 
+/** The anchor of each class's block, which a link to the class names. */
+const CLASS_ANCHORS: Readonly<Record<ClassType, string>> = {
+  finding: 'other-findings',
+  'dismissed-lead': 'dismissed-leads',
+  'untraced-flow': 'untraced-flows',
+  coverage: 'unread-files',
+};
+
+/** Escapes text and marks it up as `queue.md` shows it, linking each ID of a row on the page. */
+type InlineRenderer = (text: string) => string;
+
 /**
  * Renders the queue as one HTML document: the gaps before the seal, the findings that need a ruling, the follow-ups on
  * earlier findings, then the sensitive code to read, then one collapsed line per other class. Every value taken from
@@ -43,14 +57,17 @@ const SCORED_SEVERITY_PATTERN = /\b(critical|high|medium|low) \(L([1-3])×I([1-3
  */
 export function renderQueueHtml(queue: QueueFile): string {
   const view = buildQueueView(queue);
+  const inline = createInlineRenderer(listRowIds(view));
   const header = `Commit ${view.commit}, brief version ${view.briefVersion}, purpose: ${view.purpose}${formatDepth(view.readingDepth)}. ${view.rowCount} rows.`;
   const rulings =
     view.rulings.length === 0
       ? '<p>None.</p>'
-      : view.rulings.map(({ row, reasons }) => renderFindingCard(row, reasons)).join('\n');
+      : view.rulings.map(({ row, reasons }) => renderFindingCard(row, reasons, inline)).join('\n');
   const sensitive =
-    view.sensitive.length === 0 ? '<p>None.</p>' : view.sensitive.map((row) => renderSensitiveCard(row)).join('\n');
-  const classes = view.classes.map((queueClass) => renderClass(queueClass)).join('\n');
+    view.sensitive.length === 0
+      ? '<p>None.</p>'
+      : view.sensitive.map((row) => renderSensitiveCard(row, inline)).join('\n');
+  const classes = view.classes.map((queueClass) => renderClass(queueClass, inline)).join('\n');
   const replyGuide = view.followUps.length === 0 ? REPLY_GUIDE : `${REPLY_GUIDE} ${FOLLOW_UP_REPLY_GUIDE}`;
   return `<!doctype html>
 <html lang="en">
@@ -66,16 +83,16 @@ export function renderQueueHtml(queue: QueueFile): string {
 <header>
 <h1>${PAGE_TITLE}</h1>
 <p class="secondary">${escapeHtml(header)}</p>
-<p>${renderInline(replyGuide)}</p>
+<p>${inline(replyGuide)}</p>
 </header>
-${renderGaps(view.gaps)}<section aria-labelledby="rulings">
+${renderGaps(view.gaps, inline)}<section aria-labelledby="rulings">
 <h2 id="rulings">Findings that need a ruling (${view.rulings.length})</h2>
-<p class="guide">${renderInline(RULING_GUIDE)}</p>
+<p class="guide">${inline(RULING_GUIDE)}${renderOtherFindingsPointer(view)}</p>
 ${rulings}
 </section>
-${renderFollowUps(view.followUps)}<section aria-labelledby="sensitive">
+${renderFollowUps(view.followUps, inline)}<section aria-labelledby="sensitive">
 <h2 id="sensitive">Sensitive code to read (${view.sensitive.length})</h2>
-<p class="guide">${renderInline(SENSITIVE_GUIDE)}</p>
+<p class="guide">${inline(SENSITIVE_GUIDE)}</p>
 ${sensitive}
 </section>
 <section aria-labelledby="others">
@@ -90,6 +107,45 @@ ${classes}
 
 // region | Helpers
 
+/**
+ * Builds the pattern that matches a row ID in escaped text, or null without rows. An ID matches only as a whole
+ * token: not inside a path or a file name, such as `src/M02.ts`, but before a sentence's closing period.
+ */
+function buildRowIdPattern(rowIds: ReadonlySet<string>): RegExp | null {
+  if (rowIds.size === 0) return null;
+  const alternatives = [...rowIds]
+    .map((id) => escapeHtml(id).replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`))
+    .toSorted((left, right) => right.length - left.length);
+  return new RegExp(String.raw`(?<![\w./-])(?:${alternatives.join('|')})(?![\w/-]|\.\w)`, 'g');
+}
+
+/**
+ * Creates the renderer of run text: It escapes the text, renders each backticked span as code, and outside those spans
+ * links each of the row IDs, then marks each `file:line` reference as code and each scored severity as a coloured
+ * severity with its score as code.
+ */
+function createInlineRenderer(rowIds: ReadonlySet<string>): InlineRenderer {
+  const rowIdPattern = buildRowIdPattern(rowIds);
+  return (text) => {
+    const parts = text.split('`');
+    // An even count of parts means an unpaired backtick, which stays literal in the plain text around it.
+    if (parts.length % 2 === 0) parts.splice(-2, 2, `${parts.at(-2) ?? ''}\`${parts.at(-1) ?? ''}`);
+    return parts
+      .map((part, index) => (index % 2 === 1 ? `<code>${escapeHtml(part)}</code>` : renderPlain(part, rowIdPattern)))
+      .join('');
+  };
+}
+
+/** Lists the ID of every row that the page anchors: each card and each table row. */
+function listRowIds(view: QueueView): Set<string> {
+  return new Set([
+    ...view.rulings.map(({ row }) => row.id),
+    ...view.followUps.map(({ id }) => id),
+    ...view.sensitive.map(({ id }) => id),
+    ...view.classes.flatMap(({ rows }) => rows.map(({ id }) => id)),
+  ]);
+}
+
 /** Returns the highest severity that a lens or a `changed` recommendation gives a finding. */
 function readTopSeverity(row: FindingRow): Severity {
   const order: Severity[] = ['low', 'medium', 'high', 'critical'];
@@ -101,31 +157,40 @@ function readTopSeverity(row: FindingRow): Severity {
 }
 
 /**
- * Renders one collapsed class: its title and summary in the summary line, then its guide and either its finding cards
- * or its table.
+ * Renders one class as a block: its title, its tally, and its exceptions, then its guide, then a disclosure of its
+ * finding cards or its table. The disclosure's summary does not contain the exceptions' links, because assistive
+ * technology exposes a summary as one button.
  */
-function renderClass(queueClass: QueueClass): string {
-  const title = `<span class="title">${escapeHtml(CLASS_TITLES[queueClass.type])}</span>`;
-  const summary = `${title}: ${escapeHtml(formatClassSummary(queueClass))}`;
-  const guide = `<p class="guide">${renderInline(CLASS_GUIDES[queueClass.type])}</p>`;
-  if (queueClass.rows.length === 0) return `<div class="card"><p>${summary}</p>${guide}</div>`;
-  const { type } = queueClass;
+function renderClass(queueClass: QueueClass, inline: InlineRenderer): string {
+  const { type, rows } = queueClass;
+  const title = `<span class="title">${escapeHtml(CLASS_TITLES[type])}</span>`;
+  const head = `<p>${title}: ${inline(formatClassSummary(queueClass))}</p>
+<p class="guide">${inline(CLASS_GUIDES[type])}</p>`;
+  const open = `<div class="card class-block" id="${CLASS_ANCHORS[type]}">`;
+  if (rows.length === 0) return `${open}\n${head}\n</div>`;
   const body =
     type === 'finding'
-      ? listFindingRows(queueClass.rows)
-          .map((row) => renderFindingCard(row, []))
+      ? listFindingRows(rows)
+          .map((row) => renderFindingCard(row, [], inline))
           .join('\n')
-      : renderClassTable(type, queueClass.rows);
-  return `<details>\n<summary>${summary}</summary>\n<div class="details-body">${guide}${body}</div>\n</details>`;
+      : renderClassTable(type, rows, inline);
+  const label = `Rows of ${CLASS_TITLES[type].toLowerCase()} (${rows.length})`;
+  return `${open}
+${head}
+<details>
+<summary>${escapeHtml(label)}</summary>
+<div class="details-body">${body}</div>
+</details>
+</div>`;
 }
 
 /** Renders the table of one class's rows, each row taking its row ID as its anchor. */
-function renderClassTable(type: TableClassType, queueRows: readonly QueueRow[]): string {
+function renderClassTable(type: TableClassType, queueRows: readonly QueueRow[], inline: InlineRenderer): string {
   const { header, rows } = buildClassTable({ type, rows: queueRows });
   const headCells = header.map((heading) => `<th scope="col">${escapeHtml(heading)}</th>`).join('');
   const bodyRows = rows
     .map((cells) => {
-      const tds = cells.map((cell) => `<td>${renderInline(cell)}</td>`);
+      const tds = cells.map((cell) => `<td>${inline(cell)}</td>`);
       const id = header[0] === 'Row' && cells[0] !== undefined ? ` id="${escapeHtml(cells[0])}"` : '';
       return `<tr${id}>${tds.join('')}</tr>`;
     })
@@ -133,11 +198,16 @@ function renderClassTable(type: TableClassType, queueRows: readonly QueueRow[]):
   return `<div class="table-wrap"><table><thead><tr>${headCells}</tr></thead><tbody>\n${bodyRows}\n</tbody></table></div>`;
 }
 
+/** Renders a link to a queue row from its already escaped ID. */
+function renderEscapedRowLink(id: string): string {
+  return `<a href="#${id}">${id}</a>`;
+}
+
 /**
  * Renders one finding as a card: its ID and label, its severity tag followed by the reasons why it needs a ruling,
  * and its fields.
  */
-function renderFindingCard(row: FindingRow, reasons: readonly RulingReason[]): string {
+function renderFindingCard(row: FindingRow, reasons: readonly RulingReason[], inline: InlineRenderer): string {
   const severity = readTopSeverity(row);
   const tags = [
     `<li class="tag severity severity-${severity}">${escapeHtml(severity)}</li>`,
@@ -145,92 +215,81 @@ function renderFindingCard(row: FindingRow, reasons: readonly RulingReason[]): s
   ].join('');
   const tagsLabel = reasons.length === 0 ? 'Severity' : 'Severity and why a ruling is needed';
   const fields = listFindingFields(row)
-    .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${renderInline(value)}</dd>`)
+    .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${inline(value)}</dd>`)
     .join('');
   return `<article class="card" id="${escapeHtml(row.id)}">
-<h3>${escapeHtml(row.id)}: ${renderInline(row.item.label)}</h3>
+<h3>${escapeHtml(row.id)}: ${inline(row.item.label)}</h3>
 <ul class="tags" aria-label="${tagsLabel}">${tags}</ul>
 <dl>${fields}</dl>
 </article>`;
 }
 
-/** Renders one follow-up row as a card: its ID and label, its tags, and its fields, linking its finding row. */
-function renderFollowUpCard(row: FollowUpRow): string {
+/** Renders one follow-up row as a card: its ID and label, its tags, and its fields. */
+function renderFollowUpCard(row: FollowUpRow, inline: InlineRenderer): string {
   const tags = [
     ...(needsOutcome(row) ? [`<li class="tag warning">${NEEDS_OUTCOME_TAG}</li>`] : []),
     ...(row.prefill === null ? [] : [`<li class="tag">Prefilled: ${escapeHtml(row.prefill.outcome)}</li>`]),
   ];
-  const linked = row.link?.row ?? null;
   const fields = listFollowUpFields(row)
-    .map(([label, value]) => {
-      const html =
-        label === 'Linked observation' && linked !== null && value.startsWith(`${linked}, `)
-          ? `${renderRowLink(linked)}${renderInline(value.slice(linked.length))}`
-          : renderInline(value);
-      return `<dt>${escapeHtml(label)}</dt><dd>${html}</dd>`;
-    })
+    .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${inline(value)}</dd>`)
     .join('');
   const tagList =
     tags.length === 0 ? '' : `\n<ul class="tags" aria-label="State of the follow-up">${tags.join('')}</ul>`;
   return `<article class="card" id="${escapeHtml(row.id)}">
-<h3>${escapeHtml(row.id)}: ${renderInline(row.evidence.label)}</h3>${tagList}
+<h3>${escapeHtml(row.id)}: ${inline(row.evidence.label)}</h3>${tagList}
 <dl>${fields}</dl>
 </article>`;
 }
 
 /** Renders the follow-ups on earlier findings, or nothing in a queue without them. */
-function renderFollowUps(rows: readonly FollowUpRow[]): string {
+function renderFollowUps(rows: readonly FollowUpRow[], inline: InlineRenderer): string {
   if (rows.length === 0) return '';
   return `<section aria-labelledby="follow-ups">
 <h2 id="follow-ups">Follow-ups on earlier findings (${rows.length})</h2>
-<p class="guide">${renderInline(FOLLOW_UP_GUIDE)}</p>
-${rows.map((row) => renderFollowUpCard(row)).join('\n')}
+<p class="guide">${inline(FOLLOW_UP_GUIDE)}</p>
+${rows.map((row) => renderFollowUpCard(row, inline)).join('\n')}
 </section>
 `;
 }
 
 /** Renders the gaps before the seal, each linking the row that it names, or nothing while there are none. */
-function renderGaps(gaps: readonly GapEntry[]): string {
+function renderGaps(gaps: readonly GapEntry[], inline: InlineRenderer): string {
   if (gaps.length === 0) return '';
   const items = gaps.map(({ row, text }) => `<li>${renderRowLink(row)}: ${escapeHtml(text)}</li>`).join('');
   return `<section aria-labelledby="gaps">
 <h2 id="gaps">Before the seal (${gaps.length})</h2>
-<p class="guide">${renderInline(GAP_GUIDE)}</p>
+<p class="guide">${inline(GAP_GUIDE)}</p>
 <div class="card"><ul class="gap-list">${items}</ul></div>
 </section>
 `;
 }
 
 /** Renders one file's reading guide: its purpose, then its decisions and the checks on which other files rely. */
-function renderGuide(guide: Guide): string {
+function renderGuide(guide: Guide, inline: InlineRenderer): string {
   const decisions = guide.decisions.map(
-    ({ startLine, endLine, why }) => `<li>Decision, ${formatRange(startLine, endLine)}: ${renderInline(why)}</li>`,
+    ({ startLine, endLine, why }) => `<li>Decision, ${formatRange(startLine, endLine)}: ${inline(why)}</li>`,
   );
   const reliedOn = guide.reliedOnBy.map(
     ({ startLine, endLine, check, items }) =>
-      `<li>Relied on by ${escapeHtml(items.join(', '))}, ${formatRange(startLine, endLine)}: ${renderInline(check)}</li>`,
+      `<li>Relied on by ${inline(items.join(', '))}, ${formatRange(startLine, endLine)}: ${inline(check)}</li>`,
   );
   const list = [...decisions, ...reliedOn];
   const listHtml = list.length === 0 ? '' : `<ul class="guide-list">${list.join('')}</ul>`;
-  return `<p>${renderInline(guide.purpose)}</p>${listHtml}`;
+  return `<p>${inline(guide.purpose)}</p>${listHtml}`;
 }
 
-/**
- * Escapes text and renders each backticked span in it as code, as `queue.md` shows it. Outside those spans, it also
- * renders each `file:line` reference as code, and each scored severity as a coloured severity with its score as code.
- */
-function renderInline(text: string): string {
-  const parts = text.split('`');
-  // An even count of parts means an unpaired backtick, which stays literal in the plain text around it.
-  if (parts.length % 2 === 0) parts.splice(-2, 2, `${parts.at(-2) ?? ''}\`${parts.at(-1) ?? ''}`);
-  return parts
-    .map((part, index) => (index % 2 === 1 ? `<code>${escapeHtml(part)}</code>` : renderPlain(part)))
-    .join('');
+/** Renders the line that links the other findings' class, after a space, or nothing when there are none. */
+function renderOtherFindingsPointer(view: QueueView): string {
+  const lead = formatOtherFindingsLead(view);
+  if (lead === null) return '';
+  return ` ${escapeHtml(lead)} <a href="#${CLASS_ANCHORS.finding}">${escapeHtml(CLASS_TITLES.finding)}</a>.`;
 }
 
-/** Escapes text outside a backticked span, marking its locations and its scored severities. */
-function renderPlain(text: string): string {
-  return escapeHtml(text)
+/** Escapes text outside a backticked span, linking its row IDs and marking its locations and scored severities. */
+function renderPlain(text: string, rowIdPattern: RegExp | null): string {
+  const escaped = escapeHtml(text);
+  const linked = rowIdPattern === null ? escaped : escaped.replaceAll(rowIdPattern, (id) => renderEscapedRowLink(id));
+  return linked
     .replaceAll(LOCATION_PATTERN, (location) => `<code>${location.replaceAll('/', '/<wbr>')}</code>`)
     .replaceAll(
       SCORED_SEVERITY_PATTERN,
@@ -242,19 +301,19 @@ function renderPlain(text: string): string {
 
 /** Renders a link to the card or the table row of a queue row. */
 function renderRowLink(row: string): string {
-  return `<a href="#${escapeHtml(row)}">${escapeHtml(row)}</a>`;
+  return renderEscapedRowLink(escapeHtml(row));
 }
 
 /** Renders one sensitive-code row as a card: its path and reading note, then each file with its guide. */
-function renderSensitiveCard(row: SensitiveRow): string {
+function renderSensitiveCard(row: SensitiveRow, inline: InlineRenderer): string {
   const files = listRowFiles(row)
     .map((entry) => {
       const { file, items, guide } = entry;
       const findings = items.length === 0 ? 'none' : items.join(', ');
-      const guideHtml = guide === undefined || guide === null ? '' : renderGuide(guide);
+      const guideHtml = guide === undefined || guide === null ? '' : renderGuide(guide, inline);
       return `<h4><code>${escapeHtml(file)}</code></h4>
 <div class="file-facts">
-<p class="secondary">Findings in this file: ${escapeHtml(findings)}</p>
+<p class="secondary">Findings in this file: ${inline(findings)}</p>
 <p class="secondary">Read by: ${escapeHtml(formatReaders(entry))}</p>
 </div>
 ${guideHtml}`;
@@ -262,7 +321,7 @@ ${guideHtml}`;
     .join('\n');
   return `<article class="card" id="${escapeHtml(row.id)}">
 <h3>${escapeHtml(row.id)}: ${escapeHtml(row.path)}</h3>
-<p>Reading note: ${renderInline(row.reading ?? '—')}</p>
+<p>Reading note: ${inline(row.reading ?? '—')}</p>
 ${files}
 </article>`;
 }

@@ -29,7 +29,8 @@ describe('queue in a retest', () => {
       M08: [{ finding: 'M02', kind: 'carried', status: 'not-retested' }],
     });
     for (const file of ['queue.md', 'queue.html']) {
-      const text = readFileSync(path.join(runDir, file), 'utf8');
+      // Strip the page's tags, which wrap each row ID in a link.
+      const text = readFileSync(path.join(runDir, file), 'utf8').replaceAll(/<[^>]+>/g, '');
       expect(text).toContain('M01 linked, fixed before this run');
       expect(text).toContain('M02 carried, not-retested before this run');
     }

@@ -135,18 +135,67 @@ describe('renderQueueHtml', () => {
     expect(Array.from(flaw?.querySelectorAll('code') ?? [], (code) => code.textContent)).toEqual(['app/db.ts:3']);
   });
 
-  it('collapses each non-empty class into a summary that names its count and its exceptions', () => {
+  it('states each class with its count and linked exceptions above a disclosure of its rows', () => {
     const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
 
-    const summaries = Array.from(document.querySelectorAll('details > summary'), (summary) => summary.textContent);
-    expect(summaries).toEqual([
+    const blocks = Array.from(document.querySelectorAll('section[aria-labelledby="others"] > .class-block'));
+    expect(blocks.map((block) => block.id)).toEqual([
+      'other-findings',
+      'dismissed-leads',
+      'untraced-flows',
+      'unread-files',
+    ]);
+    expect(blocks.map((block) => block.querySelector(':scope > p')?.textContent)).toEqual([
+      'Other findings: none',
       'Dismissed leads: 1: 1 without a recommendation. Exceptions: semgrep-01 (none)',
       'Untraced flows: 1: 1 without a recommendation. Exceptions: U01 (none)',
       'Unread files: 1: 1 without a recommendation. Exceptions: G01 (none)',
     ]);
-    expect(document.querySelector('section[aria-labelledby="others"] .card')?.textContent).toContain(
-      'Other findings: none',
+    const exceptions = blocks.map((block) => block.querySelector(':scope > p a')?.getAttribute('href') ?? null);
+    expect(exceptions).toEqual([null, '#semgrep-01', '#U01', '#G01']);
+    const summaries = Array.from(document.querySelectorAll('details > summary'), (summary) => summary.textContent);
+    expect(summaries).toEqual([
+      'Rows of dismissed leads (1)',
+      'Rows of untraced flows (1)',
+      'Rows of unread files (1)',
+    ]);
+    expect(blocks[0]?.querySelector('details')).toBeNull();
+    expect(document.querySelectorAll('summary a')).toHaveLength(0);
+  });
+});
+
+describe('row references on the page', () => {
+  it('links each row ID that a field cites, and each link reaches an anchor on the page', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const card = document.querySelector('#C01');
+    const cited = Array.from(card?.querySelectorAll('a') ?? [], (link) => link.getAttribute('href'));
+    expect(cited).toEqual(['#M01', '#M03']);
+    expectEveryLinkToResolve(document);
+  });
+
+  it('links a row ID in run text only as a whole token, outside code spans and locations', () => {
+    const queue = readQueue(buildCompleteQueueRun());
+    const row = queue.rows.find((candidate) => candidate.type === 'finding');
+    if (row?.type !== 'finding') throw new Error('The complete queue lacks a finding.');
+    row.item.flaw = 'Like M02, not `M03`, src/M02.ts:3, M020, or M99, as M03.';
+
+    const document = parsePage(renderQueueHtml(queue));
+
+    const flaw = document.querySelector(`#${row.id} dd:nth-of-type(2)`);
+    expect(flaw?.textContent).toBe(row.item.flaw.replaceAll('`', ''));
+    expect(Array.from(flaw?.querySelectorAll('a') ?? [], (link) => link.getAttribute('href'))).toEqual([
+      '#M02',
+      '#M03',
+    ]);
+  });
+
+  it('links the rows that a retest page cites, each link reaching an anchor', () => {
+    const document = parsePage(
+      renderQueueHtml(requeue(buildQueuedRetest([{ row: 'M08', disposition: 'rejected', reason: 'Bound now.' }]))),
     );
+
+    expectEveryLinkToResolve(document);
   });
 });
 
@@ -181,6 +230,25 @@ describe('other findings on the page', () => {
     const tags = card?.querySelector('ul.tags');
     expect(tags?.getAttribute('aria-label')).toBe('Severity');
     expect(Array.from(tags?.querySelectorAll('.tag') ?? [], (tag) => tag.textContent)).toEqual(['medium']);
+  });
+});
+
+describe('the pointer to the other findings', () => {
+  it('links the other findings from the findings that need a ruling', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildRecommendedRun())));
+
+    const guide = document.querySelector('section[aria-labelledby="rulings"] .guide');
+    expect(guide?.textContent).toMatch(/ The 1 finding that does not need a ruling is under Other findings\.$/);
+    expect(guide?.querySelector('a')?.getAttribute('href')).toBe('#other-findings');
+    expect(document.querySelector('#other-findings')?.querySelector('#M02')).not.toBeNull();
+  });
+
+  it('is absent while every finding needs a ruling', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const guide = document.querySelector('section[aria-labelledby="rulings"] .guide');
+    expect(guide?.textContent).not.toContain('do not need a ruling');
+    expect(guide?.querySelector('a')).toBeNull();
   });
 });
 
@@ -246,6 +314,13 @@ describe('renderQueueHtml in a retest', () => {
 });
 
 // region | Helpers
+
+/** Asserts that the page has links and that each one names the ID of an element on the page. */
+function expectEveryLinkToResolve(document: Document): void {
+  const targets = Array.from(document.querySelectorAll('a[href^="#"]'), (link) => link.getAttribute('href') ?? '');
+  expect(targets.length).toBeGreaterThan(0);
+  for (const target of targets) expect(document.getElementById(target.slice(1)), target).not.toBeNull();
+}
 
 /** Parses a page into a happy-dom document. */
 function parsePage(html: string): Document {

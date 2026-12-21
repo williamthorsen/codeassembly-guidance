@@ -11,12 +11,14 @@ import {
   FOLLOW_UP_GUIDE,
   FOLLOW_UP_REPLY_GUIDE,
   formatClassSummary,
+  formatOtherFindingsLead,
   GAP_GUIDE,
   listFindingRows,
   listRowFiles,
   NEEDS_OUTCOME_TAG,
   needsOutcome,
   type QueueClass,
+  type QueueView,
   REPLY_GUIDE,
   RULING_GUIDE,
   SENSITIVE_GUIDE,
@@ -44,7 +46,7 @@ export function renderQueue(queue: QueueFile): string {
     view.followUps.length === 0 ? REPLY_GUIDE : `${REPLY_GUIDE} ${FOLLOW_UP_REPLY_GUIDE}`,
     ...(gaps === '' ? [] : ['## Before the seal', GAP_GUIDE, gaps]),
     '## Findings that need a ruling',
-    RULING_GUIDE,
+    formatRulingGuide(view),
     rulings,
     ...(followUps === '' ? [] : ['## Follow-ups on earlier findings', FOLLOW_UP_GUIDE, followUps]),
     '## Sensitive code to read',
@@ -63,6 +65,12 @@ export function renderQueue(queue: QueueFile): string {
 /** Folds a value's line breaks into spaces, so that it stays on its list item. */
 function foldLines(text: string): string {
   return text.replaceAll(/\s*\n\s*/g, ' ');
+}
+
+/** Formats the guide of the findings that need a ruling, followed by where the other findings are. */
+function formatRulingGuide(view: QueueView): string {
+  const lead = formatOtherFindingsLead(view);
+  return lead === null ? RULING_GUIDE : `${RULING_GUIDE} ${lead} ${CLASS_TITLES.finding}.`;
 }
 
 /** Renders a class as one list line: its title, its tally, and its exceptions. */
