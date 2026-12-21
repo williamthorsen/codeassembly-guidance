@@ -1,4 +1,7 @@
-/** The schemas of the files that `profile` writes for a database-dump source: its profile and its field classification. */
+/**
+ * The schemas of the files that `profile` writes for a database-dump source: its profile and its field
+ * classification.
+ */
 import { z } from 'zod';
 
 /** How an aggregate may read a field: its values, only whether it has a value, or nothing at all. */

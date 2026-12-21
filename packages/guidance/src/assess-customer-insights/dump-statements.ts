@@ -142,8 +142,8 @@ function parseInlineKeys(table: string, column: string, constraints: string): Du
 }
 
 /**
- * Reads one identifier at `start`: a quoted one with `""` unescaped, or an unquoted one folded to lowercase, as Postgres
- * folds it.
+ * Reads one identifier at `start`: a quoted one with `""` unescaped, or an unquoted one folded to lowercase, as
+ * Postgres folds it.
  */
 function readIdentifier(text: string, start: number): { name: string; end: number } | undefined {
   if (text[start] === '"') {

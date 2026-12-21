@@ -1,4 +1,7 @@
-/** Streams the events of a `pg_dump` dump: its table definitions, its keys, and its rows, without writing any of them. */
+/**
+ * Streams the events of a `pg_dump` dump: its table definitions, its keys, and its rows, without writing any of
+ * them.
+ */
 import { spawn } from 'node:child_process';
 import { createReadStream, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';

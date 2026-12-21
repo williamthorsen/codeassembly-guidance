@@ -241,7 +241,10 @@ function listReferences(
     .map((foreign) => ({ table: foreign.table, column: foreign.column, key: kind }));
 }
 
-/** Returns whether a name token is an identifier's: `id`, or a token that ends with `uid`, such as `uuid` or `authuid`. */
+/**
+ * Returns whether a name token is an identifier's: `id`, or a token that ends with `uid`, such as `uuid` or
+ * `authuid`.
+ */
 function isIdentifierToken(token: string): boolean {
   return token === 'id' || token.endsWith('uid');
 }

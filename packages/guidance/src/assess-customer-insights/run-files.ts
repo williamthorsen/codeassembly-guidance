@@ -98,7 +98,10 @@ export function parseInputsMarkdown(content: string, file: string): Inputs {
   return inputs;
 }
 
-/** Returns the run's file source of that ID, refusing a source that the inputs do not list or that is a relay source. */
+/**
+ * Returns the run's file source of that ID, refusing a source that the inputs do not list or that is a relay
+ * source.
+ */
 export function requireFileSource(runDir: string, source: string): InputSource {
   const listed = readInputs(runDir).sources.find((entry) => entry.id === source);
   if (listed === undefined) throw new CommandError('unknown-source', `inputs.md does not list the source "${source}"`);
