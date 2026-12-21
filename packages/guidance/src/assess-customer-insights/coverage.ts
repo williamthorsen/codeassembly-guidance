@@ -57,11 +57,14 @@ export function buildCoverage(inputs: Inputs, briefPath: string): CoverageEntry[
  * lenses do not contain the entry, when its ID does not start with the entry's prefix, or when the routing does not
  * send the entry to the plan's source. A reference of a relation is unresolved when it does not name an expected figure
  * of a question in this plan or in a plan of an earlier round of the source, because `check-answers` never checks such
- * a relation. Reports also whether the plan asks the source what it records.
+ * a relation. A follow-up that addresses a `totals-do-not-reconcile` flag is unreconciled when no relation of the plan
+ * references one of its expected figures, because only a relation shows that the new figures add up. Reports also
+ * whether the plan asks the source what it records.
  */
 export function checkPlan(input: { runDir: string; source: string; round: number }): {
   misrouted: MisroutedQuestion[];
   unresolved: UnresolvedReference[];
+  unreconciled: string[];
   asksSource: boolean;
 } {
   requireRelaySource(input.runDir, input.source);
@@ -82,7 +85,15 @@ export function checkPlan(input: { runDir: string; source: string; round: number
       .filter((reference) => !expected.has(reference))
       .map((reference) => ({ relation: relation.id, reference })),
   );
-  return { misrouted, unresolved, asksSource };
+  const related = new Set(
+    plan.reconcile
+      .flatMap((relation) => [relation.total, ...relation.parts])
+      .map((reference) => reference.split('.', 1)[0]),
+  );
+  const unreconciled = plan.questions
+    .filter((question) => question.addresses === 'totals-do-not-reconcile' && !related.has(question.id))
+    .map((question) => question.id);
+  return { misrouted, unresolved, unreconciled, asksSource };
 }
 
 /** Returns whether a question asks a relay source what it records, by its ID's prefix. */

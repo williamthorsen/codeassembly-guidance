@@ -62,6 +62,7 @@ describe(checkPlan, () => {
     expect(checkPlan({ runDir, source: 'billing', round: 1 })).toEqual({
       misrouted: [],
       unresolved: [],
+      unreconciled: [],
       asksSource: false,
     });
   });
@@ -86,6 +87,23 @@ describe(checkPlan, () => {
     expect(checkPlan({ runDir, source: 'billing', round: 1 }).misrouted).toEqual([
       { question: 'FA-1-01', entry: 'FA01', reason: "the run's lenses do not contain the entry" },
     ]);
+  });
+
+  it('reports a totals follow-up whose figures no relation of its plan references', () => {
+    const runDir = makeRunDir();
+    writeCoverage({ runDir, briefPath: BRIEF });
+    writeRound({ runDir, questions: [buildQuestion()], answers: [] });
+    const total = buildQuestion({ id: 'RC-2-01', follows: 'RC-1-01', addresses: 'totals-do-not-reconcile' });
+    const part = buildQuestion({
+      id: 'RC-2-02',
+      follows: 'RC-1-01',
+      addresses: 'totals-do-not-reconcile',
+      expected: [{ name: 'monthly', counts: 'customers' }],
+    });
+    const reconcile = [{ id: 'paying-by-plan', total: 'RC-1-01.paying', parts: ['RC-2-02.monthly'], tolerance: 0 }];
+    writeRound({ runDir, round: 2, questions: [total, part], answers: [], reconcile });
+
+    expect(checkPlan({ runDir, source: 'billing', round: 2 }).unreconciled).toEqual(['RC-2-01']);
   });
 
   it('recognizes the question that asks the source what it records', () => {

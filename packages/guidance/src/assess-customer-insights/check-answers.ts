@@ -183,9 +183,19 @@ function flagQuestion(question: Question, answer: Answer | undefined): Flag[] {
   return flags;
 }
 
-/** Returns a flag for each relation whose parts, all answered, do not sum to its total within the tolerance. */
+/**
+ * Returns a flag for each relation whose parts, all answered, do not sum to its total within the tolerance. The flag
+ * names the round's question that addresses a totals flag, when the relation references one, so that a follow-up whose
+ * figures still do not add up is not resolved; otherwise it names the first question of the round that the relation
+ * references.
+ */
 function flagRelations(plan: QuestionPlan, figures: ReadonlyMap<string, number>): Flag[] {
   const roundQuestions = new Set(plan.questions.map((question) => question.id));
+  const totalsFollowUps = new Set(
+    plan.questions
+      .filter((question) => question.addresses === 'totals-do-not-reconcile')
+      .map((question) => question.id),
+  );
   const flags: Flag[] = [];
   for (const relation of plan.reconcile) {
     const total = figures.get(relation.total);
@@ -194,7 +204,11 @@ function flagRelations(plan: QuestionPlan, figures: ReadonlyMap<string, number>)
     const sum = parts.reduce<number>((accumulator, part) => accumulator + (part ?? 0), 0);
     if (Math.abs(sum - total) <= relation.tolerance) continue;
     const references = [relation.total, ...relation.parts].map((reference) => reference.split('.', 1)[0] ?? '');
-    const question = references.find((id) => roundQuestions.has(id)) ?? references[0] ?? '';
+    const question =
+      references.find((id) => totalsFollowUps.has(id)) ??
+      references.find((id) => roundQuestions.has(id)) ??
+      references[0] ??
+      '';
     flags.push(
       makeFlagFactory(question)(
         'totals-do-not-reconcile',

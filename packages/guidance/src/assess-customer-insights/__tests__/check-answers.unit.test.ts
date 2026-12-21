@@ -190,6 +190,45 @@ describe(checkAnswers, () => {
     expect(checkAnswers({ runDir, source: 'billing', round: 2 }).open).toEqual([]);
   });
 
+  it('keeps a totals flag open when the figures of its follow-up still do not reconcile', () => {
+    const runDir = makeRunDir();
+    const total = buildQuestion();
+    const part = buildQuestion({ id: 'RC-1-02', expected: [{ name: 'monthly', counts: 'customers' }] });
+    const first = [{ id: 'paying-by-plan', total: 'RC-1-01.paying', parts: ['RC-1-02.monthly'], tolerance: 0 }];
+    const answers = [
+      buildAnswer(total, { figures: [{ name: 'paying', value: 100, counts: 'customers' }] }),
+      buildAnswer(part, { figures: [{ name: 'monthly', value: 60, counts: 'customers' }] }),
+    ];
+    writeRound({ runDir, questions: [total, part], answers, reconcile: first });
+    expect(checkAnswers({ runDir, source: 'billing', round: 1 }).open.map((flag) => flag.question)).toEqual([
+      'RC-1-01',
+    ]);
+
+    const other = buildQuestion({ id: 'RC-2-01', expected: [{ name: 'annual', counts: 'customers' }] });
+    const followUp = buildQuestion({
+      id: 'RC-2-02',
+      follows: 'RC-1-01',
+      addresses: 'totals-do-not-reconcile',
+      expected: [{ name: 'monthly', counts: 'customers' }],
+    });
+    const second = [
+      { id: 'paying-by-plan-2', total: 'RC-1-01.paying', parts: ['RC-2-01.annual', 'RC-2-02.monthly'], tolerance: 0 },
+    ];
+    const buildSecondAnswers = (monthly: number) => [
+      buildAnswer(other, { figures: [{ name: 'annual', value: 30, counts: 'customers' }] }),
+      buildAnswer(followUp, { figures: [{ name: 'monthly', value: monthly, counts: 'customers' }] }),
+    ];
+    writeRound({ runDir, round: 2, questions: [other, followUp], answers: buildSecondAnswers(60), reconcile: second });
+    const open = checkAnswers({ runDir, source: 'billing', round: 2 }).open;
+    expect(open.map((flag) => `${flag.question}:${flag.kind}`)).toEqual([
+      'RC-1-01:totals-do-not-reconcile',
+      'RC-2-02:totals-do-not-reconcile',
+    ]);
+
+    writeRound({ runDir, round: 2, questions: [other, followUp], answers: buildSecondAnswers(70), reconcile: second });
+    expect(checkAnswers({ runDir, source: 'billing', round: 2 }).open).toEqual([]);
+  });
+
   it('closes a flag through a chain of follow-ups whose last one is clean', () => {
     const runDir = makeRunDir();
     const question = buildQuestion();
