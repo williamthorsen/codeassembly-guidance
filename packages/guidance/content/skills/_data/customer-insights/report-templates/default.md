@@ -36,7 +36,7 @@ variant: default
 
 ## Appendices
 
-### Evidence strength and decision impact
+### Evidence strength and impact
 
 <!-- report:evidence-scale -->
 

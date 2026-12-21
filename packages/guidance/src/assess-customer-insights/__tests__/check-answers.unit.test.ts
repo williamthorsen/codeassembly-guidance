@@ -15,6 +15,19 @@ describe(checkAnswers, () => {
     expect(checkAnswers({ runDir, source: 'billing', round: 1 }).flags).toEqual([]);
   });
 
+  it('flags the question that asks the source what it records only when it is unanswered', () => {
+    const runDir = makeRunDir();
+    const question = buildQuestion({ id: 'SRC-1-01', lens: 'Source', entry: null, expected: [] });
+    const described = buildAnswer(question, { window: null, filters: null });
+    writeRound({ runDir, questions: [question], answers: [described] });
+    expect(checkAnswers({ runDir, source: 'billing', round: 1 }).flags).toEqual([]);
+
+    writeRound({ runDir, questions: [question], answers: [buildAnswer(question, { status: 'unanswered' })] });
+    expect(checkAnswers({ runDir, source: 'billing', round: 1 }).flags.map((flag) => flag.kind)).toEqual([
+      'unanswered',
+    ]);
+  });
+
   it.each([
     ['unanswered', { status: 'declined' as const }],
     ['window-unstated', { window: null }],

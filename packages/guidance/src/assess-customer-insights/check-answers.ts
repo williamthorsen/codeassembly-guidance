@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
+import { isSourceQuestion } from './coverage.ts';
 import { isIngested } from './ingest.ts';
 import { getRoundDir, listRounds, listSources, readJsonFile, requireRelaySource, writeJsonFile } from './run-files.ts';
 import {
@@ -122,12 +123,16 @@ function findResolver(graph: FollowUpGraph, question: string, seen: ReadonlySet<
   return null;
 }
 
-/** Returns the flags of one question against its answer. */
+/**
+ * Returns the flags of one question against its answer. A question that asks the source what it records is flagged
+ * only when it is unanswered, because its answer describes the source and does not state a figure.
+ */
 function flagQuestion(question: Question, answer: Answer | undefined): Flag[] {
   const flag = makeFlagFactory(question.id);
   if (answer === undefined || answer.status !== 'answered') {
     return [flag('unanswered', `the source ${answer?.status ?? 'did not answer'}`)];
   }
+  if (isSourceQuestion(question.id)) return [];
   const flags: Flag[] = [];
   if (answer.window === null) {
     flags.push(flag('window-unstated', 'the source did not state the window that it used'));

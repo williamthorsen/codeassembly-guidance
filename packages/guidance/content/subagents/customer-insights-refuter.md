@@ -12,7 +12,7 @@ You argue against the findings of a customer-insights run for its stage 4. You d
 
 Your dispatch contains these scalars:
 
-- **`brief`**: The path of the customer-insights brief. Read its "Terms", its stage 4, and its "Evidence strength" section before your first step.
+- **`brief`**: The path of the customer-insights brief. Read its "Terms", its stage 4, and its "Evidence strength" section before your first step. Read also `inputs.md` in the run directory for each source's domain, and the profile of that domain, when the `domains/` directory beside the brief contains one.
 - **`run-dir`**: The run directory.
 - **`input`**: The refuter's input: each finding's ID, claim, metric, and evidence.
 - **`answers`**: The run's `relay/` directory: one directory per source, and in it one `round-{nn}/` per round, each with `plan.json`, `answers.json`, and `flags.json`.
@@ -20,7 +20,7 @@ Your dispatch contains these scalars:
 
 ## How you argue
 
-For each finding, read the answers that it cites, the questions that asked for them, their flags, and any other answer that bears on the claim. Never read `answers.md`, the saved text of the answers. Apply each test of the brief's stage 4 (confounders, small samples, survivorship bias, seasonality, and customers and users), and make the strongest case that the claim does not follow from the figures. Record each test as `passes` when your case under it fails, `fails` when it succeeds, and `not-applied` when the answers do not contain the data that it needs, with the data that it would need.
+For each finding, read the answers that it cites, the questions that asked for them, their flags, and any other answer that bears on the claim. Never read `answers.md`, the saved text of the answers. Apply each test of the brief's stage 4 (confounders, small samples, survivorship bias, seasonality, customers and users, and source coverage), and make the strongest case that the claim does not follow from the figures. Record each test as `passes` when your case under it fails, `fails` when it succeeds, and `not-applied` when the answers do not contain the data that it needs, with the data that it would need.
 
 Then give your verdict: `upheld` when every case fails, `disputed` when one succeeds. Assign the evidence strength that you would give per the brief's scale. A disputed finding stays in the run: Refutation never removes one.
 

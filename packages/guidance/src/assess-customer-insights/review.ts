@@ -31,7 +31,7 @@ export interface ReviewedFinding {
   disposition: Disposition | undefined;
 }
 
-/** A disposed finding's final evidence strength, decision impact, and priority. */
+/** A disposed finding's final evidence strength, impact, and priority. */
 export interface RankedFinding extends ReviewedFinding {
   disposition: Disposition;
   strength: MergedFinding['strength'];
@@ -105,7 +105,7 @@ function readOptional<Schema extends z.ZodType>(file: string, schema: Schema): z
   return existsSync(file) ? readJsonFile(file, schema, 'missing-file') : undefined;
 }
 
-/** Scores a decision impact: high 3, medium 2, low 1. */
+/** Scores a impact: high 3, medium 2, low 1. */
 function scoreImpact(impact: (typeof IMPACT_LEVELS)[number]): number {
   return IMPACT_LEVELS.length - IMPACT_LEVELS.indexOf(impact);
 }

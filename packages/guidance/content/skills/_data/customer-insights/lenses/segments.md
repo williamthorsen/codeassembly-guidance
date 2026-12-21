@@ -16,6 +16,8 @@ This lens reads how customers differ by account type, plan, and size, and how us
 
 **Counts:** customers
 
+**Domains:** application, billing
+
 ## SG02: Account size
 
 **Look for:** The distribution of customers by size, such as the number of seats or of the product's main records, beyond the average, and a size band that behaves differently from the rest.
@@ -24,6 +26,8 @@ This lens reads how customers differ by account type, plan, and size, and how us
 
 **Counts:** customers
 
+**Domains:** application, billing
+
 ## SG03: Users per customer
 
 **Look for:** The relation between seats paid for and users active, and customers that pay for seats that nobody uses.
@@ -31,3 +35,5 @@ This lens reads how customers differ by account type, plan, and size, and how us
 **Ask a relay source:** Per account size band, the seats paid for and the users active in the last 30 days; what the source counts as an active user.
 
 **Counts:** users
+
+**Domains:** application, billing

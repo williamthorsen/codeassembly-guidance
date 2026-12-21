@@ -16,6 +16,8 @@ This lens reads how revenue divides across plans and how it moves within existin
 
 **Counts:** customers
 
+**Domains:** billing
+
 ## MP02: Expansion and contraction
 
 **Look for:** Revenue gained from existing customers through upgrades or added seats, against revenue lost through downgrades or removed seats, and the net of the two.
@@ -24,6 +26,8 @@ This lens reads how revenue divides across plans and how it moves within existin
 
 **Counts:** customers
 
+**Domains:** billing
+
 ## MP03: Discounting
 
 **Look for:** The share of customers on a discount or a coupon, the size of the discounts, and whether discounted customers retain or expand differently.
@@ -31,3 +35,5 @@ This lens reads how revenue divides across plans and how it moves within existin
 **Ask a relay source:** Paying accounts with an active discount, per discount type and size; how many of them are still paying after the discount ends.
 
 **Counts:** customers
+
+**Domains:** billing

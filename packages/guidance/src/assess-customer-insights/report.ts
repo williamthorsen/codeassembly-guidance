@@ -6,6 +6,7 @@ import { CommandError } from '../assess-security/command-error.ts';
 import { extractSection } from '../lib/markdown-sections.ts';
 import { readReportTemplate, renderTemplate, type TemplateSpec } from '../lib/report-template.ts';
 import { listOpenFlags } from './check-answers.ts';
+import { buildCoverage, listUnasked } from './coverage.ts';
 import { describeMetricUnit } from './metric-unit.ts';
 import { type RankedFinding, rankFindings, readReview } from './review.ts';
 import {
@@ -56,6 +57,7 @@ const TEMPLATE_SPEC: TemplateSpec<ReportBlock, 'default'> = {
 interface ReportData {
   runDir: string;
   brief: string;
+  briefPath: string;
   briefVersion: number;
   inputs: Inputs;
   notes: ReportNotes;
@@ -78,6 +80,7 @@ export function renderReport(input: { runDir: string; templatePath: string; brie
   const data: ReportData = {
     runDir: input.runDir,
     brief: readFileSync(input.briefPath, 'utf8'),
+    briefPath: input.briefPath,
     briefVersion: readBriefVersion(input.briefPath),
     inputs: readInputs(input.runDir),
     notes: readJsonFile(path.join(input.runDir, 'report-notes.json'), ReportNotesSchema, 'missing-report-notes'),
@@ -115,7 +118,7 @@ const BLOCK_RENDERERS: Readonly<Record<ReportBlock, (data: ReportData) => string
   recommendations: (data) => renderList(data.notes.recommendations),
   'limitations-and-open-questions': renderLimitations,
   'evidence-scale': (data) =>
-    ['Evidence strength', 'Decision impact', 'Ranking']
+    ['Evidence strength', 'Impact', 'Ranking']
       .map((heading) => `#### ${heading}\n\n${readBriefSection(data, heading)}`)
       .join('\n\n'),
   'other-findings': renderRejected,
@@ -157,7 +160,7 @@ function renderDetails(data: ReportData): string {
         '',
         `- **Metric**: ${finding.metric.name}, counting ${describeMetricUnit(finding.metric)}, ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
         `- **Evidence**: ${finding.evidence.map((item) => `${item.source} ${item.question} (${item.figure})`).join('; ')}`,
-        `- **Evidence strength**: ${strength}; **decision impact**: ${impact}, for ${finding.impact.decision}`,
+        `- **Evidence strength**: ${strength}; **impact**: ${impact}, for ${finding.impact.question}`,
         `- **Refutation**: ${refutation.verdict}. ${refutation.argument}`,
         ...refutation.tests.map((test) => `  - ${test.test}: ${test.result}. ${test.argument}`),
         `- **Disposition**: ${disposition.disposition}. ${disposition.reason}`,
@@ -174,7 +177,7 @@ function renderHeader(data: ReportData): string {
     `**Ticket**: ${data.inputs.ticket}`,
     `**Brief version**: ${data.briefVersion}`,
     `**Window**: ${data.inputs.context.window.value ?? 'not settled'}`,
-    `**Sources**: ${data.inputs.sources.map((source) => `${source.name} (${source.kind})`).join(', ')}`,
+    `**Sources**: ${data.inputs.sources.map((source) => `${source.name} (${source.domain}, ${source.kind})`).join(', ')}`,
     `**Rendered**: ${data.now.toISOString().slice(0, 10)}`,
   ]);
 }
@@ -193,8 +196,12 @@ function renderLimitations(data: ReportData): string {
   const setAside = data.inputs.sources
     .filter((source) => source.kind !== 'relay')
     .map((source) => `${source.name} (${source.kind}, ${source.access}): this brief version does not read it.`);
+  const unasked = listUnasked(buildCoverage(data.inputs, data.briefPath)).map(
+    (entry) => `${entry.id} (${entry.lens}: ${entry.name}), which the domain ${entry.domains.join(' or ')} can answer.`,
+  );
   const sections = [
     ['Sources set aside', setAside],
+    ['Lens entries that the run could not ask any source about', unasked],
     ['Open answer flags', flags],
     ['Unsettled context', unsettled],
     ['Open questions', questions],
@@ -258,7 +265,7 @@ function renderSummary(data: ReportData): string {
       `| ${finding.id} | ${cell(finding.claim)} | ${describeMetricUnit(finding.metric)} | ${strength} | ${impact} | ${priority} |`,
   );
   return [
-    '| ID | Claim | Counts | Evidence strength | Decision impact | Priority |',
+    '| ID | Claim | Counts | Evidence strength | Impact | Priority |',
     '| --- | --- | --- | --- | --- | --- |',
     ...rows,
   ].join('\n');

@@ -10,6 +10,7 @@ import { CommandError } from '../assess-security/command-error.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { scanFlags } from '../lib/parse-flags.ts';
 import { checkAnswers } from './check-answers.ts';
+import { checkPlan, writeCoverage } from './coverage.ts';
 import { ingestAnswers } from './ingest.ts';
 import { mergeFindings, writeRefuterInput } from './merge.ts';
 import { writeQueue } from './queue.ts';
@@ -78,7 +79,22 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
     });
     return { ok: true, flags: raised, open };
   },
+  'check-plan': (flags, context) => ({
+    ok: true,
+    ...checkPlan({
+      runDir: resolveRunDir(flags, context),
+      source: readRequired(flags, 'source'),
+      round: parseRound(flags),
+    }),
+  }),
   clock: runClock,
+  coverage: (flags, context) => ({
+    ok: true,
+    ...writeCoverage({
+      runDir: resolveRunDir(flags, context),
+      briefPath: path.resolve(context.root, readRequired(flags, 'brief')),
+    }),
+  }),
   ingest: (flags, context) => ({
     ok: true,
     ...ingestAnswers({

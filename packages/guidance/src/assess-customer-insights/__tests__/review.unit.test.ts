@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -139,16 +139,10 @@ describe(renderReport, () => {
 
   it('lists a file source among the limitations as set aside', () => {
     const runDir = makeReviewedRun();
-    writeInputs(runDir, ['{ id: app-dump, kind: file, name: App database dump, access: ~/dumps/app.pgsql }']);
-    writeJsonFile(path.join(runDir, 'dispositions.json'), {
-      reviewer: 'Reviewer',
-      dispositions: ['MP01', 'RC01'].map((finding) => ({
-        finding,
-        disposition: 'confirmed',
-        reason: 'Checked.',
-        asRecommended: true,
-      })),
-    });
+    writeInputs(runDir, [
+      '{ id: app-dump, kind: file, domain: application, name: App database dump, access: ~/dumps/app.pgsql }',
+    ]);
+    confirmEveryFinding(runDir);
 
     const report = readFileSync(
       renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW }).path,
@@ -156,13 +150,33 @@ describe(renderReport, () => {
     );
 
     expect(report).toContain('- App database dump (file, ~/dumps/app.pgsql): this brief version does not read it.');
+    expect(report).toContain('**Sources**: Billing agent (billing, relay), App database dump (application, file)');
   });
 
-  it('orders by priority, then by decision impact', () => {
+  it('lists among the limitations each lens entry that the run could not ask a source about', () => {
+    const runDir = makeReviewedRun();
+    const inputsPath = path.join(runDir, 'inputs.md');
+    writeFileSync(
+      inputsPath,
+      readFileSync(inputsPath, 'utf8').replace('lenses/retention-and-churn.md', 'lenses/feature-adoption.md'),
+    );
+    confirmEveryFinding(runDir);
+
+    const report = readFileSync(
+      renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW }).path,
+      'utf8',
+    );
+
+    expect(report).toContain(
+      '- FA01 (Feature adoption: Use per feature area), which the domain application can answer.',
+    );
+  });
+
+  it('orders by priority, then by impact', () => {
     const runDir = makeReviewedRun([
-      buildFinding({ id: 'RC01', strength: 'moderate', impact: { decision: 'D', level: 'high' } }),
-      buildFinding({ id: 'RC02', strength: 'strong', impact: { decision: 'D', level: 'medium' } }),
-      buildFinding({ id: 'RC03', strength: 'strong', impact: { decision: 'D', level: 'high' } }),
+      buildFinding({ id: 'RC01', strength: 'moderate', impact: { question: 'D', level: 'high' } }),
+      buildFinding({ id: 'RC02', strength: 'strong', impact: { question: 'D', level: 'medium' } }),
+      buildFinding({ id: 'RC03', strength: 'strong', impact: { question: 'D', level: 'high' } }),
     ]);
     writeJsonFile(path.join(runDir, 'dispositions.json'), {
       reviewer: 'Reviewer',
@@ -186,6 +200,19 @@ describe(renderReport, () => {
 
 // region | Helpers
 
+/** Writes dispositions that confirm both findings of a reviewed run. */
+function confirmEveryFinding(runDir: string): void {
+  writeJsonFile(path.join(runDir, 'dispositions.json'), {
+    reviewer: 'Reviewer',
+    dispositions: ['MP01', 'RC01'].map((finding) => ({
+      finding,
+      disposition: 'confirmed',
+      reason: 'Checked.',
+      asRecommended: true,
+    })),
+  });
+}
+
 /** Writes a run with one clean relay round and one lens file containing the given findings. */
 function makeAnsweredRun(findings: Finding[]): string {
   const runDir = makeRunDir();
@@ -199,7 +226,7 @@ function makeAnsweredRun(findings: Finding[]): string {
 function makeReviewedRun(
   findings: Finding[] = [
     buildFinding(),
-    buildFinding({ id: 'MP01', lens: 'Monetization and pricing', impact: { decision: 'Pricing', level: 'medium' } }),
+    buildFinding({ id: 'MP01', lens: 'Monetization and pricing', impact: { question: 'Pricing', level: 'medium' } }),
   ],
 ): string {
   const runDir = makeAnsweredRun(findings);

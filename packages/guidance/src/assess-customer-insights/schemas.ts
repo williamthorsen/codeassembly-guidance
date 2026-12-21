@@ -4,7 +4,7 @@ import { z } from 'zod';
 export const COUNTS = ['customers', 'users'] as const;
 
 export const CONTEXT_ITEMS = [
-  'decisions',
+  'research-questions',
   'business-model',
   'window',
   'sources',
@@ -39,10 +39,17 @@ export const REFUTATION_TESTS = [
   'survivorship-bias',
   'seasonality',
   'customers-and-users',
+  'source-coverage',
 ] as const;
+
+/** What a source records, which decides the lens entries that it can answer. */
+export const SOURCE_DOMAINS = ['application', 'billing', 'support'] as const;
 
 /** How the run reaches a source: it reads a file itself, or the developer relays its questions and answers. */
 export const SOURCE_KINDS = ['file', 'relay'] as const;
+
+/** The prefix of the question IDs that ask a relay source what it records. A lens never uses it. */
+export const SOURCE_QUESTION_PREFIX = 'SRC';
 
 export const STAGE_NUMBERS = ['0', '1', '2', '3', '4', '5', '6'] as const;
 
@@ -51,6 +58,7 @@ export const STRENGTHS = ['strong', 'moderate', 'weak'] as const;
 const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected an ISO date, YYYY-MM-DD');
 const QUESTION_ID = z.string().regex(/^[A-Z]{2,}-\d+-\d{2}$/, 'expected a question ID such as RC-1-03');
 const FINDING_ID = z.string().regex(/^[A-Z]{2,}\d{2}$/, 'expected a finding ID such as RC03');
+const ENTRY_ID = z.string().regex(/^[A-Z]{2,}\d{2}$/, 'expected a lens entry ID such as RC01');
 const SLUG = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a kebab-case ID');
 const FIGURE_NAME = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a kebab-case figure name');
 const FIGURE_REFERENCE = z
@@ -92,9 +100,19 @@ export const InputsSchema = z.strictObject({
   ticket: TEXT,
   lenses: z.array(TEXT).min(1),
   sampleThreshold: z.int().positive(),
-  sources: z.array(z.strictObject({ id: SLUG, kind: z.enum(SOURCE_KINDS), name: TEXT, access: TEXT })).min(1),
+  sources: z
+    .array(
+      z.strictObject({
+        id: SLUG,
+        kind: z.enum(SOURCE_KINDS),
+        domain: z.enum(SOURCE_DOMAINS),
+        name: TEXT,
+        access: TEXT,
+      }),
+    )
+    .min(1),
   context: z.strictObject({
-    decisions: ContextItemSchema,
+    'research-questions': ContextItemSchema,
     'business-model': ContextItemSchema,
     window: ContextItemSchema,
     sources: ContextItemSchema,
@@ -115,6 +133,7 @@ export const QuestionPlanSchema = z.strictObject({
       z.strictObject({
         id: QUESTION_ID,
         lens: TEXT,
+        entry: ENTRY_ID.nullable(),
         text: TEXT,
         follows: QUESTION_ID.nullable(),
         window: WindowSchema,
@@ -142,6 +161,20 @@ export const AnswersSchema = z.strictObject({
       definitions: TEXT.nullable(),
       filters: TEXT.nullable(),
       figures: z.array(AnswerFigureSchema),
+    }),
+  ),
+});
+
+/** The routing of each lens entry to the run's sources, which `coverage` writes. */
+export const CoverageSchema = z.strictObject({
+  entries: z.array(
+    z.strictObject({
+      id: ENTRY_ID,
+      lens: TEXT,
+      name: TEXT,
+      domains: z.array(z.enum(SOURCE_DOMAINS)).min(1),
+      relay: z.array(SLUG),
+      file: z.array(SLUG),
     }),
   ),
 });
@@ -183,7 +216,7 @@ const FindingSchema = z.strictObject({
   metric: MetricSchema,
   evidence: z.array(z.strictObject({ source: SLUG, question: QUESTION_ID, figure: FIGURE_NAME })).min(1),
   strength: z.enum(STRENGTHS),
-  impact: z.strictObject({ decision: TEXT, level: z.enum(IMPACT_LEVELS) }),
+  impact: z.strictObject({ question: TEXT, level: z.enum(IMPACT_LEVELS) }),
   testsConsidered: z.array(z.strictObject({ test: z.enum(REFUTATION_TESTS), result: TEXT })),
   nextStep: TEXT,
 });
@@ -224,7 +257,7 @@ const ChangeFields = {
   impact: z.enum(IMPACT_LEVELS).optional(),
 };
 
-/** Requires a changed disposition to change the evidence strength or the decision impact. */
+/** Requires a changed disposition to change the evidence strength or the impact. */
 function hasChange(entry: {
   disposition: string;
   strength?: string | undefined;
@@ -282,6 +315,7 @@ export type RunRecord = z.infer<typeof RunRecordSchema>;
 /** The file kinds that `validate` and `schema` take. */
 export const FILE_KINDS = {
   answers: AnswersSchema,
+  coverage: CoverageSchema,
   dispositions: DispositionsSchema,
   findings: FindingsSchema,
   flags: FlagsSchema,
@@ -297,11 +331,15 @@ export type FileKind = keyof typeof FILE_KINDS;
 
 export type Answers = z.infer<typeof AnswersSchema>;
 
+export type Coverage = z.infer<typeof CoverageSchema>;
+
 export type Dispositions = z.infer<typeof DispositionsSchema>;
 
 export type Flag = z.infer<typeof FlagsSchema>['flags'][number];
 
 export type QuestionPlan = z.infer<typeof QuestionPlanSchema>;
+
+export type SourceDomain = (typeof SOURCE_DOMAINS)[number];
 
 export type Recommendations = z.infer<typeof RecommendationsSchema>;
 

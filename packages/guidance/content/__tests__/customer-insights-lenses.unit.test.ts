@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
+import { SOURCE_DOMAINS, SOURCE_QUESTION_PREFIX } from '../../src/assess-customer-insights/schemas.ts';
 import { isRecord } from '../../src/lib/type-guards.ts';
 import { CONTENT_ROOT } from '../test-utils/content-root.ts';
 import { listMarkdownFiles } from '../test-utils/list-markdown-files.ts';
@@ -17,8 +18,11 @@ const BRIEF_PATH = path.join(INSIGHTS_DIR, 'brief.md');
 const LENS_DIR = path.join(INSIGHTS_DIR, 'lenses');
 
 const REQUIRED_STRING_KEYS = ['lens', 'label', 'prefix'] as const;
-const ENTRY_FIELDS = ['**Look for:**', '**Ask a relay source:**', '**Counts:**'] as const;
+const DOMAIN_DIR = path.join(INSIGHTS_DIR, 'domains');
+
+const ENTRY_FIELDS = ['**Look for:**', '**Ask a relay source:**', '**Counts:**', '**Domains:**'] as const;
 const COUNTS_PATTERN = /^\*\*Counts:\*\* (customers|users)$/m;
+const DOMAINS_PATTERN = /^\*\*Domains:\*\* (.+)$/m;
 
 describe('customer-insights lens files', async () => {
   const lensFiles = await listMarkdownFiles(LENS_DIR);
@@ -45,6 +49,13 @@ describe('customer-insights brief', () => {
     const { lines } = splitFrontmatter(await readFile(BRIEF_PATH, 'utf8'));
     const frontmatter: unknown = parse(lines.join('\n'));
     expect(isRecord(frontmatter) && Number.isSafeInteger(frontmatter['version'])).toBe(true);
+  });
+
+  it('links every domain profile, each named for a source domain', async () => {
+    const brief = await readFile(BRIEF_PATH, 'utf8');
+    const profiles = (await listMarkdownFiles(DOMAIN_DIR)).map((file) => path.basename(file, '.md'));
+    expect(profiles.filter((domain) => SOURCE_DOMAINS.every((candidate) => candidate !== domain))).toEqual([]);
+    expect(profiles.filter((domain) => !brief.includes(`](domains/${domain}.md)`))).toEqual([]);
   });
 
   it('links every lens file', async () => {
@@ -75,6 +86,8 @@ describe(findLensViolations, () => {
     '',
     '**Counts:** customers',
     '',
+    '**Domains:** application, billing',
+    '',
   ].join('\n');
 
   it('accepts a valid lens', () => {
@@ -94,13 +107,26 @@ describe(findLensViolations, () => {
   });
 
   it('reports a duplicate ID', () => {
-    const entry = '## EX01: Second\n\n**Look for:** A.\n\n**Ask a relay source:** B.\n\n**Counts:** users\n';
+    const entry =
+      '## EX01: Second\n\n**Look for:** A.\n\n**Ask a relay source:** B.\n\n**Counts:** users\n\n**Domains:** billing\n';
     expect(findLensViolations(`${VALID}\n${entry}`)).toEqual(['entry ID `EX01` appears more than once']);
   });
 
   it('reports an entry without a required field', () => {
     expect(findLensViolations(VALID.replace('**Ask a relay source:** A topic.', ''))).toEqual([
       'entry `EX01` lacks `**Ask a relay source:**`',
+    ]);
+  });
+
+  it('reports a domain that is not a source domain', () => {
+    expect(findLensViolations(VALID.replace('application, billing', 'billing, marketing'))).toEqual([
+      'entry `EX01` names the unknown domain `marketing`',
+    ]);
+  });
+
+  it('reports the reserved prefix', () => {
+    expect(findLensViolations(VALID.replaceAll('EX', () => SOURCE_QUESTION_PREFIX))).toEqual([
+      'the prefix `SRC` is reserved for the question that asks a source what it records',
     ]);
   });
 
@@ -127,6 +153,9 @@ function findLensViolations(content: string): ReadonlyArray<string> {
   }
 
   const prefix = isNonEmptyString(fields['prefix']) ? fields['prefix'] : '';
+  if (prefix === SOURCE_QUESTION_PREFIX) {
+    violations.push(`the prefix \`${prefix}\` is reserved for the question that asks a source what it records`);
+  }
   const headingPattern = new RegExp(String.raw`^## (${escapeRegExp(prefix)}\d{2}): \S.*$`);
   const sections = body.split(/^(?=## )/m).filter((section) => section.startsWith('## '));
   if (sections.length === 0) {
@@ -151,6 +180,15 @@ function findLensViolations(content: string): ReadonlyArray<string> {
     }
     if (!missing.includes('**Counts:**') && !COUNTS_PATTERN.test(section)) {
       violations.push(`entry \`${id}\` counts neither \`customers\` nor \`users\``);
+    }
+    const declared =
+      DOMAINS_PATTERN.exec(section)?.[1]
+        ?.split(',')
+        .map((domain) => domain.trim()) ?? [];
+    for (const domain of declared) {
+      if (SOURCE_DOMAINS.every((candidate) => candidate !== domain)) {
+        violations.push(`entry \`${id}\` names the unknown domain \`${domain}\``);
+      }
     }
   }
 

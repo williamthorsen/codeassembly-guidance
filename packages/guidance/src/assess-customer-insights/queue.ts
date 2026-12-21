@@ -13,7 +13,7 @@ export function writeQueue(runDir: string): { findings: number; openFlags: numbe
   const lines = [
     '# Review queue',
     '',
-    'Dispose of each finding: `confirmed`, `rejected`, or `changed` (a new evidence strength or decision impact), with a reason. "As recommended" accepts every recommendation that the reply does not override.',
+    'Dispose of each finding: `confirmed`, `rejected`, or `changed` (a new evidence strength or impact), with a reason. "As recommended" accepts every recommendation that the reply does not override.',
     '',
     '## Findings',
     '',
@@ -50,7 +50,7 @@ function renderFinding(entry: ReviewedFinding): string[] {
     '',
     `- **Metric**: ${finding.metric.name} (${describeMetricUnit(finding.metric)}), ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
     `- **Evidence strength**: lens ${finding.strength}, refuter ${refutation.strength}`,
-    `- **Decision impact**: ${finding.impact.level}, for ${finding.impact.decision}`,
+    `- **Impact**: ${finding.impact.level}, for ${finding.impact.question}`,
     `- **Refutation**: ${refutation.verdict}; ${refutation.argument}`,
     `- **Recommendation**: ${recommended}`,
     `- **Joins**: ${finding.sources.join(', ')}`,

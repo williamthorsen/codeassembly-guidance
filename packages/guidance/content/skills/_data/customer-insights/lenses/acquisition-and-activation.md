@@ -16,6 +16,8 @@ This lens reads how customers arrive and whether they get to the product's first
 
 **Counts:** customers
 
+**Domains:** application
+
 ## AA02: Time to first value
 
 **Look for:** The distribution of the time from signup to the activation event, and a long tail or a shift in the median across cohorts.
@@ -24,6 +26,8 @@ This lens reads how customers arrive and whether they get to the product's first
 
 **Counts:** customers
 
+**Domains:** application
+
 ## AA03: Channel and conversion
 
 **Look for:** A channel, a campaign, or a trial type whose accounts convert to paid at a rate well above or below the others, or whose paying accounts churn sooner.
@@ -31,3 +35,5 @@ This lens reads how customers arrive and whether they get to the product's first
 **Ask a relay source:** Accounts per acquisition channel or trial type; how many converted to a paid plan, and within what period; how the source assigns a channel to an account.
 
 **Counts:** customers
+
+**Domains:** application, billing

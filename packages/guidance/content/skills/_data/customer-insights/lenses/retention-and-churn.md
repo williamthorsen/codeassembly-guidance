@@ -16,6 +16,8 @@ This lens reads which customers stay, which leave, and when. It separates a cust
 
 **Counts:** customers
 
+**Domains:** application, billing
+
 ## RC02: Voluntary and involuntary churn
 
 **Look for:** The split between customers who cancel and customers lost to a failed payment, and a change in either across the window.
@@ -24,6 +26,8 @@ This lens reads which customers stay, which leave, and when. It separates a cust
 
 **Counts:** customers
 
+**Domains:** billing
+
 ## RC03: Recorded reasons and usage before churn
 
 **Look for:** The reasons that a source records at cancellation, and a usage pattern, such as fewer active users, that precedes a cancellation.
@@ -31,3 +35,5 @@ This lens reads which customers stay, which leave, and when. It separates a cust
 **Ask a relay source:** Cancellations per recorded reason; for accounts that cancelled, the active users per account in the months before cancellation, against accounts that stayed.
 
 **Counts:** customers
+
+**Domains:** application, billing, support

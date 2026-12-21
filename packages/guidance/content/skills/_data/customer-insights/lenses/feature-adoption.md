@@ -16,6 +16,8 @@ This lens reads which of the product's features active customers use, and how mu
 
 **Counts:** customers
 
+**Domains:** application
+
 ## FA02: Integrations
 
 **Look for:** The count of active customers that enabled each integration, and an integration enabled by many customers but used by few.
@@ -24,6 +26,8 @@ This lens reads which of the product's features active customers use, and how mu
 
 **Counts:** customers
 
+**Domains:** application
+
 ## FA03: Features with almost no use
 
 **Look for:** A feature area used by fewer active customers than the sample threshold, and whether those customers share a segment, such as a plan or a size band.
@@ -31,3 +35,5 @@ This lens reads which of the product's features active customers use, and how mu
 **Ask a relay source:** Per feature area used by fewer than the sample threshold of active accounts, those accounts per plan and per size band.
 
 **Counts:** customers
+
+**Domains:** application

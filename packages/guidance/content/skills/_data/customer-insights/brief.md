@@ -4,9 +4,9 @@ version: 1
 
 # Customer-insights procedure
 
-A customer-insights assessment studies a product's customers from the data that the product and its providers already record, and reports findings that inform named decisions. Every run follows the stages below in order, so that two runs over the same question and window are comparable, a reader can trace each figure to its source, and a person disposes of every finding before the report includes it.
+A customer-insights assessment studies a product's customers from the data that the product and its providers already record, and reports findings that answer the research questions of its ticket. Every run follows the stages below in order, so that two runs over the same question and window are comparable, a reader can trace each figure to its source, and a person disposes of every finding before the report includes it.
 
-A run records the version of this brief that it followed, from the frontmatter above. A change to the stages, the terms, the required-context checklist, the finding schema, the scales, the ranking rule, or the human-review triggers raises the version.
+A run records the version of this brief that it followed, from the frontmatter above. A change to the stages, the terms, the required-context checklist, the source domains, the finding schema, the scales, the ranking rule, or the human-review triggers raises the version.
 
 ## Terms
 
@@ -26,10 +26,10 @@ A figure in an answer and a metric in a finding state which one they count, as `
 
 | Item                 | Content                                                                        |
 | -------------------- | ------------------------------------------------------------------------------ |
-| `decisions`          | The decisions that the research informs                                        |
+| `research-questions` | The questions that the research answers, and any decision that each informs    |
 | `business-model`     | The account types, the plans, and whether billing is per seat                  |
 | `window`             | The time window that the research covers                                       |
-| `sources`            | Each source, its kind (file or relay), and how it is accessed                  |
+| `sources`            | Each source, its domain, its kind (file or relay), and how it is accessed      |
 | `terms-and-consent`  | The terms and the consent that govern the data, such as a provider's agreement |
 | `protected-fields`   | The fields that must not appear in any answer or output, such as an email      |
 | `metric-definitions` | The definitions already in use, such as what counts as an active account       |
@@ -51,17 +51,35 @@ The library provides five lenses:
 - [Monetization and pricing](lenses/monetization-and-pricing.md)
 - [Segments](lenses/segments.md)
 
-## Source kinds
+## Sources
 
-A source is any system that records evidence about the customers. Each kind states how the run gets the evidence and how it checks what it reads. A new kind adds a subsection here and does not change the stages.
+A source is any system that records evidence about the customers. Each source has two properties, which the run records separately: its domain, which states what the source can answer, and its kind, which states how the run gets the evidence and how it checks what it reads.
+
+### Domains
+
+| Domain        | Records                                                              | Example                       |
+| ------------- | -------------------------------------------------------------------- | ----------------------------- |
+| `application` | The accounts, the users, and what they did in the product            | The product's database        |
+| `billing`     | The subscriptions, the plans, the invoices, and the payments         | A billing provider            |
+| `support`     | The conversations between the customers and the people who help them | A support-conversation export |
+
+A source answers only the lens entries that name its domain (stage 0). A source that records more than one domain is listed once per domain, each with its own ID.
+
+A domain profile, a file in `domains/` beside this brief that is named for its domain, states what a source of the domain records and does not record, the definitions that its figures depend on, and the population that its figures leave out. The run reads the profile of each source's domain before it composes a question for the source or reads its answers. A domain without a profile is routed by the lens entries alone. The library provides one profile:
+
+- [Billing](domains/billing.md)
+
+### Kinds
+
+A new kind adds a subsection here and does not change the stages.
 
 The kind follows from how the run can access the source, not from what the source is: A production database is a file source when its dump is on the machine that runs the skill, and a relay source when only the developer can query it. Take the kind from the ticket, and ask the developer when the ticket does not state how the source is accessed; never assume it.
 
-### File
+#### File
 
 A file source is one that the run can read itself, such as a database dump or an export on the machine. This version of the procedure does not read a file source: The run records it in its inputs with its path, does not write a question plan for it, and lists it in the report's limitations as set aside.
 
-### Relay
+#### Relay
 
 A relay source is one that only the developer can query, such as a billing provider's AI agent or a production database to which only the developer has access. The run cannot read it, but it decides what to ask it and checks what it answers:
 
@@ -74,18 +92,24 @@ A relay source is one that only the developer can query, such as a billing provi
 ### 0. Reconcile the inputs
 
 - **Input**: the ticket, and the developer's answers.
-- **Output**: the required context, each item with its value and its source.
-- **Run record**: the inputs, and each conflict with the side that won.
+- **Output**: the required context, each item with its value and its source, and the coverage.
+- **Run record**: the inputs, each conflict with the side that won, and the coverage.
 
 Read each checklist item from the ticket. Ask the developer once, in one batch, for each item that the ticket lacks, and only for those. Record each item that neither settles as an `open-question`.
 
+The coverage routes each entry of each lens to the sources whose domain the entry names: the relay sources that a plan asks about it, and the file sources that could answer it. The developer sees the coverage before the first question plan. The run does not ask any source about an entry without a relay source in one of its domains, and the report lists that entry in its limitations.
+
 ### 1. Question plans
 
-- **Input**: the required context and the lenses.
-- **Output**: per relay source and lens, a question plan for round 1.
+- **Input**: the required context, the coverage, and the lenses.
+- **Output**: per relay source, a question plan for round 1.
 - **Run record**: each plan.
 
-Each lens entry's `**Ask a relay source:**` field states the topics of its questions. Compose each question from those topics and the required context: its window, the fields that its answer must not contain, the figures that it expects with their `counts`, and the request to state the definitions and the filters used. Each `open-question` item becomes a question of round 1 for the source that it names. A plan also declares its reconciliation relations: each total, the parts that must sum to it, and the absolute tolerance within which they agree.
+A plan asks its source only about the entries that the coverage routes to it, and each of its questions names its entry. A plan never asks a source about an entry outside the source's domain, even when a research question concerns that entry: Such an entry waits for a source that records it.
+
+The first question of round 1 asks the source what it records: the kinds of record, the period that they cover, and which of the plan's topics it cannot answer. Its ID has the prefix `SRC`, and its answer is a description, not a figure. When the answer shows that the source does not record what a question of the plan needs, the run records that question as declined and does not ask it again.
+
+Each lens entry's `**Ask a relay source:**` field states the topics of its questions. Compose each question from those topics, the profile of the source's domain, and the required context: its window, the fields that its answer must not contain, the figures that it expects with their `counts`, and the request to state the definitions and the filters used. Each `open-question` item becomes a question of round 1 for the source that it names. A plan also declares its reconciliation relations: each total, the parts that must sum to it, and the absolute tolerance within which they agree.
 
 ### 2. Collection
 
@@ -93,7 +117,7 @@ Each lens entry's `**Ask a relay source:**` field states the topics of its quest
 - **Output**: per round, the transcribed answers, their flags, and the follow-up questions.
 - **Run record**: each round's plan, the personal-data scan, the answers, and the flags.
 
-For each round, the developer relays the plan and saves the answers. The run scans them for personal data, transcribes them, and flags each answer that is:
+For each round, the developer relays the plan and saves the answers. The run scans them for personal data, transcribes them, and flags each answer, other than a described answer to an `SRC` question, that is:
 
 - unanswered, or lacks a figure that its question expects;
 - without a stated window, or with a window that differs from the one asked;
@@ -126,13 +150,14 @@ An agent that did not write the findings argues against each one from the answer
 - **Survivorship bias**: a population that leaves out the customers or users who left, such as satisfaction measured among those who stayed.
 - **Seasonality**: a window too short, or placed in a season, to separate a trend from the calendar.
 - **Customers and users**: a metric that counts one while the claim needs the other, or that mixes the two.
+- **Source coverage**: a claim about a population wider than the one that the cited source records, such as a claim about every user that rests on a billing source, which records only the customers who paid.
 
 Refutation never removes a finding: A disputed finding goes to the review queue with both arguments.
 
 ### 5. Human review
 
 - **Input**: the review queue.
-- **Output**: the developer's disposition of each finding: confirmed, rejected, or changed in evidence strength or decision impact, with a reason.
+- **Output**: the developer's disposition of each finding: confirmed, rejected, or changed in evidence strength or impact, with a reason.
 - **Run record**: each recommendation, each disposition, and whether the developer accepted the recommendation.
 
 A person disposes of every finding. A finding is not final before that person confirms or changes it. The run may recommend a disposition for each finding, so that the developer can accept a batch as recommended.
@@ -155,7 +180,7 @@ The report follows a template, a Markdown file of headings, fixed prose, and blo
 | Metric            | Its name, its `counts` (with `currency` and `of` for an amount), its window, and its value    |
 | Evidence          | Each answered question that it cites, with the figure that it uses                            |
 | Evidence strength | `strong`, `moderate`, or `weak`, per the scale below                                          |
-| Decision impact   | The `decisions` item that it informs, and `high`, `medium`, or `low`, per the scale below     |
+| Impact            | The research question that it answers, and `high`, `medium`, or `low`, per the scale below    |
 | Tests considered  | The refutation tests that the lens itself weighed, each with its result                       |
 | Next step         | An action that the finding supports, or a further question that would strengthen or settle it |
 
@@ -165,15 +190,15 @@ The report follows a template, a Markdown file of headings, fixed prose, and blo
 - **Moderate**: One caveat remains, such as a short or seasonal window, or a compared group near the threshold.
 - **Weak**: The finding rests on an answer with an open flag, or on a group below the threshold.
 
-## Decision impact
+## Impact
 
-- **High**: It would change one of the listed decisions.
-- **Medium**: It would change how a decision is put into effect, without changing the decision.
-- **Low**: It is context, without a bearing on a listed decision.
+- **High**: It answers one of the listed research questions, or would change a decision that the question names.
+- **Medium**: It narrows or qualifies an answer, or would change how a decision is put into effect, without settling either.
+- **Low**: It is context, without a bearing on a listed research question.
 
 ## Ranking
 
-A finding's priority is its evidence strength (strong 3, moderate 2, weak 1) multiplied by its decision impact (high 3, medium 2, low 1). The report lists the findings by priority, from the highest; a tie goes to the higher decision impact, then to the lower ID.
+A finding's priority is its evidence strength (strong 3, moderate 2, weak 1) multiplied by its impact (high 3, medium 2, low 1). The report lists the findings by priority, from the highest; a tie goes to the higher impact, then to the lower ID.
 
 ## Human-review triggers
 
@@ -186,7 +211,7 @@ The run adds each of these to the review queue:
 
 A lens file is data: Adding a lens adds a file and does not change this brief. A lens file contains:
 
-- Frontmatter with `lens`, its name; `label`, the text that a finding's lens field shows; and `prefix`, the letters of its entry IDs and its finding IDs.
+- Frontmatter with `lens`, its name; `label`, the text that a finding's lens field shows; and `prefix`, the letters of its entry IDs and its finding IDs. A prefix is never `SRC`, which stage 1 reserves.
 - A `#` title and introductory prose. The file uses `##` headings only for its entries.
 - One entry per pattern, headed `## {prefix}{NN}: {name}`, such as `## RC01: Cohort retention`. An entry ID never changes within a version of this brief.
-- In each entry, `**Look for:**`, the pattern in the figures; `**Ask a relay source:**`, the topics of the questions that a plan draws from it; and `**Counts:**`, `customers` or `users`, the unit that the entry counts by default.
+- In each entry, `**Look for:**`, the pattern in the figures; `**Ask a relay source:**`, the topics of the questions that a plan draws from it; `**Counts:**`, `customers` or `users`, the unit that the entry counts by default; and `**Domains:**`, the domains whose sources can answer the entry, separated by commas.

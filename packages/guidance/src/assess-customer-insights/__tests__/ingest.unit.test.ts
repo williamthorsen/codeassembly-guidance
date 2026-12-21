@@ -54,7 +54,9 @@ describe(ingestAnswers, () => {
     ['a source that the inputs do not list', 'support', 'unknown-source'],
   ])('refuses %s', (_case, source, code) => {
     const runDir = makeRunDir();
-    writeInputs(runDir, ['{ id: app-dump, kind: file, name: App database dump, access: ~/dumps/app.pgsql }']);
+    writeInputs(runDir, [
+      '{ id: app-dump, kind: file, domain: application, name: App database dump, access: ~/dumps/app.pgsql }',
+    ]);
 
     expect(() => ingestAnswers({ runDir, source, round: 1, acceptVisible: false, now: NOW })).toThrow(
       expect.objectContaining({ code }),

@@ -105,8 +105,8 @@ describe(runCli, () => {
   it('refuses inputs whose open question names a file source', () => {
     const root = makeScratchDir('customer-insights-cli-');
     const text = buildInputs('app-dump').replace(
-      'sources: [{ id: billing, kind: relay, name: Billing agent, access: The developer asks it in chat }]',
-      'sources: [{ id: billing, kind: relay, name: Billing agent, access: The developer asks it in chat }, { id: app-dump, kind: file, name: App dump, access: ~/app.pgsql }]',
+      'sources: [{ id: billing, kind: relay, domain: billing, name: Billing agent, access: The developer asks it in chat }]',
+      'sources: [{ id: billing, kind: relay, domain: billing, name: Billing agent, access: The developer asks it in chat }, { id: app-dump, kind: file, domain: application, name: App dump, access: ~/app.pgsql }]',
     );
     writeFileSync(path.join(root, 'inputs.md'), text);
 
@@ -148,9 +148,9 @@ function buildInputs(openQuestionSource: string): string {
     'ticket: "#1"',
     'lenses: [lenses/segments.md]',
     'sampleThreshold: 30',
-    'sources: [{ id: billing, kind: relay, name: Billing agent, access: The developer asks it in chat }]',
+    'sources: [{ id: billing, kind: relay, domain: billing, name: Billing agent, access: The developer asks it in chat }]',
     'context:',
-    '  decisions: { value: Which plans to keep, source: ticket }',
+    '  research-questions: { value: Which plans to keep, source: ticket }',
     '  business-model: { value: Per-seat team plans, source: developer }',
     '  window: { value: Calendar year 2026, source: ticket }',
     '  sources: { value: The billing agent, source: ticket }',
