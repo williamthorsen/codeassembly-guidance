@@ -1,4 +1,7 @@
-/** The files that the review's agents write into the run directory, and the severity that the helper derives. */
+/**
+ * The lens reports and the refutation that the review's agents write, their locations, and the severity that the helper
+ * derives.
+ */
 import { z } from 'zod';
 
 export const CONFIDENCES = ['high', 'medium', 'low'] as const;
@@ -28,7 +31,55 @@ const FindingSchema = z.strictObject({
 export const FlowReferenceSchema = z.string().regex(/^[^#\s]+#[1-9]\d*$/);
 
 /** A reference to one finding of one report: `{report name}/{finding ID}`. */
-const FindingReferenceSchema = z.string().regex(/^[^/\s]+\/[A-Za-z0-9][A-Za-z0-9-]*$/);
+export const FindingReferenceSchema = z.string().regex(/^[^/\s]+\/[A-Za-z0-9][A-Za-z0-9-]*$/);
+
+/** One place in the code: a file and its lines, as a match agent locates a carried flaw in the current code. */
+export const PositionSchema = z
+  .strictObject({
+    file: z.string().min(1),
+    startLine: z.number().int().positive(),
+    endLine: z.number().int().positive().nullable(),
+  })
+  .refine(({ startLine, endLine }) => endLine === null || endLine >= startLine, {
+    path: ['endLine'],
+    error: 'is below startLine',
+  });
+
+/** One location of a flaw: a position and the lens findings that report the flaw there, empty for a carried flaw. */
+export const LocationSchema = z
+  .strictObject({
+    file: z.string().min(1),
+    startLine: z.number().int().positive(),
+    endLine: z.number().int().positive().nullable(),
+    sources: z.array(FindingReferenceSchema),
+  })
+  .refine(({ startLine, endLine }) => endLine === null || endLine >= startLine, {
+    path: ['endLine'],
+    error: 'is below startLine',
+  });
+
+/** Every location of one flaw, the primary location first; absent from a file or record that an older helper wrote. */
+export const LocationsSchema = z.array(LocationSchema).min(1);
+
+/** The locations that the client was given for a finding, the primary location first. */
+export const ApprovedLocationsSchema = z.array(PositionSchema).min(1);
+
+/** The weakness class that the client was given for a finding: a CWE and its name. */
+export const WeaknessSchema = z.strictObject({
+  cwe: z.string().regex(/^CWE-\d+$/, 'expected CWE- followed by digits'),
+  name: z.string().trim().min(1),
+});
+
+/** Returns whether a list of positions starts at the primary position that its holder states. */
+export function startsAtPrimary(positions: readonly Position[], primary: Position): boolean {
+  const [first] = positions;
+  return (
+    first !== undefined &&
+    first.file === primary.file &&
+    first.startLine === primary.startLine &&
+    first.endLine === primary.endLine
+  );
+}
 
 /** What a closing read found about one flow, and the score of each finding that depends on it. */
 const ClosureSchema = z.strictObject({
@@ -150,276 +201,20 @@ export const RefutationSchema = z.strictObject({
   ),
 });
 
-export const QUEUE_DISPOSITIONS = ['confirmed', 'rejected', 'changed'] as const;
-
-/** A queue row's ID: a merged item, an untraced flow, sensitive code, a coverage group, or a saved scanner result. */
-export const RowIdSchema = z
-  .string()
-  .regex(/^(?:[MUCG]\d{2,}|[a-z][a-z-]*-\d{2,})$/)
-  .describe('The ID of a row of queue.json.');
-
-/** One entry of the recommendations or the dispositions: a row's disposition, its reason, and a changed severity. */
-export const QueueEntrySchema = z.strictObject({
-  row: RowIdSchema,
-  disposition: z
-    .enum(QUEUE_DISPOSITIONS)
-    .describe('`changed` applies to a finding row only, and changes its severity to likelihood × impact.'),
-  likelihood: ScoreSchema.optional(),
-  impact: ScoreSchema.optional(),
-  condition: z.string().min(1).nullable().optional(),
-  reason: z.string().trim().min(1),
-});
-
-/** The ID of a sensitive-code row, the only row type whose IDs start with `C`. */
-export const SENSITIVE_ROW_ID = /^C\d{2,}$/;
-
-/** The run's note on a sensitive-code row: what the lenses found in its files. */
-export const ReadingNoteSchema = z.strictObject({
-  row: RowIdSchema.regex(SENSITIVE_ROW_ID, 'a reading note names a sensitive-code row'),
-  note: z.string().trim().min(1),
-});
-
-/**
- * The run's recommended disposition of each queue row and its reading note on each sensitive-code row,
- * `recommendations.json` in the run directory.
- */
-export const RecommendationsSchema = z
-  .strictObject({
-    items: z.array(QueueEntrySchema),
-    reading: z.array(ReadingNoteSchema).optional(),
-  })
-  .superRefine((file, context) => {
-    checkEntries(file.items, context);
-    checkSensitiveEntries(file.items, context);
-    checkReadingNotes(file.reading ?? [], context);
-  });
-
-/** A challenger's verdict on one finding row's recommendation, with the disposition and severity it would set. */
-export const ChallengeItemSchema = z.strictObject({
-  row: RowIdSchema.regex(/^M\d{2,}$/, 'a challenge names a finding row'),
-  verdict: z.enum(['agree', 'disagree']),
-  disposition: z
-    .enum(QUEUE_DISPOSITIONS)
-    .optional()
-    .describe('Required on `disagree`, absent on `agree`; `changed` adds likelihood and impact.'),
-  likelihood: ScoreSchema.optional(),
-  impact: ScoreSchema.optional(),
-  condition: z.string().min(1).nullable().optional(),
-  argument: z.string().trim().min(1).describe('The argument against the recommendation, in one or two sentences.'),
-  evidence: z
-    .array(z.string().regex(/^[^\s:][^:]*:\d+(?:-\d+)?$/, 'expected file:line or file:start-end'))
-    .min(1)
-    .describe('Each tree-relative location that the challenger read, as `file:line` or `file:start-end`.'),
-});
-
-/** One challenger's verdicts on its batch's finding rows, `challenges/challenge-{nn}.json` in the run directory. */
-export const ChallengeSchema = z
-  .strictObject({
-    items: z.array(ChallengeItemSchema),
-  })
-  .superRefine((file, context) => {
-    const rows = new Set<string>();
-    for (const [index, item] of file.items.entries()) {
-      if (rows.has(item.row)) {
-        context.addIssue({ code: 'custom', path: ['items', index, 'row'], message: `duplicate row ${item.row}` });
-      }
-      rows.add(item.row);
-      checkChallengeSeverity(item, index, context);
-    }
-  });
-
-/** The fields of a guide that list line ranges. */
-const GUIDE_RANGE_KEYS = ['decisions', 'reliedOnBy'] as const;
-
-/** A line range of one file, both ends inclusive. */
-const LineRangeShape = {
-  startLine: z.number().int().positive(),
-  endLine: z.number().int().positive(),
-};
-
-/** What one sensitive file does and where it makes its security decisions, without a judgment of the file. */
-export const GuideSchema = z.strictObject({
-  purpose: z.string().trim().min(1).describe('What the file does, in one sentence.'),
-  decisions: z
-    .array(z.strictObject({ ...LineRangeShape, why: z.string().trim().min(1) }))
-    .describe('Each line range that makes a security decision, with one line on why.'),
-  reliedOnBy: z
-    .array(
-      z.strictObject({
-        ...LineRangeShape,
-        check: z.string().trim().min(1),
-        items: z.array(z.string().regex(/^M\d{2,}$/)).min(1),
-      }),
-    )
-    .describe('Each check in the file on which findings located in other files rely, with those findings.'),
-});
-
-/** One reading-guide agent's guides to its batch's files, `reading-guides/guide-{nn}.json` in the run directory. */
-export const ReadingGuideSchema = z
-  .strictObject({
-    files: z.array(GuideSchema.extend({ file: z.string().min(1) })),
-  })
-  .superRefine((guide, context) => {
-    const files = new Set<string>();
-    for (const [index, entry] of guide.files.entries()) {
-      if (files.has(entry.file)) {
-        context.addIssue({ code: 'custom', path: ['files', index, 'file'], message: `duplicate file ${entry.file}` });
-      }
-      files.add(entry.file);
-      for (const key of GUIDE_RANGE_KEYS) {
-        const ranges = entry[key];
-        for (const [rangeIndex, range] of ranges.entries()) {
-          if (range.endLine < range.startLine) {
-            context.addIssue({
-              code: 'custom',
-              path: ['files', index, key, rangeIndex, 'endLine'],
-              message: 'is below startLine',
-            });
-          }
-        }
-      }
-    }
-  });
-
-/**
- * The reviewer's disposition of each queue row other than a sensitive-code row, and the sensitive files that the
- * reviewer read, `dispositions.json` in the run directory.
- */
-export const DispositionsSchema = z
-  .strictObject({
-    reviewer: z.string().trim().min(1),
-    items: z.array(
-      QueueEntrySchema.extend({
-        reviewer: z.string().trim().min(1).optional().describe("Overrides the file's reviewer for this row."),
-      }),
-    ),
-    read: z
-      .array(z.string().trim().min(1))
-      .optional()
-      .describe(
-        'Each sensitive-code row ID, standing for all of its files, or exported file of one that the reviewer read.',
-      ),
-  })
-  .superRefine((file, context) => {
-    checkEntries(file.items, context);
-    checkReadEntries(file.read ?? [], context);
-  });
-
-export const OVERALL_RISKS = ['critical', 'high', 'medium', 'low', 'none'] as const;
-
-/** A kebab-case key, which names a report-notes section and the template directive that places it. */
-const SectionKeySchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a kebab-case key');
-
-/**
- * The run's stage 6 judgments, `report-notes.json` in the run directory, from which `report` fills the blocks that
- * the run's data cannot. `report` checks the findings, the tools, and the section keys against the run and the
- * template.
- */
-export const ReportNotesSchema = z
-  .strictObject({
-    summary: z.strictObject({
-      overallRisk: z.enum(OVERALL_RISKS),
-      text: z.string().trim().min(1).describe('The executive summary, in plain language, as Markdown.'),
-    }),
-    questions: z
-      .array(
-        z.strictObject({
-          id: z.string().regex(/^Q\d{2}$/, 'expected Q followed by two digits'),
-          question: z.string().trim().min(1).describe('The unknown, stated once.'),
-          findings: z.array(RowIdSchema).min(1).describe('Each final finding whose severity depends on the answer.'),
-          effect: z.string().trim().min(1).describe('How the severity of those findings changes with the answer.'),
-        }),
-      )
-      .describe('Each open question; every final finding with a condition appears under one.'),
-    ratingRule: z
-      .string()
-      .trim()
-      .min(1)
-      .nullable()
-      .describe('How a finding that depends on an open question is rated; required when there are questions.'),
-    limitations: z.strictObject({
-      tools: z
-        .array(
-          z.strictObject({
-            name: z.string().min(1).describe("A tool of the run record's baseline, by its name there."),
-            reason: z.string().trim().min(1).nullable().describe('Replaces the recorded reason; null keeps it.'),
-            term: z.string().trim().min(1).nullable().describe('The engagement term that excluded the tool.'),
-          }),
-        )
-        .describe('A note on a tool that did not run.'),
-      other: z
-        .array(
-          z.strictObject({
-            subject: z.string().trim().min(1),
-            reason: z.string().trim().min(1),
-            term: z.string().trim().min(1).nullable(),
-          }),
-        )
-        .describe('A test not run, or another limit on the review.'),
-    }),
-    recommendations: z.strictObject({
-      first: z.array(z.string().trim().min(1)).describe('What to fix first.'),
-      furtherWork: z.array(z.string().trim().min(1)).describe('Further work that would cover what the review did not.'),
-    }),
-    sections: z
-      .array(
-        z.strictObject({
-          key: SectionKeySchema.describe('The key that the template names in `<!-- report:section {key} -->`.'),
-          term: z.string().trim().min(1).describe('The engagement term that requires the item.'),
-          text: z.string().trim().min(1).describe('The section, as Markdown.'),
-        }),
-      )
-      .describe('Each item that the engagement requires and that no block provides.'),
-  })
-  .superRefine((notes, context) => {
-    const ids = new Set<string>();
-    for (const [index, question] of notes.questions.entries()) {
-      if (ids.has(question.id)) {
-        context.addIssue({ code: 'custom', path: ['questions', index, 'id'], message: `duplicate ID ${question.id}` });
-      }
-      ids.add(question.id);
-    }
-    if (notes.questions.length > 0 && notes.ratingRule === null) {
-      context.addIssue({ code: 'custom', path: ['ratingRule'], message: 'open questions need a rating rule' });
-    }
-    const keys = new Set<string>();
-    for (const [index, section] of notes.sections.entries()) {
-      if (keys.has(section.key)) {
-        context.addIssue({ code: 'custom', path: ['sections', index, 'key'], message: `duplicate key ${section.key}` });
-      }
-      keys.add(section.key);
-    }
-  });
-
-/** The schema of each kind of file that the review's agents and the reviewer write. */
-export const INPUT_KINDS = {
-  challenge: ChallengeSchema,
-  dispositions: DispositionsSchema,
-  'lens-report': LensReportSchema,
-  'reading-guide': ReadingGuideSchema,
-  recommendations: RecommendationsSchema,
-  refutation: RefutationSchema,
-  'report-notes': ReportNotesSchema,
-} as const;
-
-export type Challenge = z.infer<typeof ChallengeSchema>;
-export type ChallengeItem = z.infer<typeof ChallengeItemSchema>;
 export type Closure = z.infer<typeof ClosureSchema>;
 export type Confidence = (typeof CONFIDENCES)[number];
-export type Dispositions = z.infer<typeof DispositionsSchema>;
-export type Guide = z.infer<typeof GuideSchema>;
+
 export type LensFinding = z.infer<typeof FindingSchema>;
 export type LensReport = z.infer<typeof LensReportSchema>;
 export type NotTracedFlow = LensReport['notTraced'][number];
-export type QueueDisposition = (typeof QUEUE_DISPOSITIONS)[number];
-export type QueueEntry = z.infer<typeof QueueEntrySchema>;
-export type ReadingGuide = z.infer<typeof ReadingGuideSchema>;
-export type ReadingNote = z.infer<typeof ReadingNoteSchema>;
-export type Recommendations = z.infer<typeof RecommendationsSchema>;
+
 export type Refutation = z.infer<typeof RefutationSchema>;
-export type ReportNotes = z.infer<typeof ReportNotesSchema>;
+
 export type Score = z.infer<typeof ScoreSchema>;
 export type Severity = (typeof SEVERITIES)[number];
+export type Weakness = z.infer<typeof WeaknessSchema>;
+export type Location = z.infer<typeof LocationSchema>;
+export type Position = z.infer<typeof PositionSchema>;
 
 /** Returns the severity of likelihood × impact on the brief's scale. */
 export function severityOf(likelihood: Score, impact: Score): Severity {
@@ -428,80 +223,6 @@ export function severityOf(likelihood: Score, impact: Score): Severity {
   if (product === 6) return 'high';
   if (product >= 3) return 'medium';
   return 'low';
-}
-
-// region | Helpers
-
-/**
- * Refuses an `agree` that names a disposition or a severity, a `disagree` without a disposition, and a severity on
- * any disposition but `changed`, which needs likelihood and impact.
- */
-function checkChallengeSeverity(item: ChallengeItem, index: number, context: z.RefinementCtx): void {
-  const hasSeverity = item.likelihood !== undefined && item.impact !== undefined;
-  const hasAnySeverity = item.likelihood !== undefined || item.impact !== undefined || item.condition !== undefined;
-  function issue(message: string): void {
-    context.addIssue({ code: 'custom', path: ['items', index], message });
-  }
-  if (item.verdict === 'agree') {
-    if (item.disposition !== undefined || hasAnySeverity) issue('`agree` takes no disposition or severity');
-    return;
-  }
-  if (item.disposition === undefined) issue('`disagree` needs a disposition');
-  else if (item.disposition === 'changed' && !hasSeverity) issue('`changed` needs likelihood and impact');
-  else if (item.disposition !== 'changed' && hasAnySeverity) issue('only `changed` takes a severity');
-}
-
-/** Refuses a row named twice, and a severity given without `changed` or `changed` without a full severity. */
-function checkEntries(entries: readonly QueueEntry[], context: z.RefinementCtx): void {
-  const rows = new Set<string>();
-  for (const [index, entry] of entries.entries()) {
-    if (rows.has(entry.row)) {
-      context.addIssue({ code: 'custom', path: ['items', index, 'row'], message: `duplicate row ${entry.row}` });
-    }
-    rows.add(entry.row);
-    const hasSeverity = entry.likelihood !== undefined && entry.impact !== undefined;
-    const hasAnySeverity =
-      entry.likelihood !== undefined || entry.impact !== undefined || entry.condition !== undefined;
-    if (entry.disposition === 'changed' && !hasSeverity) {
-      context.addIssue({ code: 'custom', path: ['items', index], message: '`changed` needs likelihood and impact' });
-    }
-    if (entry.disposition !== 'changed' && hasAnySeverity) {
-      context.addIssue({ code: 'custom', path: ['items', index], message: 'only `changed` takes a severity' });
-    }
-  }
-}
-
-/** Refuses an attestation named twice. */
-function checkReadEntries(entries: readonly string[], context: z.RefinementCtx): void {
-  const seen = new Set<string>();
-  for (const [index, entry] of entries.entries()) {
-    if (seen.has(entry)) context.addIssue({ code: 'custom', path: ['read', index], message: `duplicate ${entry}` });
-    seen.add(entry);
-  }
-}
-
-/** Refuses a reading note for a row named twice. */
-function checkReadingNotes(notes: readonly ReadingNote[], context: z.RefinementCtx): void {
-  const rows = new Set<string>();
-  for (const [index, note] of notes.entries()) {
-    if (rows.has(note.row)) {
-      context.addIssue({ code: 'custom', path: ['reading', index, 'row'], message: `duplicate row ${note.row}` });
-    }
-    rows.add(note.row);
-  }
-}
-
-/** Refuses a recommended disposition of a sensitive-code row, whose reading only the reviewer attests. */
-function checkSensitiveEntries(entries: readonly QueueEntry[], context: z.RefinementCtx): void {
-  for (const [index, entry] of entries.entries()) {
-    if (SENSITIVE_ROW_ID.test(entry.row)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['items', index, 'row'],
-        message: `${entry.row} is sensitive code, whose reading only the reviewer attests; give it a reading note instead`,
-      });
-    }
-  }
 }
 
 // endregion | Helpers

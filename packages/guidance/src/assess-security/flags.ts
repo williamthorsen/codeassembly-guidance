@@ -18,14 +18,14 @@ export type FlagName =
   | 'batch'
   | 'brief'
   | 'cache-dir'
-  | 'carry'
   | 'class'
   | 'commit'
+  | 'consolidations'
   | 'depth'
-  | 'earlier'
   | 'event'
   | 'exclude'
   | 'file'
+  | 'finding-texts'
   | 'from'
   | 'id'
   | 'join'
@@ -35,6 +35,7 @@ export type FlagName =
   | 'kind'
   | 'note'
   | 'out'
+  | 'predecessor'
   | 'probe-write'
   | 'purpose'
   | 'reason'
@@ -58,7 +59,6 @@ export type FlagName =
   | 'unread-reason';
 
 const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set([
-  'carry',
   'class',
   'exclude',
   'join',
@@ -76,14 +76,14 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'batch', takesValue: true },
   { name: 'brief', takesValue: true },
   { name: 'cache-dir', takesValue: true },
-  { name: 'carry', takesValue: true },
   { name: 'class', takesValue: true },
   { name: 'commit', takesValue: true },
+  { name: 'consolidations', takesValue: true },
   { name: 'depth', takesValue: true },
-  { name: 'earlier', takesValue: true },
   { name: 'event', takesValue: true },
   { name: 'exclude', takesValue: true },
   { name: 'file', takesValue: true },
+  { name: 'finding-texts', takesValue: true },
   { name: 'from', takesValue: true },
   { name: 'id', takesValue: true },
   { name: 'join', takesValue: true },
@@ -93,6 +93,7 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'kind', takesValue: true },
   { name: 'note', takesValue: true },
   { name: 'out', takesValue: true },
+  { name: 'predecessor', takesValue: true },
   { name: 'probe-write', takesValue: false },
   { name: 'purpose', takesValue: true },
   { name: 'reason', takesValue: true },
@@ -116,11 +117,78 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'unread-reason', takesValue: true },
 ];
 
+/** How help shows a flag: the placeholder of its value, absent for a boolean flag, and what the flag does. */
+export interface FlagHelp {
+  placeholder?: string;
+  description: string;
+}
+
+/** Each flag's help, which a command's declaration may override with a description of its own. */
+export const FLAG_HELP: Readonly<Record<FlagName, FlagHelp>> = {
+  'allow-fetch': { description: 'Download a scanner that is neither on PATH nor named by --tool' },
+  batch: { placeholder: '<path>', description: 'The input of the batch that the file answers' },
+  brief: { placeholder: '<file>', description: 'The security-review brief' },
+  'cache-dir': { placeholder: '<dir>', description: "The directory of osv-scanner's offline databases" },
+  class: { placeholder: '<class>', description: 'A class of personal data to scan for; every class by default' },
+  commit: { placeholder: '<ref>', description: 'The commit to export' },
+  consolidations: { placeholder: '<file>', description: 'A consolidations file' },
+  depth: { placeholder: 'full|risk-based', description: 'The reading depth' },
+  event: { placeholder: 'start|end', description: 'Whether the stage starts or ends' },
+  exclude: { placeholder: '<glob>', description: 'A glob of files to leave out of the export' },
+  file: { placeholder: '<path>', description: 'The file to read' },
+  'finding-texts': { placeholder: '<file>', description: 'A finding-texts file' },
+  from: { placeholder: '<line>', description: 'The first line to print; 1 by default' },
+  id: { placeholder: '<id>', description: 'The ID of a saved scanner result' },
+  join: { placeholder: '<ref>,<ref>...', description: 'Lens findings that report one flaw, to merge into one item' },
+  kb: { placeholder: '<name>', description: 'The knowledge base that keeps the run' },
+  'kb-path': { placeholder: '<dir>', description: "The knowledge base's directory" },
+  'keep-apart': { placeholder: '<ref>,<ref>...', description: 'Overlapping lens findings to keep as separate items' },
+  kind: { placeholder: '<kind>', description: 'The kind of file' },
+  note: { placeholder: '<text>', description: 'What the action was and why, in 1 to 500 characters' },
+  out: { placeholder: '<path>', description: 'Where to write the output' },
+  predecessor: { placeholder: '<dir>', description: 'The run directory of the review that this run retests' },
+  'probe-write': { description: 'Also report whether the run directory is writable' },
+  purpose: { placeholder: 'review|rehearsal', description: "The run's purpose" },
+  reason: { placeholder: '<text>', description: 'The reason for the decision' },
+  replace: { description: 'Replace a ruleset already staged in the directory' },
+  'reveal-flagged': { description: 'Let show print flagged lines unmasked' },
+  reviewer: { placeholder: '<name>', description: 'The reviewer who decided' },
+  root: { placeholder: '<repo>', description: 'The repository; the working directory by default' },
+  'rules-dir': { placeholder: '<dir>', description: "The standing semgrep ruleset's directory" },
+  'run-dir': { placeholder: '<dir>', description: 'The run directory' },
+  scope: { placeholder: '<path>', description: 'A path of the repository to export' },
+  'semgrep-config': { placeholder: '<file>', description: 'A local semgrep rule file or directory' },
+  sensitive: { placeholder: '<path>', description: 'A path whose files a person must read' },
+  'skip-trace': { placeholder: '<group>', description: 'A trace-closure group that was not reported' },
+  stage: { placeholder: '<0-6>', description: "The brief's stage" },
+  subject: { placeholder: '<ref>', description: 'An ID or a file:line, without spaces, that the entry concerns' },
+  template: { placeholder: '<path>', description: 'The report template' },
+  'ticket-dir': { placeholder: '<dir>', description: 'The ticket directory' },
+  to: { placeholder: '<line>', description: 'The last line to print; 200 lines from --from by default' },
+  tool: { placeholder: '<name>=<path>', description: "A scanner's executable, once per scanner" },
+  type: { placeholder: '<type>', description: 'The type of entry' },
+  'unread-reason': {
+    placeholder: '<directory>=<text>',
+    description: "Why a directory's files were not read, in a risk-based reading",
+  },
+};
+
 /** Parsed flags: every value of each flag in the order given. */
 export type ParsedFlags = ReadonlyMap<FlagName, readonly string[]>;
 
-/** Scans the command's flags, refusing a positional argument and a repeated single-value flag. */
-export function parseFlags(argv: readonly string[]): ParsedFlags {
+/** Reports whether a flag may be given more than once. */
+export function isRepeatable(name: FlagName): boolean {
+  return REPEATABLE_FLAGS.has(name);
+}
+
+/**
+ * Scans the flags of `command`, refusing a positional argument, a repeated single-value flag, and a flag that the
+ * command does not take.
+ */
+export function parseFlags(
+  argv: readonly string[],
+  command: { name: string; flags: readonly FlagName[] },
+): ParsedFlags {
   let scanned;
   try {
     scanned = scanFlags(argv, FLAG_SPECS);
@@ -129,6 +197,10 @@ export function parseFlags(argv: readonly string[]): ParsedFlags {
   }
   if (scanned.positionals.length > 0) {
     throw new CommandError('invalid-args', `unexpected argument "${scanned.positionals[0]}"`);
+  }
+  const foreign = scanned.flags.find((flag) => !command.flags.includes(flag.name));
+  if (foreign !== undefined) {
+    throw new CommandError('invalid-args', `${command.name} does not take --${foreign.name}`);
   }
   const flags = new Map<FlagName, string[]>();
   for (const flag of scanned.flags) {
@@ -198,4 +270,9 @@ export function readRequired(flags: ParsedFlags, name: FlagName): string {
 /** Returns the single value of a flag, or undefined when it is absent. */
 export function readSingle(flags: ParsedFlags, name: FlagName): string | undefined {
   return flags.get(name)?.[0];
+}
+
+/** Reports whether a flag takes a value. */
+export function takesValue(name: FlagName): boolean {
+  return FLAG_SPECS.some((spec) => spec.name === name && spec.takesValue);
 }

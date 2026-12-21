@@ -3,7 +3,7 @@ slug: codeassembly-content-specification
 description: The declaration contract and authoring doctrine for CodeAssembly skills, subagents, rulebooks, and collections -- frontmatter, dependencies, invocation tokens, how broad a guidance change goes, which kind of artifact it goes in, and when a procedure belongs in a helper.
 standalone: wanted by repositories that author CodeAssembly content, which declare it directly
 delivery: skill
-version: '34'
+version: '35'
 ---
 
 # CodeAssembly content specification
@@ -46,7 +46,7 @@ Slugs are kebab-case and letter-led (`[a-z][a-z0-9-]*`). The sigils are a typed 
 
 A token is also a dependency edge: `sync` extracts the tokens from a rulebook's, skill's, or subagent's include-expanded body and pulls each target into the deploy closure. An inline invocation is therefore expressed once, as the token -- it does not need a duplicate `dependencies:` entry, and a token naming a non-existent artifact fails the run just as a missing `dependencies:` edge does. Because extraction runs on the include-expanded body, a token inside a shared `_partials` file becomes an edge for every artifact that inlines it.
 
-A skill or subagent token has an optional form, marked `?` before the colon: `{skill?:<slug>}` and `{subagent?:<slug>}`. It renders exactly as the required form does, so an invocation reads the same wherever the target deploys. Its target must still exist: `sync` resolves one, and a rename or a deletion fails the run. Because it does not contribute an edge, the target deploys only if a declaration includes it some other way. Use it when a body names an artifact that a consumer may not want, such as a platform delegate for an ecosystem not used by the consumer.
+A skill or subagent token has an optional form, marked `?` before the colon: `{skill?:<slug>}` and `{subagent?:<slug>}`. It renders exactly as the required form does, so an invocation reads the same wherever the target deploys. Its target must still exist: `sync` resolves one, and a rename or a deletion fails the run. Because it does not contribute an edge, the target deploys only if a declaration includes it some other way. Use it when a body names an artifact that a consumer may not want. For a set of platform delegates, declare a [delegate slot](#delegate-slots) instead.
 
 `{rulebook?:<slug>}` fails the run: A rulebook token renders the skill name under which its target deploys, and an undeployed target supplies that name nowhere. `dependencies:` does not have an optional counterpart, because a frontmatter entry exists to pull an artifact in; a body that names one without pulling it in is the only case that the marker addresses. A content root declares content format 2 if any body that it contains, a `_partials` file included, uses an optional token. _(Enforced by `validate`.)_
 
@@ -59,6 +59,18 @@ That boundary decides what a shared partial may contain. A partial inlined by bo
 Only `{rulebook:<slug>}` is checked for deployability, and the check covers the target's `supported-harnesses:`: A token in a body that deploys to a harness that the target excludes fails the run, naming the harnesses to which the target deploys. A subagent's `rulebooks:` entry is checked the same way. A `{skill:<slug>}` or `{subagent:<slug>}` token renders on every harness to which the body deploys, including one to which its target does not deploy: A token naming a skill that narrows itself with `supported-harnesses:` still renders an invocation elsewhere. Name such a skill only where the surrounding text already scopes it to that harness. _(Convention; not enforced.)_
 
 Reserve a `dependencies:` entry for a non-inline edge; use a token for any invocation that appears in the body. _(Convention; not enforced.)_
+
+## Delegate slots
+
+A skill or subagent that hands one part of its work to a platform's delegate declares a slot on a line of its own, `<!-- delegate-slot: <name> [<platform>, ...] -->`, naming the platforms that the slot accepts. A delegate declares the slot that it serves and its platform in frontmatter:
+
+```yaml
+delegate:
+  slot: ticket-creation
+  platform: jira
+```
+
+`sync` replaces the slot line with one line per platform: the invocation of the delegate deployed to the same harness, or an instruction to stop and report that no delegate for that platform is deployed. The orchestrator therefore names none of its delegates, and a platform gains one without an edit to the orchestrator. A slot does not contribute an edge: A delegate deploys only when a declaration includes it some other way, such as through `dependencies:` for the delegate that every consumer needs, or a collection for the rest. A content root declares content format 4 if any body that it contains uses a slot. _(Enforced by `validate`, which also reports a delegate whose slot no body declares, a platform outside its slot's set, and two delegates for one slot and platform.)_
 
 ## Links in rulebook bodies
 

@@ -2,7 +2,7 @@
 slug: williamthorsen-code-layout-preferences
 description: 'Where code lives and what it is called: source layout, portable code, test and helper placement, file naming, and declaration order. Consult before creating a file or directory, before writing generic code that a package or another repository may already provide, before placing a test, helper, or fixture, and before ordering declarations in a module.'
 delivery: [hook, skill]
-version: '9'
+version: '10'
 ---
 
 # William Thorsen's code layout preferences
@@ -108,7 +108,7 @@ Do not use multi-line boxed separators or rulered headings. They wrap awkwardly 
 
 ## Naming
 
-Identifier naming (no obscure abbreviations, kind-bearing tails, unit-of-measure suffixes, verb-led function names, and when a boolean takes a prefix) and workspace package naming are specified in [naming conventions](../../skills/_data/naming-conventions.md).
+Identifier naming (no obscure abbreviations, kind-bearing tails, unit-of-measure suffixes, time values named by their representation, verb-led function names, and when a boolean takes a prefix) and workspace package naming are specified in [naming conventions](../../skills/_data/naming-conventions.md).
 
 ## What binds only through configuration
 

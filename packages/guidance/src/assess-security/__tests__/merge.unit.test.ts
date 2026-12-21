@@ -1,75 +1,38 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { readChainStatus } from '../chain-status.ts';
 import { runCli } from '../cli.ts';
 import { readResults } from '../dispose.ts';
+import { readLensEntries } from '../lens-entries.ts';
+import { appendRecord } from '../records.ts';
+import { readRunRecords, RECORDS_FILE } from '../records-file.ts';
+import { sealRun } from '../records-seal.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
-import { MergedFileSchema, type Purpose, type ScanResult } from '../schemas.ts';
+import type { Purpose, ScanResult } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
-import {
-  buildClosure,
-  buildFinding,
-  buildFlow,
-  buildLensReport,
-  SUPPLEMENTARY_LENS,
-} from '../test-utils/build-lens-report.ts';
+import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
+import { buildRuling } from '../test-utils/build-records.ts';
 import { buildRun } from '../test-utils/build-run.ts';
+import { BRIEF_FILE } from '../test-utils/library-content.ts';
+import { REPORTS } from '../test-utils/merge-reports.ts';
+import { readMerged } from '../test-utils/read-run-file.ts';
 
-/** An access-control flaw reported by the Top 10 lens and, at an overlapping range, by the supplementary lens. */
-const REPORTS = {
-  supplementary: buildLensReport({
-    lens: SUPPLEMENTARY_LENS,
-    findings: [buildFinding({ id: 'F01', entry: 'S03', startLine: 11, endLine: 14, likelihood: 3, impact: 3 })],
-  }),
-  top10: buildLensReport({
-    findings: [
-      buildFinding({ id: 'F01', condition: 'when the victim is an admin', confidence: 'medium' }),
-      buildFinding({ id: 'F02', entry: 'A05', file: 'app/db.ts', startLine: 3, endLine: null }),
-    ],
-    notTraced: [
-      {
-        file: 'app/queue.ts',
-        line: 8,
-        description: 'The job leaves the process.',
-        findings: ['F01'],
-        closableByRead: true,
-        closingFiles: ['app/worker.ts'],
-      },
-    ],
-  }),
-};
+/** The flags of a merge that reads the library's lens files and joins the two reports of the access-control flaw. */
+const JOINED_MERGE = ['merge', '--brief', BRIEF_FILE, '--join', 'top10/F01,supplementary/F01'];
 
-/** A Top 10 finding that depends on a closable flow, a non-closable flow, a second closable flow, and a closure. */
-const CLOSURE_REPORTS = {
-  top10: buildLensReport({
-    findings: [buildFinding({ id: 'F01', condition: 'when the consumer skips the check' })],
-    notTraced: [
-      buildFlow({ findings: ['F01'] }),
-      buildFlow({ closableByRead: false, closingFiles: [] }),
-      buildFlow({ description: 'The mail leaves the process.', closingFiles: ['lib/b.ts'] }),
-    ],
-  }),
-  'trace-top10': buildLensReport({
-    closures: [
-      buildClosure({
-        flow: 'top10#1',
-        outcome: 'The consumer checks the owner.',
-        findings: [{ finding: 'top10/F01', likelihood: 1, impact: 3, condition: null }],
-      }),
-    ],
-  }),
-};
+const NOW = new Date('2026-12-19T10:00:00.000Z');
 
-/** The files that the closure reports' flows name. */
-const CLOSURE_FILES = { 'app/queue.ts': 'export {};\n', 'lib/b.ts': 'export {};\n' };
+/** The seal's options in a run begun before finding texts. */
+const NO_TEXTS = { requireTexts: false };
 
 describe('merge', () => {
   it('refuses overlapping findings without a decision, lists them, and writes nothing', () => {
     const runDir = buildRun({ reports: REPORTS });
 
-    const result = runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+    const result = runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir], buildContext('/nowhere'));
 
     expect(result).toMatchObject({
       ok: false,
@@ -89,7 +52,7 @@ describe('merge', () => {
     const runDir = buildRun({ reports: REPORTS });
 
     const result = runCli(
-      ['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01'],
+      ['merge', '--brief', BRIEF_FILE, '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01'],
       buildContext('/nowhere'),
     );
 
@@ -98,7 +61,7 @@ describe('merge', () => {
       output: 'merged.json',
       counts: { items: 2, untracedFlows: 1, closedFlows: 0 },
       joined: [{ id: 'M02', sources: ['supplementary/F01', 'top10/F01'] }],
-      carried: [],
+      observations: 2,
       leads: { dismissed: [], skipped: [] },
     });
     const merged = readMerged(runDir);
@@ -120,6 +83,10 @@ describe('merge', () => {
       file: 'app/server.ts',
       startLine: 10,
       endLine: 12,
+      locations: [
+        { file: 'app/server.ts', startLine: 10, endLine: 12, sources: ['top10/F01'] },
+        { file: 'app/server.ts', startLine: 11, endLine: 14, sources: ['supplementary/F01'] },
+      ],
       flaw: 'The handler returns any account without checking its owner.',
       confidence: 'medium',
       seenInPassing: false,
@@ -139,7 +106,7 @@ describe('merge', () => {
     expect(readRunRecord(runDir).merge).toEqual({
       output: 'merged.json',
       counts: { items: 2, untracedFlows: 1, closedFlows: 0 },
-      decisions: { join: [['top10/F01', 'supplementary/F01']], keepApart: [], carry: [] },
+      decisions: { join: [['top10/F01', 'supplementary/F01']], keepApart: [] },
     });
   });
 
@@ -147,7 +114,7 @@ describe('merge', () => {
     const runDir = buildRun({ reports: REPORTS });
 
     const result = runCli(
-      ['merge', '--run-dir', runDir, '--keep-apart', 'top10/F01,supplementary/F01'],
+      ['merge', '--brief', BRIEF_FILE, '--run-dir', runDir, '--keep-apart', 'top10/F01,supplementary/F01'],
       buildContext('/nowhere'),
     );
 
@@ -173,7 +140,10 @@ describe('merge', () => {
     });
 
     expect(
-      runCli(['merge', '--run-dir', runDir, '--keep-apart', 'top10/A,top10/B'], buildContext('/nowhere')),
+      runCli(
+        ['merge', '--brief', BRIEF_FILE, '--run-dir', runDir, '--keep-apart', 'top10/A,top10/B'],
+        buildContext('/nowhere'),
+      ),
     ).toMatchObject({
       ok: false,
       error: 'undecided-overlaps',
@@ -181,7 +151,17 @@ describe('merge', () => {
     });
     expect(
       runCli(
-        ['merge', '--run-dir', runDir, '--keep-apart', 'top10/A,top10/B', '--keep-apart', 'top10/B,top10/C'],
+        [
+          'merge',
+          '--brief',
+          BRIEF_FILE,
+          '--run-dir',
+          runDir,
+          '--keep-apart',
+          'top10/A,top10/B',
+          '--keep-apart',
+          'top10/B,top10/C',
+        ],
         buildContext('/nowhere'),
       ),
     ).toMatchObject({ ok: true, counts: { items: 3 } });
@@ -198,7 +178,9 @@ describe('merge', () => {
   ])('reports invalid-args for %s', (_label, flags) => {
     const runDir = buildRun({ reports: REPORTS });
 
-    expect(runCli(['merge', '--run-dir', runDir, ...flags], buildContext('/nowhere'))).toMatchObject({
+    expect(
+      runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir, ...flags], buildContext('/nowhere')),
+    ).toMatchObject({
       ok: false,
       error: 'invalid-args',
     });
@@ -206,9 +188,9 @@ describe('merge', () => {
 
   it('refuses a second merge on the same run directory', () => {
     const runDir = buildRun({ reports: { top10: buildLensReport({ findings: [buildFinding()] }) } });
-    runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+    runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir], buildContext('/nowhere'));
 
-    expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
+    expect(runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
       ok: false,
       error: 'invalid-args',
     });
@@ -218,7 +200,7 @@ describe('merge', () => {
     it('refuses a review with unread files at full depth, lists the groups, and writes only the coverage', () => {
       const runDir = buildUnreadRun('review');
 
-      expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
+      expect(runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
         ok: false,
         error: 'incomplete-coverage',
         groups: [{ directory: 'lib', count: 1 }],
@@ -231,7 +213,7 @@ describe('merge', () => {
 
     it('merges the same review once a risk-based depth is recorded', () => {
       const runDir = buildUnreadRun('review');
-      runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+      runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir], buildContext('/nowhere'));
       runCli(
         [
           'reading-depth',
@@ -247,11 +229,15 @@ describe('merge', () => {
         buildContext('/nowhere'),
       );
 
-      expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({ ok: true });
+      expect(runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
+        ok: true,
+      });
     });
 
     it('merges a rehearsal with unread files at full depth', () => {
-      expect(runCli(['merge', '--run-dir', buildUnreadRun('rehearsal')], buildContext('/nowhere'))).toMatchObject({
+      expect(
+        runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', buildUnreadRun('rehearsal')], buildContext('/nowhere')),
+      ).toMatchObject({
         ok: true,
       });
     });
@@ -274,7 +260,7 @@ describe('merge', () => {
         },
       });
 
-      const result = runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+      const result = runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir], buildContext('/nowhere'));
 
       expect(result).toMatchObject({ ok: true, leads: { dismissed: ['semgrep-01'], skipped: ['semgrep-02'] } });
       const [first, second] = readResults(path.join(runDir, 'baseline/semgrep.json')).results;
@@ -298,7 +284,7 @@ describe('merge', () => {
         results: { semgrep: [buildResult('semgrep-01', 'lead')] },
       });
 
-      expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
+      expect(runCli(['merge', '--brief', BRIEF_FILE, '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
         ok: false,
         error: 'invalid-input',
       });
@@ -308,211 +294,81 @@ describe('merge', () => {
   });
 });
 
-describe('merge in a retest', () => {
-  it('gives each carried item its earlier ID and numbers the others after the earlier run', () => {
-    const runDir = buildRetestRun();
+describe('the observations that merge records', () => {
+  it("records one observation per item, with its label source's entry, attack path, fix, and references", () => {
+    const runDir = buildRun({ reports: REPORTS });
+
+    runCli([...JOINED_MERGE, '--run-dir', runDir], buildContext('/nowhere'));
+
+    const top10 = readLensEntries(path.join(path.dirname(BRIEF_FILE), 'lenses/owasp-top-10.md'));
+    const observations = readRunRecords(runDir).filter((record) => record.type === 'observation');
+    expect(observations.map(({ observation, sources }) => [observation, sources])).toEqual([
+      ['O01', ['top10/F02']],
+      ['O02', ['supplementary/F01', 'top10/F01']],
+    ]);
+    expect(observations[1]).toMatchObject({
+      by: { kind: 'agent', name: 'assess-security' },
+      label: 'OWASP Top 10:2025 A01',
+      entry: 'A01',
+      file: 'app/server.ts',
+      startLine: 10,
+      endLine: 12,
+      flaw: 'The handler returns any account without checking its owner.',
+      attackPath: 'An authenticated user requests another account by ID.',
+      fix: 'Check that the account belongs to the session user.',
+      references: [...top10.sources, ...(top10.entries.get('A01')?.cwes ?? [])],
+      carriedFrom: null,
+    });
+  });
+
+  it('lets a person rule on each observation, seal the run, and read its findings through `status`', () => {
+    const runDir = buildRun({ reports: REPORTS });
+    runCli([...JOINED_MERGE, '--run-dir', runDir], buildContext('/nowhere'));
+
+    for (const observation of ['O01', 'O02']) appendRecord(runDir, buildRuling({ observation }), NOW);
+    sealRun(runDir, NOW, NO_TEXTS);
+
+    expect(readChainStatus(runDir).findings.map(({ finding, status }) => [finding, status])).toEqual([
+      ['M01', 'open'],
+      ['M02', 'open'],
+    ]);
+  });
+
+  it('refuses a run begun under brief 15 without --brief, and writes nothing', () => {
+    const runDir = buildRun({ reports: REPORTS });
 
     const result = runCli(
-      ['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01', '--carry', 'M04 = top10/F01'],
+      ['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01'],
       buildContext('/nowhere'),
     );
 
-    expect(result).toMatchObject({
-      ok: true,
-      joined: [{ id: 'M04', sources: ['supplementary/F01', 'top10/F01'] }],
-      carried: [{ id: 'M04', sources: ['supplementary/F01', 'top10/F01'] }],
-    });
-    const merged = readMerged(runDir);
-    expect(merged.items.map(({ id, file }) => [id, file])).toEqual([
-      ['M06', 'app/db.ts'],
-      ['M04', 'app/server.ts'],
-    ]);
-    expect(merged.untraced[0]?.items).toEqual(['M04']);
-    expect(merged.decisions.carry).toEqual([{ id: 'M04', reference: 'top10/F01' }]);
-  });
-
-  it('numbers every item after the earlier run when nothing is carried', () => {
-    const runDir = buildRetestRun();
-
-    runCli(['merge', '--run-dir', runDir, '--keep-apart', 'top10/F01,supplementary/F01'], buildContext('/nowhere'));
-
-    expect(readMerged(runDir).items.map(({ id }) => id)).toEqual(['M06', 'M07', 'M08']);
-  });
-
-  it.each([
-    ['an ID that the earlier report does not list', ['--carry', 'M02=top10/F02']],
-    ['a reference that no report contains', ['--carry', 'M01=top10/F09']],
-    ['a value without an ID', ['--carry', '=top10/F02']],
-    ['a value without a separator', ['--carry', 'M01']],
-    ['one ID on two items', ['--carry', 'M01=top10/F01', '--carry', 'M01=supplementary/F01']],
-    [
-      'two IDs on one item',
-      ['--join', 'top10/F01,supplementary/F01', '--carry', 'M01=top10/F01', '--carry', 'M04=supplementary/F01'],
-    ],
-  ])('refuses %s and writes nothing', (_label, flags) => {
-    const runDir = buildRetestRun();
-    const decisions = flags.includes('--join') ? [] : ['--keep-apart', 'top10/F01,supplementary/F01'];
-
-    expect(runCli(['merge', '--run-dir', runDir, ...decisions, ...flags], buildContext('/nowhere'))).toMatchObject({
-      ok: false,
-      error: 'invalid-args',
-    });
+    expect(result).toMatchObject({ ok: false, error: 'invalid-args' });
     expect(existsSync(path.join(runDir, 'merged.json'))).toBe(false);
   });
 
-  it('refuses --carry in a run without an earlier run', () => {
+  it('writes nothing when the records refuse the observations', () => {
     const runDir = buildRun({ reports: REPORTS });
+    rmSync(path.join(runDir, RECORDS_FILE));
 
-    expect(
-      runCli(
-        ['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01', '--carry', 'M01=top10/F01'],
-        buildContext('/nowhere'),
-      ),
-    ).toMatchObject({ ok: false, error: 'invalid-args' });
-  });
-});
+    const result = runCli([...JOINED_MERGE, '--run-dir', runDir], buildContext('/nowhere'));
 
-describe('merge with trace closures', () => {
-  it('drops a closed flow, scores its finding by the restated score, and records the closure on the item', () => {
-    const runDir = buildRun({ reports: CLOSURE_REPORTS });
-
-    expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
-      ok: true,
-      counts: { items: 1, untracedFlows: 2, closedFlows: 1 },
-    });
-
-    const merged = readMerged(runDir);
-    expect(merged.untraced.map(({ id, closableByRead }) => ({ id, closableByRead }))).toEqual([
-      { id: 'U01', closableByRead: false },
-      { id: 'U02', closableByRead: true },
-    ]);
-    expect(merged.items[0]).toMatchObject({
-      sources: ['top10/F01'],
-      severities: [{ likelihood: 1, impact: 3, condition: null, sources: ['top10/F01'] }],
-      closedFlows: [
-        {
-          flow: 'top10#1',
-          report: 'trace-top10',
-          outcome: 'The consumer checks the owner.',
-          from: [{ finding: 'top10/F01', likelihood: 2, impact: 3, condition: 'when the consumer skips the check' }],
-        },
-      ],
-    });
+    expect(result).toMatchObject({ ok: false });
+    expect(existsSync(path.join(runDir, 'merged.json'))).toBe(false);
+    expect(readRunRecord(runDir).merge).toBeUndefined();
   });
 
-  it('carries a flow that the read did not close, with the closure', () => {
-    const runDir = buildRun({
-      reports: {
-        top10: CLOSURE_REPORTS.top10,
-        'trace-top10': buildLensReport({
-          closures: [{ flow: 'top10#1', closed: false, outcome: 'The consumer is generated.', findings: [] }],
-        }),
-      },
-    });
+  it('records nothing, and needs no --brief, in a run begun under brief 14', () => {
+    const runDir = buildRun({ reports: REPORTS });
+    rmSync(path.join(runDir, RECORDS_FILE));
+    updateRunRecord(runDir, (record) => ({ ...record, briefVersion: 14 }));
 
-    runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
+    const result = runCli(
+      ['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01'],
+      buildContext('/nowhere'),
+    );
 
-    const merged = readMerged(runDir);
-    expect(merged.untraced[0]).toMatchObject({
-      report: 'top10',
-      closure: { report: 'trace-top10', outcome: 'The consumer is generated.' },
-    });
-    expect(merged.items[0]?.closedFlows).toBeUndefined();
-  });
-
-  it('records a closed flow on its dependent item when the closure restates no finding', () => {
-    const runDir = buildRun({
-      reports: {
-        top10: CLOSURE_REPORTS.top10,
-        'trace-top10': buildLensReport({
-          closures: [buildClosure({ flow: 'top10#1', outcome: 'The condition holds.', findings: [] })],
-        }),
-      },
-    });
-
-    runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
-
-    expect(readMerged(runDir).items[0]).toMatchObject({
-      severities: [{ likelihood: 2, impact: 3, condition: 'when the consumer skips the check' }],
-      closedFlows: [{ flow: 'top10#1', report: 'trace-top10', outcome: 'The condition holds.', from: [] }],
-    });
-  });
-
-  it('keeps each restated score when two closures restate one finding differently', () => {
-    const top10 = buildLensReport({
-      findings: [buildFinding({ id: 'F01' })],
-      notTraced: [buildFlow({ findings: ['F01'] }), buildFlow({ findings: ['F01'], closingFiles: ['lib/b.ts'] })],
-    });
-    const restate = (flow: string, likelihood: 1 | 3) =>
-      buildClosure({ flow, findings: [{ finding: 'top10/F01', likelihood, impact: 3, condition: null }] });
-    const runDir = buildRun({
-      reports: { top10, x: buildLensReport({ closures: [restate('top10#1', 1), restate('top10#2', 3)] }) },
-    });
-
-    runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'));
-
-    expect(readMerged(runDir).items[0]?.severities.map(({ severity }) => severity)).toEqual(['medium', 'critical']);
-  });
-
-  it.each([
-    ['a flow that no report has', [buildClosure({ flow: 'top10#9', findings: [] })]],
-    ['a flow that a read cannot close', [buildClosure({ flow: 'top10#2', findings: [] })]],
-    [
-      'a finding that the flow does not name',
-      [
-        buildClosure({
-          flow: 'top10#1',
-          findings: [{ finding: 'top10/F02', likelihood: 1, impact: 1, condition: null }],
-        }),
-      ],
-    ],
-  ])('refuses a closure of %s', (_label, closures) => {
-    const runDir = buildRun({ reports: { top10: CLOSURE_REPORTS.top10, x: buildLensReport({ closures }) } });
-
-    expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
-      ok: false,
-      error: 'invalid-input',
-    });
-  });
-
-  it('refuses a flow that two reports close', () => {
-    const closure = buildClosure({ flow: 'top10#1', findings: [] });
-    const runDir = buildRun({
-      reports: {
-        top10: CLOSURE_REPORTS.top10,
-        x: buildLensReport({ closures: [closure] }),
-        y: buildLensReport({ closures: [closure] }),
-      },
-    });
-
-    expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
-      ok: false,
-      error: 'invalid-input',
-    });
-  });
-
-  it('refuses a recorded group without its closing report until --skip-trace names it', () => {
-    const top10 = { ...CLOSURE_REPORTS.top10, filesRead: Object.keys(CLOSURE_FILES) };
-    const runDir = buildRun({ files: CLOSURE_FILES, reports: { top10 } });
-    runCli(['trace-input', '--run-dir', runDir], buildContext('/nowhere'));
-
-    expect(runCli(['merge', '--run-dir', runDir], buildContext('/nowhere'))).toMatchObject({
-      ok: false,
-      error: 'missing-trace-closure',
-      groups: [
-        { name: 'owasp-top-10-01', output: 'lenses/trace-owasp-top-10-01.json' },
-        { name: 'owasp-top-10-02', output: 'lenses/trace-owasp-top-10-02.json' },
-      ],
-    });
-    expect(
-      runCli(['merge', '--run-dir', runDir, '--skip-trace', 'owasp-top-10-09'], buildContext('/nowhere')),
-    ).toMatchObject({ ok: false, error: 'invalid-args' });
-    expect(
-      runCli(
-        ['merge', '--run-dir', runDir, '--skip-trace', 'owasp-top-10-01', '--skip-trace', 'owasp-top-10-02'],
-        buildContext('/nowhere'),
-      ),
-    ).toMatchObject({ ok: true, counts: { untracedFlows: 3 } });
+    expect(result).toMatchObject({ ok: true, observations: 0 });
+    expect(existsSync(path.join(runDir, RECORDS_FILE))).toBe(false);
   });
 });
 
@@ -543,21 +399,6 @@ function buildResult(id: string, disposition: ScanResult['disposition']): ScanRe
     disposition,
     reason: disposition === 'lead' ? null : 'set earlier',
   };
-}
-
-/** Builds a run of `REPORTS` whose earlier run reported M01 and M04 and merged items up to M05. */
-function buildRetestRun(): string {
-  const runDir = buildRun({ reports: REPORTS });
-  updateRunRecord(runDir, (current) => ({
-    ...current,
-    earlierRun: { runDir: '/earlier', findings: ['M01', 'M04'], lastNumber: 5 },
-  }));
-  return runDir;
-}
-
-/** Reads and validates the run directory's `merged.json`. */
-function readMerged(runDir: string): ReturnType<typeof MergedFileSchema.parse> {
-  return MergedFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'merged.json'), 'utf8')));
 }
 
 // endregion | Helpers

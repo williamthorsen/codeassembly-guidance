@@ -53,7 +53,7 @@ node {harness_home_dir}/skills/assess-security/assess-security.mjs schema --kind
 ```
 
 - **`lens`**: the lens file's path and its frontmatter's `standard`, `edition`, and `label`. **`categories`**: the limiting IDs, or null for `all`. **`batch`**: the `batch` file's path.
-- **A finding**: an ID unique in the report, the lens entry ID, `likelihood` and `impact` each scored 1 to 3 per the brief's scale, a `condition` stating in words what a conditional score depends on (such as which victim makes the impact high) or null, the file and lines, the flaw, the attack path from an entry point on the map, the fix, and your confidence that the flaw is real and reachable.
+- **A finding**: an ID unique in the report, the lens entry ID, `likelihood` and `impact` each scored 1 to 3 per the brief's scale, a `condition` stating in words what a conditional score depends on (such as which victim makes the impact high) or null, the file and lines, the flaw, the attack path from an entry point on the map, the fix, and your confidence that the flaw is real and reachable. A finding states one flaw, the one that one fix removes: Report two flaws that you meet at one place, or on one path, as two findings, each with its own fix. The brief's "Finding schema" section gives an example.
 - **`entriesWithoutFindings`**: each entry of the limit that you checked and found clean.
 - **`dismissedLeads`**: each scanner lead in your batch that does not apply, with the reason.
 - **`notTraced`**: each flow that you could not follow to its end, where it stopped, the findings that depend on it, and whether reading files that you did not read would close it. When a read would close it, list those files under `closingFiles`.

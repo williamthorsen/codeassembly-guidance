@@ -7,7 +7,8 @@ import { createJournal, type DeriveEntries, withJournal } from '@williamthorsen/
 import { CommandError } from './command-error.ts';
 import { renderJournal } from './journal-markdown.ts';
 import { JournalEntrySchema, type JournalEvents, type RunJournalEntry } from './journal-schemas.ts';
-import { type RunRecord, STAGE_NUMBERS, type StageNumber } from './schemas.ts';
+import type { RunRecord } from './run-record-schemas.ts';
+import { STAGE_NUMBERS, type StageNumber } from './schemas.ts';
 
 /** The journal's record, one entry per line, inside the run directory. */
 export const JOURNAL_FILE = 'journal.jsonl';

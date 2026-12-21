@@ -11,7 +11,8 @@ import {
   listLocations,
   type RunSnapshot,
 } from './journal-drafts.ts';
-import type { RunRecord, ScanResult, StageNumber, ToolRecord } from './schemas.ts';
+import type { RunRecord } from './run-record-schemas.ts';
+import type { ScanResult, StageNumber, ToolRecord } from './schemas.ts';
 
 /**
  * Derives each lead that the command dismissed: a result dismissed after the command and not before it, whether

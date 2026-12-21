@@ -1,0 +1,190 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import { runAssessUsability } from '../cli.ts';
+import { FIXTURE_REPORT_PATH, readFixtureJson } from '../test-utils/fixture-report.ts';
+
+const FIXTURE = fileURLToPath(FIXTURE_REPORT_PATH);
+
+describe(runAssessUsability, () => {
+  describe('validate', () => {
+    it('prints the latest stage and the counts of a valid file', async () => {
+      const output = await runAssessUsability(['validate', FIXTURE]);
+
+      expect(output.exitCode).toBe(0);
+      expect(JSON.parse(output.stdout)).toMatchObject({
+        ok: true,
+        command: 'validate',
+        stage: 'developed',
+        counts: { findings: 19, useCases: 22, ideas: 19 },
+      });
+    });
+
+    it('names every failing field of an invalid file', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const file = writeReport(dir, { ...readFixtureJson(), method: '', unknowns: [1] });
+
+      const output = await runAssessUsability(['validate', file]);
+
+      expect(output.exitCode).toBe(1);
+      expect(JSON.parse(output.stdout)).toMatchObject({
+        ok: false,
+        error: 'invalid-report',
+        errors: [{ path: 'unknowns[0]' }, { path: 'method' }],
+      });
+    });
+
+    it('reports a file that is missing or is not JSON', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const broken = path.join(dir, 'broken.json');
+      writeFileSync(broken, '{');
+
+      const missing = await runAssessUsability(['validate', path.join(dir, 'absent.json')]);
+      const invalid = await runAssessUsability(['validate', broken]);
+
+      expect(JSON.parse(missing.stdout)).toMatchObject({ ok: false, error: 'unreadable-file' });
+      expect(JSON.parse(invalid.stdout)).toMatchObject({ ok: false, error: 'invalid-json' });
+    });
+  });
+
+  describe('render', () => {
+    it('writes the page at the latest stage, identically on two runs', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const first = path.join(dir, 'one', 'page.html');
+      const second = path.join(dir, 'two.html');
+
+      const output = await runAssessUsability(['render', FIXTURE, '--out', first]);
+      await runAssessUsability(['render', FIXTURE, '--out', second]);
+
+      expect(output.exitCode).toBe(0);
+      expect(JSON.parse(output.stdout)).toMatchObject({
+        ok: true,
+        command: 'render',
+        out: first,
+        form: 'detailed',
+        stage: 'developed',
+        bytes: Buffer.byteLength(readFileSync(first, 'utf8')),
+      });
+      expect(readFileSync(first, 'utf8')).toBe(readFileSync(second, 'utf8'));
+    });
+
+    it('writes the page at the requested stage', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const out = path.join(dir, 'page.html');
+
+      await runAssessUsability(['render', FIXTURE, '--out', out, '--stage', 'assessed']);
+
+      expect(readFileSync(out, 'utf8')).toContain('Proposed groupings');
+    });
+
+    it('writes the client report with --form client', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const out = path.join(dir, 'client.html');
+
+      const output = await runAssessUsability(['render', FIXTURE, '--out', out, '--form', 'client']);
+
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: true, form: 'client', stage: 'developed' });
+      expect(readFileSync(out, 'utf8')).toContain('What was found, and what changed');
+      expect(readFileSync(out, 'utf8')).not.toContain('Copy report as JSON');
+    });
+
+    it('writes the drawer script with --form drawer, the same twice', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const first = path.join(dir, 'drawer.js');
+      const second = path.join(dir, 'again.js');
+
+      const output = await runAssessUsability(['render', FIXTURE, '--out', first, '--form', 'drawer']);
+      await runAssessUsability(['render', FIXTURE, '--out', second, '--form', 'drawer']);
+
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: true, form: 'drawer', stage: 'developed' });
+      expect(readFileSync(first, 'utf8')).toContain("customElements.define('usability-drawer'");
+      expect(readFileSync(first, 'utf8')).toBe(readFileSync(second, 'utf8'));
+    });
+
+    it('names every form when the form is unknown', async () => {
+      const output = await runAssessUsability(['render', FIXTURE, '--out', 'unused.html', '--form', 'pdf']);
+
+      expect(JSON.parse(output.stdout)).toMatchObject({
+        error: 'unknown-form',
+        message: '--form "pdf" is not one of detailed, client, drawer',
+      });
+    });
+
+    it.each([
+      ['an invalid file', { method: '' }, [], 'invalid-report'],
+      ['an unknown form', {}, ['--form', 'pdf'], 'unknown-form'],
+      [
+        'an unknown form before an unreached stage',
+        { records: [] },
+        ['--form', 'pdf', '--stage', 'triaged'],
+        'unknown-form',
+      ],
+      [
+        'a stage that the records do not reach, in the client form',
+        { records: [] },
+        ['--form', 'client', '--stage', 'triaged'],
+        'stage-not-reached',
+      ],
+      ['an unknown stage', {}, ['--stage', 'shipped'], 'unknown-stage'],
+      ['a stage that the records do not reach', { records: [] }, ['--stage', 'triaged'], 'stage-not-reached'],
+    ])('writes nothing for %s', async (_case, change, flags, error) => {
+      const dir = makeScratchDir('assess-usability-');
+      const file = writeReport(dir, { ...readFixtureJson(), ...change });
+      const out = path.join(dir, 'page.html');
+
+      const output = await runAssessUsability(['render', file, '--out', out, ...flags]);
+
+      expect(output.exitCode).toBe(1);
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: false, error });
+      expect(existsSync(out)).toBe(false);
+    });
+
+    it('requires --out', async () => {
+      const output = await runAssessUsability(['render', FIXTURE]);
+
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: false, error: 'invalid-args' });
+    });
+  });
+
+  it.each([[['--help']], [['-h']], [['validate', '--help']], [['render', '-h']]])(
+    'prints the usage for %j',
+    async (argv) => {
+      const output = await runAssessUsability(argv);
+
+      expect(output.exitCode).toBe(0);
+      expect(output.stdout).toContain('The report file is one JSON object');
+      for (const word of [
+        'validate <report.json>',
+        'render <report.json> --out <file> [--stage <stage>] [--form <form>]',
+        'Forms: detailed (the default)',
+        'drawer, one\nscript',
+        'optional client section',
+      ]) {
+        expect(output.stdout).toContain(word);
+      }
+      expect(output.stdout).toContain('Stages, in order: assessed, triaged, prototyped, developed.');
+    },
+  );
+
+  it('rejects an unknown command', async () => {
+    const output = await runAssessUsability(['publish', FIXTURE]);
+
+    expect(output.exitCode).toBe(1);
+    expect(JSON.parse(output.stdout)).toMatchObject({ ok: false, error: 'invalid-args' });
+  });
+});
+
+// region | Helpers
+
+/** Writes a report object to `report.json` in `dir` and returns its path. */
+function writeReport(dir: string, report: unknown): string {
+  const file = path.join(dir, 'report.json');
+  writeFileSync(file, JSON.stringify(report));
+  return file;
+}
+
+// endregion | Helpers

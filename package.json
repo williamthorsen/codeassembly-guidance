@@ -25,6 +25,7 @@
     "bootstrap": "nmr build && pnpm run agents:sync",
     "check:strict:post": "pnpm --filter codeassembly-guidance run check:content && codeassembly sync --check",
     "prepare": "lefthook install",
+    "replay": "node packages/skill-replay/src/cli.ts",
     "upgrade:post": "pnpm --filter codeassembly-guidance exec node scripts/sync-pinned-versions.ts"
   },
   "devDependencies": {
@@ -48,11 +49,11 @@
     "readyup": "catalog:",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",
-    "v11y-check": "1.0.6",
+    "v11y-check": "1.0.7",
     "vite": "catalog:",
     "vitest": "catalog:"
   },
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
     "node": ">=24"
   }

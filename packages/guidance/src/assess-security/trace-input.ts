@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
 import type { NamedLensReport } from './lens-reports.ts';
-import type { TraceInput } from './schemas.ts';
+import type { TraceInput } from './run-record-schemas.ts';
 
 /** The directory, inside the run directory, that holds each closure group's input. */
 export const TRACE_INPUT_DIR = 'trace';

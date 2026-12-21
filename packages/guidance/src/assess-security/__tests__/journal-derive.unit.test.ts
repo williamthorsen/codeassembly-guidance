@@ -8,13 +8,13 @@ import { COMMAND_NAMES, runCli } from '../cli.ts';
 import { JOURNAL_FILE, readJournal } from '../journal.ts';
 import { JOURNALED_COMMANDS } from '../journal-derive.ts';
 import type { RunJournalEntry } from '../journal-schemas.ts';
+import { QueueFileSchema } from '../queue-schemas.ts';
 import { readRunRecord } from '../run-record.ts';
-import { QueueFileSchema } from '../schemas.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
+import { buildFindingTextEntry } from '../test-utils/build-match-retest.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
-import { buildReportedRun } from '../test-utils/build-reported-run.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
 import { buildRun } from '../test-utils/build-run.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
@@ -23,6 +23,7 @@ const CONTEXT = buildContext('/nowhere');
 
 /** The commands that do not change a run, and `journal`, which appends its own entry. */
 const UNJOURNALED_COMMANDS = [
+  'convert',
   'init-run',
   'journal',
   'locate-run',
@@ -30,6 +31,7 @@ const UNJOURNALED_COMMANDS = [
   'schema',
   'show',
   'stage-semgrep-rules',
+  'status',
   'validate',
 ];
 
@@ -117,32 +119,6 @@ describe('pii-scan and dispose-lead', () => {
   });
 });
 
-describe('a retest', () => {
-  it('journals the earlier run by its counts and each carried finding', () => {
-    const runDir = buildRun({
-      files: { 'app/a.ts': 'export {};\n' },
-      reports: {
-        top10: buildLensReport({
-          filesRead: ['app/a.ts'],
-          findings: [buildFinding({ id: 'F01', file: 'app/a.ts', startLine: 2 })],
-        }),
-      },
-    });
-    const earlierDir = buildReportedRun();
-    run('earlier-run', runDir, '--earlier', earlierDir);
-    expect(run('merge', runDir, '--carry', 'M03=top10/F01')).toMatchObject({ ok: true });
-    const entries = readJournal(runDir);
-
-    expect(entries.find(({ type }) => type === 'earlier-run-recorded')?.data).toEqual({
-      stage: null,
-      counts: { findings: 2 },
-      lastNumber: 3,
-    });
-    expect(entries.find(({ type }) => type === 'finding-carried')?.subjects).toEqual(['M03', 'top10/F01']);
-    expect(readFileSync(path.join(runDir, JOURNAL_FILE), 'utf8')).not.toContain(earlierDir);
-  });
-});
-
 describe('reading-depth', () => {
   it('journals the depth, without the reason or the reviewer', () => {
     const runDir = buildReviewedRun({ readingDepth: 'risk-based' });
@@ -184,6 +160,9 @@ describe('report', () => {
     );
     writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', items }));
     writeFileSync(path.join(runDir, 'report-notes.json'), JSON.stringify(buildReportNotes()));
+    const texts = queue.rows.flatMap(({ id, type }) => (type === 'finding' ? [buildFindingTextEntry(id)] : []));
+    writeFileSync(path.join(runDir, 'finding-texts.json'), JSON.stringify({ reviewer: 'Ada', texts }));
+    expect(run('rule', runDir)).toMatchObject({ ok: true });
 
     const templateFlags = ['--template', resolveReportTemplate('default'), '--brief', BRIEF_FILE];
     expect(run('report', runDir, ...templateFlags)).toMatchObject({ ok: true });

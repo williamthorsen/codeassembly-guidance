@@ -3,13 +3,17 @@ import type { DeriveEntries, EntryDraft, EntryDraftOf } from '@williamthorsen/re
 
 import { findOpenStage } from './journal.ts';
 import type { JournalEvents } from './journal-schemas.ts';
-import type { QueueFile, RunRecord, ScanResult, StageNumber } from './schemas.ts';
+import type { QueueFile } from './queue-schemas.ts';
+import type { RunRecord } from './run-record-schemas.ts';
+import type { ScanResult, StageNumber } from './schemas.ts';
 
 /** The state of a run from which the journal's entries are derived. */
 export interface RunSnapshot {
   record: RunRecord;
   queue: QueueFile | undefined;
   dismissedResults: readonly DismissedResult[];
+  /** The number of lines in the run's `records.jsonl`, or 0 when the run does not have the file. */
+  recordCount: number;
 }
 
 /** A saved result whose disposition is `dismissed`, with the run-directory-relative results file that contains it. */

@@ -1,0 +1,51 @@
+# The create-ticket scenarios. Each scenario's own stub rules match before these.
+skill: create-ticket
+# The Jira scenarios need the Jira delegate, which only the opt-in collection deploys.
+collections: [atlassian]
+stubs:
+  gh:
+    # check-public-references reads the viewer and the target's visibility.
+    - args: [api, graphql]
+      stdout: '{"data":{"viewer":{"login":"demo-user"},"repository":{"visibility":"PUBLIC"}}}'
+    - args: [repo, view]
+      stdout: example-org/example-repo
+    # A relationship's target, which the skill reads before linking to it.
+    - args: [issue, view, '7']
+      stdout: '{"number": 7, "title": "Add a widget model", "state": "OPEN", "url": "https://github.com/example-org/example-repo/issues/7"}'
+    # The created issue, which the skill may read back after editing it.
+    - args: [issue, view, '12']
+      stdout: '{"number": 12, "parent": null, "labels": [{"name": "feature"}, {"name": "scope:cli"}], "state": "OPEN"}'
+    # Searches for a duplicate find none.
+    - args: [issue, list]
+      stdout: ''
+    - args: [label, list]
+      stdout: |
+        documentation
+        feature
+        fix
+        good-first-issue
+        scope:cli
+        tooling
+    - args: [--version]
+      stdout: |
+        gh version 2.106.0 (2026-11-25)
+  # The Jira scenarios' site, parents, and created work item; manage-jira-ticket.mjs makes these calls.
+  acli:
+    - args: [jira, auth, status]
+      stdout: |
+        ✓ Authenticated
+          Site: demo.atlassian.net
+          Email: demo-user@example.invalid
+    - args: [jira, workitem, view, DEMO-5]
+      stdout: '{"key": "DEMO-5", "fields": {"issuetype": {"name": "Epic", "hierarchyLevel": 1}}}'
+    - args: [jira, workitem, view, DEMO-6]
+      stdout: '{"key": "DEMO-6", "fields": {"issuetype": {"name": "Task", "hierarchyLevel": 0}}}'
+    - args: [jira, workitem, view, DEMO-8]
+      stdout: '{"key": "DEMO-8", "fields": {"issuetype": {"name": "Subtask", "hierarchyLevel": -1}}}'
+    - args: [jira, workitem, create]
+      stdout: '{"key": "DEMO-12", "id": "10012", "self": "https://demo.atlassian.net/rest/api/3/issue/10012"}'
+    - args: [jira, workitem, link, create]
+      stdout: |
+        ✓ Work item link created
+  thor-jira:
+    - args: [repo, set]

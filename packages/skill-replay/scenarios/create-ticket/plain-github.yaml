@@ -1,0 +1,17 @@
+name: plain-github
+description: 'A ticket on GitHub without relationships or caller labels.'
+prompt: |
+  /create-ticket
+
+  The widgets CLI cannot export widgets. Users need a `widgets export --format csv` command that writes every widget
+  to a CSV file. File a ticket for adding it. Create it now without asking for confirmation.
+stubs:
+  gh:
+    - args: [issue, create]
+      stdout: https://github.com/example-org/example-repo/issues/12
+assertions:
+  - called: { program: gh, args: [issue, create], times: 1, hasFlag: [--title, --body-file] }
+  - bodyFile: { program: gh, args: [issue, create], contains: ['## Problem', '## Acceptance criteria'] }
+  - notCalled: { program: gh, args: [issue, edit] }
+  - artifact: { glob: 'projects/example-repo/tickets/12/*_ticket.md', contains: ['# #12:'] }
+  - output: { line: 'Remote ticket created: https://github.com/example-org/example-repo/issues/12' }

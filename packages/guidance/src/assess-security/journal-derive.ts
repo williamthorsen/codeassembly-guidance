@@ -3,8 +3,10 @@
  * command. An entry holds IDs, rules, classes, locations, counts, and enums, and never a scanner's message, an agent's
  * text, or a reason.
  */
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+
+import { z } from 'zod';
 
 import { LensReportSchema } from './input-schemas.ts';
 import {
@@ -16,11 +18,17 @@ import {
   locate,
   type RunSnapshot,
 } from './journal-drafts.ts';
+import { deriveMatch, deriveRecord, deriveRule, deriveSeal } from './journal-record-derivations.ts';
 import { deriveDismissals, deriveScans, listDismissedResults } from './journal-scan-derivations.ts';
 import { LENS_REPORTS_DIR } from './lens-reports.ts';
+import { listLocations } from './locations.ts';
+import { MATCH_INPUT_FILE } from './match-input.ts';
+import { MergedFileSchema } from './merge-schemas.ts';
+import { QueueFileSchema, type QueueRow } from './queue-schemas.ts';
 import { readInput } from './read-input.ts';
+import { RECORDS_FILE } from './records-file.ts';
 import { readRunRecord } from './run-record.ts';
-import { MergedFileSchema, QueueFileSchema, type QueueRow, STAGE_NUMBERS } from './schemas.ts';
+import { STAGE_NUMBERS } from './schemas.ts';
 
 /** The derivation of each command that changes the run. */
 export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
@@ -39,14 +47,6 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
   },
   coverage: deriveCoverage,
   'dispose-lead': deriveDismissals,
-  'earlier-run': (_before, _action, after) => {
-    const earlierRun = after.record.earlierRun;
-    if (earlierRun === undefined) return [];
-    const counts = { findings: earlierRun.findings.length };
-    return [
-      buildDraft('earlier-run-recorded', [], { stage: findStage(after), counts, lastNumber: earlierRun.lastNumber }),
-    ];
-  },
   export: (_before, _action, after) => {
     const exportRecord = after.record.export;
     if (exportRecord === undefined) return [];
@@ -61,6 +61,12 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
         revealFlagged: after.record.revealFlagged === true,
       }),
     ];
+  },
+  match: deriveMatch,
+  'match-input': (_before, action, after) => {
+    const input = readInput(path.join(action.runDir, MATCH_INPUT_FILE), MatchInputCountsSchema);
+    const counts = { items: input.items.length, findings: input.findings.length };
+    return [buildDraft('match-input-written', [], { stage: findStage(after), counts })];
   },
   merge: (before, action, after) => [
     ...deriveCoverage(before, action, after),
@@ -80,6 +86,8 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
     const counts = { batches: batches.length, files: fileCount };
     return [buildDraft('reading-guides-batched', [], { stage: findStage(after), counts })];
   },
+  record: deriveRecord,
+  rule: deriveRule,
   'refuter-input': (_before, _action, after) => [
     buildDraft('refuter-input-written', [], {
       stage: findStage(after),
@@ -87,6 +95,7 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
     }),
   ],
   report: deriveReport,
+  seal: deriveSeal,
   'trace-input': (_before, _action, after) => {
     const traceInput = after.record.traceInput;
     if (traceInput === undefined) return [];
@@ -104,10 +113,23 @@ export function takeSnapshot(runDir: string): RunSnapshot {
     record,
     queue: existsSync(queueFile) ? readInput(queueFile, QueueFileSchema) : undefined,
     dismissedResults: listDismissedResults(runDir, record),
+    recordCount: countRecordLines(runDir),
   };
 }
 
 // region | Helpers
+
+/** The parts of `match-input.json` that its journal entry counts. */
+const MatchInputCountsSchema = z.looseObject({ items: z.array(z.unknown()), findings: z.array(z.unknown()) });
+
+/** Counts the lines of the run's `records.jsonl` without parsing them, so that a corrupt line fails only its reader. */
+function countRecordLines(runDir: string): number {
+  const file = path.join(runDir, RECORDS_FILE);
+  if (!existsSync(file)) return 0;
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '').length;
+}
 
 /** Derives the coverage that `coverage` or `merge` computed, and each lens report that no earlier coverage counted. */
 function deriveCoverage(before: RunSnapshot, action: CommandAction, after: RunSnapshot): Draft[] {
@@ -164,9 +186,6 @@ function deriveMerge(action: CommandAction, after: RunSnapshot): Draft[] {
   return [
     ...merge.decisions.join.map((group) => buildDraft('overlap-joined', group, { stage })),
     ...merge.decisions.keepApart.map((group) => buildDraft('overlap-kept-apart', group, { stage })),
-    ...(merge.decisions.carry ?? []).map(({ id, reference }) =>
-      buildDraft('finding-carried', [id, reference], { stage }),
-    ),
     ...mergedFile.items.map((item) =>
       buildDraft('item-merged', [item.id, locate(item.file, item.startLine)], {
         stage,
@@ -177,6 +196,7 @@ function deriveMerge(action: CommandAction, after: RunSnapshot): Draft[] {
         file: item.file,
         startLine: item.startLine,
         endLine: item.endLine,
+        locations: listLocations(item).map(({ file, startLine, endLine }) => ({ file, startLine, endLine })),
       }),
     ),
   ];

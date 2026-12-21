@@ -6,7 +6,7 @@ Resolve a ticket source argument into ticket content and metadata. Skills that a
 
 | Input form                                                  | Resolution                                                                                       |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| URL to a known platform (GitHub, Jira, etc.)                | Use the platform CLI or a connected read tool if available; otherwise, fetch the URL content     |
+| URL to a known platform (GitHub, Jira, etc.)                | Fetch per [platform-specific fetch](#platform-specific-fetch)                                    |
 | Other URL                                                   | Fetch the URL content                                                                            |
 | Shorthand reference (`#99`, `issue 99`, `GitHub issue #99`) | Resolve platform (see below), then fetch per [platform-specific fetch](#platform-specific-fetch) |
 | File path                                                   | Read the file, then read its remote comments per [Comments](#comments)                           |
@@ -29,9 +29,9 @@ When the invocation does not provide a ticket source, attempt to derive the tick
 
 4. **Determine the platform and construct the fetch identifier:**
 
-   a. **If `ticket_id` is purely numeric** (e.g., `357`): The ID is a platform issue number. Determine the platform using the [platform resolution cascade](#platform-resolution-cascade). For GitHub, fetch issue `357`. For Linear, the identifier is `integrations.linear.team`, a hyphen, and the number (`ABC-357`).
+   a. **If `ticket_id` is purely numeric** (e.g., `357`): The ID is a platform issue number. Determine the platform using the [platform resolution cascade](#platform-resolution-cascade). The Fetch part of that platform's document states the form of its identifier.
 
-   b. **If `ticket_id` contains a prefix** (e.g., `MAC-42`): The ID is a Jira-style key, which is also the form of a Linear issue identifier. Determine the platform using the [platform resolution cascade](#platform-resolution-cascade): Jira or Linear when the cascade yields it, and Jira when it yields GitHub or another code host. The deriver includes a configured `ticket_ref_prefix` other than `#` in `ticket_id`, so a bare-number branch under `MAC-` arrives here as `MAC-357`. On Linear, fetch the identifier as it is, without comparing its prefix with `integrations.linear.team`: Identifiers are unique within a Linear workspace, and several repositories may share a team.
+   b. **If `ticket_id` contains a prefix** (e.g., `MAC-42`): The ID is a Jira-style key, which is also the form of a Linear issue identifier. Determine the platform using the [platform resolution cascade](#platform-resolution-cascade): Jira or Linear when the cascade yields it, and Jira when it yields GitHub or another code host. The deriver includes a configured `ticket_ref_prefix` other than `#` in `ticket_id`, so a bare-number branch under `MAC-` arrives here as `MAC-357`.
 
    c. If the platform still cannot be determined, ask the user.
 
@@ -63,69 +63,31 @@ This cascade is used by both [shorthand reference resolution](#shorthand-referen
 
 Determine which platform `#99` refers to using the [platform resolution cascade](#platform-resolution-cascade).
 
+## Platform documents
+
+A platform's commands, tool calls, and rules are in a document of its own. Once the platform is resolved, read that platform's document, and not the others.
+
+| Platform | Document                                    |
+| -------- | ------------------------------------------- |
+| GitHub   | [GitHub tickets](ticket-platform-github.md) |
+| Jira     | [Jira tickets](ticket-platform-jira.md)     |
+| Linear   | [Linear tickets](ticket-platform-linear.md) |
+
+Each document states three parts, under the headings `## Fetch`, `## Open blockers`, and `## Write`:
+
+- **Fetch.** Takes the ticket's identifier or URL, and the fields that the calling skill requests. Returns the title, the body, the labels, the last-updated time when the platform has one, the comments oldest first, and the URL to persist. States the form of the identifier, the clients in rank order, and what to do when none of them can read the ticket.
+- **Open blockers.** Takes the resolved ticket. Returns each open blocker's reference and title, or the reason that the read failed. States the test for an open blocker, and how to name one.
+- **Write.** Takes the ticket and a composed whole body. Returns success, or a failure with the manual step that remains. A platform without an automated write says so under this heading.
+
+The sections below state what holds on every platform, and what applies to a platform without a document.
+
 ## Platform-specific fetch
 
-### GitHub
-
-```
-gh issue view --json number,title,body,comments,labels,updatedAt {number}
-```
-
-Skills may request a subset of these fields, and a subset that includes `body` also includes `comments`. The `updatedAt` field is needed by skills that perform temporal analysis (e.g., staleness checks) and may be omitted by skills that only need the ticket content.
-
-### Jira
-
-Access Jira Cloud through Atlassian's `acli`, falling back to a connected Jira read tool. Detect the CLI with `command -v acli`, and treat a non-zero exit from the fetch itself as unavailable: An `acli` that is installed but unauthenticated exits non-zero with an error on stderr and nothing on stdout, and that error does not distinguish an authentication failure from a missing issue, so fall through on the exit status rather than on the message.
-
-**Preferred: `acli`.** `acli` reads from whichever site it is signed in to, and a ticket on another site fails with the same error as a missing one. Before the first `acli` call, compare its active site with the ticket's host, taken from the ticket URL, or from `ticket_base_url` when the ticket URL is not known:
-
-```
-node {harness_home_dir}/scripts/manage-jira-ticket.mjs check-site --target {ticket URL or ticket_base_url}
-```
-
-The helper prints `{"activeSite": ..., "targetSite": ..., "match": ...}` and exits non-zero unless the two match. On a mismatch, read the ticket through another client below; a non-zero exit without JSON means that `acli` is unavailable. When neither URL is known, skip the check and read through `acli` as below.
-
-Read the ticket body with the default view, which renders the description as text.
-
-```
-acli jira workitem view {key}
-```
-
-The view does not include the comments. Read them with a second call, which also renders as text, and treat its non-zero exit as the view's:
-
-```
-acli jira workitem comment list --key {key} --paginate
-```
-
-When the source is a Jira URL rather than a key, the key is its `PROJECT-NUMBER` segment, which is the final segment of a `/browse/` URL.
-
-When a skill needs structured metadata, such as the `updated` timestamp for a staleness check, add `--json --fields '*navigable,-description'`. The `--json` flag returns the raw REST v3 response, in which the description is Atlassian Document Format rather than Markdown, so exclude it there and take the body from the default view. First-time setup is `acli jira auth login --web`, a browser flow that does not mint an API token.
-
-**Fallback: A connected Jira read tool.** Because tool names vary by server and by machine alias, identify the tool by its parameters:
-
-- **Takes an issue URL**: Pass the ticket URL. Prefer this shape when both are connected, since it does not need site resolution.
-- **Takes an issue key and a cloud ID**: Resolve the cloud ID first, from the same server's tool listing accessible Atlassian sites. It is the `id` of the site whose URL matches the ticket URL's host, or of the sole site listed when the ticket URL is not known. If neither settles it, ask the user which site hosts the ticket. Resolve it once and reuse it for the rest of the session.
-
-A tool of either shape that takes a field list is asked for the `comment` field with the issue; one that returns every field does not need it.
-
-**A client that the machine adds.** {skill?:update-jira-ticket} lists any Jira client that this machine adds to the cascade, with the sites that it can access and its rank. Read through it as its entry states.
-
-**Last resort.** When no client can read the ticket and `check-site` reported a mismatch, report the wrong site rather than a missing ticket: Repeat the helper's stderr line, which names both sites and the `acli jira auth switch` command. Never run that command, because the active site is shared by every session on the machine. When no client is available, present the Jira key and ask the user for the ticket content. When `ticket.base_url` is configured, the ticket URL is reconstructed from the base and `ticket_id` (per [auto-resolve](#auto-resolve) step 4d), so it does not have to be supplied or re-pasted. A caller with a sound default source may substitute it for that prompt, as [When auto-resolve fails](#when-auto-resolve-fails) allows.
-
-The stored URL applies throughout: A Jira ticket URL resolved once is reused on later sessions, and it is invalidated like any other stored URL when it does not yield the expected ticket (see [Stored ticket URL](#stored-ticket-url)). A site mismatch does not invalidate the stored URL, because it does not show that the ticket is missing.
-
-### Linear
-
-Read a Linear issue through the Linear MCP server. Tool names vary by machine alias, so identify the tools by their parameters; when the harness lists them as deferred, search for a Linear issue tool to load them.
-
-- **The issue**: A tool that takes an issue identifier (`ABC-123`) and returns the issue, such as `get_issue`. Request `title`, `description` (the body), `labels`, `updatedAt`, and `url`. Its `team` field contains the team's name, not its key, so do not compare it with `integrations.linear.team`.
-- **The comments**: A tool that lists the comments of an issue by its identifier, such as `list_comments` with `issueId`. Order by `createdAt`, request the next page while `hasNextPage` is true, and sort the comments oldest first, because the tool does not state the direction of its order.
-
-When the tools are not connected, present the identifier and ask the user for the ticket content. A caller with a sound default source may substitute it for that prompt, as [When auto-resolve fails](#when-auto-resolve-fails) allows.
+Perform the Fetch part of the resolved platform's document, per [Platform documents](#platform-documents). For a platform without a document, fetch the URL's content, as the [resolution table](#resolution-table) states.
 
 ## Comments
 
-A ticket's comments are part of its content: A comment can record an assessment, a decision, a scope change, or a correction that the body does not contain. Each platform fetch above returns them oldest first.
+A ticket's comments are part of its content: A comment can record an assessment, a decision, a scope change, or a correction that the body does not contain. Each platform's Fetch returns them oldest first.
 
 **The body stays the ticket of record.** A comment that extends or contradicts the body is a divergence. Report it through the divergence report that the reading skill already makes, and when the skill does not make one, name the comment and how it diverges in the skill's own output. Never apply such a comment silently, and never ignore it.
 
@@ -135,21 +97,11 @@ A ticket's comments are part of its content: A comment can record an assessment,
 
 A ticket's open blockers are the tickets recorded natively as blocking it that are not yet done. Read them each time a skill resolves the ticket, even when the ticket is already in context, because a blocker can close or appear during a session.
 
-**GitHub.** A blocker is open while its `state` is `OPEN`, so one closed as not planned counts as resolved. A blocker can be in another repository:
-
-```
-gh issue view {number} --json blockedBy --jq '.blockedBy.nodes[] | select(.state == "OPEN") | [.url, .title] | @tsv'
-```
-
-Name a blocker `#N` when its URL has the same `owner/repo` as the ticket's, and `owner/repo#N` otherwise.
-
-**Jira.** Read the links through the Jira clients that [platform-specific fetch](#platform-specific-fetch) ranks, after the same site check: `acli jira workitem view {key} --json --fields issuelinks`, or a connected read tool asked for the `issuelinks` field. A blocker is a link whose `type.name` is `Blocks`, or whose `type.inward` reads `is blocked by`, and that has an `inwardIssue`. It is open while `inwardIssue.fields.status.statusCategory.key` is not `done`. Name it by its key and `fields.summary`.
+Read them through the Open blockers part of the resolved platform's document, per [Platform documents](#platform-documents).
 
 **A file.** A ticket artifact copies a remote ticket, so a ticket that resolved from a file is checked against the remote ticket that its frontmatter `ticket_ref` names, resolved per [shorthand reference resolution](#shorthand-reference-resolution). A file without a `ticket_ref` is not checked. [Comments](#comments) reads the same remote ticket's comments.
 
-**Linear.** Request the issue's `relations` field, in the same field selection as the fetch's fields when both come from one call: On `get_issue`, a nonempty `fields` selection overrides the include options, so `includeRelations: true` beside it returns no relations. Each entry of `relations.blockedBy` names a blocker by its identifier (`id`) and `title`, without its status, so request each blocker's `statusType` field with a second request. A blocker is open while its `statusType` is neither `completed` nor `canceled`. Name it by its identifier and title.
-
-**Other sources.** A ticket that resolved from plain text or from another platform is not checked, and the skill says nothing about blockers. Because a project hosted on Bitbucket keeps its tickets in Jira, its tickets are checked as Jira tickets.
+**Other sources.** A ticket that resolved from plain text or from a platform without a document is not checked, and the skill says nothing about blockers. Because a project hosted on Bitbucket keeps its tickets in Jira, its tickets are checked as Jira tickets.
 
 **Report.** When the ticket has open blockers, report them in one line, each by reference and title: `⚠️ {ticket_ref} is blocked by {blocker_ref} ({title}), …`. When it has none, report nothing. When the read fails or no client can make it, report in one line that the blocker check did not run, and why; never report the ticket as unblocked. The calling skill states what follows the report.
 
@@ -161,38 +113,20 @@ Write a revision back to the ticket of record, which the caller names; when the 
 
 **Nothing is reported as updated until the write succeeds.** A write that fails is reported as a failure, naming the manual step that remains.
 
-### GitHub
+Perform the Write part of the resolved platform's document, per [Platform documents](#platform-documents).
 
-Write the body to a scratch file per [gh body file](#gh-body-file), naming it `gh-body-issue{number}-{timestamp}.md`, then:
-
-```bash
-body_path="{absolute path from the write step}"
-node {harness_home_dir}/scripts/check-public-references.mjs --body-file "$body_path" >/dev/null || exit 1
-gh issue edit {number} --body-file "$body_path"
-```
-
-### Jira
-
-Update through {skill?:update-jira-ticket}, which states the tool-shape branch and bundles the pre-flight checker that its HTML surface needs.
-
-<!-- include: ../_partials/jira-task-list-flattening.md / -->
-
-`acli`'s default view is text rather than Markdown and the write converts the whole description, so a partial revision re-renders the sections that it leaves alone; report it as a re-rendering of the whole description rather than an edit confined to the revised section.
-
-### Other platforms
-
-An automated write is not available for these platforms, Linear included. Report that the ticket was not updated and present the composed body for the user to apply, rather than passing over the write in silence.
+**A platform without an automated write.** An automated write is not available for a platform without a document, or for one whose document says so. Report that the ticket was not updated and present the composed body for the user to apply, rather than passing over the write in silence.
 
 ## Stored ticket URL
 
 The branch manifest (`.agents/{branch}.branch-manifest.json`) persists a resolved `ticket_url` so that it is reused across sessions instead of being reconstructed or re-pasted each time. The manifest is the single store; a skill reads the stored URL from the manifest JSON emitted by the deriver, without an extra call, and makes every write through the deriver's mutation flags, never by hand-editing the JSON.
 
-The manifest also includes `ticket_base_url`, mirroring the `ticket.base_url` preference. When a base and a `ticket_id` are both known, the deriver seeds `ticket_url` by joining them, so a bare Jira-style reference resolves to a URL without a supplied one. A Linear project does not need a base: The Linear fetch takes the identifier and returns the issue's `url` (`https://linear.app/{workspace}/issue/{identifier}/{slug}`), which is the URL to persist. An explicitly stored URL always overrides that constructed default.
+The manifest also includes `ticket_base_url`, mirroring the `ticket.base_url` preference. When a base and a `ticket_id` are both known, the deriver seeds `ticket_url` by joining them, so a bare Jira-style reference resolves to a URL without a supplied one. A platform whose Fetch returns the ticket's URL, such as Linear, does not need a base. An explicitly stored URL always overrides that constructed default.
 
 - **Prefer**: Auto-resolve uses a stored `ticket_url` before reconstructing one from `ticket_id`.
 - **Persist**: After a ticket URL is resolved (reconstructed, supplied by the user, or fetched), store it by running `node {harness_home_dir}/skills/derive-session-context/derive-session-context.mjs --set-ticket-url "{url}"`.
 - **Never on the default branch**: That branch is not derived from any ticket, so a URL stored against it is not its association but whichever ticket the last session happened to resolve, and a later session auto-resolving from it proceeds against an arbitrary one. The deriver enforces this: It refuses the write, reports on stderr, exits 0, and emits a manifest whose `ticket_url` is null. It clears a value already stored there for the same reason. A skill that decides the skip itself can report it in its own completion output instead of leaving it to a stderr line; `create-ticket` does. The same rule applies to `pr_url`; see [PR source resolution](pr-source-resolution.md#stored-pr-url).
-- **Invalidate**: When the stored URL does not yield the expected ticket (the resource is not found at that URL, whether stale, wrong, moved, or deleted), clear it with `node {harness_home_dir}/skills/derive-session-context/derive-session-context.mjs --clear-ticket-url`, then re-resolve. A cleared URL stays null, even across a preference change, until `--set-ticket-url` stores a new one. This rule is platform-agnostic: It does not exempt any platform. For GitHub, re-resolution re-derives or re-fetches; for Jira, re-resolution re-fetches through `acli` or a connected read tool, and re-prompts the user only when neither is available.
+- **Invalidate**: When the stored URL does not yield the expected ticket (the resource is not found at that URL, whether stale, wrong, moved, or deleted), clear it with `node {harness_home_dir}/skills/derive-session-context/derive-session-context.mjs --clear-ticket-url`, then re-resolve. A cleared URL stays null, even across a preference change, until `--set-ticket-url` stores a new one. This rule is platform-agnostic: It does not exempt any platform. Re-resolution re-fetches through the platform's Fetch, and re-prompts the user only when that part says to.
 
 ## Resolved metadata
 
@@ -206,5 +140,3 @@ After resolution, store the following metadata for use by the calling skill:
 - **Comments**: Each comment's author, date, and body, oldest first, read per [Comments](#comments)
 - **Open blockers**: For a skill that checks them, each open blocker's reference and title, read per [Open blockers](#open-blockers)
 - **Ticket URL**: Persisted across sessions in the branch manifest's `ticket_url` field, written through the deriver's mutation flags; see [Stored ticket URL](#stored-ticket-url)
-
-<!-- include: ../_partials/gh-body-file.md / -->

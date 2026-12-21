@@ -36,7 +36,7 @@ interface RulePin {
 const PINS = new Map<string, RulebookPin>([
   [
     'accessibility-conventions',
-    { bodyHash: '6a3b11e13bad5f7baf1f893d793faef964939e0a01075e1ca32c3af20959bffe', version: '8' },
+    { bodyHash: '9d72b03d99110031143fd8cf9a5545ec38a7335dfeb05ba83fa7eb400f2f7dbd', version: '9' },
   ],
   [
     'checkout-conventions',
@@ -45,7 +45,7 @@ const PINS = new Map<string, RulebookPin>([
   ['cli-conventions', { bodyHash: 'fb1eb559747e889a32c0a43f87daf589738783556bede340bed5af1bd3100c43', version: '7' }],
   [
     'codeassembly-content-specification',
-    { bodyHash: 'e2faefc1182b39f9c313591b42692444da630031f1ccf4c98ba291218cbe5545', version: '34' },
+    { bodyHash: '8c4476aeba497a03ed724e97c20f02c1ee810739a2ad607a74ee9d20b66b422f', version: '35' },
   ],
   [
     'command-output-conventions',
@@ -90,11 +90,11 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'visual-design-conventions',
-    { bodyHash: '015024e119bda4542add8ee4598ad82745accba2034daaaebe2e577148a0985e', version: '5' },
+    { bodyHash: '62ebce5e4a2dfe970871d202db8bf5c6079632ce725caa3f26d16d806327cbe9', version: '7' },
   ],
   [
     'williamthorsen-code-layout-preferences',
-    { bodyHash: '1f05b68d9f40164ebf975e610fc32074837d733f5599368ef60b2dc860a48fa5', version: '9' },
+    { bodyHash: '069a86648ace13e0e486a75f313c9707355b0bbeb24b9ff196fbf79483fc61f9', version: '10' },
   ],
   [
     'williamthorsen-collaboration-preferences',
@@ -122,7 +122,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'williamthorsen-visual-design-preferences',
-    { bodyHash: 'd98fc2f9317e46eea72003906c490f808515d417de2641d929f13ac5fe062739', version: '1' },
+    { bodyHash: 'd66935c7c267cf869e18202b6ef3792992d6beb4418d6e37939e8322a95e89be', version: '2' },
   ],
   [
     'williamthorsen-workflow-preferences',

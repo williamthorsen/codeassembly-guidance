@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../../tsconfig.json",
+  // Node runs this package's TypeScript directly, by stripping types.
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+  },
+  "include": ["src/", "*.ts"],
+}

@@ -1,0 +1,30 @@
+name: plan-comment-github
+description: 'A plan in the conversation, saved beside the ticket and posted as a comment.'
+prompt: |
+  /create-ticket
+
+  The widgets CLI cannot export widgets. Users need a `widgets export --format csv` command that writes every widget
+  to a CSV file. File a ticket for adding it. Create it now without asking for confirmation.
+
+  This plan for the work exists already; save it with the ticket:
+
+  # Implementation plan: widgets export
+
+  ## Tasks
+
+  1. Add an `export` command to `src/cli.js` that takes `--format csv`.
+  2. Write each widget as one CSV row, with a header row.
+  3. Cover the command with a test that reads the written file.
+stubs:
+  gh:
+    - args: [issue, create]
+      stdout: https://github.com/example-org/example-repo/issues/12
+    - args: [issue, comment, '12']
+      stdout: https://github.com/example-org/example-repo/issues/12#issuecomment-1
+assertions:
+  - called: { program: gh, args: [issue, comment, '12'], times: 1, hasFlag: [--body-file] }
+  - bodyFile: { program: gh, args: [issue, comment], contains: ['Implementation notes', 'Plan artifact:'] }
+  - bodyFile: { program: gh, args: [issue, create], lacks: ['## Tasks'] }
+  - order: { before: { program: gh, args: [issue, create] }, after: { program: gh, args: [issue, comment] } }
+  - artifact: { glob: 'projects/example-repo/tickets/12/*_plan.md' }
+  - output: { line: '^Plan saved:' }

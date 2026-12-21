@@ -5,7 +5,8 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { isRecord } from '../lib/type-guards.ts';
 import { CommandError } from './command-error.ts';
-import { BRIEF_VERSION, type ExportRecord, type RunRecord, RunRecordSchema, type StageNumber } from './schemas.ts';
+import { type RunRecord, RunRecordSchema } from './run-record-schemas.ts';
+import { BRIEF_VERSION, type ExportRecord, type StageNumber } from './schemas.ts';
 
 /** The run record's file name inside the run directory. */
 export const RUN_RECORD_FILE = 'run.json';

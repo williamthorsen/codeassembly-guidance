@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 import { buildChallengeBatches, CHALLENGE_BATCH_SIZE } from '../challenge-input.ts';
 import { runCli } from '../cli.ts';
-import { ChallengeSchema } from '../input-schemas.ts';
+import { ChallengeSchema } from '../queue-input-schemas.ts';
+import { QueueFileSchema, type QueueRow } from '../queue-schemas.ts';
 import { readRunRecord } from '../run-record.ts';
-import { ChallengeInputSchema, QueueFileSchema, type QueueRow } from '../schemas.ts';
+import { ChallengeInputSchema } from '../run-record-schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildRecommendedRun, RECOMMENDED_RUN_QUEUE_FLAGS } from '../test-utils/build-recommended-run.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
@@ -134,8 +135,17 @@ describe('ChallengeSchema', () => {
     ['a severity on `rejected`', [{ ...disagree('M01'), likelihood: 1, impact: 1 }]],
     ['evidence without a line', [{ ...agree('M01'), evidence: ['app/db.ts'] }]],
     ['a row that is not a finding', [agree('U01')]],
+    ['`consolidated` without `into`', [{ ...disagree('M01'), disposition: 'consolidated' }]],
+    ['`into` on `rejected`', [{ ...disagree('M01'), into: ['M02'] }]],
+    ['a consolidation into itself', [{ ...disagree('M01'), disposition: 'consolidated', into: ['M01'] }]],
   ])('refuses %s', (_label, items) => {
     expect(ChallengeSchema.safeParse({ items }).success).toBe(false);
+  });
+
+  it('accepts a disagreement that consolidates the finding into another', () => {
+    const item = { ...disagree('M03'), disposition: 'consolidated', into: ['M01'] };
+
+    expect(ChallengeSchema.safeParse({ items: [item] }).success).toBe(true);
   });
 
   it('accepts a disagreement that changes only the severity', () => {

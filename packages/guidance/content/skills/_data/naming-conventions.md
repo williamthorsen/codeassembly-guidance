@@ -29,6 +29,19 @@ Numeric variables must include the unit as a suffix. The suffix is the unit's co
 - ✅ `durationMs`, `timeoutMs`, `delaySec`, `CELL_HEIGHT_PX`, `fontSizeRem`
 - ❌ `duration`, `timeout`, `delay`, `CELL_HEIGHT`, `fontSize`
 
+## Time values
+
+A value that holds a point in time names its representation as a suffix. A TypeScript type shows the representation, but a database column typed `INTEGER` or `TEXT` and an untyped JSON payload do not, so one name could otherwise stand for a `Date` in one layer and a number in another.
+
+- `At` names a `Date` alone, and code annotates the value as `Date`.
+- `EpochMs` names milliseconds since the Unix epoch. It is the unit suffix of the rule above with the reference point added, so seconds take `EpochSec`. It replaces `At` rather than following it.
+- `IsoDateTime` names an ISO 8601 date-time string, and `IsoDate` an ISO 8601 date without a time.
+
+A database column and a JSON field take the same suffix in their own case: `installed_epoch_ms`, `birth_iso_date`.
+
+- ✅ `installedAt: Date`, `installedEpochMs`, `installed_epoch_ms`, `expiresIsoDateTime`, `birthIsoDate`
+- ❌ `installedAt` holding a number or a string, `installedAtEpochMs`, `installedAtMs`, `installedTimestamp`, `installed_at` as an `INTEGER` column: A non-`Date` under `At`, `At` before the epoch suffix, a unit without a reference point, a name without any representation, and a column whose type the name does not state
+
 ## Verb-led function names
 
 Functions start with a transitive verb that describes the action.
