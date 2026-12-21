@@ -1,6 +1,6 @@
 ---
 name: assess-customer-insights
-description: Study a product's customers through every stage of the customer-insights brief -- take the required context from a ticket and ask only for what it lacks, route each lens entry to the sources whose domain can answer it, write question plans for each relay source, check the answers that the developer relays, read them through independent lenses, refute the findings, put every finding before the developer, and render the report. Use when asked for customer research, customer insights, or an analysis of churn, retention, activation, feature adoption, pricing, or segments from billing, application, or support data.
+description: Study a product's customers through every stage of the customer-insights brief -- take the required context from a ticket and ask only for what it lacks, route each lens entry to the sources whose domain can answer it, profile each database dump and confirm its classification, write question plans for each relay source and an aggregate plan for each dump, check the answers that the developer relays, compute the aggregates of each dump, read them through independent lenses, refute the findings, put every finding before the developer, and render the report. Use when asked for customer research, customer insights, or an analysis of churn, retention, activation, feature adoption, pricing, or segments from billing, application, or support data.
 user-invocable: true
 supported-harnesses: [claude]
 dependencies:
@@ -11,6 +11,8 @@ dependencies:
 # Assess customer insights
 
 Run the procedure in [the brief](../_data/customer-insights/brief.md) from stage 0 to stage 6. The brief states what each stage produces, the terms, the required-context checklist, and the scales; this skill states how you perform each stage. A bundled helper does every mechanical step and every check that a script can make, and you do the judgment: reading the context from the ticket, composing the questions, transcribing the answers, merging the findings, the recommendations, and the developer's dispositions. The {subagent:customer-insights-assessor} and {subagent:customer-insights-refuter} subagents read the evidence.
+
+Never read a file source's dump, at the path that its `access` names, and never run a command on it other than the helper's: The dump contains the personal data of the product's customers. Read only what the helper writes about it.
 
 The skill does not write anything remote other than a ticket about this skill's own text, which the closing review files only on approval, and it does not commit. A finding is not final before the developer disposes of it at stage 5.
 
@@ -40,16 +42,24 @@ The helper's commands, flags, results, and file schemas are documented in the gu
 
 `clock` the start. Read each item of the brief's required-context checklist from the ticket's body and comments, and the sources that the ticket names, each with its domain and its kind per the brief's "Sources". The domain is what the source records: `application`, `billing`, or `support`. The kind is `file` when the skill can read the source on this machine, such as a database dump, and `relay` when only the developer can query it, such as a billing provider's agent. Never infer the kind from the domain. When the ticket states research questions as broad topics, such as who the users are and how they use the product, record them as it states them: The run does not need a decision. Write `inputs.md` in the run directory:
 
-- A fenced `yaml` block with `ticket` (the ticket's reference), `lenses`, `sampleThreshold` (the brief's default unless the ticket or the developer sets one), `sources` (one entry per source: a kebab-case `id`, `kind`, `domain`, `name`, and `access`, the file's path for a file source or how the developer queries a relay source), and `context`, one entry per checklist item with its `value` and `source`, and `openQuestion` for an item that only a source can settle. Quote any value that YAML would read as a number or a date. [Resume](#resume) parses this block.
+- A fenced `yaml` block with `ticket` (the ticket's reference), `lenses`, `sampleThreshold` (the brief's default unless the ticket or the developer sets one), `sources` (one entry per source: a kebab-case `id`, `kind`, `domain`, `name`, `access`, the file's path for a file source or how the developer queries a relay source, and, for a file source only, `format`: `postgres-plain` for a `pg_dump` plain-SQL file, `postgres-archive` for a `pg_dump` archive, or `other`), and `context`, one entry per checklist item with its `value` and `source`, and `openQuestion` for an item that only a source can settle. Quote any value that YAML would read as a number or a date. [Resume](#resume) parses this block.
 - **Conflicts**: each item on which the developer's answer and the ticket disagree, with the side that won.
 
-Halt at a checkpoint: Show the items that the ticket settles, each with its value. Ask in one action-items block for each item that the ticket lacks, and only for those, including the domain and the kind of each source that the ticket does not state, naming the brief's default when the brief has one. When the developer cannot settle an item that a source can, record it with `source: open-question` and the source and the question ID that will ask it at stage 1. Write the answers into `inputs.md` with `source: developer`, then run `validate --kind inputs --file {run dir}/inputs.md`.
+Halt at a checkpoint: Show the items that the ticket settles, each with its value. Ask in one action-items block for each item that the ticket lacks, and only for those, including the domain and the kind of each source, and the format of each file source, that the ticket does not state, naming the brief's default when the brief has one. When the developer cannot settle an item that a source can, record it with `source: open-question` and the source and the question ID that will ask it at stage 1. Write the answers into `inputs.md` with `source: developer`, then run `validate --kind inputs --file {run dir}/inputs.md`.
 
-Run `coverage --run-dir {run dir} --brief {absolute path of the brief}`, and show the developer the table of `coverage.md` with its `asked`, `setAside`, and `uncovered` counts. Name each research question that depends on an entry which the run cannot ask about, and the kind of source that would answer it. Halt for the developer's go-ahead: When the developer adds or corrects a source, write it into `inputs.md`, run `validate` and `coverage` again, and show the table again. `clock` the end on the go-ahead.
+For each file source whose format is not `other`, run `profile --run-dir {run dir} --source {source}`. From each `file/{source}/profile.json`, propose the run's feature areas: the product's areas of use, each with a kebab-case `id`, a `name`, and the `tables` of the dump that record its use, such as the table of the records that the users create in that area. Write them into `inputs.md`'s YAML block as `featureAreas`, and run `validate --kind inputs` again.
+
+Run `coverage --run-dir {run dir} --brief {absolute path of the brief}`, and halt at a checkpoint that shows:
+
+- The table of `coverage.md`, with its `covered`, `setAside`, and `uncovered` counts. Name each research question that depends on an entry which the run does not cover, and the kind of source that would answer it.
+- For each profiled dump: the absolute path of its `classification.json`, the fields that it proposes as `protected` and as `presence-only`, the user and account keys with the columns that reference each, and each token of `protectedFieldsIgnored` with the shapes that `protected-fields` accepts.
+- The proposed feature areas, each with its tables.
+
+Ask the developer to correct the classification and the feature areas, and to approve each classification. Apply each correction to `classification.json` or to `featureAreas`, and run `validate --kind classification` on the one and `validate --kind inputs` on the other. When the developer adds or corrects a source, write it into `inputs.md`, run `validate`, `profile` for a new file source, and `coverage` again, and show the checkpoint again. Only on the developer's approval of a dump's classification, run `confirm-classification --run-dir {run dir} --source {source} --by "$(git config user.name)"`; never confirm one on your own judgment. `clock` the end on the go-ahead.
 
 ### Stage 1: Question plans
 
-`clock` the start. For each relay source, and only for those, write `relay/{source}/round-01/plan.json`, per `schema --kind question-plan`. Read the profile of the source's domain, when `domains/` beside the brief contains one. For each entry whose `relay` list in `coverage.json` names the source, and only for those, compose the questions from its `**Ask a relay source:**` field, the profile, and `inputs.md`. Leave out the part of an entry's topics that the profile lists under what the domain does not record. Never ask a source about an entry that the coverage does not route to it, even when a research question concerns the entry:
+`clock` the start. For each relay source, and only for those, write `relay/{source}/round-01/plan.json`, per `schema --kind question-plan`. Read the profile of the source's domain, when `domains/` beside the brief contains one. For each entry whose `relay` list in `coverage.json` names the source, and only for those, compose the questions from its `**Ask a source:**` field, the profile, and `inputs.md`. Leave out the part of an entry's topics that the profile lists under what the domain does not record. Never ask a source about an entry that the coverage does not route to it, even when a research question concerns the entry:
 
 - Open the plan with the question `SRC-1-01`, with `lens: Source`, `entry: null`, and an empty `expected`: Ask the source which kinds of record it has, the period that they cover, and which of the plan's topics it cannot answer.
 - Number the other questions `{lens prefix}-1-{nn}`, such as `RC-1-03`, and set each one's `entry` to its entry's ID, such as `RC01`. A question of round 1 has `follows: null` and `addresses: null`.
@@ -58,17 +68,30 @@ Run `coverage --run-dir {run dir} --brief {absolute path of the brief}`, and sho
 - Add a question for each `open-question` item that names this source, with the question ID that `inputs.md` gives it and `entry: null`.
 - Declare a `reconcile` relation for each total that the plan's other figures split, such as accounts per plan against all paying accounts, with a tolerance in the figures' units.
 
-Run `validate --kind question-plan` on each plan, then `check-plan --run-dir {run dir} --source {source} --round 1`. Remove or correct each question in its `misrouted`, correct each relation reference in its `unresolved`, and add the `SRC` question when `asksSource` is false, until both lists are empty. Render `plan.md` beside it: the questions in order, each with its ID and text, written so that the developer can paste it into the source as it is. `clock` the end.
+Run `validate --kind question-plan` on each plan, then `check-plan --run-dir {run dir} --source {source} --round 1`. Remove or correct each question in its `misrouted`, correct each relation reference in its `unresolved`, and add the `SRC` question when `asksSource` is false, until both lists are empty. Render `plan.md` beside it: the questions in order, each with its ID and text, written so that the developer can paste it into the source as it is.
+
+For each file source that a `file` list in `coverage.json` names, write `file/{source}/plan.json`, per `schema --kind aggregate-plan`. Read `domains/application.md` beside the brief, the source's `profile.json` and confirmed `classification.json`, and `inputs.md`. For each entry whose `file` list names the source, and only for those, compose one or more aggregates from its `**Ask a source:**` field:
+
+- Number them `{lens prefix}-1-{nn}`, such as `FA-1-02`, set each one's `entry` to its entry's ID, and describe in its `text` what it counts.
+- Set its `area` to the ID of a feature area whose `tables` include a table that it reads, its base table or a table that it joins; set `area` to `null` when it does not read a table of any feature area.
+- Take its window from the `window` item, on a date field of the base table, and its filters from the `metric-definitions` item, such as the exclusion of test accounts.
+- Count the users or the customers that the entry's `**Counts:**` states unless its topic asks for the other unit. State a figure about an absence, such as the accounts that did not use an area, as two aggregates whose difference gives it.
+
+Run `validate --kind aggregate-plan` on each plan. `clock` the end.
 
 ### Stage 2: Collection
 
-`clock` the start once. For each round of each source:
+`clock` the start once. For each file source that has a `plan.json`, run `aggregate --run-dir {run dir} --source {source}`. When it refuses an aggregate, correct that aggregate in the plan as the refusal names, validate the plan, and run `aggregate` again. Do not run `check-plan`, `ingest`, or `check-answers` for a file source: It does not have rounds or flags.
+
+For each round of each relay source:
 
 1. Give the developer the absolute path of `plan.md` and the absolute path of `answers.md` in the same round directory, ask the developer to save the source's answers there, and halt. When the developer pastes the answers into the chat instead, write them to `answers.md` yourself, and run the steps below on that file.
 2. Run `ingest --run-dir {run dir} --source {source} --round {n}`. When `ingested` is false, do not read `answers.md`: Name each hit by line and class, never by value, and offer in the action-items block to redact the file and run `ingest` again, which is recommended, or to accept the hits with `--accept-visible`. Never pass `--accept-visible` without the developer's word.
 3. Read `answers.md` and transcribe it into `answers.json`, per `schema --kind answers`, one entry per question of the plan. Quote the source's stated definitions and filters verbatim, and record its stated window and each figure's stated `counts`, with the currency of each amount. For the `SRC` question, record the source's description as its `definitions`. When that description states that the source does not record what another question of the plan needs, record that question as `declined`. Record `null` for each of them that the source did not state: Never infer one from the question, from another answer, or from what the source probably meant. Run `validate --kind answers`.
 4. Run `check-answers --run-dir {run dir} --source {source} --round {n}`. For each flag in its `flags`, other than the `unanswered` flag of a question that the source's `SRC` answer rules out, write a follow-up question into `relay/{source}/round-{n+1}/plan.json`, numbered `{lens prefix}-{n+1}-{nn}`, with `follows` naming the flagged question, `addresses` naming the flag's kind, and the same `entry`, that asks the source for exactly what the flag names. Write one follow-up per flag: A follow-up closes only the flags of the kind that it addresses. For a `totals-do-not-reconcile` flag, ask for the corrected figures and declare a `reconcile` relation over them, because only a relation shows that they now add up. Then compare the round's figures with those of earlier rounds. For two figures that should agree or add up and that no `reconcile` relation covers, add a question with `follows: null`, `addresses: null`, and `entry: null` to the same plan, asking for the figure that would let a relation check them, and declare that relation. Validate the plan, run `check-plan` on it, correct the plan until its `misrouted`, `unresolved`, and `unreconciled` are empty, and render its `plan.md`.
 5. Halt at the round's checkpoint: Show the flags and the open flags of earlier rounds, and offer another round with the follow-up plan, or proceeding to stage 3 with the open flags recorded. Recommend another round while a flag remains open on a figure that a research question depends on.
+
+At the checkpoint, also show each file source's `aggregate` counts and each declined aggregate by its ID and text, and offer to revise the plan and compute it again. A declined aggregate's groups were each below the helper's cell size; a revision that widens its window or drops a group-by may answer it.
 
 `clock` the end when the developer proceeds. A follow-up plan of a round that the developer did not run stays in its directory without answers, and the report's question log shows its questions as not transcribed.
 
@@ -82,6 +105,7 @@ run-dir: {run dir}
 lens: {absolute path of the lens file}
 inputs: {run dir}/inputs.md
 answers: {run dir}/relay/
+aggregates: {run dir}/file/
 output: {run dir}/lenses/{lens slug}.json
 ```
 
@@ -100,6 +124,7 @@ brief: {absolute path of the brief}
 run-dir: {run dir}
 input: {run dir}/refuter-input.json
 answers: {run dir}/relay/
+aggregates: {run dir}/file/
 output: {run dir}/refutation.json
 ```
 
@@ -125,6 +150,8 @@ Then run {skill:review-skill-run} with `--skill assess-customer-insights --exclu
 
 ## Resume
 
-Parse the YAML block of `inputs.md` and read `run.json`. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one returns to its checkpoint. A stage 2 without one resumes, for each source, at its newest round: at step 1 when `answers.md` does not exist, at step 2 when `ingest.json` does not record `ingested: true`, at step 3 when `answers.json` does not exist, at step 4 when `flags.json` does not exist, and otherwise at step 5. A stage 3 runs each lens whose output does not exist, then `merge`. A stage 5 resumes at its first step whose output does not exist, among `recommendations.json`, `queue.md`, and `dispositions.json`.
+Read `run.json`. When its `briefVersion` differs from the `version` in the brief's frontmatter, tell the developer that the run followed another version of the brief, and start a new run rather than resume it.
+
+Parse the YAML block of `inputs.md`. Continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one runs `profile` for each file source whose format is not `other` and that lacks `profile.json`, then returns to its checkpoint. A stage 2 without one runs `aggregate` for each file source that has a `plan.json` and lacks `answers.json`, and resumes, for each relay source, at its newest round: at step 1 when `answers.md` does not exist, at step 2 when `ingest.json` does not record `ingested: true`, at step 3 when `answers.json` does not exist, at step 4 when `flags.json` does not exist, and otherwise at step 5. A stage 3 runs each lens whose output does not exist, then `merge`. A stage 5 resumes at its first step whose output does not exist, among `recommendations.json`, `queue.md`, and `dispositions.json`.
 
 <!-- include: ../_partials/action-items.md / -->
