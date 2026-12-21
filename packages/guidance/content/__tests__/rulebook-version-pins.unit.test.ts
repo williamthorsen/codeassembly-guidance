@@ -90,7 +90,7 @@ const PINS = new Map<string, RulebookPin>([
   ['shell-conventions', { bodyHash: '59c0361c59977741a30b72f9d6b5203314cc939909d930a21e0da037f39da900', version: '6' }],
   [
     'ui-copy-conventions',
-    { bodyHash: 'b83102ac11c58f709e6b53dbf195e975df5075c80677bc69d3f962004b658df2', version: '7' },
+    { bodyHash: '4373d48214eacf54f8cacf4b200c525d43f901d9b089c79da469a42c04e5ec4f', version: '7' },
   ],
   [
     'visual-design-conventions',
