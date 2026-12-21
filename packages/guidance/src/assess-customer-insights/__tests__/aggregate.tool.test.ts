@@ -180,6 +180,26 @@ describe(writeAggregates, () => {
     });
   });
 
+  it('does not count a month group-by toward the cap', async () => {
+    const runDir = await prepareRun({ dump: buildWideDump(60, ['2026-01-10', '2026-02-10']) });
+    writeJsonFile(
+      path.join(runDir, 'file/app-dump/plan.json'),
+      buildAggregatePlan([
+        buildAggregate({
+          groupBy: [
+            { field: { table: 'public.users', column: 'plan' }, by: 'value' },
+            { field: { table: 'public.users', column: 'created_at' }, by: 'month' },
+          ],
+        }),
+      ]),
+    );
+
+    await expect(writeAggregates({ runDir, source: 'app-dump', root: runDir })).resolves.toMatchObject({
+      suppressedGroups: 120,
+      declined: 1,
+    });
+  });
+
   it('refuses a summed value that is not a decimal, without naming it', async () => {
     const dump = readFileSync(FIXTURE, 'utf8').replace('\t33.33\t', '\tNaN\t');
     const runDir = await prepareRun({ dump });
@@ -202,7 +222,10 @@ describe(writeAggregates, () => {
 
     const failure = writeAggregates({ runDir, source: 'app-dump', root: runDir });
 
-    await expect(failure).rejects.toMatchObject({ code: 'invalid-amount' });
+    await expect(failure).rejects.toMatchObject({
+      code: 'invalid-amount',
+      message: 'public.payments.amount holds a value that is not a decimal',
+    });
     await expect(failure).rejects.not.toHaveProperty('message', expect.stringContaining('NaN'));
   });
 });
@@ -225,9 +248,14 @@ async function aggregateOneWithRun(aggregate: Aggregate) {
   return { runDir, answer, result };
 }
 
-/** Returns a plain dump of users with one distinct plan per user, each user in its own group. */
-function buildWideDump(users: number): string {
-  const rows = Array.from({ length: users }, (_value, index) => `${index + 1}\tplan-${index}\t2026-02-01 00:00:00+00`);
+/** Returns a plain dump with one distinct plan per index, and one user of that plan on each of the given days. */
+function buildWideDump(plans: number, days: readonly string[] = ['2026-02-01']): string {
+  const rows = days.flatMap((day, dayIndex) =>
+    Array.from(
+      { length: plans },
+      (_value, index) => `${dayIndex * plans + index + 1}\tplan-${index}\t${day} 00:00:00+00`,
+    ),
+  );
   return [
     'CREATE TABLE public.users (',
     '    id bigint NOT NULL,',

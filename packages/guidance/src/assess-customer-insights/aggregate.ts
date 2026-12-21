@@ -16,7 +16,10 @@ import { getFileSourceDir, resolveDumpPath } from './profile.ts';
 import { getSourceFormat, readJsonFile, requireFileSource, writeJsonFile } from './run-files.ts';
 import type { Answers } from './schemas.ts';
 
-/** The most groups, before suppression, that one aggregate may produce. */
+/**
+ * The most distinct combinations of value group-by values, before suppression, that one aggregate may produce. A
+ * month or presence group-by does not count toward it: The months of the data bound the one, and two values the other.
+ */
 export const MAX_GROUPS = 100;
 
 /** The fewest distinct users, and distinct accounts, that a group must contain to be reported. */
@@ -167,10 +170,18 @@ function computeAnswer(
   const groupBy =
     groupExpressions.length === 0 ? '' : ` GROUP BY ${groupExpressions.map((_e, index) => `g${index}`).join(', ')}`;
   const rows = database.prepare(`SELECT ${select.join(', ')} FROM ${from} ${where}${groupBy}`).all(...params);
-  if (rows.length > MAX_GROUPS) {
+  const valuePositions = query.groups
+    .entries()
+    .filter(([, group]) => group.by === 'value')
+    .map(([index]) => index)
+    .toArray();
+  const valueCombinations = new Set(
+    rows.map((row) => toGroupKey(valuePositions.map((index) => readGroupValue(row[`g${index}`])))),
+  );
+  if (valuePositions.length > 0 && valueCombinations.size > MAX_GROUPS) {
     throw new CommandError(
       'too-many-groups',
-      `${aggregate.id}: the group-by yields ${rows.length} groups, above ${MAX_GROUPS}`,
+      `${aggregate.id}: the value group-by yields ${valueCombinations.size} groups, above ${MAX_GROUPS}`,
     );
   }
   const groups: GroupRow[] = rows

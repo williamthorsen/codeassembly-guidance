@@ -114,7 +114,7 @@ function describeGroupValue(value: string | number | null, by: string): string {
 }
 
 /** Renders a field as `table.column`. */
-export function render(field: FieldReference): string {
+function render(field: FieldReference): string {
   return `${field.table}.${field.column}`;
 }
 

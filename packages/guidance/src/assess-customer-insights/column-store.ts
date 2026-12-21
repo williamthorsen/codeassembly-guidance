@@ -59,9 +59,7 @@ export class ColumnStore {
         } else if (event.kind === 'copy') {
           current = this.prepareCopy(event.table, event.columns);
         } else if (event.kind === 'row' && current !== undefined) {
-          const row = current.slots.map((slot) =>
-            convertValue(event.values[slot.index] ?? null, slot.mode, event.table),
-          );
+          const row = current.slots.map((slot) => convertValue(event.values[slot.index] ?? null, slot, event.table));
           current.insert.run(...row);
         }
       }
@@ -92,7 +90,7 @@ export class ColumnStore {
       const index = order.indexOf(source);
       if (index === -1) continue;
       targets.push(column);
-      slots.push({ index, mode });
+      slots.push({ index, column: source, mode });
     }
     const placeholders = targets.map(() => '?').join(', ');
     const sql =
@@ -108,6 +106,7 @@ export class ColumnStore {
 /** How one field of a `COPY` row is stored: the position of its value, and the column and the mode that take it. */
 interface RowSlot {
   index: number;
+  column: string;
   mode: LoadMode;
 }
 
@@ -128,9 +127,9 @@ const SQL_TYPES: Readonly<Record<LoadMode, string>> = {
 };
 
 /** Converts one `COPY` value into the stored form of a mode, refusing an amount that is not a decimal. */
-function convertValue(value: string | null, mode: LoadMode, table: string): SQLInputValue {
+function convertValue(value: string | null, slot: RowSlot, table: string): SQLInputValue {
   if (value === null) return null;
-  switch (mode) {
+  switch (slot.mode) {
     case 'date':
       return normalizeDate(value) ?? null;
     case 'length':
@@ -141,7 +140,7 @@ function convertValue(value: string | null, mode: LoadMode, table: string): SQLI
     }
     case 'decimal':
       if (!DECIMAL.test(value)) {
-        throw new CommandError('invalid-amount', `a summed column of ${table} holds a value that is not a decimal`);
+        throw new CommandError('invalid-amount', `${table}.${slot.column} holds a value that is not a decimal`);
       }
       return value;
     case 'text':
