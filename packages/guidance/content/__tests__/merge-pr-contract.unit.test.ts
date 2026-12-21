@@ -156,12 +156,20 @@ describe('merge-pr contract', () => {
     expect(text).toContain('groom-backlog.mjs parent-status --ticket {N}');
   });
 
-  it('closes the parent only on a clear yes, listing its unmet criteria', async () => {
+  it('closes the parent only on a clear yes', async () => {
     const text = await EXPANDED;
 
     expect(text).toContain('close nothing without a clear yes');
-    expect(text).toContain('`parent.uncheckedCriteria`');
     expect(text).toContain('gh issue close {P} --reason completed');
+  });
+
+  it('offers to file the missing child, not to close, when the parent has unmet criteria', async () => {
+    const text = await EXPANDED;
+
+    expect(text).toContain(
+      '`offer` is true and `parent.uncheckedCriteria` is not empty**: Do not offer to close the parent',
+    );
+    expect(text).toContain('invoke {skill:create-ticket} with `--parent {P}`');
   });
 });
 
