@@ -240,7 +240,7 @@ describe('the pointer to the other findings', () => {
     const guide = document.querySelector('section[aria-labelledby="rulings"] .guide');
     expect(guide?.textContent).toMatch(/ The 1 finding that does not need a ruling is under Other findings\.$/);
     expect(guide?.querySelector('a')?.getAttribute('href')).toBe('#other-findings');
-    expect(document.getElementById('other-findings')?.querySelector('#M02')).not.toBeNull();
+    expect(document.querySelector('#other-findings')?.querySelector('#M02')).not.toBeNull();
   });
 
   it('is absent while every finding needs a ruling', () => {
