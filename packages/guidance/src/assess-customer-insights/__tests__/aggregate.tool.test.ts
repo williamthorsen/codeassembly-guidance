@@ -245,7 +245,10 @@ function buildWideDump(users: number): string {
   ].join('\n');
 }
 
-/** Creates a run that lists the dump as a file source, profiles it, and confirms its classification unless told not to. */
+/**
+ * Creates a run that lists the dump as a file source, profiles it, and confirms its classification unless told not
+ * to.
+ */
 async function prepareRun(options: { dump?: string; confirm?: boolean } = {}): Promise<string> {
   const runDir = makeRunDir();
   let access = FIXTURE;
