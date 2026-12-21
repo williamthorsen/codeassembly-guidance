@@ -89,6 +89,13 @@ describe(classify, () => {
     expect(classify(buildReply(), IDLE)).toBe('silent-keep');
   });
 
+  it('escalates an all-baseline keep that reports a misplaced parent', () => {
+    const reply = buildReply({ misplacedParent: { parent: 5, reason: 'The umbrella ships without the variant.' } });
+
+    expect(classify(reply, IDLE)).toBe('escalate');
+    expect(classify(reply, { ...IDLE, inProgress: IN_PROGRESS })).toBe('escalate-in-progress');
+  });
+
   it('escalates a keep with a non-baseline verdict', () => {
     const reply = buildReply({ verdicts: { ...buildReply().verdicts, drift: 'partial' } });
 

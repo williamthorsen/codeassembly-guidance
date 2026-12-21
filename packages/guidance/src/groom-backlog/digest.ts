@@ -181,6 +181,10 @@ function renderEntry(index: number, escalation: Escalation, isUnderHub: boolean,
   if (record.dependsOn !== null && record.dependsOn !== undefined && !isUnderHub) {
     lines.push(`   - Depends on #${record.dependsOn}`);
   }
+  if (record.misplacedParent !== null && record.misplacedParent !== undefined) {
+    const { parent, reason } = record.misplacedParent;
+    lines.push(`   - Not a child of #${parent}, whose outcome is met without it: ${reason}`);
+  }
   if (reply !== undefined && reply.remainder.length > 0) {
     lines.push(`   - Remainder: ${reply.remainder.join('; ')}`);
   }

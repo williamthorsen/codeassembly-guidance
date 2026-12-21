@@ -2,7 +2,7 @@
 slug: williamthorsen-ticketing-preferences
 description: William Thorsen's preferences for how work is split across tickets, how the relationships between them are recorded, and which figures a ticket body states.
 delivery: hook
-version: '11'
+version: '12'
 ---
 
 # William Thorsen's ticketing preferences
@@ -21,7 +21,16 @@ A ticket covers work in one repository. When a change needs work in two or more 
 
 This governs work already judged to need more than one pull request. Whether work discovered mid-change becomes a ticket at all is decided first by the fold-in default in [scope-and-deferral.md](../../skills/_data/scope-and-deferral.md).
 
+## Recording relationships
+
 Record the relationships natively when the tracker supports them -- blockers, and parent to child -- rather than as prose in a body. Record a blocker when there is some probability that one ticket affects another and should be merged first, not only when that is certain: A ticket whose design takes another ticket's outcome as an input is blocked by it.
+
+A relationship names the ticket that the dependency concerns, at the finest granularity that has its own ticket. A relationship that names a larger unit makes the ticket wait for work that it does not need: A blocker on an umbrella holds the blocked ticket until every child of the umbrella closes.
+
+- **Blocked-by** names the ticket whose merged work the blocked ticket needs, never an umbrella, an epic, or an iteration. When the needed work is not yet a ticket of its own, split it out and block on the new ticket.
+- **Parent** names the unit whose outcome the child is needed to deliver. The test: When the parent's outcome is met without the ticket, the ticket is not its child. File a ticket that extends or refines a feature, such as a variant, a polish pass, or a spike on a later interaction, under the unit in which it is scheduled, such as a later iteration, or leave it without a parent.
+- **An umbrella's core piece is a child**, so that a dependency on the core has a ticket to name.
+- **An umbrella describes only its own outcome.** The unit that contains it describes a larger whole, such as the epic, or the design doc to which the epic points. Moving a ticket out of an umbrella also removes it from the umbrella's description, and the description then points to the unit that now holds it.
 
 ## Counts in a ticket body
 

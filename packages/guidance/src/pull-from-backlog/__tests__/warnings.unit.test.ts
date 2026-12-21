@@ -81,6 +81,27 @@ describe(collectWarnings, () => {
     ]);
   });
 
+  it('warns about an open ticket blocked by an open ticket that has sub-issues', () => {
+    const umbrella = buildIssue({ number: 1, subIssues: { completed: 1, total: 3 } });
+    const leaf = buildIssue({ number: 2 });
+    // #4 is closed, so `open` does not contain it, whatever its sub-issues.
+    const blocked = buildIssue({ number: 3, blockedBy: [1, 2, 4] });
+    const blockedByLeaf = buildIssue({ number: 5, blockedBy: [2] });
+
+    const warnings = collectWarnings({
+      groom: FRESH,
+      inNow: () => true,
+      inProgress: [],
+      milestones: [],
+      notFound: null,
+      now: NOW,
+      open: [umbrella, leaf, blocked, blockedByLeaf],
+      staleBranchDays: 14,
+    });
+
+    expect(warnings).toStrictEqual([{ kind: 'blocked-by-umbrella', number: 3, umbrellas: [1] }]);
+  });
+
   it('returns nothing for a healthy backlog', () => {
     expect(
       collectWarnings({

@@ -17,6 +17,8 @@ Internal delegate that creates an issue on GitHub. Invoked by `create-ticket` on
 
 GitHub expresses parent, blocked-by, and blocking, and applies labels. It does not have any rule that changes a relationship decision.
 
+Read whether a candidate blocker has children, for step 4, with `gh issue view {number} --json subIssuesSummary {repo_flag}`: It has children when `total` is above 0.
+
 ## Create
 
 Append `caller_labels` to `labels`; they add to the resolved scope and type labels and never replace them. `gh issue create` fails on a label that the repository does not have, so the caller of `--label` checks that each label exists before invoking `create-ticket`.
