@@ -88,9 +88,9 @@ Commands:
 Forms: detailed (the default), the page for the developer, with every section of the report; client,
 the report for a client, which shows the findings and the changes that address them, omits the
 lenses, sources, evidence, tickets, pull requests, files, and ideas, and prints as the PDF; drawer, one
-script that a prototype page references with <script src> or inlines with --page, which defines and mounts the
-usability-drawer element: It lists the client report's changes and findings, and marks each change on
-the element of the page whose data-ur-demo attribute names the change's demo.
+script that a prototype page references with <script src> or inlines with --page, which defines and
+mounts the usability-drawer element: It lists the client report's changes and findings, and marks
+each change on the element of the page whose data-ur-demo attribute names the change's demo.
 
 Stages, in order: ${STAGE_IDS.join(', ')}.
 
