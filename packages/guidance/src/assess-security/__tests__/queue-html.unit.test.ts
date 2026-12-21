@@ -135,18 +135,32 @@ describe('renderQueueHtml', () => {
     expect(Array.from(flaw?.querySelectorAll('code') ?? [], (code) => code.textContent)).toEqual(['app/db.ts:3']);
   });
 
-  it('collapses each non-empty class into a summary that names its count and its exceptions', () => {
+  it('states each class with its count and linked exceptions above a disclosure of its rows', () => {
     const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
 
-    const summaries = Array.from(document.querySelectorAll('details > summary'), (summary) => summary.textContent);
-    expect(summaries).toEqual([
+    const blocks = Array.from(document.querySelectorAll('section[aria-labelledby="others"] > .class-block'));
+    expect(blocks.map((block) => block.id)).toEqual([
+      'other-findings',
+      'dismissed-leads',
+      'untraced-flows',
+      'unread-files',
+    ]);
+    expect(blocks.map((block) => block.querySelector(':scope > p')?.textContent)).toEqual([
+      'Other findings: none',
       'Dismissed leads: 1: 1 without a recommendation. Exceptions: semgrep-01 (none)',
       'Untraced flows: 1: 1 without a recommendation. Exceptions: U01 (none)',
       'Unread files: 1: 1 without a recommendation. Exceptions: G01 (none)',
     ]);
-    expect(document.querySelector('section[aria-labelledby="others"] .card')?.textContent).toContain(
-      'Other findings: none',
-    );
+    const exceptions = blocks.map((block) => block.querySelector(':scope > p a')?.getAttribute('href') ?? null);
+    expect(exceptions).toEqual([null, '#semgrep-01', '#U01', '#G01']);
+    const summaries = Array.from(document.querySelectorAll('details > summary'), (summary) => summary.textContent);
+    expect(summaries).toEqual([
+      'Rows of dismissed leads (1)',
+      'Rows of untraced flows (1)',
+      'Rows of unread files (1)',
+    ]);
+    expect(blocks[0]?.querySelector('details')).toBeNull();
+    expect(document.querySelectorAll('summary a')).toHaveLength(0);
   });
 });
 

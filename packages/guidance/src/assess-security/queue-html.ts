@@ -11,6 +11,7 @@ import {
   buildQueueView,
   CLASS_GUIDES,
   CLASS_TITLES,
+  type ClassType,
   FOLLOW_UP_GUIDE,
   FOLLOW_UP_REPLY_GUIDE,
   formatClassSummary,
@@ -36,6 +37,14 @@ const LOCATION_PATTERN = /(?<![\w./-])[\w.-]+(?:\/[\w.-]+)*\.\w+:\d+(?:-\d+)?(?!
 
 /** A severity followed by its score in run text, as `formatSeverity` writes it: `high (L2×I3)`. */
 const SCORED_SEVERITY_PATTERN = /\b(critical|high|medium|low) \(L([1-3])×I([1-3])\)/g;
+
+/** The anchor of each class's block, which a link to the class names. */
+const CLASS_ANCHORS: Readonly<Record<ClassType, string>> = {
+  finding: 'other-findings',
+  'dismissed-lead': 'dismissed-leads',
+  'untraced-flow': 'untraced-flows',
+  coverage: 'unread-files',
+};
 
 /** Escapes text and marks it up as `queue.md` shows it, linking each ID of a row on the page. */
 type InlineRenderer = (text: string) => string;
@@ -147,22 +156,31 @@ function readTopSeverity(row: FindingRow): Severity {
 }
 
 /**
- * Renders one collapsed class: its title and summary in the summary line, then its guide and either its finding cards
- * or its table.
+ * Renders one class as a block: its title, its tally, and its exceptions, then its guide, then a disclosure of its
+ * finding cards or its table. The disclosure's summary does not contain the exceptions' links, because assistive
+ * technology exposes a summary as one button.
  */
 function renderClass(queueClass: QueueClass, inline: InlineRenderer): string {
-  const title = `<span class="title">${escapeHtml(CLASS_TITLES[queueClass.type])}</span>`;
-  const summary = `${title}: ${inline(formatClassSummary(queueClass))}`;
-  const guide = `<p class="guide">${inline(CLASS_GUIDES[queueClass.type])}</p>`;
-  if (queueClass.rows.length === 0) return `<div class="card"><p>${summary}</p>${guide}</div>`;
-  const { type } = queueClass;
+  const { type, rows } = queueClass;
+  const title = `<span class="title">${escapeHtml(CLASS_TITLES[type])}</span>`;
+  const head = `<p>${title}: ${inline(formatClassSummary(queueClass))}</p>
+<p class="guide">${inline(CLASS_GUIDES[type])}</p>`;
+  const open = `<div class="card class-block" id="${CLASS_ANCHORS[type]}">`;
+  if (rows.length === 0) return `${open}\n${head}\n</div>`;
   const body =
     type === 'finding'
-      ? listFindingRows(queueClass.rows)
+      ? listFindingRows(rows)
           .map((row) => renderFindingCard(row, [], inline))
           .join('\n')
-      : renderClassTable(type, queueClass.rows, inline);
-  return `<details>\n<summary>${summary}</summary>\n<div class="details-body">${guide}${body}</div>\n</details>`;
+      : renderClassTable(type, rows, inline);
+  const label = `Rows of ${CLASS_TITLES[type].toLowerCase()} (${rows.length})`;
+  return `${open}
+${head}
+<details>
+<summary>${escapeHtml(label)}</summary>
+<div class="details-body">${body}</div>
+</details>
+</div>`;
 }
 
 /** Renders the table of one class's rows, each row taking its row ID as its anchor. */

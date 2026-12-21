@@ -81,7 +81,8 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margi
 dt { color: var(--text-secondary); font-size: 13px; padding-top: 1px; }
 dd { margin: 0; overflow-wrap: anywhere; }
 ul.guide-list { margin: 4px 0 0; padding-left: 20px; }
-details { background: var(--surface); border: 1px solid var(--control-border); border-radius: 8px; margin: 0 0 12px; }
+.class-block { margin: 0 0 12px; }
+details { background: var(--surface); border: 1px solid var(--control-border); border-radius: 8px; margin: 0; }
 summary { cursor: pointer; padding: 12px 16px; border-radius: 8px; }
 summary:hover { background: var(--code-surface); }
 summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
