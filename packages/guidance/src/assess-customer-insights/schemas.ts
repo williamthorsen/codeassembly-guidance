@@ -1,6 +1,8 @@
 /** The schemas of the files that a customer-insights run writes, by the kind that `validate` and `schema` take. */
 import { z } from 'zod';
 
+import { ClassificationSchema, ProfileSchema } from './dump-schemas.ts';
+
 export const COUNTS = ['customers', 'users'] as const;
 
 export const CONTEXT_ITEMS = [
@@ -47,6 +49,9 @@ export const SOURCE_DOMAINS = ['application', 'billing', 'support'] as const;
 
 /** How the run reaches a source: it reads a file itself, or the developer relays its questions and answers. */
 export const SOURCE_KINDS = ['file', 'relay'] as const;
+
+/** How a file source is encoded: a `pg_dump` plain-SQL file, a `pg_dump` archive, or a file that the run sets aside. */
+export const SOURCE_FORMATS = ['postgres-plain', 'postgres-archive', 'other'] as const;
 
 /** The prefix of the question IDs that ask a relay source what it records. A lens never uses it. */
 export const SOURCE_QUESTION_PREFIX = 'SRC';
@@ -102,13 +107,19 @@ export const InputsSchema = z.strictObject({
   sampleThreshold: z.int().positive(),
   sources: z
     .array(
-      z.strictObject({
-        id: SLUG,
-        kind: z.enum(SOURCE_KINDS),
-        domain: z.enum(SOURCE_DOMAINS),
-        name: TEXT,
-        access: TEXT,
-      }),
+      z
+        .strictObject({
+          id: SLUG,
+          kind: z.enum(SOURCE_KINDS),
+          domain: z.enum(SOURCE_DOMAINS),
+          name: TEXT,
+          access: TEXT,
+          format: z.enum(SOURCE_FORMATS).optional(),
+        })
+        .refine((source) => source.kind === 'file' || source.format === undefined, {
+          error: 'only a file source has a format',
+          path: ['format'],
+        }),
     )
     .min(1),
   context: z.strictObject({
@@ -123,6 +134,8 @@ export const InputsSchema = z.strictObject({
 });
 
 export type Inputs = z.infer<typeof InputsSchema>;
+
+export type InputSource = Inputs['sources'][number];
 
 /** One round's question plan for one relay source. */
 export const QuestionPlanSchema = z.strictObject({
@@ -320,12 +333,14 @@ export type RunRecord = z.infer<typeof RunRecordSchema>;
 /** The file kinds that `validate` and `schema` take. */
 export const FILE_KINDS = {
   answers: AnswersSchema,
+  classification: ClassificationSchema,
   coverage: CoverageSchema,
   dispositions: DispositionsSchema,
   findings: FindingsSchema,
   flags: FlagsSchema,
   inputs: InputsSchema,
   'lens-findings': LensFindingsSchema,
+  profile: ProfileSchema,
   'question-plan': QuestionPlanSchema,
   recommendations: RecommendationsSchema,
   refutation: RefutationSchema,
@@ -345,6 +360,8 @@ export type Flag = z.infer<typeof FlagsSchema>['flags'][number];
 export type QuestionPlan = z.infer<typeof QuestionPlanSchema>;
 
 export type SourceDomain = (typeof SOURCE_DOMAINS)[number];
+
+export type SourceFormat = (typeof SOURCE_FORMATS)[number];
 
 export type Recommendations = z.infer<typeof RecommendationsSchema>;
 

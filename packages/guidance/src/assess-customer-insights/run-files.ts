@@ -7,7 +7,15 @@ import type { z } from 'zod';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { isRecord } from '../lib/type-guards.ts';
-import { type Inputs, InputsSchema, type RunRecord, RunRecordSchema, type STAGE_NUMBERS } from './schemas.ts';
+import {
+  type Inputs,
+  type InputSource,
+  InputsSchema,
+  type RunRecord,
+  RunRecordSchema,
+  type SourceFormat,
+  type STAGE_NUMBERS,
+} from './schemas.ts';
 
 /** The subdirectory of a ticket directory that contains its customer-insights runs. */
 export const TICKET_INSIGHTS_DIR = 'customer-insights';
@@ -36,6 +44,11 @@ export function listSources(runDir: string): string[] {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .toSorted();
+}
+
+/** Returns a source's format, `other` when `inputs.md` does not state one. */
+export function getSourceFormat(source: InputSource): SourceFormat {
+  return source.format ?? 'other';
 }
 
 /** Reads a JSON file and parses it with a schema, refusing a missing or invalid file with a named error. */
@@ -83,6 +96,19 @@ export function parseInputsMarkdown(content: string, file: string): Inputs {
     }
   }
   return inputs;
+}
+
+/**
+ * Returns the run's file source of that ID, refusing a source that the inputs do not list or that is a relay
+ * source.
+ */
+export function requireFileSource(runDir: string, source: string): InputSource {
+  const listed = readInputs(runDir).sources.find((entry) => entry.id === source);
+  if (listed === undefined) throw new CommandError('unknown-source', `inputs.md does not list the source "${source}"`);
+  if (listed.kind !== 'file') {
+    throw new CommandError('not-file-source', `"${source}" is a ${listed.kind} source, which does not have a dump`);
+  }
+  return listed;
 }
 
 /** Throws unless the run's inputs list the source as a relay source, the only kind that has rounds. */

@@ -10,9 +10,11 @@ import { CommandError } from '../assess-security/command-error.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { scanFlags } from '../lib/parse-flags.ts';
 import { checkAnswers } from './check-answers.ts';
+import { confirmClassification } from './classification.ts';
 import { checkPlan, writeCoverage } from './coverage.ts';
 import { ingestAnswers } from './ingest.ts';
 import { mergeFindings, writeRefuterInput } from './merge.ts';
+import { writeProfile } from './profile.ts';
 import { writeQueue } from './queue.ts';
 import { renderReport } from './report.ts';
 import {
@@ -38,6 +40,7 @@ export interface CommandContext {
 type FlagName =
   | 'accept-visible'
   | 'brief'
+  | 'by'
   | 'event'
   | 'file'
   | 'join'
@@ -56,6 +59,7 @@ const BOOLEAN_FLAGS: ReadonlySet<FlagName> = new Set(['accept-visible']);
 const FLAG_NAMES: readonly FlagName[] = [
   'accept-visible',
   'brief',
+  'by',
   'event',
   'file',
   'join',
@@ -70,7 +74,9 @@ const FLAG_NAMES: readonly FlagName[] = [
 
 const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['join']);
 
-const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: CommandContext) => CommandResult>> = {
+const COMMAND_HANDLERS: Readonly<
+  Record<string, (flags: ParsedFlags, context: CommandContext) => CommandResult | Promise<CommandResult>>
+> = {
   'check-answers': (flags, context) => {
     const { flags: raised, open } = checkAnswers({
       runDir: resolveRunDir(flags, context),
@@ -88,6 +94,15 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
     }),
   }),
   clock: runClock,
+  'confirm-classification': (flags, context) => ({
+    ok: true,
+    ...confirmClassification({
+      runDir: resolveRunDir(flags, context),
+      source: readRequired(flags, 'source'),
+      by: readRequired(flags, 'by'),
+      now: context.now(),
+    }),
+  }),
   coverage: (flags, context) => ({
     ok: true,
     ...writeCoverage({
@@ -116,6 +131,15 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
       joined: findings.filter((finding) => finding.sources.length > 1).length,
     };
   },
+  profile: async (flags, context) => ({
+    ok: true,
+    ...(await writeProfile({
+      runDir: resolveRunDir(flags, context),
+      source: readRequired(flags, 'source'),
+      root: context.root,
+      now: context.now(),
+    })),
+  }),
   queue: (flags, context) => {
     const runDir = resolveRunDir(flags, context);
     return { ok: true, path: path.join(runDir, 'queue.md'), ...writeQueue(runDir) };
@@ -144,9 +168,9 @@ const COMMAND_HANDLERS: Readonly<Record<string, (flags: ParsedFlags, context: Co
 export const COMMAND_NAMES: readonly string[] = Object.keys(COMMAND_HANDLERS);
 
 /** Executes the helper from `process.argv`, writing the JSON result to stdout and exiting non-zero on a failure. */
-function main(): void {
+async function main(): Promise<void> {
   try {
-    const result = runCli(process.argv.slice(2), { root: process.cwd(), now: () => new Date() });
+    const result = await runCli(process.argv.slice(2), { root: process.cwd(), now: () => new Date() });
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     if (result['ok'] !== true) process.exitCode = 1;
   } catch (error) {
@@ -156,11 +180,11 @@ function main(): void {
 }
 
 if (isEntryPoint(import.meta.url, 'assess-customer-insights')) {
-  main();
+  await main();
 }
 
 /** Runs one command. Invalid arguments and a failed step become structured `{ ok: false }` results. */
-export function runCli(argv: readonly string[], context: CommandContext): Record<string, unknown> {
+export async function runCli(argv: readonly string[], context: CommandContext): Promise<Record<string, unknown>> {
   const [command, ...rest] = argv;
   try {
     const flags = parseFlags(rest);
@@ -172,7 +196,7 @@ export function runCli(argv: readonly string[], context: CommandContext): Record
         `expected a command (${COMMAND_NAMES.join(', ')}), got "${command ?? ''}"`,
       );
     }
-    return handler(flags, context);
+    return await handler(flags, context);
   } catch (error) {
     if (error instanceof CommandError)
       return { ok: false, error: error.code, message: error.message, ...error.details };
