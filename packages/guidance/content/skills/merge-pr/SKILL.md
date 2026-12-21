@@ -395,7 +395,7 @@ Take the ticket from `effective_record.ticket_ref` from the last run of step 3, 
 For each report file that the lines name, in the order of its first line, expand its `~/` to an absolute path. When the file does not exist on this machine, its line is `Usability report {file}: ❌ Not recorded: the file does not exist`. Otherwise:
 
 1. Write `{ticket_dir}/development-report-records.json`, with `{ticket_dir}` as step 10 resolves it, as a JSON array of one `solution` record per subject of the file, at stage `developed`:
-   - `text`: one sentence of what the merge changed for the subject, from the lede that the user last approved, in the style of a grouping's title: an imperative, with UI labels quoted, never a noun phrase.
+   - `text`: one sentence of what the merge changed for the subject, from the lede of the body that step 10 published, in the style of a grouping's title: an imperative, with UI labels quoted, never a noun phrase.
    - `pullRequest`: `#{pr_number}` on GitHub, which the report's page links into the repository, or the PR's `url` from step 2 otherwise.
    - `files`: the paths that `git diff --name-only {remote}/{baseRefName}...{headRefOid}` prints, over the refs that step 2 fetched. When the command fails, such as for a Bitbucket fork whose head step 2 does not fetch, omit `files`, and add `, without files` to the file's line.
 2. Append the records:
