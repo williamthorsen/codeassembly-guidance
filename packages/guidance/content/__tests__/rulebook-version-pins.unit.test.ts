@@ -110,7 +110,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'williamthorsen-ticketing-preferences',
-    { bodyHash: '5b7cf87cdcaee45da90f49814f964ab43b6bb4e05ef5afd006d9e20f8b473543', version: '11' },
+    { bodyHash: '25e607f1d47a8e5c40fa7b3771051615f3321c2f8105a5e4ed79120a917d3c1c', version: '12' },
   ],
   [
     'williamthorsen-tooling-preferences',
