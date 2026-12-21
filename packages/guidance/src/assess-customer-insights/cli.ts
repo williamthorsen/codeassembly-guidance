@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { CommandError } from '../assess-security/command-error.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { scanFlags } from '../lib/parse-flags.ts';
+import { writeAggregates } from './aggregate.ts';
 import { checkAnswers } from './check-answers.ts';
 import { confirmClassification } from './classification.ts';
 import { checkPlan, writeCoverage } from './coverage.ts';
@@ -77,6 +78,14 @@ const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['join']);
 const COMMAND_HANDLERS: Readonly<
   Record<string, (flags: ParsedFlags, context: CommandContext) => CommandResult | Promise<CommandResult>>
 > = {
+  aggregate: async (flags, context) => ({
+    ok: true,
+    ...(await writeAggregates({
+      runDir: resolveRunDir(flags, context),
+      source: readRequired(flags, 'source'),
+      root: context.root,
+    })),
+  }),
   'check-answers': (flags, context) => {
     const { flags: raised, open } = checkAnswers({
       runDir: resolveRunDir(flags, context),
