@@ -234,7 +234,7 @@ function renderForm(form: Form, view: ReportView): string {
 }
 
 /** Reads and parses a JSON file, returning its value or the failure. */
-async function readJson(filePath: string): Promise<{ value: unknown } | AssessUsabilityResult> {
+async function readJson(filePath: string): Promise<AssessUsabilityResult | { value: unknown }> {
   let text: string;
   try {
     text = await readFile(filePath, 'utf8');
@@ -287,10 +287,9 @@ async function record(filePath: string, recordsPath: string): Promise<AssessUsab
   const additions: unknown[] = [];
   for (const entry of json.value) {
     const key = canonicalJson(entry);
-    if (!seen.has(key)) {
-      seen.add(key);
-      additions.push(entry);
-    }
+    if (seen.has(key)) continue;
+    seen.add(key);
+    additions.push(entry);
   }
   const combined = checkReport(filePath, {
     ...report,
