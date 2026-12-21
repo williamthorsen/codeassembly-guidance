@@ -50,6 +50,12 @@ const OverlapSchema = z.object({
   reason: z.string(),
 });
 
+/** A parent whose outcome is met without the assessed ticket, which is therefore not its child. */
+const MisplacedParentSchema = z.object({
+  parent: z.number().int().positive(),
+  reason: z.string().min(1),
+});
+
 /** The recommendations that include a drafted edit. */
 export const DRAFTED_RECOMMENDATIONS = ['update', 'revise', 'split'] as const;
 
@@ -104,6 +110,7 @@ export const AssessorReplySchema = z
     references: z.array(z.object({ ref: z.string().min(1), verified: z.boolean(), note: z.string() })),
     dependsOn: z.number().int().positive().nullable(),
     overlaps: z.array(OverlapSchema),
+    misplacedParent: MisplacedParentSchema.nullable().default(null),
     draft: DraftSchema.nullable().default(null),
   })
   .superRefine((reply, context) => {
@@ -160,6 +167,7 @@ export const AssessmentRecordSchema = z.looseObject({
   rule: z.string().nullable().optional(),
   dependsOn: z.number().nullable().optional(),
   overlaps: z.array(OverlapSchema).optional(),
+  misplacedParent: MisplacedParentSchema.nullable().optional(),
 });
 
 /** A `decision` record. */

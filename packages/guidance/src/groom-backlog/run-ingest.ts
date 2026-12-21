@@ -70,6 +70,7 @@ export async function runIngest(flags: ParsedFlags, context: CommandContext): Pr
     rule: reply.rule,
     dependsOn: reply.dependsOn,
     overlaps: reply.overlaps,
+    misplacedParent: reply.misplacedParent,
   };
   appendRecords(paths.ledgerFile, [record]);
   return { ok: true, number: reply.number, class: policyClass, recommendation: reply.recommendation, replyFile };

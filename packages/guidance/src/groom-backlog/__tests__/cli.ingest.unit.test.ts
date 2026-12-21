@@ -27,7 +27,12 @@ describe(runCli, () => {
     });
 
     it('stores a valid reply, appends its assessment record, and reports its class', async () => {
-      const reply = buildReply({ dependsOn: 7, verdicts: { ...buildReply().verdicts, relevance: 'uncertain' } });
+      const misplacedParent = { parent: 3, reason: 'The umbrella ships without it.' };
+      const reply = buildReply({
+        dependsOn: 7,
+        misplacedParent,
+        verdicts: { ...buildReply().verdicts, relevance: 'uncertain' },
+      });
 
       const result = await runCli(['ingest', '--run', 'r', '--ticket', 'ticket.json'], {
         ...context,
@@ -47,6 +52,7 @@ describe(runCli, () => {
           rule: null,
           dependsOn: 7,
           overlaps: [],
+          misplacedParent,
         }),
       ]);
       expect(existsSync(path.join(root, 'local', 'ticket-triage', 'assessments', 'r', '10.json'))).toBe(true);

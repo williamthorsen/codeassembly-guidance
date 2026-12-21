@@ -13,6 +13,12 @@ describe('AssessorReplySchema', () => {
     expect(AssessorReplySchema.safeParse(reply)).toMatchObject({ success: true, data: { draft: null } });
   });
 
+  it('accepts a reply that omits the misplaced parent, reading it as null', () => {
+    const { misplacedParent: _misplacedParent, ...reply } = buildReply();
+
+    expect(AssessorReplySchema.safeParse(reply)).toMatchObject({ success: true, data: { misplacedParent: null } });
+  });
+
   it.each(['update', 'revise'] as const)('requires a draft for %s', (recommendation) => {
     expect(AssessorReplySchema.safeParse(buildReply({ recommendation })).success).toBe(false);
     expect(
