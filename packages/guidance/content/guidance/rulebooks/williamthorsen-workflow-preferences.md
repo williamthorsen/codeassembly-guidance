@@ -2,7 +2,7 @@
 slug: williamthorsen-workflow-preferences
 description: William Thorsen's personal preferences for how work moves -- scope, branches and worktrees, guidance capture, and the arc of product development.
 delivery: ambient
-version: '22'
+version: '23'
 ---
 
 # William Thorsen's workflow preferences
@@ -64,6 +64,7 @@ Write a ticket in detail when its work is about to be implemented. Until then, k
 - Use the milestone to mark the current iteration, which `pull-from-backlog` reads as the Now set.
 - Treat the prototype as the baseline.
 - Make each iteration a sub-issue of the epic, and create every iteration's sub-issue when the epic is created rather than as each iteration starts. Specify the current iteration in detail. Write each later one as a one-line outcome, what the user can newly do, rather than as a feature, and refine it against the design doc when its iteration starts.
+- Place a ticket that extends or refines an iteration's feature, such as a variant, a polish pass, or a spike on a later interaction, in a later iteration, or leave it without a parent until one is scheduled for it, rather than under the iteration that introduces the feature: The introducing iteration's outcome is met without it, per the parent test in "Recording relationships" of the ticketing preferences. When a later iteration needs one piece of an earlier iteration, block it on that piece's ticket, never on the earlier iteration.
 
 Once the developer approves the end vision, propose that shape rather than drafting every ticket in detail up front.
 
