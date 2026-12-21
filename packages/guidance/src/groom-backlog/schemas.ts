@@ -168,6 +168,7 @@ export const AssessmentRecordSchema = z.looseObject({
   dependsOn: z.number().nullable().optional(),
   overlaps: z.array(OverlapSchema).optional(),
   misplacedParent: MisplacedParentSchema.nullable().optional(),
+  uncoveredWork: z.array(z.string()).optional(),
 });
 
 /** A `decision` record. */
