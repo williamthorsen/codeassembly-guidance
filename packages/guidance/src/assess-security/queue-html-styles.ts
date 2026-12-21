@@ -89,11 +89,11 @@ summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .card > .guide:last-child { margin-bottom: 0; }
 details[open] summary { border-bottom: 1px solid var(--control-border); border-radius: 8px 8px 0 0; }
 .details-body { padding: 12px 16px 16px; }
+.details-body > .card:last-child { margin-bottom: 0; }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { text-align: start; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 th { color: var(--text-secondary); font-weight: 600; font-size: 13px; }
-td.number { text-align: end; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) {
   dl { grid-template-columns: 1fr; gap: 2px; }
   dd { margin-bottom: 8px; }

@@ -5,7 +5,7 @@ import { listSeverities } from './queue.ts';
 import { formatDepth, formatRange, formatReaders, listFindingFields, listFollowUpFields } from './queue-format.ts';
 import { FAVICON, STYLES } from './queue-html-styles.ts';
 import type { Guide } from './queue-input-schemas.ts';
-import type { FindingRow, FollowUpRow, QueueFile, RulingReason, SensitiveRow } from './queue-schemas.ts';
+import type { FindingRow, FollowUpRow, QueueFile, QueueRow, RulingReason, SensitiveRow } from './queue-schemas.ts';
 import {
   buildClassTable,
   buildQueueView,
@@ -16,6 +16,7 @@ import {
   formatClassSummary,
   GAP_GUIDE,
   type GapEntry,
+  listFindingRows,
   listRowFiles,
   NEEDS_OUTCOME_TAG,
   needsOutcome,
@@ -23,6 +24,7 @@ import {
   REPLY_GUIDE,
   RULING_GUIDE,
   SENSITIVE_GUIDE,
+  type TableClassType,
 } from './queue-view.ts';
 
 /** The page's title, which also heads it. */
@@ -33,9 +35,6 @@ const LOCATION_PATTERN = /(?<![\w./-])[\w.-]+(?:\/[\w.-]+)*\.\w+:\d+(?:-\d+)?(?!
 
 /** A severity followed by its score in run text, as `formatSeverity` writes it: `high (L2×I3)`. */
 const SCORED_SEVERITY_PATTERN = /\b(critical|high|medium|low) \(L([1-3])×I([1-3])\)/g;
-
-/** The columns of a class table that hold numbers, by heading. */
-const NUMBER_COLUMNS: ReadonlySet<string> = new Set(['Unread files']);
 
 /**
  * Renders the queue as one HTML document: the gaps before the seal, the findings that need a ruling, the follow-ups on
@@ -48,7 +47,7 @@ export function renderQueueHtml(queue: QueueFile): string {
   const rulings =
     view.rulings.length === 0
       ? '<p>None.</p>'
-      : view.rulings.map(({ row, reasons }) => renderRulingCard(row, reasons)).join('\n');
+      : view.rulings.map(({ row, reasons }) => renderFindingCard(row, reasons)).join('\n');
   const sensitive =
     view.sensitive.length === 0 ? '<p>None.</p>' : view.sensitive.map((row) => renderSensitiveCard(row)).join('\n');
   const classes = view.classes.map((queueClass) => renderClass(queueClass)).join('\n');
@@ -101,26 +100,58 @@ function readTopSeverity(row: FindingRow): Severity {
   return top;
 }
 
-/** Renders one collapsed class: its title and summary in the summary line, then its guide and its table. */
+/**
+ * Renders one collapsed class: its title and summary in the summary line, then its guide and either its finding cards
+ * or its table.
+ */
 function renderClass(queueClass: QueueClass): string {
   const title = `<span class="title">${escapeHtml(CLASS_TITLES[queueClass.type])}</span>`;
   const summary = `${title}: ${escapeHtml(formatClassSummary(queueClass))}`;
   const guide = `<p class="guide">${renderInline(CLASS_GUIDES[queueClass.type])}</p>`;
   if (queueClass.rows.length === 0) return `<div class="card"><p>${summary}</p>${guide}</div>`;
-  const { header, rows } = buildClassTable(queueClass);
+  const { type } = queueClass;
+  const body =
+    type === 'finding'
+      ? listFindingRows(queueClass.rows)
+          .map((row) => renderFindingCard(row, []))
+          .join('\n')
+      : renderClassTable(type, queueClass.rows);
+  return `<details>\n<summary>${summary}</summary>\n<div class="details-body">${guide}${body}</div>\n</details>`;
+}
+
+/** Renders the table of one class's rows, each row taking its row ID as its anchor. */
+function renderClassTable(type: TableClassType, queueRows: readonly QueueRow[]): string {
+  const { header, rows } = buildClassTable({ type, rows: queueRows });
   const headCells = header.map((heading) => `<th scope="col">${escapeHtml(heading)}</th>`).join('');
   const bodyRows = rows
     .map((cells) => {
-      const tds = cells.map((cell, index) => {
-        const numeric = NUMBER_COLUMNS.has(header[index] ?? '') ? ' class="number"' : '';
-        return `<td${numeric}>${renderInline(cell)}</td>`;
-      });
+      const tds = cells.map((cell) => `<td>${renderInline(cell)}</td>`);
       const id = header[0] === 'Row' && cells[0] !== undefined ? ` id="${escapeHtml(cells[0])}"` : '';
       return `<tr${id}>${tds.join('')}</tr>`;
     })
     .join('\n');
-  const table = `<div class="table-wrap"><table><thead><tr>${headCells}</tr></thead><tbody>\n${bodyRows}\n</tbody></table></div>`;
-  return `<details>\n<summary>${summary}</summary>\n<div class="details-body">${guide}${table}</div>\n</details>`;
+  return `<div class="table-wrap"><table><thead><tr>${headCells}</tr></thead><tbody>\n${bodyRows}\n</tbody></table></div>`;
+}
+
+/**
+ * Renders one finding as a card: its ID and label, its severity tag followed by the reasons why it needs a ruling,
+ * and its fields.
+ */
+function renderFindingCard(row: FindingRow, reasons: readonly RulingReason[]): string {
+  const severity = readTopSeverity(row);
+  const tags = [
+    `<li class="tag severity severity-${severity}">${escapeHtml(severity)}</li>`,
+    ...reasons.map((reason) => `<li class="tag">${escapeHtml(reason)}</li>`),
+  ].join('');
+  const tagsLabel = reasons.length === 0 ? 'Severity' : 'Severity and why a ruling is needed';
+  const fields = listFindingFields(row)
+    .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${renderInline(value)}</dd>`)
+    .join('');
+  return `<article class="card" id="${escapeHtml(row.id)}">
+<h3>${escapeHtml(row.id)}: ${renderInline(row.item.label)}</h3>
+<ul class="tags" aria-label="${tagsLabel}">${tags}</ul>
+<dl>${fields}</dl>
+</article>`;
 }
 
 /** Renders one follow-up row as a card: its ID and label, its tags, and its fields, linking its finding row. */
@@ -212,23 +243,6 @@ function renderPlain(text: string): string {
 /** Renders a link to the card or the table row of a queue row. */
 function renderRowLink(row: string): string {
   return `<a href="#${escapeHtml(row)}">${escapeHtml(row)}</a>`;
-}
-
-/** Renders one finding that needs a ruling as a card: its ID and label, its tags, and its fields. */
-function renderRulingCard(row: FindingRow, reasons: readonly RulingReason[]): string {
-  const severity = readTopSeverity(row);
-  const tags = [
-    `<li class="tag severity severity-${severity}">${escapeHtml(severity)}</li>`,
-    ...reasons.map((reason) => `<li class="tag">${escapeHtml(reason)}</li>`),
-  ].join('');
-  const fields = listFindingFields(row)
-    .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${renderInline(value)}</dd>`)
-    .join('');
-  return `<article class="card" id="${escapeHtml(row.id)}">
-<h3>${escapeHtml(row.id)}: ${renderInline(row.item.label)}</h3>
-<ul class="tags" aria-label="Severity and why a ruling is needed">${tags}</ul>
-<dl>${fields}</dl>
-</article>`;
 }
 
 /** Renders one sensitive-code row as a card: its path and reading note, then each file with its guide. */

@@ -9,6 +9,7 @@ import { type QueueFile, QueueFileSchema } from '../queue-schemas.ts';
 import { appendRecords } from '../records.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 import { buildQueuedRetest, requeue } from '../test-utils/build-match-retest.ts';
+import { buildRecommendedRun } from '../test-utils/build-recommended-run.ts';
 import { buildFollowUp } from '../test-utils/build-records.ts';
 
 /** A value that breaks out of its element or attribute unless the page escapes it. */
@@ -146,6 +147,52 @@ describe('renderQueueHtml', () => {
     expect(document.querySelector('section[aria-labelledby="others"] .card')?.textContent).toContain(
       'Other findings: none',
     );
+  });
+});
+
+describe('other findings on the page', () => {
+  it('expands each into a card with the fields of a ruling card, anchored by its row ID', () => {
+    const queue = readQueue(buildRecommendedRun());
+    const challenge = { verdict: 'agree' as const, argument: 'The query is bound.', evidence: ['app/db.ts:3'] };
+    const rows = queue.rows.map((row) => (row.id === 'M02' && row.type === 'finding' ? { ...row, challenge } : row));
+
+    const document = parsePage(renderQueueHtml({ ...queue, rows }));
+
+    const card = document.querySelector('#M02');
+    expect(card?.matches('details article.card')).toBe(true);
+    expect(Array.from(card?.querySelectorAll('dt') ?? [], (term) => term.textContent)).toEqual([
+      'Location',
+      'Flaw',
+      'Lens severity',
+      'Confidence',
+      'Refuter',
+      'Recommendation',
+      'Challenge',
+    ]);
+    const fields = Object.fromEntries(
+      Array.from(card?.querySelectorAll('dt') ?? [], (term) => [term.textContent, term.nextElementSibling.textContent]),
+    );
+    expect(fields).toMatchObject({
+      Flaw: 'The handler returns any account without checking its owner.',
+      Confidence: 'high',
+      Refuter: 'disputed at low L1×I2: The query is parameterized | escaped. (from memory)',
+      Challenge: 'agrees: The query is bound. (app/db.ts:3)',
+    });
+    const tags = card?.querySelector('ul.tags');
+    expect(tags?.getAttribute('aria-label')).toBe('Severity');
+    expect(Array.from(tags?.querySelectorAll('.tag') ?? [], (tag) => tag.textContent)).toEqual(['medium']);
+  });
+});
+
+describe('unread files on the page', () => {
+  it('names each file of a group as code in a start-aligned cell', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const row = document.querySelector('tr#G01');
+    const headings = Array.from(row?.closest('table')?.querySelectorAll('th') ?? [], (heading) => heading.textContent);
+    const cell = row?.querySelectorAll('td')[headings.indexOf('Files')];
+    expect(Array.from(cell?.querySelectorAll('code') ?? [], (code) => code.textContent)).toEqual(['scripts/build.ts']);
+    expect(cell?.className).toBe('');
   });
 });
 
