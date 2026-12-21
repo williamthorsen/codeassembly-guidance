@@ -2,7 +2,8 @@
 
 /**
  * The page's styles. Each text token meets 4.5:1 against every surface on which it is set, in both themes, and the
- * focus ring and the border of each collapsible class meet 3:1 against their surfaces.
+ * focus ring, the outline or bar of the row that a fragment reaches, and the border of each collapsible class meet 3:1
+ * against their surfaces.
  */
 export const STYLES = `
 :root {
@@ -95,6 +96,11 @@ details[open] summary { border-bottom: 1px solid var(--control-border); border-r
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { text-align: start; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 th { color: var(--text-secondary); font-weight: 600; font-size: 13px; }
+.card:target { outline: 2px solid var(--focus); outline-offset: 2px; background: var(--code-surface); }
+.card:target, tr:target { scroll-margin-top: 16px; }
+tr:target > td { background: var(--code-surface); }
+:is(.card, tr):target code { background: var(--surface); }
+tr:target > td:first-child { box-shadow: inset 3px 0 0 var(--focus); }
 @media (max-width: 600px) {
   dl { grid-template-columns: 1fr; gap: 2px; }
   dd { margin-bottom: 8px; }

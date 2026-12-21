@@ -377,6 +377,11 @@ details[open] summary { border-bottom: 1px solid var(--control-border); border-r
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { text-align: start; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 th { color: var(--text-secondary); font-weight: 600; font-size: 13px; }
+.card:target { outline: 2px solid var(--focus); outline-offset: 2px; background: var(--code-surface); }
+.card:target, tr:target { scroll-margin-top: 16px; }
+tr:target > td { background: var(--code-surface); }
+:is(.card, tr):target code { background: var(--surface); }
+tr:target > td:first-child { box-shadow: inset 3px 0 0 var(--focus); }
 @media (max-width: 600px) {
   dl { grid-template-columns: 1fr; gap: 2px; }
   dd { margin-bottom: 8px; }
