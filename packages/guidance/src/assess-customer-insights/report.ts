@@ -6,7 +6,7 @@ import { CommandError } from '../assess-security/command-error.ts';
 import { extractSection } from '../lib/markdown-sections.ts';
 import { readReportTemplate, renderTemplate, type TemplateSpec } from '../lib/report-template.ts';
 import { listOpenFlags } from './check-answers.ts';
-import { buildCoverage, listUnasked } from './coverage.ts';
+import { buildCoverage, listUncovered } from './coverage.ts';
 import { describeMetricUnit } from './metric-unit.ts';
 import { type RankedFinding, rankFindings, readReview } from './review.ts';
 import {
@@ -196,7 +196,7 @@ function renderLimitations(data: ReportData): string {
   const setAside = data.inputs.sources
     .filter((source) => source.kind !== 'relay')
     .map((source) => `${source.name} (${source.kind}, ${source.access}): this brief version does not read it.`);
-  const unasked = listUnasked(buildCoverage(data.inputs, data.briefPath)).map(
+  const unasked = listUncovered(buildCoverage(data.inputs, data.briefPath)).map(
     (entry) => `${entry.id} (${entry.lens}: ${entry.name}), which the domain ${entry.domains.join(' or ')} can answer.`,
   );
   const sections = [

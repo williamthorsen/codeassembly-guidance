@@ -194,7 +194,10 @@ export const AnswersSchema = z.strictObject({
   ),
 });
 
-/** The routing of each lens entry to the run's sources, which `coverage` writes. */
+/**
+ * The routing of each lens entry to the run's sources, which `coverage` writes: the relay sources that a plan asks, the
+ * file sources that the run reads, and the file sources whose format the helper cannot read.
+ */
 export const CoverageSchema = z.strictObject({
   entries: z.array(
     z.strictObject({
@@ -204,6 +207,7 @@ export const CoverageSchema = z.strictObject({
       domains: z.array(z.enum(SOURCE_DOMAINS)).min(1),
       relay: z.array(SLUG),
       file: z.array(SLUG),
+      setAside: z.array(SLUG),
     }),
   ),
 });

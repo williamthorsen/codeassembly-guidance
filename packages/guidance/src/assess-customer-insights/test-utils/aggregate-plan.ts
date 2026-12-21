@@ -36,6 +36,7 @@ export function buildAggregateCoverage(overrides: Partial<CoverageEntry> = {}): 
       domains: ['application'],
       relay: [],
       file: ['app-dump'],
+      setAside: [],
       ...overrides,
     },
   ];

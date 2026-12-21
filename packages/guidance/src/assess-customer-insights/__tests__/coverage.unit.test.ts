@@ -12,30 +12,46 @@ import { buildQuestion, makeRunDir, writeInputs, writeRound } from '../test-util
 // billing, RC02 billing, and RC03 application, billing, and support.
 const BRIEF = path.join(import.meta.dirname, '../../../content/skills/_data/customer-insights/brief.md');
 const APP_DUMP =
-  '{ id: app-dump, kind: file, domain: application, name: App database dump, access: ~/dumps/app.pgsql }';
+  '{ id: app-dump, kind: file, domain: application, name: App database dump, access: ~/dumps/app.pgsql, format: postgres-plain }';
+const APP_EXPORT = '{ id: app-export, kind: file, domain: application, name: App export, access: ~/dumps/app.xlsx }';
 const APP_RELAY = '{ id: app, kind: relay, domain: application, name: App database, access: The developer queries it }';
 
 describe(writeCoverage, () => {
-  it('routes each entry to the sources whose domain it names, by kind', () => {
+  it('routes each entry to the sources whose domain it names, by kind and by whether the helper reads the format', () => {
     const runDir = makeRunDir();
-    writeInputs(runDir, [APP_DUMP]);
+    writeInputs(runDir, [APP_DUMP, APP_EXPORT]);
 
     writeCoverage({ runDir, briefPath: BRIEF });
 
     const { entries } = readJsonFile(path.join(runDir, 'coverage.json'), CoverageSchema, 'missing-coverage');
-    expect(entries.map(({ id, relay, file }) => ({ id, relay, file }))).toEqual([
-      { id: 'RC01', relay: ['billing'], file: ['app-dump'] },
-      { id: 'RC02', relay: ['billing'], file: [] },
-      { id: 'RC03', relay: ['billing'], file: ['app-dump'] },
+    expect(entries.map(({ id, relay, file, setAside }) => ({ id, relay, file, setAside }))).toEqual([
+      { id: 'RC01', relay: ['billing'], file: ['app-dump'], setAside: ['app-export'] },
+      { id: 'RC02', relay: ['billing'], file: [], setAside: [] },
+      { id: 'RC03', relay: ['billing'], file: ['app-dump'], setAside: ['app-export'] },
     ]);
   });
 
-  it('counts the entries that only a file source could answer, and those without a source', () => {
+  it.each(['postgres-plain', 'postgres-archive'])('covers an application entry from a %s file source', (format) => {
+    const runDir = makeRunDir();
+    writeLenses(runDir, [APP_DUMP.replace('postgres-plain', () => format)]);
+
+    expect(writeCoverage({ runDir, briefPath: BRIEF })).toMatchObject({
+      entries: 6,
+      covered: 6,
+      setAside: 0,
+      uncovered: 0,
+    });
+    expect(readFileSync(path.join(runDir, 'coverage.md'), 'utf8')).toContain(
+      '| FA01 | Feature adoption: Use per feature area | application | none | app-dump | none |',
+    );
+  });
+
+  it('counts the entries that only a set-aside source could answer, and those without a source', () => {
     const runDir = makeRunDir();
     writeLenses(runDir, []);
     expect(writeCoverage({ runDir, briefPath: BRIEF })).toMatchObject({
       entries: 6,
-      asked: 1,
+      covered: 1,
       setAside: 0,
       uncovered: 5,
     });
@@ -43,13 +59,16 @@ describe(writeCoverage, () => {
       '- FA01 (Use per feature area): the run does not have a source in the domain application',
     );
 
-    writeLenses(runDir, [APP_DUMP]);
+    writeLenses(runDir, [APP_EXPORT]);
     expect(writeCoverage({ runDir, briefPath: BRIEF })).toMatchObject({
       entries: 6,
-      asked: 1,
+      covered: 1,
       setAside: 5,
       uncovered: 0,
     });
+    expect(readFileSync(path.join(runDir, 'coverage.md'), 'utf8')).toContain(
+      '- FA01 (Use per feature area): only app-export could answer it, and the helper cannot read its format',
+    );
   });
 });
 
