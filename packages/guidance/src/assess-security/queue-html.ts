@@ -304,7 +304,7 @@ function renderPlain(text: string, rowIdPattern: RegExp | null): string {
   const escaped = escapeHtml(text);
   const linked = rowIdPattern === null ? escaped : escaped.replaceAll(rowIdPattern, (id) => renderEscapedRowLink(id));
   return linked
-    .replaceAll(LOCATION_PATTERN, (location) => `<code>${location.replaceAll('/', '/<wbr>')}</code>`)
+    .replaceAll(LOCATION_PATTERN, (location) => `<code class="location">${location.replaceAll('/', '/<wbr>')}</code>`)
     .replaceAll(
       SCORED_SEVERITY_PATTERN,
       (_match, severity: string, likelihood: string, impact: string) =>

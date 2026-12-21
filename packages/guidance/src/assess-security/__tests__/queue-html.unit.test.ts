@@ -302,6 +302,14 @@ describe('class tables on the page', () => {
     );
   });
 
+  it('marks a location in a table cell as a location, which the page keeps on one line', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const location = document.querySelector('tr#semgrep-01 td[data-label="Location"] code');
+    expect(location?.className).toBe('location');
+    expect(location?.textContent).toMatch(/:\d+/);
+  });
+
   it('gives every part of a table its table role explicitly', () => {
     const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
 
