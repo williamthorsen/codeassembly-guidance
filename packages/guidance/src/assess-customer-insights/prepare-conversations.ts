@@ -10,9 +10,8 @@ import { CommandError } from '../assess-security/command-error.ts';
 import { listExportFiles, readExportFile } from './conversation-export.ts';
 import { type ConversationLine, type Preparation, PreparationSchema } from './conversation-schemas.ts';
 import { type AdaptedConversation, adaptIntercomConversation, PART_LIMIT } from './intercom-conversations.ts';
-import { getFileSourceDir } from './profile.ts';
 import { buildEmptyRedactionCounts, redactConversation, type RedactionCounts } from './redact-conversation.ts';
-import { getSourceFormat, requireFileSource, resolveSourcePath } from './run-files.ts';
+import { getFileSourceDir, getSourceFormat, requireFileSource, resolveSourcePath } from './run-files.ts';
 import { sampleConversations } from './sample-conversations.ts';
 
 /** The sample size when `--sample-size` is not given. */

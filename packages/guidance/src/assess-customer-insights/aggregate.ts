@@ -12,8 +12,8 @@ import { requireConfirmedClassification } from './classification.ts';
 import { ColumnStore } from './column-store.ts';
 import { readDump } from './dump-reader.ts';
 import { AggregatePlanSchema, type FieldReference, type Profile, ProfileSchema } from './dump-schemas.ts';
-import { getFileSourceDir } from './profile.ts';
 import {
+  getFileSourceDir,
   readInputs,
   readJsonFile,
   requireDumpFormat,

@@ -7,10 +7,14 @@ import { extractSection } from '../lib/markdown-sections.ts';
 import { readReportTemplate, renderTemplate, type TemplateSpec } from '../lib/report-template.ts';
 import { listOpenFlags } from './check-answers.ts';
 import { buildCoverage, listUncovered } from './coverage.ts';
+import { AggregatePlanSchema } from './dump-schemas.ts';
 import { describeMetricUnit } from './metric-unit.ts';
 import { type RankedFinding, rankFindings, readReview } from './review.ts';
 import {
+  getFileSourceDir,
   getRoundDir,
+  getSourceFormat,
+  listFileSources,
   listRounds,
   listSources,
   readBriefVersion,
@@ -20,6 +24,7 @@ import {
   writeRunRecord,
 } from './run-files.ts';
 import {
+  type Answers,
   AnswersSchema,
   CONTEXT_ITEMS,
   FlagsSchema,
@@ -194,14 +199,14 @@ function renderLimitations(data: ReportData): string {
     (entry) => `${entry.question}${entry.findings.length === 0 ? '' : ` (affects ${entry.findings.join(', ')})`}`,
   );
   const setAside = data.inputs.sources
-    .filter((source) => source.kind !== 'relay')
-    .map((source) => `${source.name} (${source.kind}, ${source.access}): this brief version does not read it.`);
-  const unasked = listUncovered(buildCoverage(data.inputs, data.briefPath)).map(
+    .filter((source) => source.kind === 'file' && getSourceFormat(source) === 'other')
+    .map((source) => `${source.name} (file, ${source.access}): the helper cannot read its format.`);
+  const uncovered = listUncovered(buildCoverage(data.inputs, data.briefPath)).map(
     (entry) => `${entry.id} (${entry.lens}: ${entry.name}), which the domain ${entry.domains.join(' or ')} can answer.`,
   );
   const sections = [
     ['Sources set aside', setAside],
-    ['Lens entries that the run could not ask any source about', unasked],
+    ['Lens entries that the run could not ask or read any source about', uncovered],
     ['Open answer flags', flags],
     ['Unsettled context', unsettled],
     ['Open questions', questions],
@@ -216,7 +221,10 @@ function renderList(items: readonly string[]): string {
   return items.length === 0 ? 'None.' : items.map((item) => `- ${item}`).join('\n');
 }
 
-/** Renders each source's questions with their status and their open flags. */
+/**
+ * Renders each relay source's questions with their status and their open flags, then each file source's aggregates
+ * with their status.
+ */
 function renderQuestionLog(data: ReportData): string {
   const rows: string[] = [];
   for (const source of listSources(data.runDir)) {
@@ -240,6 +248,20 @@ function renderQuestionLog(data: ReportData): string {
           `| ${source} | ${round} | ${question.id} | ${cell(question.text)} | ${status} | ${open.length === 0 ? 'none' : open.join(', ')} |`,
         );
       }
+    }
+  }
+  for (const source of listFileSources(data.runDir)) {
+    const dir = getFileSourceDir(data.runDir, source);
+    const planPath = path.join(dir, 'plan.json');
+    if (!existsSync(planPath)) continue;
+    const plan = readJsonFile(planPath, AggregatePlanSchema, 'missing-plan');
+    const answersPath = path.join(dir, 'answers.json');
+    const answers: Answers['answers'] = existsSync(answersPath)
+      ? readJsonFile(answersPath, AnswersSchema, 'missing-answers').answers
+      : [];
+    for (const aggregate of plan.aggregates) {
+      const status = answers.find((answer) => answer.id === aggregate.id)?.status ?? 'not computed';
+      rows.push(`| ${source} | - | ${aggregate.id} | ${cell(aggregate.text)} | ${status} | none |`);
     }
   }
   if (rows.length === 0) return 'The run did not ask any question.';

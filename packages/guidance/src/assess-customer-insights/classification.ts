@@ -3,8 +3,7 @@ import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { type Classification, ClassificationSchema } from './dump-schemas.ts';
-import { getFileSourceDir } from './profile.ts';
-import { readJsonFile, writeJsonFile } from './run-files.ts';
+import { getFileSourceDir, readJsonFile, writeJsonFile } from './run-files.ts';
 
 /**
  * Validates a source's classification, which the developer's corrections may have edited, and records who confirmed it

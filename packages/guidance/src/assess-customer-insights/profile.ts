@@ -20,6 +20,7 @@ import {
   type Profile,
 } from './dump-schemas.ts';
 import {
+  getFileSourceDir,
   readInputs,
   readJsonFile,
   requireDumpFormat,
@@ -39,11 +40,6 @@ export interface ProfileResult {
   tables: number;
   fields: Record<FieldClass, number>;
   protectedFieldsIgnored: string[];
-}
-
-/** Returns the directory of a file source's profile and classification. */
-export function getFileSourceDir(runDir: string, source: string): string {
-  return path.join(runDir, 'file', source);
 }
 
 /**

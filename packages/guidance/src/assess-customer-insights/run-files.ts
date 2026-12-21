@@ -22,6 +22,11 @@ import {
 /** The subdirectory of a ticket directory that contains its customer-insights runs. */
 export const TICKET_INSIGHTS_DIR = 'customer-insights';
 
+/** Returns the directory of a file source's profile, classification, aggregate plan, and computed answers. */
+export function getFileSourceDir(runDir: string, source: string): string {
+  return path.join(runDir, 'file', source);
+}
+
 /** Returns the directory of one round of one relay source. */
 export function getRoundDir(runDir: string, source: string, round: number): string {
   return path.join(runDir, 'relay', source, `round-${String(round).padStart(2, '0')}`);
@@ -38,14 +43,14 @@ export function listRounds(runDir: string, source: string): number[] {
     .toSorted((a, b) => a - b);
 }
 
+/** Returns each file source of the run that has a directory, in name order. */
+export function listFileSources(runDir: string): string[] {
+  return listSubdirectories(path.join(runDir, 'file'));
+}
+
 /** Returns each relay source of the run that has a directory, in name order. */
 export function listSources(runDir: string): string[] {
-  const relayDir = path.join(runDir, 'relay');
-  if (!existsSync(relayDir)) return [];
-  return readdirSync(relayDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .toSorted();
+  return listSubdirectories(path.join(runDir, 'relay'));
 }
 
 /** Returns a source's format, `other` when `inputs.md` does not state one. */
@@ -181,6 +186,15 @@ export function writeRunRecord(runDir: string, record: RunRecord): void {
 }
 
 // region | Helpers
+
+/** Returns the names of a directory's subdirectories, in name order, or none when the directory does not exist. */
+function listSubdirectories(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .toSorted();
+}
 
 /** Parses a value with a schema, refusing it with `invalid-input` and the schema's first issue. */
 function parseWith<Schema extends z.ZodType>(schema: Schema, value: unknown, file: string): z.output<Schema> {
