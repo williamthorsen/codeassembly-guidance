@@ -164,6 +164,20 @@ describe('renderQueueHtml', () => {
   });
 });
 
+describe('card grids on the page', () => {
+  it('lays each run of cards in one grid, in queue order', () => {
+    const complete = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+    const recommended = parsePage(renderQueueHtml(readQueue(buildRecommendedRun())));
+    const retest = parsePage(renderQueueHtml(requeue(buildQueuedRetest())));
+
+    expect(listGridCardIds(complete, 'section[aria-labelledby="rulings"]')).toEqual(['M01', 'M02', 'M03']);
+    expect(listGridCardIds(complete, 'section[aria-labelledby="sensitive"]')).toEqual(['C01']);
+    expect(listGridCardIds(recommended, '#other-findings .details-body')).toEqual(['M02']);
+    expect(listGridCardIds(retest, 'section[aria-labelledby="follow-ups"]')).toEqual(['M01', 'M02', 'M03']);
+    expectEveryLinkToResolve(complete);
+  });
+});
+
 describe('row references on the page', () => {
   it('links each row ID that a field cites, and each link reaches an anchor on the page', () => {
     const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
@@ -302,6 +316,17 @@ describe('class tables on the page', () => {
     );
   });
 
+  it("holds each cell's content in one block that caps its line length", () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const cells = Array.from(document.querySelectorAll('td'));
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) {
+      expect(Array.from(cell.children, (child) => child.className)).toEqual(['cell']);
+    }
+    expect(document.querySelector('tr#G01 td[data-label="Files"] .cell code')?.textContent).toBe('scripts/build.ts');
+  });
+
   it('marks a location in a table cell as a location, which the page keeps on one line', () => {
     const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
 
@@ -389,6 +414,13 @@ function expectEveryLinkToResolve(document: Document): void {
   const targets = Array.from(document.querySelectorAll('a[href^="#"]'), (link) => link.getAttribute('href') ?? '');
   expect(targets.length).toBeGreaterThan(0);
   for (const target of targets) expect(document.getElementById(target.slice(1)), target).not.toBeNull();
+}
+
+/** Lists the IDs of the cards in the one card grid inside a container, asserting that the grid is the only one. */
+function listGridCardIds(document: Document, container: string): string[] {
+  const grids = document.querySelectorAll(`${container} .card-grid`);
+  expect(grids).toHaveLength(1);
+  return Array.from(grids[0]?.querySelectorAll(':scope > article.card') ?? [], (card) => card.id);
 }
 
 /** Parses a page into a happy-dom document. */
