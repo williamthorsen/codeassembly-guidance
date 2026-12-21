@@ -66,6 +66,7 @@ In this order:
 | `milestone-past-due`  | An open milestone's due date is at least a day past.                   |
 | `stale-branch`        | An in-progress ticket's last commit is at least `staleBranchDays` old. |
 | `blocked-outside-now` | A Now ticket is blocked by an open ticket outside Now.                 |
+| `blocked-by-umbrella` | An open ticket is blocked by an open ticket that has sub-issues.       |
 | `groom-stale`         | The groom is [stale](#groom-staleness).                                |
 
 ## Groom staleness

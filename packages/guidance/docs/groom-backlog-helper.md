@@ -28,13 +28,13 @@ groom-backlog.mjs parent-status --ticket <N>
 
 `ingest` classifies a reply into the first class that matches:
 
-| Class                  | Matches                                                                                                                                                                              |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `silent-keep`          | A `keep` whose drift, relevance, progress, and advisability verdicts are all baseline, an umbrella's `partial` progress counting as baseline, with or without an in-progress signal. |
-| `escalate-in-progress` | Any other reply for a ticket that has an in-progress signal.                                                                                                                         |
-| `auto-close-complete`  | A high-confidence `close-complete` with a verified reference, or with a `complete` progress verdict and progress evidence.                                                           |
-| `auto-close-half-met`  | A high-confidence reply whose `rule` is `half-met`.                                                                                                                                  |
-| `escalate`             | Every other reply.                                                                                                                                                                   |
+| Class                  | Matches                                                                                                                                                                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `silent-keep`          | A `keep` whose drift, relevance, progress, and advisability verdicts are all baseline, an umbrella's `partial` progress counting as baseline, and that does not report a `misplacedParent`, with or without an in-progress signal. |
+| `escalate-in-progress` | Any other reply for a ticket that has an in-progress signal.                                                                                                                                                                       |
+| `auto-close-complete`  | A high-confidence `close-complete` with a verified reference, or with a `complete` progress verdict and progress evidence.                                                                                                         |
+| `auto-close-half-met`  | A high-confidence reply whose `rule` is `half-met`.                                                                                                                                                                                |
+| `escalate`             | Every other reply.                                                                                                                                                                                                                 |
 
 ### In-progress signals
 
@@ -50,14 +50,14 @@ The ledger is the append-only `local/ticket-triage/ledger.jsonl` of the primary 
 
 Each line is one record, with a `run` and a `kind`:
 
-| Kind         | Fields                                                                                                                                                                                                  |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `assessment` | `number`, `assessedAt`, `sha`, `ticketUpdatedAt`, `verdicts`, `recommendation`, `confidence`, `reason`, `relatedTickets`, `inProgress`, and, from this helper, `class`, `rule`, `dependsOn`, `overlaps` |
-| `decision`   | `number`, `decision`, `actor`, `decidedBy` (`policy`, `user`, or `bulk`), `appliedAt`, and the optional `supersededBy` and `reason`                                                                     |
-| `policy`     | `decisions` (free-form), `decidedBy`, `recordedAt`                                                                                                                                                      |
-| `note`       | `text`, `recordedAt`                                                                                                                                                                                    |
-| `pull`       | `picked` (the tickets picked from the backlog), `sha`, `recordedAt`                                                                                                                                     |
-| `ripple`     | Written only by earlier runs: `number` (the closed ticket), `pr` (its closing pull request, or `null`), `candidates` (its related set), `recordedAt`                                                    |
+| Kind         | Fields                                                                                                                                                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `assessment` | `number`, `assessedAt`, `sha`, `ticketUpdatedAt`, `verdicts`, `recommendation`, `confidence`, `reason`, `relatedTickets`, `inProgress`, and, from this helper, `class`, `rule`, `dependsOn`, `overlaps`, `misplacedParent` |
+| `decision`   | `number`, `decision`, `actor`, `decidedBy` (`policy`, `user`, or `bulk`), `appliedAt`, and the optional `supersededBy` and `reason`                                                                                        |
+| `policy`     | `decisions` (free-form), `decidedBy`, `recordedAt`                                                                                                                                                                         |
+| `note`       | `text`, `recordedAt`                                                                                                                                                                                                       |
+| `pull`       | `picked` (the tickets picked from the backlog), `sha`, `recordedAt`                                                                                                                                                        |
+| `ripple`     | Written only by earlier runs: `number` (the closed ticket), `pr` (its closing pull request, or `null`), `candidates` (its related set), `recordedAt`                                                                       |
 
 The parser keeps fields that it does not know, and reports a line that does not parse rather than failing on it.
 
