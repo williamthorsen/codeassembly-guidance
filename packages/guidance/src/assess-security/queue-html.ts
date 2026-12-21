@@ -184,18 +184,32 @@ ${head}
 </div>`;
 }
 
-/** Renders the table of one class's rows, each row taking its row ID as its anchor. */
+/**
+ * Renders the table of one class's rows in a scroll region that its caption names, each row taking its row ID as its
+ * anchor and its header. Every part takes its table role explicitly, because the narrow layout's `display: block`
+ * removes the native roles, and each other cell takes its column heading as the label that the narrow layout shows.
+ */
 function renderClassTable(type: TableClassType, queueRows: readonly QueueRow[], inline: InlineRenderer): string {
   const { header, rows } = buildClassTable({ type, rows: queueRows });
-  const headCells = header.map((heading) => `<th scope="col">${escapeHtml(heading)}</th>`).join('');
+  const captionId = `${CLASS_ANCHORS[type]}-caption`;
+  const hasRowHeader = header[0] === 'Row';
+  const headCells = header.map((heading) => `<th scope="col" role="columnheader">${escapeHtml(heading)}</th>`).join('');
   const bodyRows = rows
     .map((cells) => {
-      const tds = cells.map((cell) => `<td>${inline(cell)}</td>`);
-      const id = header[0] === 'Row' && cells[0] !== undefined ? ` id="${escapeHtml(cells[0])}"` : '';
-      return `<tr${id}>${tds.join('')}</tr>`;
+      const tds = cells.map((cell, index) =>
+        hasRowHeader && index === 0
+          ? `<th scope="row" role="rowheader">${inline(cell)}</th>`
+          : `<td role="cell" data-label="${escapeHtml(header[index] ?? '')}">${inline(cell)}</td>`,
+      );
+      const id = hasRowHeader && cells[0] !== undefined ? ` id="${escapeHtml(cells[0])}"` : '';
+      return `<tr role="row"${id}>${tds.join('')}</tr>`;
     })
     .join('\n');
-  return `<div class="table-wrap"><table><thead><tr>${headCells}</tr></thead><tbody>\n${bodyRows}\n</tbody></table></div>`;
+  return `<div class="table-wrap" role="region" aria-labelledby="${captionId}" tabindex="0"><table role="table" aria-labelledby="${captionId}">
+<caption id="${captionId}" class="visually-hidden">${escapeHtml(CLASS_TITLES[type])}</caption>
+<thead role="rowgroup"><tr role="row">${headCells}</tr></thead><tbody role="rowgroup">
+${bodyRows}
+</tbody></table></div>`;
 }
 
 /** Renders a link to a queue row from its already escaped ID. */

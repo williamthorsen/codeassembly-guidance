@@ -257,10 +257,71 @@ describe('unread files on the page', () => {
     const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
 
     const row = document.querySelector('tr#G01');
-    const headings = Array.from(row?.closest('table')?.querySelectorAll('th') ?? [], (heading) => heading.textContent);
-    const cell = row?.querySelectorAll('td')[headings.indexOf('Files')];
+    const cell = row?.querySelector('td[data-label="Files"]');
     expect(Array.from(cell?.querySelectorAll('code') ?? [], (code) => code.textContent)).toEqual(['scripts/build.ts']);
     expect(cell?.className).toBe('');
+  });
+});
+
+describe('class tables on the page', () => {
+  it('names each table and its scroll region by a caption that repeats the class title', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const tables = Array.from(document.querySelectorAll('table'));
+    expect(tables.map((table) => table.querySelector('caption')?.textContent)).toEqual([
+      'Dismissed leads',
+      'Untraced flows',
+      'Unread files',
+    ]);
+    for (const table of tables) {
+      const captionId = table.querySelector('caption')?.id;
+      const region = table.parentElement;
+      expect(table.getAttribute('aria-labelledby')).toBe(captionId);
+      expect(region?.getAttribute('role')).toBe('region');
+      expect(region?.getAttribute('aria-labelledby')).toBe(captionId);
+      expect(region?.getAttribute('tabindex')).toBe('0');
+    }
+    expect(new Set(tables.map((table) => table.querySelector('caption')?.id)).size).toBe(tables.length);
+  });
+
+  it("makes each row's ID its header and labels each other cell with its column heading", () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const row = document.querySelector('tr#U01');
+    const headings = Array.from(
+      row?.closest('table')?.querySelectorAll(':scope > thead th') ?? [],
+      (heading) => heading.textContent,
+    );
+    const header = row?.firstElementChild;
+    expect(header?.tagName).toBe('TH');
+    expect(header?.getAttribute('scope')).toBe('row');
+    expect(header?.getAttribute('role')).toBe('rowheader');
+    expect(header?.textContent).toBe('U01');
+    expect(Array.from(row?.querySelectorAll('td') ?? [], (cell) => cell.getAttribute('data-label'))).toEqual(
+      headings.slice(1),
+    );
+  });
+
+  it('gives every part of a table its table role explicitly', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const table = document.querySelector('table');
+    if (table === null) throw new Error('The complete queue lacks a table.');
+    const roles: Record<string, string> = {
+      TABLE: 'table',
+      THEAD: 'rowgroup',
+      TBODY: 'rowgroup',
+      TR: 'row',
+      TD: 'cell',
+    };
+    const parts = [table, ...Array.from(table.querySelectorAll(':scope > thead, :scope > tbody, tr, td'))];
+    for (const element of parts) {
+      expect(element.getAttribute('role')).toBe(roles[element.tagName]);
+    }
+    const headings = Array.from(table.querySelectorAll(':scope > thead th'));
+    for (const heading of headings) {
+      expect(heading.getAttribute('role')).toBe('columnheader');
+    }
   });
 });
 
