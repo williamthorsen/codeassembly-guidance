@@ -10,6 +10,7 @@ import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { scanFlags, valueFlagMap } from '../lib/parse-flags.ts';
 import { clientViewOf } from './client-view.ts';
 import { renderDrawerScript } from './drawer-script.ts';
+import { inlineDrawer } from './inline-drawer.ts';
 import { isStageReached, latestStage, type ReportCounts, type ReportView, viewAt } from './model.ts';
 import { renderClientPage } from './render-client-page.ts';
 import { renderReportPage } from './render-page.ts';
@@ -30,7 +31,7 @@ export type AssessUsabilityResult =
   | { ok: true; command: 'init'; out: string }
   | { ok: true; command: 'record'; appended: number; skipped: number; stage: StageId; counts: ReportCounts }
   | { ok: true; command: 'validate'; stage: StageId; counts: ReportCounts }
-  | { ok: true; command: 'render'; out: string; form: Form; stage: StageId; bytes: number }
+  | { ok: true; command: 'render'; out: string; form: Form; stage: StageId; bytes: number; replaced?: boolean }
   | {
       ok: false;
       error:
@@ -38,6 +39,7 @@ export type AssessUsabilityResult =
         | 'invalid-args'
         | 'unreadable-file'
         | 'invalid-json'
+        | 'invalid-page'
         | 'invalid-records'
         | 'invalid-report'
         | 'unknown-form'
@@ -77,13 +79,18 @@ Commands:
       Validates the report file, then writes the output of the form at the stage, which defaults to the
       latest stage, and prints { ok, out, form, stage, bytes }. Writes nothing when the file is invalid,
       the form is unknown, or the records do not reach the stage.
+  render <report.json> --form drawer --page <page.html> [--stage <stage>]
+      Inlines the drawer into an HTML page, in place of --out: replaces the <script data-usability-drawer>
+      element that an earlier run inserted, or inserts one before the page's last </body>, and leaves the
+      rest of the page unchanged. Prints { ok, out, form, stage, bytes, replaced }, with out the page's
+      path. Writes nothing, and fails with invalid-page, when the page has neither.
 
 Forms: detailed (the default), the page for the developer, with every section of the report; client,
 the report for a client, which shows the findings and the changes that address them, omits the
 lenses, sources, evidence, tickets, pull requests, files, and ideas, and prints as the PDF; drawer, one
-script that a prototype page references with <script src> or inlines, which defines and mounts the
-usability-drawer element: It lists the client report's changes and findings, and marks each change on
-the element of the page whose data-ur-demo attribute names the change's demo.
+script that a prototype page references with <script src> or inlines with --page, which defines and
+mounts the usability-drawer element: It lists the client report's changes and findings, and marks
+each change on the element of the page whose data-ur-demo attribute names the change's demo.
 
 Stages, in order: ${STAGE_IDS.join(', ')}.
 
@@ -186,6 +193,51 @@ function buildSkeleton(): Report {
     unknowns: [],
     method: '',
     records: [],
+  };
+}
+
+/** Returns where `render` writes, from its `--out` and `--page` flags, or the failure of a wrong combination. */
+function resolveRenderTarget(
+  values: Record<string, string | undefined>,
+): AssessUsabilityResult | { out: string } | { page: string } {
+  const out = values['out'];
+  const page = values['page'];
+  if (page === undefined) {
+    return out === undefined
+      ? fail('invalid-args', 'render requires --out <file>, or --page <page.html> with --form drawer; see --help')
+      : { out };
+  }
+  if (out !== undefined) {
+    return fail('invalid-args', 'render takes --out or --page, not both; see --help');
+  }
+  if (values['form'] !== 'drawer') {
+    return fail('invalid-args', 'render takes --page only with --form drawer; see --help');
+  }
+  return { page };
+}
+
+/** Inlines the drawer's script into a page and replaces the page, or fails without writing it. */
+async function inlineIntoPage(page: string, script: string, stage: StageId): Promise<AssessUsabilityResult> {
+  const pagePath = path.resolve(page);
+  let html: string;
+  try {
+    html = await readFile(pagePath, 'utf8');
+  } catch (error) {
+    return fail('unreadable-file', `${pagePath} could not be read: ${describeError(error)}`);
+  }
+  const inlined = inlineDrawer(html, script);
+  if (!inlined.ok) {
+    return fail('invalid-page', `${pagePath}: ${inlined.message}`);
+  }
+  await replaceFile(pagePath, inlined.html);
+  return {
+    ok: true,
+    command: 'render',
+    out: pagePath,
+    form: 'drawer',
+    stage,
+    bytes: Buffer.byteLength(inlined.html, 'utf8'),
+    replaced: inlined.replaced,
   };
 }
 
@@ -340,10 +392,13 @@ function relocateRecordErrors(
   return { ...result, errors };
 }
 
-/** Renders the report in the requested form at the requested stage and writes the page. */
+/**
+ * Renders the report in the requested form at the requested stage, and writes it to its own file or, for the drawer,
+ * inlines it into a page.
+ */
 async function render(
   filePath: string,
-  out: string,
+  target: { out: string } | { page: string },
   stage: string | undefined,
   form = 'detailed',
 ): Promise<AssessUsabilityResult> {
@@ -354,19 +409,28 @@ async function render(
   if (!isForm(form)) {
     return fail('unknown-form', `--form "${form}" is not one of ${FORMS.join(', ')}`);
   }
-  const target = stage ?? latestStage(report);
-  if (!isStageId(target)) {
-    return fail('unknown-stage', `--stage "${target}" is not one of ${STAGE_IDS.join(', ')}`);
+  const targetStage = stage ?? latestStage(report);
+  if (!isStageId(targetStage)) {
+    return fail('unknown-stage', `--stage "${targetStage}" is not one of ${STAGE_IDS.join(', ')}`);
   }
-  if (!isStageReached(report, target)) {
-    return fail('stage-not-reached', `the records reach ${latestStage(report)}, not ${target}`);
+  if (!isStageReached(report, targetStage)) {
+    return fail('stage-not-reached', `the records reach ${latestStage(report)}, not ${targetStage}`);
   }
-  const view = viewAt(report, target);
-  const page = renderForm(form, view);
-  const outPath = path.resolve(out);
+  const output = renderForm(form, viewAt(report, targetStage));
+  if ('page' in target) {
+    return inlineIntoPage(target.page, output, targetStage);
+  }
+  const outPath = path.resolve(target.out);
   await mkdir(path.dirname(outPath), { recursive: true });
-  await writeFile(outPath, page, 'utf8');
-  return { ok: true, command: 'render', out: outPath, form, stage: target, bytes: Buffer.byteLength(page, 'utf8') };
+  await writeFile(outPath, output, 'utf8');
+  return {
+    ok: true,
+    command: 'render',
+    out: outPath,
+    form,
+    stage: targetStage,
+    bytes: Buffer.byteLength(output, 'utf8'),
+  };
 }
 
 /** Parses the argv and runs its command. */
@@ -377,6 +441,7 @@ async function runCommand(argv: readonly string[]): Promise<AssessUsabilityResul
     scanned = scanFlags(rest, [
       { name: 'form', takesValue: true },
       { name: 'out', takesValue: true },
+      { name: 'page', takesValue: true },
       { name: 'records', takesValue: true },
       { name: 'stage', takesValue: true },
     ]);
@@ -425,11 +490,11 @@ async function runCommand(argv: readonly string[]): Promise<AssessUsabilityResul
   if (values['records'] !== undefined) {
     return fail('invalid-args', 'render does not take --records; see --help');
   }
-  const out = values['out'];
-  if (out === undefined) {
-    return fail('invalid-args', 'render requires --out <file>; see --help');
+  const target = resolveRenderTarget(values);
+  if ('ok' in target) {
+    return target;
   }
-  return render(filePath, out, values['stage'], values['form']);
+  return render(filePath, target, values['stage'], values['form']);
 }
 
 // endregion | Helpers
