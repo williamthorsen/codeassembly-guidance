@@ -90,7 +90,7 @@ The guard keeps a failed read out of the merge. The redirect above truncates the
 
 Pass each PR label from step 2 as a separate `--pr-label` flag. Pass `--ticket-ref` only when `ticket_ref` from session context is non-null and `headRefName` is `branch_name`, since a PR merged from another branch's checkout belongs to another ticket; the helper uses that reference only when the PR title contains none. Pass this skill's `--scope`, `--type`, `--breaking`, and `--no-breaking` as `--override-scope`, `--override-type`, `--override-breaking`, and `--no-override-breaking`, omitting each one that was not given.
 
-If this step's first run exits non-zero, or the helper is not found, stop with its message. Do not compose a title or body without it. Step 8's re-read stops the same way, since the failure there does not come from any answer, and ends the reply with the [refusal summary](#12-report-the-outcome).
+If this step's first run exits non-zero, or the helper is not found, stop with its message. Do not compose a title or body without it. Step 8's re-read stops the same way, since the failure there does not come from any answer, and ends the reply with the [refusal summary](#13-report-the-outcome).
 
 A re-run driven by a decision or an answer at step 6's gate does not stop the skill, and neither does a refused `amend-entry`. Report the helper's message and return to the decision or the question that produced the value: The refusal is in the value, and the resolution already in hand is still good. A type spelled with `!` is that case, which step 6 maps rather than passes through.
 
@@ -351,7 +351,7 @@ node {harness_home_dir}/scripts/describe-change.mjs check-merge-body \
 
 The helper refuses a body whose block is malformed, or whose entry count differs from `--entry-count`. A count of `0` requires the body not to contain a block. [`check-merge-body`](../_data/title-templates.md#check-merge-body) states the rules.
 
-If it exits non-zero, stop, and end the reply with the [refusal summary](#12-report-the-outcome), with its message as the reason. Nothing is merged.
+If it exits non-zero, stop, and end the reply with the [refusal summary](#13-report-the-outcome), with its message as the reason. Nothing is merged.
 
 ### 10. Call delegate
 
@@ -372,23 +372,47 @@ If the delegate stopped or failed, stop: Its reply ends with its own summary. Ot
 
 ### 11. Transition the Jira ticket
 
-This step runs only when step 10 continued, which it does only when the delegate reported a merge: A refusal, a failure, or a merge that the delegate could not confirm stops the run at step 10. Skip this step silently when `effective_record.ticket_ref` from the last run of step 3 is null or is not a Jira key, as step 6 tests it. Take the key from that field rather than from session context, for the reason that step 13 states. Otherwise run the transition without a post:
+This step runs only when step 10 continued, which it does only when the delegate reported a merge: A refusal, a failure, or a merge that the delegate could not confirm stops the run at step 10. Skip this step silently when `effective_record.ticket_ref` from the last run of step 3 is null or is not a Jira key, as step 6 tests it. Take the key from that field rather than from session context, for the reason that step 14 states. Otherwise run the transition without a post:
 
 ```bash
 node {harness_home_dir}/scripts/manage-jira-ticket.mjs close --key {key}
 ```
 
-It checks `acli`'s active site, reads the ticket's status, and transitions the ticket to the repository's `integrations.jira.done_status` only while the status category is not `done`. Read its JSON and compose one line for step 12:
+It checks `acli`'s active site, reads the ticket's status, and transitions the ticket to the repository's `integrations.jira.done_status` only while the status category is not `done`. Read its JSON and compose one line for step 13:
 
 - **`transitioned` is `made`**: `Jira {key}: ✅ Transitioned to {doneStatus}`, with `{doneStatus}` as step 6 rendered it. The result reports the status before the transition, not the one after it.
 - **`transitioned` is `skipped`**: `Jira {key}: ⏩ Already {status.name}`.
 - **A non-zero exit**, including the refusal of a site mismatch, or an `acli` that is unavailable: Make the same status check and transition through the Jira client that {skill?:update-jira-ticket} names. When that also fails, or no client remains, the line is `Jira {key}: ❌ Not transitioned: {reason}`, with the helper's stderr or the client's error as the reason.
 
-Never retry the transition, and never run `acli jira auth switch`, because the active site is shared by every session on the machine. A failed transition does not stop the run: The merge has already happened, and step 12 reports both.
+Never retry the transition, and never run `acli jira auth switch`, because the active site is shared by every session on the machine. A failed transition does not stop the run: The merge has already happened, and step 13 reports both.
 
-### 12. Report the outcome
+### 12. Record the change in the usability report
 
-Report nothing beyond the delegate's completion report and step 11's line, and invoke nothing but step 13's offer to close the parent. The completion report ends with the delegate's outcome summary, a rule followed by a heading that states the outcome. Print the summary verbatim, with step 11's line, when there is one, on the line directly below it; together they are the last element of the reply, or sit directly above step 13's action-items block when the turn has an ask. The summary's heading states the merge whatever step 11's line reports. Do not write any sentence of your own before it that restates the outcome: The heading states it, and the bottom of the reply is the part that the terminal shows first.
+A ticket that triage filed for a usability change names its **report subjects** in its `## Context`, one `Usability report:` line per subject, as {skill?:triage-spike-findings} "Usability report records" states. Record the merge in each report file that the merged ticket names, so that the report's pages show each subject as fixed and name the pull request and the files that fixed it. Like step 11, this step runs only when step 10 continued.
+
+Take the ticket from `effective_record.ticket_ref` from the last run of step 3, for the reason that step 14 states, and skip this step silently when it is null. Otherwise read the ticket's body through the platform fetch in [ticket source resolution](../_data/ticket-source-resolution.md#platform-specific-fetch), on GitHub `gh issue view {N} --json body,comments`, of which the step reads the body. When the read fails, the line is `Usability report: ❌ Not recorded: {reason}`. Skip the rest of the step silently when the body does not contain a `Usability report:` line.
+
+For each report file that the lines name, in the order of its first line, expand its `~/` to an absolute path. When the file does not exist on this machine, its line is `Usability report {file}: ❌ Not recorded: the file does not exist`. Otherwise:
+
+1. Write `{ticket_dir}/development-report-records.json`, with `{ticket_dir}` as step 10 resolves it, as a JSON array of one `solution` record per subject of the file, at stage `developed`:
+   - `text`: one sentence of what the merge changed for the subject, from the lede that the user last approved, in the style of a grouping's title: an imperative, with UI labels quoted, never a noun phrase.
+   - `pullRequest`: `#{pr_number}` on GitHub, which the report's page links into the repository, or the PR's `url` from step 2 otherwise.
+   - `files`: the paths that `git diff --name-only {remote}/{baseRefName}...{headRefOid}` prints, over the refs that step 2 fetched. When the command fails, such as for a Bitbucket fork whose head step 2 does not fetch, omit `files`, and add `, without files` to the file's line.
+2. Append the records:
+
+   ```bash
+   node {harness_home_dir}/skills/assess-usability/assess-usability.mjs record {report file} --records {ticket_dir}/development-report-records.json
+   ```
+
+   `record` skips each record that the report already contains; `docs/assess-usability-helper.md` in the guidance package states how a record sets a subject's status.
+
+3. Render `report.html` and `client-report.html` in the report file's directory, replacing the earlier ones, with the two `render` commands of {skill?:assess-usability} step 6. When the `usability-findings` artifact in the report's ticket directory, the parent of the report file's directory, names a URL on its `Page URL:` line and the Artifact tool is loaded, republish `report.html` to it; never publish the client report.
+
+Compose one line per report file for step 13: `Usability report {file}: ✅ {appended} appended, {skipped} skipped` when `appended` is above 0, `Usability report {file}: ⏩ Already recorded` otherwise, and `Usability report {file}: ❌ Not recorded: {message}` on a result whose `ok` is false, with `{file}` written `~/`-relative. Never retry a failed command. A failure does not stop the run: The merge has already happened, and step 13 reports it.
+
+### 13. Report the outcome
+
+Report nothing beyond the delegate's completion report and the lines of steps 11 and 12, and invoke nothing but step 14's offer to close the parent. The completion report ends with the delegate's outcome summary, a rule followed by a heading that states the outcome. Print the summary verbatim, with the lines of steps 11 and 12, when there are any, directly below it in that order; together they are the last element of the reply, or sit directly above step 14's action-items block when the turn has an ask. The summary's heading states the merge whatever those lines report. Do not write any sentence of your own before it that restates the outcome: The heading states it, and the bottom of the reply is the part that the terminal shows first.
 
 Every stop after the merge is approved, at step 6's gate or by `merge_approval: auto`, ends the reply the same way. When the delegate did not produce the summary, because the run stopped at step 8 or step 9, end the reply with the refusal summary:
 
@@ -405,7 +429,7 @@ Reason: {reason}
 
 A decline at step 6's gate, or at the gate that step 8 re-renders, is the developer's own choice, and keeps the form that those steps state. The merge flow does not record a lede decision or offer to record one; a capture is the author's own request, made whenever they choose.
 
-### 13. Offer to close the parent
+### 14. Offer to close the parent
 
 A parent ticket stays open when its last child closes, so offer to close it when this merge closed that child, or to file the child that its remaining work needs. Skip this step silently when `scm` is not `"github"`, since the check reads GitHub's sub-issues, or when `effective_record.ticket_ref` from step 3 is null or is not a GitHub `#{N}` reference. Take the ticket from that field rather than from session context: It names the ticket that the merge commit closes, and session context names the current branch's ticket, which is another one when `--pr` merges another branch's PR. Otherwise read the merged ticket's parent:
 

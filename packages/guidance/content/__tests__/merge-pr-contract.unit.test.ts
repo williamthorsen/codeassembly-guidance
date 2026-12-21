@@ -74,7 +74,7 @@ describe('merge-pr contract', () => {
   it('invokes nothing after the merge but the offer to close the parent', async () => {
     const text = (await EXPANDED).toLowerCase();
 
-    expect(text).toContain("invoke nothing but step 13's offer to close the parent");
+    expect(text).toContain("invoke nothing but step 14's offer to close the parent");
     expect(text).not.toContain('ripple');
   });
 
@@ -82,10 +82,10 @@ describe('merge-pr contract', () => {
     const text = await EXPANDED;
 
     expect(text).toContain(
-      "Print the summary verbatim, with step 11's line, when there is one, on the line directly below it",
+      'Print the summary verbatim, with the lines of steps 11 and 12, when there are any, directly below it in that order',
     );
     expect(text).toContain(
-      "together they are the last element of the reply, or sit directly above step 13's action-items block",
+      "together they are the last element of the reply, or sit directly above step 14's action-items block",
     );
     expect(text).toContain('Do not write any sentence of your own before it that restates the outcome');
   });
@@ -101,15 +101,17 @@ describe('merge-pr contract', () => {
   it('offers to close the parent after reporting the outcome and before the closing notes', async () => {
     const text = await EXPANDED;
     const transitionIndex = text.indexOf('### 11. Transition the Jira ticket');
-    const reportIndex = text.indexOf('### 12. Report the outcome');
-    const parentIndex = text.indexOf('### 13. Offer to close the parent');
+    const recordIndex = text.indexOf('### 12. Record the change in the usability report');
+    const reportIndex = text.indexOf('### 13. Report the outcome');
+    const parentIndex = text.indexOf('### 14. Offer to close the parent');
     const importantIndex = text.indexOf('## Important');
 
     expect(transitionIndex).toBeGreaterThan(-1);
-    expect(reportIndex).toBeGreaterThan(transitionIndex);
+    expect(recordIndex).toBeGreaterThan(transitionIndex);
+    expect(reportIndex).toBeGreaterThan(recordIndex);
     expect(parentIndex).toBeGreaterThan(reportIndex);
     expect(importantIndex).toBeGreaterThan(parentIndex);
-    expect(text.slice(parentIndex, importantIndex)).not.toMatch(/^### 14\./m);
+    expect(text.slice(parentIndex, importantIndex)).not.toMatch(/^### 15\./m);
   });
 
   it('transitions a Jira ticket only after a reported merge, and leaves any other reference alone', async () => {
@@ -142,8 +144,30 @@ describe('merge-pr contract', () => {
 
     expect(text).toContain('`Jira {key}: ❌ Not transitioned: {reason}`');
     expect(text).toContain('A failed transition does not stop the run');
-    expect(text).toContain("The summary's heading states the merge whatever step 11's line reports.");
+    expect(text).toContain("The summary's heading states the merge whatever those lines report.");
     expect(text).toContain('Never retry the transition');
+  });
+
+  it('records the merge in each usability report that the merged ticket names, without stopping the run', async () => {
+    const text = await EXPANDED;
+    const step = text.slice(
+      text.indexOf('### 12. Record the change in the usability report'),
+      text.indexOf('### 13. Report the outcome'),
+    );
+
+    expect(step).toContain('Like step 11, this step runs only when step 10 continued.');
+    expect(step).toContain('Take the ticket from `effective_record.ticket_ref`');
+    expect(step).toContain(
+      'Skip the rest of the step silently when the body does not contain a `Usability report:` line.',
+    );
+    expect(step).toContain('at stage `developed`');
+    expect(step).toContain('`pullRequest`: `#{pr_number}` on GitHub');
+    expect(step).toContain('git diff --name-only {remote}/{baseRefName}...{headRefOid}');
+    expect(step).toContain(
+      '/skills/assess-usability/assess-usability.mjs record {report file} --records {ticket_dir}/development-report-records.json',
+    );
+    expect(step).toContain('never publish the client report');
+    expect(step).toContain('A failure does not stop the run');
   });
 
   it('reads the parent of the ticket that the merge commit closes rather than the session ticket', async () => {
