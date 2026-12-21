@@ -36,7 +36,7 @@ interface RulePin {
 const PINS = new Map<string, RulebookPin>([
   [
     'accessibility-conventions',
-    { bodyHash: '9d72b03d99110031143fd8cf9a5545ec38a7335dfeb05ba83fa7eb400f2f7dbd', version: '9' },
+    { bodyHash: '3abfd74c8944a1b9696cb4045e017116d59dba5c0461929a4aacdcf62c217b68', version: '10' },
   ],
   [
     'checkout-conventions',
