@@ -188,6 +188,11 @@ export function renderBand(data: BandData): string {
 
 // region | Helpers
 
+/** Removes the backticks of each matched pair, leaving an unmatched one literal, for text that cannot hold markup. */
+function removeCodeMarks(text: string): string {
+  return text.replaceAll(/`([^`]+)`/g, '$1');
+}
+
 /** Renders a button that the runtime enables once it connects. */
 function renderButton(label: string, attributes: string, className?: string): string {
   const classAttribute = className === undefined ? '' : ` class="${className}"`;
@@ -204,14 +209,8 @@ function renderControls(data: BandData, hasNotes: boolean): string {
       renderButton('Previous', 'data-action="previous"'),
       renderButton('Next', 'data-action="next"', 'primary'),
       renderButton('Reset', 'data-action="reset"'),
+      ...(steps.length === 0 ? [] : [renderStepPicker(steps)]),
     ]),
-    [
-      '<p class="status">',
-      steps.length === 0 ? '' : `<span class="count" data-part="count">Step 0 of ${steps.length}</span>`,
-      `<span class="caption" data-part="caption" aria-live="polite">`,
-      steps.length === 0 ? 'This prototype does not have a scene' : 'Scene not started',
-      '</span></p>',
-    ].join(''),
   ];
   const jumps = data.jumps ?? [];
   if (jumps.length > 0) {
@@ -236,6 +235,14 @@ function renderControls(data: BandData, hasNotes: boolean): string {
   if (hasNotes) {
     parts.push(renderButton('Notes', 'data-action="notes" aria-expanded="true"', 'end'));
   }
+  // The caption comes last, on a line of its own, so that its length cannot move a control.
+  parts.push(
+    [
+      '<p class="status"><span class="caption" data-part="caption" aria-live="polite">',
+      steps.length === 0 ? 'This prototype does not have a scene' : 'Scene not started',
+      '</span></p>',
+    ].join(''),
+  );
   return `<div class="row">${parts.join('')}</div>`;
 }
 
@@ -275,6 +282,25 @@ function renderNotes(data: BandData): string | null {
     sections.push(`<section><h2>${heading}</h2><ul>${list}</ul></section>`);
   }
   return sections.length === 0 ? null : `<div class="notes">${sections.join('')}</div>`;
+}
+
+/**
+ * Renders the step picker, which lists the scene's start and every step by number and caption, followed by the step
+ * total. The runtime enables it once it connects.
+ */
+function renderStepPicker(steps: ReadonlyArray<{ caption: string }>): string {
+  const entries = [
+    '<option value="0" selected>Not started</option>',
+    ...steps.map(
+      (step, index) =>
+        `<option value="${index + 1}">${escapeHtml(`${index + 1}. ${removeCodeMarks(step.caption)}`)}</option>`,
+    ),
+  ];
+  return [
+    '<label class="label" for="demo-band-step">Step</label>',
+    `<select id="demo-band-step" data-part="step" disabled>${entries.join('')}</select>`,
+    `<span class="count">of ${steps.length}</span>`,
+  ].join('');
 }
 
 /** Escapes plain text, rendering each matched pair of backticks as a code span and leaving an unmatched one literal. */
