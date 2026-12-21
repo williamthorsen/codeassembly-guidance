@@ -3,10 +3,17 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { type FollowUpRow, type QueueFile, QueueFileSchema } from '../queue-schemas.ts';
+import { buildQueueView } from '../queue-view.ts';
 import { appendRecords } from '../records.ts';
-import { type FollowUpRow, type QueueFile, QueueFileSchema } from '../schemas.ts';
-import { buildQueuedRetest, OUTSIDE_M03, requeue } from '../test-utils/build-match-retest.ts';
-import { buildFollowUp, buildRuling } from '../test-utils/build-records.ts';
+import {
+  buildQueuedRetest,
+  CONFIRMING_RECOMMENDATIONS,
+  M03_APPROVED,
+  OUTSIDE_M03,
+  requeue,
+} from '../test-utils/build-match-retest.ts';
+import { buildFindingText, buildFollowUp, buildRuling } from '../test-utils/build-records.ts';
 
 const NOW = new Date('2026-12-19T12:00:00.000Z');
 
@@ -43,6 +50,18 @@ describe('follow-up rows', () => {
       recommendation: null,
       followUp: null,
     });
+  });
+
+  it('gives a row the locations that the client was given for its finding, the first as its primary', () => {
+    const queue = requeue(buildQueuedRetest(CONFIRMING_RECOMMENDATIONS, { approved: { M03: M03_APPROVED } }));
+
+    expect(findRow(queue, 'M03').evidence).toMatchObject({
+      file: 'app/gone.ts',
+      startLine: 2,
+      endLine: 4,
+      locations: M03_APPROVED.locations.map((position) => ({ ...position, sources: [] })),
+    });
+    expect(findRow(queue, 'M02').evidence).toMatchObject({ file: 'app/db.ts', startLine: 3 });
   });
 
   it('prefills `open` from a confirmed link or carried observation, allowing only `open` and `duplicate-of`', () => {
@@ -119,6 +138,15 @@ describe('follow-up rows', () => {
     });
   });
 
+  it('refuses to consolidate a row that a follow-up row links, and consolidates one that none links', () => {
+    expect(() =>
+      buildQueuedRetest([{ row: 'M07', disposition: 'consolidated', into: ['M06'], reason: 'Same flaw.' }]),
+    ).toThrow('M07 reports earlier finding M01, so it cannot be consolidated');
+    expect(() =>
+      buildQueuedRetest([{ row: 'M06', disposition: 'consolidated', into: ['M07'], reason: 'Same flaw.' }]),
+    ).not.toThrow();
+  });
+
   it('refuses a recommendation for a follow-up row', () => {
     expect(() => buildQueuedRetest([{ row: 'M02', disposition: 'confirmed', reason: 'Still open.' }])).toThrow(
       'M02 is a follow-up row, which takes a follow-up',
@@ -146,7 +174,29 @@ describe('the gaps before the seal', () => {
     appendRecords(runDir, [rejection], NOW);
     const queue = requeue(runDir);
 
-    expect(queue.gaps).toEqual({ unruled: ['O06', 'O07'], contradicting: ['M02'], missing: ['M03'] });
+    expect(queue.gaps).toEqual({ unruled: ['O06', 'O07'], contradicting: ['M02'], missing: ['M03'], untexted: [] });
+  });
+
+  it('lists each confirmed observation that an open follow-up cites or the seal mints, until it has a text', () => {
+    const runDir = buildQueuedRetest();
+    appendRecords(
+      runDir,
+      [
+        buildRuling({ observation: 'O06' }),
+        buildRuling({ observation: 'O08' }),
+        buildFollowUp({ finding: 'M02', outcome: 'open', observation: 'O08' }),
+        buildFindingText({ observation: 'O06' }),
+      ],
+      NOW,
+    );
+
+    const queue = requeue(runDir);
+
+    expect(queue.gaps?.untexted).toEqual(['O08']);
+    expect(buildQueueView(queue).gaps).toContainEqual({
+      row: 'M08',
+      text: 'the finding has no approved client-facing text',
+    });
   });
 });
 

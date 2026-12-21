@@ -5,7 +5,8 @@ import { CommandError } from './command-error.ts';
 import { readResults } from './dispose.ts';
 import { describeFlaggedValue, type FlaggedValueFacts } from './flagged-value.ts';
 import { DIGIT_RUN, EMAIL, IPV4_CANDIDATE, IPV6_CANDIDATE, isPublicAddress } from './personal-data.ts';
-import type { ExportRecord, RunRecord } from './schemas.ts';
+import type { RunRecord } from './run-record-schemas.ts';
+import type { ExportRecord } from './schemas.ts';
 
 /** The number of lines that `show` prints when `--to` is not given. */
 export const DEFAULT_LINE_COUNT = 200;

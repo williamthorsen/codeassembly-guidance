@@ -2,14 +2,15 @@
 import { resolveItemSources, resolveLensEntry } from './finding-evidence.ts';
 import type { LensEntries } from './lens-entries.ts';
 import type { NamedLensReport } from './lens-reports.ts';
-import { HELPER } from './records.ts';
+import { listLocations } from './locations.ts';
+import type { MergedItem } from './merge-schemas.ts';
 import type { RecordInput } from './records-schemas.ts';
-import type { MergedItem } from './schemas.ts';
+import { HELPER } from './records-seal.ts';
 
 type ObservationInput = Extract<RecordInput, { type: 'observation' }>;
 
 /**
- * Builds one observation per merged item, `O{nn}` for `M{nn}`, with the item's label, location, and flaw, and the lens
+ * Builds one observation per merged item, `O{nn}` for `M{nn}`, with the item's label, locations, and flaw, and the lens
  * entry, attack path, fix, and references of its label source.
  */
 export function buildObservations(
@@ -29,6 +30,7 @@ export function buildObservations(
       file: item.file,
       startLine: item.startLine,
       endLine: item.endLine,
+      locations: listLocations(item),
       flaw: item.flaw,
       attackPath: labelSource.finding.attackPath,
       fix: labelSource.finding.fix,

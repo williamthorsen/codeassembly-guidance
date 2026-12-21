@@ -1,9 +1,10 @@
 /** The stage 5 challenge: the challengers' batches of finding rows, and the check that a challenge covers its rows. */
 import { checkBatchCoverage } from './batch-coverage.ts';
 import { CommandError } from './command-error.ts';
-import { type ChallengeItem, ChallengeSchema } from './input-schemas.ts';
+import { type ChallengeItem, ChallengeSchema } from './queue-input-schemas.ts';
+import type { QueueRow } from './queue-schemas.ts';
 import { readInput } from './read-input.ts';
-import { type ChallengeInput, ChallengeInputSchema, type QueueRow } from './schemas.ts';
+import { type ChallengeInput, ChallengeInputSchema } from './run-record-schemas.ts';
 
 /** The most finding rows that one challenger receives. */
 export const CHALLENGE_BATCH_SIZE = 45;

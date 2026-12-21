@@ -5,10 +5,16 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { readChain, readChainStatus } from '../chain-status.ts';
+import type { ScoredSeverity } from '../queue-schemas.ts';
 import { readRunRecords, RECORDS_FILE } from '../records-file.ts';
-import type { ScoredSeverity } from '../schemas.ts';
 import { buildRecordChain, buildRunId, type RunSpec, writeRecords } from '../test-utils/build-record-chain.ts';
-import { buildAcceptance, buildFollowUp, buildObservation, buildRuling } from '../test-utils/build-records.ts';
+import {
+  buildAcceptance,
+  buildFindingText,
+  buildFollowUp,
+  buildObservation,
+  buildRuling,
+} from '../test-utils/build-records.ts';
 
 const HIGH = { likelihood: 2, impact: 3, severity: 'high', condition: null } as const satisfies ScoredSeverity;
 const LOW = { likelihood: 1, impact: 1, severity: 'low', condition: null } as const satisfies ScoredSeverity;
@@ -91,6 +97,7 @@ describe('readChainStatus', () => {
           observation: { runId: buildRunId(3), observation: 'O04' },
           draft: true,
           acceptance: null,
+          text: null,
         },
         {
           finding: 'M02',
@@ -104,6 +111,7 @@ describe('readChainStatus', () => {
           observation: { runId: buildRunId(2), observation: 'O02' },
           draft: true,
           acceptance: null,
+          text: null,
         },
         expect.objectContaining({
           finding: 'M03',
@@ -350,6 +358,57 @@ describe('readChain', () => {
     writeRecords(runDir, [{ id: 'r-1', type: 'run' }]);
 
     expect(() => readChain(runDir)).toThrow(expect.objectContaining({ code: 'invalid-records' }));
+  });
+});
+
+describe('finding texts', () => {
+  it('keeps the text in force through a run that did not retest the finding and one that found it fixed', () => {
+    const carried = buildObservation({ observation: 'O01', sources: [], carriedFrom: 'M01' });
+    const runDirs = buildRecordChain(makeScratchDir('security-chain-'), [
+      { ...FIRST_REVIEW, records: [...FIRST_REVIEW.records, buildFindingText({ title: 'First wording' })] },
+      { records: [buildFollowUp({ outcome: 'not-retested', observation: null })], minted: [] },
+      {
+        records: [carried, buildRuling(), buildFindingText({ title: 'Reworded' }), buildFollowUp()],
+        minted: [],
+      },
+      { records: [carried, buildRuling({ ruling: { decision: 'rejected' } }), buildFollowUp({ outcome: 'fixed' })] },
+    ]);
+
+    const [first, second, third, fourth] = runDirs.map((runDir) => readChainStatus(runDir).findings[0]?.text);
+
+    expect(first).toMatchObject({ title: 'First wording', runId: buildRunId(1), record: 'r-4', draft: false });
+    expect(second).toEqual(first);
+    expect(third).toMatchObject({ title: 'Reworded', runId: buildRunId(3), record: 'r-4', draft: false });
+    expect(fourth).toEqual(third);
+  });
+
+  it('reports the locations and the weakness that the client was given, and omits them from a text without them', () => {
+    const locations = [
+      { file: 'src/db.ts', startLine: 12, endLine: 14 },
+      { file: 'src/search.ts', startLine: 3, endLine: null },
+    ];
+    const weakness = { cwe: 'CWE-89', name: 'SQL Injection' };
+    const [approved] = buildRecordChain(makeScratchDir('security-chain-'), [
+      { ...FIRST_REVIEW, records: [...FIRST_REVIEW.records, buildFindingText({ locations, weakness })] },
+    ]);
+    const [plain] = buildRecordChain(makeScratchDir('security-chain-'), [
+      { ...FIRST_REVIEW, records: [...FIRST_REVIEW.records, buildFindingText()] },
+    ]);
+
+    expect(readChainStatus(approved ?? '').findings[0]?.text).toMatchObject({ locations, weakness });
+    const text = readChainStatus(plain ?? '').findings[0]?.text;
+    expect(text).not.toHaveProperty('locations');
+    expect(text).not.toHaveProperty('weakness');
+  });
+
+  it('marks a text on an unsealed head as a draft, and reports none for a chain without texts', () => {
+    const [draft] = buildRecordChain(makeScratchDir('security-chain-'), [
+      { records: [...FIRST_REVIEW.records, buildFindingText()] },
+    ]);
+    const [untexted] = buildRecordChain(makeScratchDir('security-chain-'), [FIRST_REVIEW]);
+
+    expect(readChainStatus(draft ?? '').findings[0]?.text).toMatchObject({ draft: true });
+    expect(readChainStatus(untexted ?? '').findings[0]?.text).toBeNull();
   });
 });
 

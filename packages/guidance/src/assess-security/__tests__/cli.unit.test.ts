@@ -18,6 +18,8 @@ describe('runCli', () => {
     ['a missing command', []],
     ['an inherited property as a command', ['toString']],
     ['an unknown flag', ['clock', '--run-dir', 'r', '--stage', '1', '--event', 'start', '--nope']],
+    ['a flag that the command does not take', ['coverage', '--run-dir', 'r', '--scope', 'a']],
+    ['an unknown command with a flag that no command takes', ['nope', '--nope']],
     ['a positional argument', ['clock', 'extra', '--run-dir', 'r', '--stage', '1', '--event', 'start']],
     ['a repeated single-value flag', ['clock', '--run-dir', 'r', '--run-dir', 's', '--stage', '1', '--event', 'end']],
     ['clock without --run-dir', ['clock', '--stage', '1', '--event', 'start']],
@@ -32,6 +34,20 @@ describe('runCli', () => {
     ['validate without --file', ['validate', '--kind', 'refutation']],
   ])('reports invalid-args for %s', (_label, argv) => {
     expect(runCli(argv, buildContext('/nowhere'))).toMatchObject({ ok: false, error: 'invalid-args' });
+  });
+
+  it('names the command and the flag that it does not take', () => {
+    expect(runCli(['schema', '--kind', 'refutation', '--run-dir', 'r'], buildContext('/nowhere'))).toMatchObject({
+      ok: false,
+      error: 'invalid-args',
+      message: 'schema does not take --run-dir',
+    });
+  });
+
+  it('reports an unknown command before its flags', () => {
+    expect(runCli(['nope', '--nope'], buildContext('/nowhere'))).toMatchObject({
+      message: expect.stringMatching(/^expected a command/),
+    });
   });
 
   it('refuses a second export into a run directory, and leaves the first in place', () => {

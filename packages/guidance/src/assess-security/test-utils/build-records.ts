@@ -23,6 +23,21 @@ export function buildAcceptance(overrides: Partial<InputOf<'acceptance'>> = {}):
   };
 }
 
+/** Builds the reviewer's approved client-facing text for the finding that `O01` reports. */
+export function buildFindingText(overrides: Partial<InputOf<'finding-text'>> = {}): InputOf<'finding-text'> {
+  return {
+    type: 'finding-text',
+    by: REVIEWER,
+    observation: 'O01',
+    title: 'Anyone can read every customer record',
+    description: 'An unauthenticated visitor can download every customer record through the search endpoint.',
+    attackPath: 'Send a search request with a crafted term; the server runs it without checking the session.',
+    fix: 'Require a session on the search endpoint and bind the term as a query parameter.',
+    supersedes: null,
+    ...overrides,
+  };
+}
+
 /** Builds a challenge that agrees with the recommendation on an observation. */
 export function buildChallenge(overrides: Partial<InputOf<'challenge'>> = {}): InputOf<'challenge'> {
   return {

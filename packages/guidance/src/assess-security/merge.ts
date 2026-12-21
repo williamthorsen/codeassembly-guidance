@@ -2,9 +2,18 @@ import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
 import { readResults } from './dispose.ts';
-import { type Closure, type Confidence, type LensFinding, type Score, severityOf } from './input-schemas.ts';
+import {
+  type Closure,
+  type Confidence,
+  type LensFinding,
+  type Location,
+  type Score,
+  severityOf,
+} from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
-import type { MergedFile, MergedItem, RunRecord, UntracedFlow } from './schemas.ts';
+import { checkDecisions, groupConnected, isJoined, listPairs, overlaps, pairKey } from './merge-groups.ts';
+import type { MergedFile, MergedItem, UntracedFlow } from './merge-schemas.ts';
+import type { RunRecord } from './run-record-schemas.ts';
 
 /** The groups of finding references that `--join` and `--keep-apart` name. */
 export interface MergeDecisions {
@@ -19,12 +28,12 @@ export interface DismissalPlan {
 }
 
 /**
- * Joins the findings that report one flaw at one location into merged items and numbers the untraced flows. Every pair
- * of findings whose locations overlap must be decided by the groups in `decisions`; any undecided pair fails the merge
- * with `undecided-overlaps`, whose `groups` list the undecided findings by connected group. A flow that a report's
- * closure closed is not numbered: Each finding that depends on it takes the closure's restated score in place of its
- * own, and its merged item records the closure. Items are numbered after `lastNumber`, which a retest sets to its
- * chain's highest finding number, so that an item's ID never names an earlier finding.
+ * Joins the findings that report one flaw, at one location or several, into merged items and numbers the untraced
+ * flows. Every pair of findings whose locations overlap must be decided by the groups in `decisions`; any undecided
+ * pair fails the merge with `undecided-overlaps`, whose `groups` list the undecided findings by connected group. A flow
+ * that a report's closure closed is not numbered: Each finding that depends on it takes the closure's restated score in
+ * place of its own, and its merged item records the closure. Items are numbered after `lastNumber`, which a retest sets
+ * to its chain's highest finding number, so that an item's ID never names an earlier finding.
  */
 export function mergeFindings(
   reports: readonly NamedLensReport[],
@@ -91,10 +100,8 @@ export function planDismissals(runDir: string, record: RunRecord, reports: reado
   return plan;
 }
 
-// region | Helpers
-
 /** One finding of one report, with its reference, its place in reference order, and the scores that it carries. */
-interface Source {
+export interface Source {
   reference: string;
   order: number;
   label: string;
@@ -102,6 +109,8 @@ interface Source {
   finding: LensFinding;
   scores: Scored[];
 }
+
+// region | Helpers
 
 /** A likelihood and impact with the condition on which they depend. */
 interface Scored {
@@ -188,6 +197,7 @@ function buildItem(group: readonly Source[]): Omit<MergedItem, 'id'> {
     file: winner.finding.file,
     startLine: winner.finding.startLine,
     endLine: winner.finding.endLine,
+    locations: collectLocations(group, winner),
     flaw: winner.finding.flaw,
     confidence: findLowestConfidence(group),
     seenInPassing: group.every((source) => source.finding.seenInPassing),
@@ -195,29 +205,29 @@ function buildItem(group: readonly Source[]): Omit<MergedItem, 'id'> {
 }
 
 /**
- * Refuses an unknown reference, a group of fewer than two, overlapping join groups, and a pair both joined and kept
- * apart.
+ * Collects the distinct locations of the sources, each with the sources that report it: the winner's first, then the
+ * rest by file and start line.
  */
-function checkDecisions(decisions: MergeDecisions, byReference: ReadonlyMap<string, Source>): void {
-  const groups = [...decisions.join, ...decisions.keepApart];
-  for (const reference of groups.flat()) {
-    if (!byReference.has(reference))
-      throw new CommandError('invalid-args', `no finding has the reference ${reference}`);
-  }
-  if (groups.some((group) => group.length < 2 || new Set(group).size < group.length)) {
-    throw new CommandError('invalid-args', '--join and --keep-apart each name two or more different findings');
-  }
-  const joined = decisions.join.flat();
-  if (new Set(joined).size < joined.length) {
-    throw new CommandError('invalid-args', 'a finding may be in only one --join group');
-  }
-  const joinedPairs = new Set(decisions.join.flatMap((group) => listPairs(group).map(([a, b]) => pairKey(a, b))));
-  const keptApartPairs = decisions.keepApart.flatMap((group) => listPairs(group));
-  for (const [a, b] of keptApartPairs) {
-    if (joinedPairs.has(pairKey(a, b))) {
-      throw new CommandError('invalid-args', `${a} and ${b} are both joined and kept apart`);
+function collectLocations(group: readonly Source[], winner: Source): Location[] {
+  const byKey = new Map<string, Location>();
+  for (const { reference, finding } of group) {
+    const key = `${finding.file}\n${finding.startLine}\n${finding.endLine ?? ''}`;
+    const known = byKey.get(key);
+    if (known === undefined) {
+      const { file, startLine, endLine } = finding;
+      byKey.set(key, { file, startLine, endLine, sources: [reference] });
+    } else {
+      known.sources.push(reference);
     }
   }
+  const primary = byKey.values().find((location) => location.sources.includes(winner.reference));
+  if (primary === undefined) throw new Error('the winner has no location');
+  const rest = byKey
+    .values()
+    .filter((location) => location !== primary)
+    .toArray()
+    .toSorted((a, b) => compareStrings(a.file, b.file) || a.startLine - b.startLine);
+  return [primary, ...rest];
 }
 
 /**
@@ -292,51 +302,9 @@ function findLowestConfidence(group: readonly Source[]): Confidence {
   return lowest;
 }
 
-/** Groups the sources of the pairs into connected groups, each in reference order, ordered by their first source. */
-function groupConnected(pairs: ReadonlyArray<readonly [Source, Source]>): Source[][] {
-  const neighbors = new Map<Source, Source[]>();
-  for (const [a, b] of pairs) {
-    neighbors.set(a, [...(neighbors.get(a) ?? []), b]);
-    neighbors.set(b, [...(neighbors.get(b) ?? []), a]);
-  }
-  const seen = new Set<Source>();
-  const groups: Source[][] = [];
-  const starts = neighbors
-    .keys()
-    .toArray()
-    .toSorted((a, b) => a.order - b.order);
-  for (const start of starts) {
-    if (seen.has(start)) continue;
-    const group: Source[] = [];
-    const pending = [start];
-    seen.add(start);
-    for (let source = pending.pop(); source !== undefined; source = pending.pop()) {
-      group.push(source);
-      const nextSources = neighbors.get(source) ?? [];
-      for (const next of nextSources) {
-        if (seen.has(next)) continue;
-        seen.add(next);
-        pending.push(next);
-      }
-    }
-    groups.push(group.toSorted((a, b) => a.order - b.order));
-  }
-  return groups;
-}
-
-/** Returns whether two findings' join groups are one group. */
-function isJoined(a: number | undefined, b: number | undefined): boolean {
-  return a !== undefined && a === b;
-}
-
 /** Narrows out `undefined`. */
 function isDefined<Value>(value: Value | undefined): value is Value {
   return value !== undefined;
-}
-
-/** Returns every unordered pair of the values, in order. */
-function listPairs<Value>(values: readonly Value[]): Array<[Value, Value]> {
-  return values.flatMap((a, index) => values.slice(index + 1).map((b): [Value, Value] => [a, b]));
 }
 
 /**
@@ -385,17 +353,6 @@ function numberUntraced(
       closableByRead: flow.closableByRead,
       ...(closure !== undefined && { closure: { report: closure.report, outcome: closure.closure.outcome } }),
     }));
-}
-
-/** Returns whether two findings name the same file and line ranges that intersect. */
-function overlaps(a: LensFinding, b: LensFinding): boolean {
-  if (a.file !== b.file) return false;
-  return a.startLine <= (b.endLine ?? b.startLine) && b.startLine <= (a.endLine ?? a.startLine);
-}
-
-/** Returns a key for an unordered pair of references. */
-function pairKey(a: string, b: string): string {
-  return a < b ? `${a}\n${b}` : `${b}\n${a}`;
 }
 
 // endregion | Helpers

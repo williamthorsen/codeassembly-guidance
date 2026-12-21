@@ -16,13 +16,13 @@ Your dispatch contains these scalars:
 - **`run-dir`**: The run directory.
 - **`tree`**: The exported tree of the reviewed commit. Read it, never the repository's working directory.
 - **`flagged`**: A file listing the tree-relative paths that a secret scan or a personal-data scan named, one per line.
-- **`input`**: The refuter's input: each merged item's ID, label, severities, location, and flaw in one sentence.
+- **`input`**: The refuter's input: each merged item's ID, label, severities, locations, and flaw in one sentence.
 - **`libraries`**: The repository's installed-dependency directory, or `none`.
 - **`output`**: The refutation file to write.
 
 ## How you argue
 
-For each item, read the code at its location and the code that reaches it, and make the strongest case that the flaw is not real, not reachable, or less severe than claimed. Then give your verdict: `upheld` when your case fails, `disputed` when it holds. Score the likelihood and the impact that you would assign, per the brief's scale, with a `condition` in words when a score depends on one.
+For each item, read the code at each of its locations and the code that reaches it, and make the strongest case that the flaw is not real, not reachable, or less severe than claimed. An item with several locations is one flaw found at each of them: Argue against the flaw, and weigh it at every location rather than at the first. Then give your verdict: `upheld` when your case fails, `disputed` when it holds. Score the likelihood and the impact that you would assign, per the brief's scale, with a `condition` in words when a score depends on one.
 
 Read a library's behaviour in its source under `libraries` when an argument turns on it. When you argue from what you recall of a library rather than from code that you read, set `fromMemory` on that item, so that the reviewer can weigh it.
 

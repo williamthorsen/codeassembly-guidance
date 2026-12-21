@@ -4,9 +4,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { runCli } from '../cli.ts';
-import { QueueFileSchema } from '../schemas.ts';
+import { QueueFileSchema } from '../queue-schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
-import { buildQueuedRetest } from '../test-utils/build-match-retest.ts';
+import { buildFindingTextEntry, buildQueuedRetest } from '../test-utils/build-match-retest.ts';
 import { buildFollowUp } from '../test-utils/build-records.ts';
 
 describe('a retest', () => {
@@ -34,7 +34,13 @@ describe('a retest', () => {
       expect(run('record', runDir, '--file', file)).toMatchObject({ ok: true });
     }
 
+    const untexted = run('seal', runDir);
+    const texts = ['M06', 'M07', 'M08'].map((row) => buildFindingTextEntry(row));
+    writeFileSync(path.join(runDir, 'finding-texts.json'), JSON.stringify({ reviewer: 'Ada', texts }));
+    expect(run('rule', runDir)).toMatchObject({ ok: true });
+
     expect(unfollowed).toMatchObject({ ok: false, error: 'missing-follow-ups', findings: ['M02', 'M03'] });
+    expect(untexted).toMatchObject({ ok: false, error: 'missing-finding-texts', observations: ['O06', 'O07', 'O08'] });
     expect(run('seal', runDir)).toMatchObject({ ok: true });
     expect(run('status', runDir)).toMatchObject({
       ok: true,

@@ -1,5 +1,6 @@
+import type { ScoredSeverity } from '../queue-schemas.ts';
 import { updateRunRecord } from '../run-record.ts';
-import type { ResolvedDisposition, ScoredSeverity } from '../schemas.ts';
+import type { ResolvedDisposition } from '../run-record-schemas.ts';
 import { buildReviewedRun } from './build-reviewed-run.ts';
 
 /** Writes `buildReviewedRun`'s run with a report section that confirms M01, rejects M02, and changes M03. */

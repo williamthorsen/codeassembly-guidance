@@ -1,7 +1,8 @@
 /** The reviewer's attestation of the sensitive files read, resolved against the queue and formatted for the report. */
 import { CommandError } from './command-error.ts';
-import type { Dispositions } from './input-schemas.ts';
-import type { Attestation, QueueFile, ResolvedDisposition } from './schemas.ts';
+import type { QueueFile } from './queue-schemas.ts';
+import type { Dispositions } from './report-input-schemas.ts';
+import type { Attestation, ResolvedDisposition } from './run-record-schemas.ts';
 
 /** The reviewer's dispositions and sensitive-code attestations, resolved against the queue. */
 export interface ResolvedReview {

@@ -10,13 +10,15 @@ import { type ParsedFlags, parseReadingDepth, readRequired } from './flags.ts';
 import { readLenses } from './lens-entries.ts';
 import { LENS_REPORTS_DIR, readLensReports } from './lens-reports.ts';
 import { mergeFindings, planDismissals } from './merge.ts';
+import { MergedFileSchema } from './merge-schemas.ts';
 import { buildObservations } from './observations.ts';
 import { readInput } from './read-input.ts';
 import { appendRecords } from './records.ts';
 import { readRunRecords } from './records-file.ts';
 import { buildRefuterInput } from './refuter-input.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
-import { MergedFileSchema, RECORDS_BRIEF_VERSION, type RunRecord } from './schemas.ts';
+import type { RunRecord } from './run-record-schemas.ts';
+import { RECORDS_BRIEF_VERSION } from './schemas.ts';
 import { buildTraceGroups, TRACE_INPUT_DIR } from './trace-input.ts';
 
 /** A command's success payload. */

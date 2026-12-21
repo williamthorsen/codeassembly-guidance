@@ -18,14 +18,17 @@ import {
   locate,
   type RunSnapshot,
 } from './journal-drafts.ts';
+import { deriveMatch, deriveRecord, deriveRule, deriveSeal } from './journal-record-derivations.ts';
 import { deriveDismissals, deriveScans, listDismissedResults } from './journal-scan-derivations.ts';
 import { LENS_REPORTS_DIR } from './lens-reports.ts';
-import { MATCH_FILE, MATCH_INPUT_FILE } from './match.ts';
+import { listLocations } from './locations.ts';
+import { MATCH_INPUT_FILE } from './match-input.ts';
+import { MergedFileSchema } from './merge-schemas.ts';
+import { QueueFileSchema, type QueueRow } from './queue-schemas.ts';
 import { readInput } from './read-input.ts';
-import { readRunRecords, RECORDS_FILE } from './records-file.ts';
-import type { StoredRecord } from './records-schemas.ts';
+import { RECORDS_FILE } from './records-file.ts';
 import { readRunRecord } from './run-record.ts';
-import { MergedFileSchema, QueueFileSchema, type QueueRow, STAGE_NUMBERS } from './schemas.ts';
+import { STAGE_NUMBERS } from './schemas.ts';
 
 /** The derivation of each command that changes the run. */
 export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
@@ -59,20 +62,7 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
       }),
     ];
   },
-  match: (before, action, after) => {
-    const stage = findStage(after);
-    const data = { stage, reasonFile: MATCH_FILE };
-    return readRunRecords(action.runDir)
-      .slice(before.recordCount)
-      .flatMap((record): Draft[] => {
-        if (record.type === 'observation' && record.carriedFrom !== null) {
-          return [buildDraft('finding-carried', [record.carriedFrom, `M${record.observation.slice(1)}`], data)];
-        }
-        if (record.type !== 'match') return [];
-        if (record.kind === 'outside-export') return [buildDraft('finding-outside-export', [record.finding], data)];
-        return [buildDraft('finding-linked', [record.finding, `M${(record.observation ?? '').slice(1)}`], data)];
-      });
-  },
+  match: deriveMatch,
   'match-input': (_before, action, after) => {
     const input = readInput(path.join(action.runDir, MATCH_INPUT_FILE), MatchInputCountsSchema);
     const counts = { items: input.items.length, findings: input.findings.length };
@@ -96,15 +86,8 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
     const counts = { batches: batches.length, files: fileCount };
     return [buildDraft('reading-guides-batched', [], { stage: findStage(after), counts })];
   },
-  record: (_before, action, after) => {
-    const record = readRunRecords(action.runDir).at(-1);
-    if (record === undefined || !isAppendedByRecord(record)) return [];
-    return [draftRecordAppended(record, after)];
-  },
-  rule: (before, action, after) =>
-    readRunRecords(action.runDir)
-      .slice(before.recordCount)
-      .flatMap((record) => (isAppendedByRecord(record) ? [draftRecordAppended(record, after)] : [])),
+  record: deriveRecord,
+  rule: deriveRule,
   'refuter-input': (_before, _action, after) => [
     buildDraft('refuter-input-written', [], {
       stage: findStage(after),
@@ -112,14 +95,7 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
     }),
   ],
   report: deriveReport,
-  seal: (_before, action, after) => {
-    const seal = readRunRecords(action.runDir).at(-1);
-    if (seal?.type !== 'seal') return [];
-    const minted = seal.minted.map(({ finding }) => finding);
-    return [
-      buildDraft('run-sealed', [seal.id, ...minted], { stage: findStage(after), counts: { minted: minted.length } }),
-    ];
-  },
+  seal: deriveSeal,
   'trace-input': (_before, _action, after) => {
     const traceInput = after.record.traceInput;
     if (traceInput === undefined) return [];
@@ -142,9 +118,6 @@ export function takeSnapshot(runDir: string): RunSnapshot {
 }
 
 // region | Helpers
-
-/** A record that `record` or `rule` appends. */
-type RecordAppended = Exclude<StoredRecord, { type: 'match' | 'seal' }>;
 
 /** The parts of `match-input.json` that its journal entry counts. */
 const MatchInputCountsSchema = z.looseObject({ items: z.array(z.unknown()), findings: z.array(z.unknown()) });
@@ -223,6 +196,7 @@ function deriveMerge(action: CommandAction, after: RunSnapshot): Draft[] {
         file: item.file,
         startLine: item.startLine,
         endLine: item.endLine,
+        locations: listLocations(item).map(({ file, startLine, endLine }) => ({ file, startLine, endLine })),
       }),
     ),
   ];
@@ -312,28 +286,6 @@ function deriveReport(_before: RunSnapshot, _action: CommandAction, after: RunSn
       counts: { dispositions: report.dispositions.length },
     }),
   ];
-}
-
-/** Drafts the entry of one appended record: its ID and the observation or finding that it concerns. */
-function draftRecordAppended(record: RecordAppended, after: RunSnapshot): Draft {
-  const subject = findRecordSubject(record);
-  return buildDraft('record-appended', subject === undefined ? [record.id] : [record.id, subject], {
-    stage: findStage(after),
-    recordType: record.type,
-    authorKind: record.by.kind,
-    reasonFile: RECORDS_FILE,
-  });
-}
-
-/** Returns the observation or finding that a record concerns, or undefined for a run record. */
-function findRecordSubject(record: RecordAppended): string | undefined {
-  if (record.type === 'run') return undefined;
-  return record.type === 'follow-up' || record.type === 'acceptance' ? record.finding : record.observation;
-}
-
-/** Returns whether `record` or `rule` appended the record, rather than the helper's `match` or `seal`. */
-function isAppendedByRecord(record: StoredRecord): record is RecordAppended {
-  return record.type !== 'match' && record.type !== 'seal';
 }
 
 /** Returns the files of a sensitive-code row that have a reading guide. */

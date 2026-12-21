@@ -1,85 +1,32 @@
 /**
- * The retest's match step: the input from which the run's agent links the merged items to the chain's findings, and
- * the command that records the links, the carried observations, and the findings outside the export.
+ * The retest's match step: the command that records the links, the carried observations, and the findings outside
+ * the export.
  */
 import { copyFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import {
-  type ChainRun,
-  type FindingStatus,
-  foldChain,
-  parseFindingNumber,
-  readChain,
-  UNRESOLVED_STATUSES,
-} from './chain-status.ts';
+import { foldChain, parseFindingNumber, readChain, UNRESOLVED_STATUSES } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import { severityOf } from './input-schemas.ts';
 import { readLensEntries } from './lens-entries.ts';
-import type { EarlierMatch } from './queue.ts';
-import { readInput } from './read-input.ts';
-import { type AppendableRecordInput, appendRecords, HELPER } from './records.ts';
-import type { FollowUpOutcome } from './records-schemas.ts';
-import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
+import { buildMatchInput, type MatchInput, requireRetest } from './match-input.ts';
 import {
   type MatchFile,
   MatchFileSchema,
   type MergedFile,
   MergedFileSchema,
   type MergedItem,
-  type MergeRecord,
-  RECORDS_BRIEF_VERSION,
-  type RunRecord,
-  type ScoredSeverity,
-} from './schemas.ts';
+} from './merge-schemas.ts';
+import type { EarlierMatch } from './queue.ts';
+import { readInput } from './read-input.ts';
+import { type AppendableRecordInput, appendRecords } from './records.ts';
+import { HELPER } from './records-seal.ts';
+import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
+import type { RunRecord } from './run-record-schemas.ts';
+import { RECORDS_BRIEF_VERSION } from './schemas.ts';
 
 /** The file, inside the run directory, that holds the match file that `match` recorded. */
 export const MATCH_FILE = 'match.json';
-
-/** The file, inside the run directory, into which `match-input` writes the match agent's input. */
-export const MATCH_INPUT_FILE = 'match-input.json';
-
-/** One merged item as the match agent sees it: its flaw, its location, and its observation's attack path and fix. */
-export interface MatchInputItem {
-  id: string;
-  label: string;
-  file: string;
-  startLine: number;
-  endLine: number | null;
-  flaw: string;
-  attackPath: string;
-  fix: string;
-}
-
-/** One finding of the chain before the run, with its status and the evidence of its latest observation. */
-export interface MatchInputFinding {
-  finding: string;
-  status: FollowUpOutcome;
-  severity: ScoredSeverity | null;
-  duplicateOf: string | null;
-  /** Whether the evidence's file is among the files of the run's export. */
-  inExport: boolean;
-  evidence: {
-    runId: string;
-    commit: string;
-    observation: string;
-    label: string;
-    entry: string;
-    file: string;
-    startLine: number;
-    endLine: number | null;
-    flaw: string;
-    attackPath: string;
-    fix: string;
-  };
-}
-
-/** The file that `match-input` writes. */
-export interface MatchInput {
-  commit: string;
-  items: MatchInputItem[];
-  findings: MatchInputFinding[];
-}
 
 /**
  * Returns, by item ID, each earlier finding that the run's `match` linked to an item or carried into one, with the
@@ -171,21 +118,6 @@ export function runMatch(
   };
 }
 
-/**
- * Writes the match agent's input: the run's merged items and every finding of the chain before the run, each with its
- * latest evidence. It is refused before `merge`, so that the lenses, which run before it, never read the earlier
- * findings; in a run that follows no predecessor; and once the run has matched.
- */
-export function runMatchInput(runDir: string): { ok: true } & Record<string, unknown> {
-  const record = readRunRecord(runDir);
-  const { chain } = requireRetest(runDir, record);
-  if (record.match !== undefined) throw new CommandError('invalid-args', 'the run record already has a match');
-  const input = buildMatchInput(runDir, record, chain);
-  writeFileSync(path.join(runDir, MATCH_INPUT_FILE), `${JSON.stringify(input, null, 2)}\n`, 'utf8');
-  updateRunRecord(runDir, (current) => ({ ...current, matchInput: { output: MATCH_INPUT_FILE } }));
-  return { ok: true, output: MATCH_INPUT_FILE, ...input };
-}
-
 // region | Helpers
 
 type CarriedEntry = MatchFile['carried'][number];
@@ -208,6 +140,10 @@ function buildCarriedItem(
     );
   }
   const { finding, label, file, startLine, endLine, flaw, attackPath, fix, likelihood, impact, condition } = entry;
+  const locations = (entry.locations ?? [{ file, startLine, endLine }]).map((position) => ({
+    ...position,
+    sources: [],
+  }));
   const item: MergedItem = {
     id,
     label,
@@ -217,6 +153,7 @@ function buildCarriedItem(
     file,
     startLine,
     endLine,
+    locations,
     flaw,
     confidence: 'high',
     seenInPassing: false,
@@ -231,6 +168,7 @@ function buildCarriedItem(
     file,
     startLine,
     endLine,
+    locations,
     flaw,
     attackPath,
     fix,
@@ -241,31 +179,11 @@ function buildCarriedItem(
   return { item, observation };
 }
 
-/** Builds the match agent's input from the run's merged items and the chain before the run. */
-function buildMatchInput(runDir: string, record: RunRecord, chain: readonly ChainRun[]): MatchInput {
-  const exported = requireExport(record);
-  const head = chain.at(-1);
-  if (head === undefined || record.merge === undefined) throw new Error('requireRetest returned no head or merge');
-  const merged = readInput(path.join(runDir, record.merge.output), MergedFileSchema);
-  const items = merged.items.map((item): MatchInputItem => {
-    const observation = head.index.observations.get(`O${item.id.slice(1)}`);
-    if (observation === undefined) {
-      throw new CommandError('invalid-records', `the run does not contain the observation of ${item.id}`);
-    }
-    const { id, label, file, startLine, endLine, flaw } = item;
-    return { id, label, file, startLine, endLine, flaw, attackPath: observation.attackPath, fix: observation.fix };
-  });
-  const files = new Set(exported.files);
-  const earlier = chain.slice(0, -1);
-  const findings = foldChain(earlier).map((finding) => toInputFinding(finding, earlier, files));
-  return { commit: exported.commit, items, findings };
-}
-
 /**
  * Refuses a match file that names an unknown item or finding, covers one finding twice, links a duplicate, carries or
- * lists as outside a resolved finding, carries a flaw in a file outside the export, lists as outside a finding whose
- * file is in the export, or leaves an unresolved finding uncovered: linked or carried when its file is in the export,
- * and linked, carried, or outside otherwise.
+ * lists as outside a resolved finding, carries a flaw at a location outside the export, lists as outside a finding
+ * with a location in the export, or leaves an unresolved finding uncovered: linked or carried when one of its
+ * locations is in the export, and linked, carried, or outside otherwise.
  */
 function checkMatch(match: MatchFile, input: MatchInput, exportedFiles: ReadonlySet<string>): void {
   const items = new Set(input.items.map(({ id }) => id));
@@ -289,8 +207,11 @@ function checkMatch(match: MatchFile, input: MatchInput, exportedFiles: Readonly
     if (kind !== 'link' && resolved) refuse(`${id} is ${finding.status}; only an unresolved finding is ${kind}`);
     if (kind === 'outside' && finding.inExport) refuse(`${id} is in the export, so it is linked or carried`);
   }
-  for (const { finding, file } of match.carried) {
-    if (!exportedFiles.has(file)) refuse(`${finding} is carried at ${file}, which is not in the export`);
+  for (const carried of match.carried) {
+    const positions = carried.locations ?? [carried];
+    for (const { file } of positions) {
+      if (!exportedFiles.has(file)) refuse(`${carried.finding} is carried at ${file}, which is not in the export`);
+    }
   }
   const uncovered = input.findings
     .filter(({ finding, status }) => UNRESOLVED_STATUSES.has(status) && !covered.has(finding))
@@ -309,59 +230,6 @@ function checkMatch(match: MatchFile, input: MatchInput, exportedFiles: Readonly
 /** Throws `invalid-input` with `message`. */
 function refuse(message: string): never {
   throw new CommandError('invalid-input', message);
-}
-
-/**
- * Returns the chain of a retest that has merged: `missing-merge` before the merge, and `invalid-args` in a run whose
- * manifest names no predecessor.
- */
-function requireRetest(runDir: string, record: RunRecord): { chain: ChainRun[]; merge: MergeRecord } {
-  if (record.merge === undefined) {
-    throw new CommandError('missing-merge', 'the run record has no merge; run `merge` first');
-  }
-  const chain = readChain(runDir);
-  if (chain.length < 2) {
-    throw new CommandError('invalid-args', 'the run follows no predecessor, so it has no earlier findings to match');
-  }
-  return { chain, merge: record.merge };
-}
-
-/**
- * Returns a finding with the evidence of the observation that its status cites, read from the run that holds it. A
- * finding without such an observation is `invalid-records`.
- */
-function toInputFinding(
-  finding: FindingStatus,
-  chain: readonly ChainRun[],
-  exportedFiles: ReadonlySet<string>,
-): MatchInputFinding {
-  const cited = finding.observation;
-  const run = chain.find(({ index }) => index.manifest.runId === cited?.runId);
-  const observation = cited === null ? undefined : run?.index.observations.get(cited.observation);
-  if (run === undefined || observation === undefined) {
-    throw new CommandError('invalid-records', `the chain does not contain the evidence of ${finding.finding}`);
-  }
-  const { label, entry, file, startLine, endLine, flaw, attackPath, fix } = observation;
-  return {
-    finding: finding.finding,
-    status: finding.status,
-    severity: finding.severity,
-    duplicateOf: finding.duplicateOf,
-    inExport: exportedFiles.has(file),
-    evidence: {
-      runId: run.index.manifest.runId,
-      commit: run.index.manifest.commit,
-      observation: observation.observation,
-      label,
-      entry,
-      file,
-      startLine,
-      endLine,
-      flaw,
-      attackPath,
-      fix,
-    },
-  };
 }
 
 // endregion | Helpers

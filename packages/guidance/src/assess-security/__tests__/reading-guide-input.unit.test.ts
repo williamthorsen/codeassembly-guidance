@@ -4,7 +4,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { runCli } from '../cli.ts';
-import { ReadingGuideSchema } from '../input-schemas.ts';
+import { ReadingGuideSchema } from '../queue-input-schemas.ts';
+import { QueueFileSchema } from '../queue-schemas.ts';
 import {
   buildReadingGuideBatches,
   READING_GUIDE_BATCH_LINES,
@@ -38,6 +39,20 @@ describe('reading-guide-input', () => {
       'M03@app/server.ts',
     ]);
     expect(input.findings[0]).not.toHaveProperty('severities');
+  });
+
+  it("lists an item under every sensitive file that holds one of its locations, with the finding's locations", () => {
+    const runDir = buildRecommendedRun();
+    addLocation(runDir, 'M02', { file: 'app/auth/session.ts', startLine: 1, endLine: null, sources: [] });
+
+    runCli(['reading-guide-input', '--run-dir', runDir], CONTEXT);
+
+    const input = ReadingGuideInputSchema.parse(readJson(path.join(runDir, 'reading-guides', 'batch-01.json')));
+    expect(input.files).toEqual([{ file: 'app/auth/session.ts', lines: 1, items: ['M01', 'M02'] }]);
+    expect(input.findings.find(({ id }) => id === 'M02')?.locations).toEqual([
+      { file: 'app/db.ts', startLine: expect.any(Number), endLine: null },
+      { file: 'app/auth/session.ts', startLine: 1, endLine: null },
+    ]);
   });
 
   it('refuses a run without a queue', () => {
@@ -109,6 +124,22 @@ describe('validate --kind reading-guide', () => {
     });
   });
 
+  it('accepts a relying finding that has a location in the guided file and another elsewhere', () => {
+    const { runDir, batch } = buildBatch();
+    const input = ReadingGuideInputSchema.parse(readJson(batch));
+    const findings = input.findings.map((finding) =>
+      finding.id === 'M01'
+        ? { ...finding, locations: [...(finding.locations ?? []), { file: 'app/db.ts', startLine: 1, endLine: null }] }
+        : finding,
+    );
+    writeFileSync(batch, JSON.stringify({ ...input, findings }));
+    const file = writeGuide(runDir, [guide({ reliedOnBy: [relied('M01')] })]);
+
+    expect(runCli(['validate', '--kind', 'reading-guide', '--file', file, '--batch', batch], CONTEXT)).toMatchObject({
+      ok: true,
+    });
+  });
+
   it('refuses a reading guide without --batch', () => {
     const { runDir } = buildBatch();
     const file = writeGuide(runDir, [guide()]);
@@ -132,6 +163,19 @@ describe('ReadingGuideSchema', () => {
 });
 
 // region | Helpers
+
+/** Adds a location to the queue's row of one item, after the item's own. */
+function addLocation(runDir: string, itemId: string, location: Record<string, unknown>): void {
+  const file = path.join(runDir, 'queue.json');
+  const queue = QueueFileSchema.parse(readJson(file));
+  const rows = queue.rows.map((row) => {
+    if (row.type !== 'finding' || row.item.id !== itemId) return row;
+    const { file: itemFile, startLine, endLine, sources } = row.item;
+    const own = { file: itemFile, startLine, endLine, sources };
+    return { ...row, item: { ...row.item, locations: [own, location] } };
+  });
+  writeFileSync(file, JSON.stringify({ ...queue, rows }));
+}
 
 /** Writes a recommended run's reading-guide input and returns the run directory and its one batch's path. */
 function buildBatch(): { runDir: string; batch: string } {

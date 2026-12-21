@@ -4,16 +4,10 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
-import {
-  DispositionsSchema,
-  LensReportSchema,
-  RecommendationsSchema,
-  RefutationSchema,
-  ReportNotesSchema,
-  type Score,
-  severityOf,
-} from '../input-schemas.ts';
+import { LensReportSchema, RefutationSchema, type Score, severityOf } from '../input-schemas.ts';
+import { RecommendationsSchema } from '../queue-input-schemas.ts';
 import { readInput } from '../read-input.ts';
+import { DispositionsSchema, FindingTextsSchema, ReportNotesSchema } from '../report-input-schemas.ts';
 import { buildClosure, buildFinding, buildFlow, buildLensReport } from '../test-utils/build-lens-report.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
 
@@ -169,9 +163,22 @@ describe('RecommendationsSchema and DispositionsSchema', () => {
     ['`changed` without a severity', [{ ...entry('M01'), disposition: 'changed' }]],
     ['a severity without `changed`', [{ ...entry('M01'), likelihood: 1, impact: 1 }]],
     ['an empty reason', [{ ...entry('M01'), reason: ' ' }]],
+    ['`consolidated` without `into`', [{ ...entry('M01'), disposition: 'consolidated' }]],
+    ['`into` without `consolidated`', [{ ...entry('M01'), into: ['M02'] }]],
+    ['a consolidation into itself', [{ ...consolidated('M01', ['M01']) }]],
+    ['a consolidation that names a row twice', [{ ...consolidated('M01', ['M02', 'M02']) }]],
+    ['a consolidation into a row that is not a finding', [{ ...consolidated('M01', ['U01']) }]],
+    ['a consolidation with a severity', [{ ...consolidated('M01', ['M02']), likelihood: 1, impact: 1 }]],
   ])('reject %s', (_label, items) => {
     expect(RecommendationsSchema.safeParse({ items }).success).toBe(false);
     expect(DispositionsSchema.safeParse({ reviewer: 'A', items }).success).toBe(false);
+  });
+
+  it('accept a consolidation into one finding and into two', () => {
+    const items = [consolidated('M01', ['M02']), consolidated('M03', ['M02', 'M04']), entry('M02'), entry('M04')];
+
+    expect(RecommendationsSchema.safeParse({ items }).success).toBe(true);
+    expect(DispositionsSchema.safeParse({ reviewer: 'A', items }).success).toBe(true);
   });
 
   it('accepts the sensitive files that the reviewer read, and refuses one named twice', () => {
@@ -200,6 +207,27 @@ describe('RecommendationsSchema and DispositionsSchema', () => {
 
   it('requires a reviewer on the dispositions', () => {
     expect(DispositionsSchema.safeParse({ items: [entry('M01')] }).success).toBe(false);
+  });
+});
+
+describe('FindingTextsSchema', () => {
+  const text = { row: 'M01', title: 'Anyone can read every record', description: 'D.', attackPath: 'A.', fix: 'F.' };
+
+  it('accepts a text per finding row, with an optional reviewer', () => {
+    expect(
+      FindingTextsSchema.safeParse({ reviewer: 'Ada', texts: [text, { ...text, row: 'M02', reviewer: 'Bo' }] }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    ['a row that is not a finding row', [{ ...text, row: 'U01' }], 'a finding text names a finding row'],
+    ['a row named twice', [text, text], 'duplicate row M01'],
+    ['a title longer than 120 characters', [{ ...text, title: 'x'.repeat(121) }], '120'],
+  ])('refuses %s', (_label, texts, message) => {
+    const parsed = FindingTextsSchema.safeParse({ reviewer: 'Ada', texts });
+
+    expect(parsed.success).toBe(false);
+    expect(JSON.stringify(parsed.error?.issues)).toContain(message);
   });
 });
 
@@ -255,6 +283,11 @@ describe('readInput', () => {
 });
 
 // region | Helpers
+
+/** Builds an entry that consolidates `row` into the rows of `into`. */
+function consolidated(row: string, into: string[]): Record<string, unknown> {
+  return { row, disposition: 'consolidated', into, reason: 'The same flaw as the absorbing finding.' };
+}
 
 /** Builds a confirmed entry for `row`. */
 function entry(row: string): Record<string, unknown> {

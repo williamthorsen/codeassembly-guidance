@@ -7,10 +7,12 @@ import { z } from 'zod';
 import { runCli } from '../cli.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import {
+  buildFindingTextEntry,
   buildQueuedRetest,
   buildSealedRetest,
   CARRIED_M02,
   FIXED_RULINGS,
+  M03_APPROVED,
   OPEN_RULINGS,
 } from '../test-utils/build-match-retest.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
@@ -50,7 +52,7 @@ describe('report in a retest', () => {
     });
   });
 
-  it('gives a carried finding its carried attack path and fix, and its location at its origin commit', () => {
+  it("keeps a carried finding's carried attack path and fix as evidence, shows its approved text, and its origin", () => {
     const runDir = buildSealedRetest();
 
     const result = report(runDir);
@@ -65,14 +67,22 @@ describe('report in a retest', () => {
           sources: [{ reference: 'M02', attackPath: CARRIED_M02.attackPath, fix: CARRIED_M02.fix }],
           followUp: expect.objectContaining({
             observedByLens: false,
-            origin: { commit: 'a'.repeat(40), file: 'app/db.ts', startLine: 3, endLine: null },
+            origin: {
+              commit: 'a'.repeat(40),
+              file: 'app/db.ts',
+              startLine: 3,
+              endLine: null,
+              locations: [{ file: 'app/db.ts', startLine: 3, endLine: null }],
+            },
           }),
         }),
       ]),
     });
     const rendered = readFileSync(path.join(runDir, 'report.md'), 'utf8');
-    expect(rendered).toContain(CARRIED_M02.attackPath);
-    expect(rendered).toContain(CARRIED_M02.fix);
+    const { attackPath, fix } = buildFindingTextEntry('M08');
+    expect(rendered).toContain(`**Attack path**:\n\n${attackPath ?? ''}`);
+    expect(rendered).toContain(`**Fix**:\n\n${fix ?? ''}`);
+    expect(rendered).not.toContain(CARRIED_M02.attackPath);
   });
 
   it('builds a finding that was not retested from its origin evidence, at its last known severity', () => {
@@ -147,11 +157,11 @@ describe('report in a retest', () => {
     report(runDir);
 
     expect(readSummaryRows(runDir)).toEqual([
-      '| M02 | OWASP Top 10:2025 A05: Injection | open | high (L2×I3) → critical (L3×I3) | app/db.ts:3 |',
-      '| M01 | OWASP Top 10:2025 A01: Broken Access Control | open (regression) | high (L2×I3) → high (L2×I3) | app/server.ts:10-12 |',
-      '| M03 | SQL injection in the search query A03 | not retested | high (L2×I3) → high (L2×I3) | `app/gone.ts:1` at `aaaaaaaaaaaa` |',
-      '| M06 | OWASP Top 10:2025 A05: Injection | open | — → medium (L2×I2) | app/db.ts:3 |',
-      '| M04 | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
+      '| M02: M08 for the client | OWASP Top 10:2025 A05: Injection | open | high (L2×I3) → critical (L3×I3) | app/db.ts:3 |',
+      '| M01: M07 for the client | OWASP Top 10:2025 A01: Broken Access Control | open (regression) | high (L2×I3) → high (L2×I3) | app/server.ts:10-12 |',
+      '| M03: M03 for the client | SQL injection in the search query A03 | not retested | high (L2×I3) → high (L2×I3) | `app/gone.ts:1` at `aaaaaaaaaaaa` |',
+      '| M06: M06 for the client | OWASP Top 10:2025 A05: Injection | open | — → medium (L2×I2) | app/db.ts:3 |',
+      '| M04: M04 for the client | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
     ]);
   });
 
@@ -169,7 +179,7 @@ describe('report in a retest', () => {
     expect(readEntry(runDir, 'M06')).not.toContain('origin commit');
   });
 
-  it("gives a finding that was not retested the reason and its origin commit's location, attack path, and fix", () => {
+  it("gives a finding that was not retested the reason, its origin commit's location, and the earlier run's text", () => {
     const runDir = buildSealedRetest();
 
     report(runDir);
@@ -178,9 +188,89 @@ describe('report in a retest', () => {
     expect(entry).toContain('- **Status**: not retested');
     expect(entry).toContain('- **Location at its origin commit**: `app/gone.ts:1` at `aaaaaaaaaaaa`');
     expect(entry).not.toContain('- **Location**:');
-    expect(entry).toContain('**Not retested**: app/gone.ts was deleted.');
+    expect(entry).toContain(
+      '**Not retested**: app/gone.ts was deleted. The description, the attack path, and the fix are those that the reviewer last approved.',
+    );
+    const { title, description, attackPath, fix } = buildFindingTextEntry('M03');
+    expect(entry.startsWith(`${title ?? ''}\n`)).toBe(true);
+    expect(entry).toContain(`**Description**: ${description ?? ''}`);
+    expect(entry).toContain(`**Attack path**:\n\n${attackPath ?? ''}`);
+    expect(entry).toContain(`**Fix**:\n\n${fix ?? ''}`);
+    expect(entry).not.toContain('A user submits a crafted search term.');
+  });
+
+  it('gives a finding that was not retested its lens wording when no earlier run approved a text for it', () => {
+    const runDir = buildSealedRetest(OPEN_RULINGS, { earlierTexts: false });
+
+    expect(report(runDir)).toMatchObject({
+      ok: true,
+      findings: expect.arrayContaining([expect.objectContaining({ id: 'M03', text: null })]),
+    });
+
+    const entry = readEntry(runDir, 'M03');
+    expect(entry).toContain('The description, the attack path, and the fix are those of the origin commit.');
     expect(entry).toContain('A user submits a crafted search term.');
     expect(entry).toContain('Pass the term as a bound parameter.');
+  });
+
+  it('gives a finding that was not retested every location at its origin commit, and its first in the summary', () => {
+    const runDir = buildSealedRetest(OPEN_RULINGS, {
+      m03Locations: [
+        { file: 'app/gone.ts', startLine: 1, endLine: null, sources: [] },
+        { file: 'app/old.ts', startLine: 7, endLine: 9, sources: [] },
+      ],
+    });
+
+    report(runDir);
+
+    expect(readEntry(runDir, 'M03')).toContain(
+      '- **Location at its origin commit**: `app/gone.ts:1`; `app/old.ts:7-9` at `aaaaaaaaaaaa`',
+    );
+    expect(readFileSync(path.join(runDir, 'report.md'), 'utf8')).toContain('`app/gone.ts:1 (+1)` at `aaaaaaaaaaaa`');
+  });
+
+  it('gives a finding the locations and the weakness that the client was given, in place of the evidence', () => {
+    const runDir = buildSealedRetest(OPEN_RULINGS, { approved: { M03: M03_APPROVED } });
+
+    expect(report(runDir)).toMatchObject({
+      ok: true,
+      findings: expect.arrayContaining([
+        expect.objectContaining({
+          id: 'M03',
+          file: 'app/gone.ts',
+          startLine: 2,
+          references: expect.arrayContaining(['CWE-89: SQL Injection']),
+          followUp: expect.objectContaining({
+            origin: expect.objectContaining({ locations: M03_APPROVED.locations }),
+          }),
+        }),
+      ]),
+    });
+    const entry = readEntry(runDir, 'M03');
+    expect(entry).toContain('`app/gone.ts:2-4`; `app/legacy.ts:8` at `aaaaaaaaaaaa`');
+    expect(entry).toContain('CWE-89: SQL Injection');
+  });
+
+  it('keeps the locations that the client was given for an open finding whose text this run recorded', () => {
+    const approved = [
+      { file: 'app/server.ts', startLine: 10, endLine: 14 },
+      { file: 'app/routes.ts', startLine: 5, endLine: null },
+    ];
+    const runDir = buildSealedRetest(OPEN_RULINGS, { approved: { M01: { locations: approved } } });
+
+    expect(report(runDir)).toMatchObject({
+      ok: true,
+      findings: expect.arrayContaining([
+        expect.objectContaining({
+          id: 'M01',
+          text: expect.objectContaining({ title: 'M07 for the client' }),
+          followUp: expect.objectContaining({
+            status: 'open',
+            origin: expect.objectContaining({ locations: approved }),
+          }),
+        }),
+      ]),
+    });
   });
 
   it("gives each finding that the run resolved a short entry with the reviewer's reason, and no other one", () => {
@@ -194,9 +284,9 @@ describe('report in a retest', () => {
     expect(entry).not.toContain('**Attack path**');
     expect(readFileSync(path.join(runDir, 'report.md'), 'utf8')).not.toContain('### M04');
     expect(readSummaryRows(runDir).slice(-3)).toEqual([
-      '| M01 | SQL injection in the search query A03 | fixed | high (L2×I3) → — | `app/server.ts:10-12` at `aaaaaaaaaaaa` |',
-      '| M02 | SQL injection in the search query A03 | fixed | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
-      '| M04 | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
+      '| M01: M01 for the client | SQL injection in the search query A03 | fixed | high (L2×I3) → — | `app/server.ts:10-12` at `aaaaaaaaaaaa` |',
+      '| M02: M02 for the client | SQL injection in the search query A03 | fixed | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
+      '| M04: M04 for the client | SQL injection in the search query A03 | duplicate of M02 | high (L2×I3) → — | `app/db.ts:3` at `aaaaaaaaaaaa` |',
     ]);
   });
 
@@ -207,10 +297,10 @@ describe('report in a retest', () => {
 
     const rendered = readFileSync(path.join(runDir, 'report.md'), 'utf8');
     expect(rendered).toContain(
-      '- **M03** A03, not retested, high (L2×I3) → high (L2×I3), `app/gone.ts:1` at `aaaaaaaaaaaa`:',
+      '- **M03** M03 for the client, not retested, high (L2×I3) → high (L2×I3), `app/gone.ts:1` at `aaaaaaaaaaaa`:',
     );
-    expect(rendered).toContain('- **M06** A05 Injection, open, — → medium (L2×I2), `app/db.ts:3`:');
-    expect(rendered).toContain('- **M02** A03, fixed, high (L2×I3) → —: The query binds its parameter.');
+    expect(rendered).toContain('- **M06** M06 for the client, open, — → medium (L2×I2), `app/db.ts:3`:');
+    expect(rendered).toContain('- **M02** M02 for the client, fixed, high (L2×I3) → —: The query binds its parameter.');
   });
 
   it('shows a held acceptance as risk accepted and a stale one beside the status, both still counted as risk', () => {
@@ -256,7 +346,7 @@ describe('report in a retest', () => {
     expect(report(runDir, {}, writeCondensedTemplate(runDir))).toMatchObject({ ok: true });
 
     expect(readFileSync(path.join(runDir, 'report.md'), 'utf8')).toContain(
-      '- **M03** A03, risk accepted (not retested), high (L2×I3) → high (L2×I3), `app/gone.ts:1` at `aaaaaaaaaaaa`:',
+      '- **M03** M03 for the client, risk accepted (not retested), high (L2×I3) → high (L2×I3), `app/gone.ts:1` at `aaaaaaaaaaaa`:',
     );
   });
 
@@ -272,6 +362,25 @@ describe('report in a retest', () => {
     expect(accepted['matrix']).toEqual(plain['matrix']);
     expect(listIds(accepted['findings'])).toEqual(listIds(plain['findings']));
     expect(listIds(accepted['resolved'])).toEqual(listIds(plain['resolved']));
+  });
+
+  it("lists a consolidated observation's locations under the earlier finding that absorbs it, and no finding for it", () => {
+    const runDir = buildSealedRetest({
+      ...OPEN_RULINGS,
+      items: [
+        { row: 'M06', disposition: 'consolidated', into: ['M07'], reason: 'The same flaw as M07.' },
+        { row: 'M07', disposition: 'confirmed', reason: 'It holds.' },
+        { row: 'M08', disposition: 'confirmed', reason: 'It holds.' },
+      ],
+    });
+
+    const result = report(runDir);
+
+    expect(result).toMatchObject({ ok: true });
+    expect(listIds(result['findings'])).not.toContain('M06');
+    expect(readEntry(runDir, 'M01')).toContain(
+      '- **Locations**: `app/server.ts:10-12` (top10/F01); `app/db.ts:3` (top10/F02)',
+    );
   });
 
   it('refuses an unsealed retest, and writes nothing', () => {

@@ -8,11 +8,12 @@ import { COMMAND_NAMES, runCli } from '../cli.ts';
 import { JOURNAL_FILE, readJournal } from '../journal.ts';
 import { JOURNALED_COMMANDS } from '../journal-derive.ts';
 import type { RunJournalEntry } from '../journal-schemas.ts';
+import { QueueFileSchema } from '../queue-schemas.ts';
 import { readRunRecord } from '../run-record.ts';
-import { QueueFileSchema } from '../schemas.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
+import { buildFindingTextEntry } from '../test-utils/build-match-retest.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
 import { buildRun } from '../test-utils/build-run.ts';
@@ -22,6 +23,7 @@ const CONTEXT = buildContext('/nowhere');
 
 /** The commands that do not change a run, and `journal`, which appends its own entry. */
 const UNJOURNALED_COMMANDS = [
+  'convert',
   'init-run',
   'journal',
   'locate-run',
@@ -158,6 +160,9 @@ describe('report', () => {
     );
     writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', items }));
     writeFileSync(path.join(runDir, 'report-notes.json'), JSON.stringify(buildReportNotes()));
+    const texts = queue.rows.flatMap(({ id, type }) => (type === 'finding' ? [buildFindingTextEntry(id)] : []));
+    writeFileSync(path.join(runDir, 'finding-texts.json'), JSON.stringify({ reviewer: 'Ada', texts }));
+    expect(run('rule', runDir)).toMatchObject({ ok: true });
 
     const templateFlags = ['--template', resolveReportTemplate('default'), '--brief', BRIEF_FILE];
     expect(run('report', runDir, ...templateFlags)).toMatchObject({ ok: true });

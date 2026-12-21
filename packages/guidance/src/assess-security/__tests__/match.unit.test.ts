@@ -2,13 +2,16 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
+import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
 import { JOURNAL_FILE } from '../journal.ts';
 import { JournalEntrySchema } from '../journal-schemas.ts';
+import { type MergedFile, MergedFileSchema } from '../merge-schemas.ts';
+import { QueueFileSchema } from '../queue-schemas.ts';
 import { readRunRecords } from '../records-file.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
-import { type MergedFile, MergedFileSchema, QueueFileSchema } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
 import {
@@ -17,11 +20,21 @@ import {
   CARRYING_MATCH,
   LINK_M01,
   LINK_M02,
+  MATCH_FILES,
   OUTSIDE_M03,
 } from '../test-utils/build-match-retest.ts';
 import { writeRecommendations } from '../test-utils/build-recommended-run.ts';
+import { buildRecordChain } from '../test-utils/build-record-chain.ts';
+import { buildFollowUp, buildObservation, buildRuling } from '../test-utils/build-records.ts';
 import { buildRun } from '../test-utils/build-run.ts';
 import { BRIEF_FILE } from '../test-utils/library-content.ts';
+
+/** The parts of `match-input.json` that the location tests read. */
+const MatchInputSchema = z.looseObject({
+  findings: z.array(
+    z.looseObject({ finding: z.string(), inExport: z.boolean(), evidence: z.looseObject({ locations: z.unknown() }) }),
+  ),
+});
 
 describe('match-input', () => {
   it("lists every chain finding with its evidence and whether its file is exported, and the run's items", () => {
@@ -45,6 +58,43 @@ describe('match-input', () => {
       ],
     });
     expect(readRunRecord(runDir).matchInput).toEqual({ output: 'match-input.json' });
+  });
+
+  it('gives an earlier finding the locations of the observations consolidated into the one that its follow-up cites', () => {
+    const [, predecessor] = buildRecordChain(makeScratchDir('security-chain-'), [
+      {
+        records: [
+          buildObservation({ observation: 'O01', file: 'app/server.ts', startLine: 10, endLine: 12 }),
+          buildRuling({ observation: 'O01' }),
+        ],
+        minted: [{ finding: 'M01', observation: 'O01' }],
+      },
+      {
+        records: [
+          buildObservation({ observation: 'O05', file: 'app/server.ts', startLine: 10, endLine: 12 }),
+          buildObservation({ observation: 'O06', file: 'app/db.ts', startLine: 3, endLine: null }),
+          buildRuling({ observation: 'O05' }),
+          buildRuling({ observation: 'O06', ruling: { decision: 'consolidated', into: ['O05'] } }),
+          buildFollowUp({ finding: 'M01', outcome: 'open', observation: 'O05' }),
+        ],
+        minted: [],
+      },
+    ]);
+    if (predecessor === undefined) throw new Error('the chain fixture has no second run');
+    const runDir = buildRun({
+      files: MATCH_FILES,
+      predecessor,
+      reports: { top10: buildLensReport({ filesRead: Object.keys(MATCH_FILES), findings: [buildFinding()] }) },
+    });
+    run('merge', runDir, '--brief', BRIEF_FILE);
+
+    expect(run('match-input', runDir)).toMatchObject({ ok: true });
+
+    const input = MatchInputSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'match-input.json'), 'utf8')));
+    expect(input.findings[0]?.evidence.locations).toEqual([
+      { file: 'app/server.ts', startLine: 10, endLine: 12 },
+      { file: 'app/db.ts', startLine: 3, endLine: null },
+    ]);
   });
 
   it('is refused before the merge, so that a lens never reads the earlier findings', () => {
@@ -195,6 +245,24 @@ describe('match', () => {
       'not in the export',
     ],
     [
+      'carries a flaw with a location outside the export',
+      {
+        links: [LINK_M01, LINK_M02],
+        carried: [
+          {
+            ...CARRIED_M02,
+            finding: 'M03',
+            locations: [
+              { file: 'app/db.ts', startLine: 3, endLine: null },
+              { file: 'app/gone.ts', startLine: 1, endLine: null },
+            ],
+          },
+        ],
+        outside: [],
+      },
+      'carried at app/gone.ts, which is not in the export',
+    ],
+    [
       'names an entry absent from its lens',
       { links: [LINK_M01], carried: [{ ...CARRIED_M02, entry: 'A99' }], outside: [OUTSIDE_M03] },
       'has no entry A99',
@@ -212,6 +280,67 @@ describe('match', () => {
     expect(readFileSync(path.join(runDir, 'records.jsonl'), 'utf8')).toBe(records);
     expect(readFileSync(path.join(runDir, 'merged.json'), 'utf8')).toBe(merged);
     expect(readRunRecord(runDir).match).toBeUndefined();
+  });
+
+  it('carries every location that the match file gives into the item and its observation', () => {
+    const runDir = buildMatchRetest();
+    const positions = [
+      { file: 'app/db.ts', startLine: 3, endLine: null },
+      { file: 'app/server.ts', startLine: 20, endLine: 22 },
+    ];
+    const carried = { ...CARRIED_M02, locations: positions };
+
+    expect(runMatch(runDir, { ...CARRYING_MATCH, carried: [carried] })).toMatchObject({ ok: true });
+
+    const locations = positions.map((position) => ({ ...position, sources: [] }));
+    expect(readMerged(runDir).items.find(({ id }) => id === 'M08')?.locations).toEqual(locations);
+    const observation = readRunRecords(runDir).find(
+      (record) => record.type === 'observation' && record.observation === 'O08',
+    );
+    expect(observation).toMatchObject({ carriedFrom: 'M02', locations });
+  });
+
+  it('counts a finding with one location in the export as in it, so that it is not outside', () => {
+    const runDir = buildMatchRetest({
+      m03Locations: [
+        { file: 'app/gone.ts', startLine: 1, endLine: null, sources: [] },
+        { file: 'app/server.ts', startLine: 30, endLine: null, sources: [] },
+      ],
+    });
+
+    run('match-input', runDir);
+    const input = MatchInputSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'match-input.json'), 'utf8')));
+    const m03 = input.findings.find(({ finding }) => finding === 'M03');
+    expect(m03).toMatchObject({ inExport: true });
+    expect(m03?.evidence.locations).toEqual([
+      { file: 'app/gone.ts', startLine: 1, endLine: null },
+      { file: 'app/server.ts', startLine: 30, endLine: null },
+    ]);
+    expect(runMatch(runDir, CARRYING_MATCH)).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('M03 is in the export'),
+    });
+  });
+
+  it('gives a finding the locations that the client was given, and decides whether it is in the export by them', () => {
+    const runDir = buildMatchRetest({
+      approved: { M03: { locations: [{ file: 'app/server.ts', startLine: 30, endLine: null }] } },
+    });
+
+    run('match-input', runDir);
+    const input = MatchInputSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'match-input.json'), 'utf8')));
+    expect(input.findings.find(({ finding }) => finding === 'M03')).toMatchObject({
+      inExport: true,
+      evidence: {
+        file: 'app/server.ts',
+        startLine: 30,
+        endLine: null,
+        locations: [{ file: 'app/server.ts', startLine: 30, endLine: null }],
+      },
+    });
+    expect(input.findings.find(({ finding }) => finding === 'M02')?.evidence.locations).toEqual([
+      { file: 'app/db.ts', startLine: 3, endLine: null },
+    ]);
   });
 
   it('is refused a second time and after refuter-input', () => {

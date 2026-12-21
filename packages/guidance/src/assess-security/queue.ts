@@ -3,30 +3,21 @@ import type { ChainRun } from './chain-status.ts';
 import { checkChallengeCoverage } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
 import { buildFollowUpRows } from './follow-up-rows.ts';
-import {
-  type ChallengeItem,
-  type Guide,
-  type QueueEntry,
-  type ReadingNote,
-  type Recommendations,
-  type Refutation,
-  type Severity,
-  severityOf,
-} from './input-schemas.ts';
+import { type Refutation, type Severity, severityOf } from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
-import { listSealGaps } from './records.ts';
-import type {
-  CoverageRecord,
-  ExportRecord,
-  MergedFile,
-  MergedItem,
-  Purpose,
-  QueueFile,
-  QueueRow,
-  ReadingDepth,
-  RulingReason,
-  RunRecord,
-  ScanResult,
+import { listLocations } from './locations.ts';
+import type { MergedFile, MergedItem } from './merge-schemas.ts';
+import type { ChallengeItem, Guide, QueueEntry, ReadingNote, Recommendations } from './queue-input-schemas.ts';
+import type { QueueFile, QueueRow, RulingReason } from './queue-schemas.ts';
+import { listSealGaps } from './records-seal.ts';
+import type { RunRecord } from './run-record-schemas.ts';
+import {
+  type CoverageRecord,
+  type ExportRecord,
+  FINDING_TEXT_BRIEF_VERSION,
+  type Purpose,
+  type ReadingDepth,
+  type ScanResult,
 } from './schemas.ts';
 
 /** Everything from which `buildQueue` derives the rows. */
@@ -117,17 +108,23 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
       const challenge = challengeOf?.get(row.id) ?? null;
       return { ...row, recommendation, challenge, ruling: decideRuling(row.item, recommendation, challenge) };
     }),
-    ...(inputs.chain !== undefined && { gaps: listDraftGaps(inputs.chain) }),
+    ...(inputs.chain !== undefined && { gaps: listDraftGaps(inputs.chain, inputs.briefVersion) }),
   };
 }
 
 /**
- * Refuses an entry for a row that the queue does not contain or for a follow-up row, `changed` on a row that is not a
- * finding, and `confirmed` on a finding whose item has more than one lens severity, which would leave the confirmed
- * severity ambiguous.
+ * Refuses an entry for a row that the queue does not contain or for a follow-up row, `changed` or `consolidated` on a
+ * row that is not a finding, and a consolidation that the queue cannot honor: into a row that it does not contain, into
+ * a row that the same file consolidates or rejects, or, in a retest, of a row whose observation a follow-up row links.
  */
 export function checkEntries(entries: readonly QueueEntry[], rows: readonly QueueRow[], file: string): void {
   const rowOf = new Map(rows.map((row) => [row.id, row]));
+  const entryOf = new Map(entries.map((entry) => [entry.row, entry]));
+  const linked = new Map(
+    rows.flatMap((row) =>
+      row.type === 'follow-up' && row.link !== null && row.link.row !== null ? [[row.link.row, row.id] as const] : [],
+    ),
+  );
   for (const entry of entries) {
     const row = rowOf.get(entry.row);
     if (row === undefined) throw new CommandError('invalid-input', `${file}: the queue has no row ${entry.row}`);
@@ -137,12 +134,7 @@ export function checkEntries(entries: readonly QueueEntry[], rows: readonly Queu
     if (entry.disposition === 'changed' && row.type !== 'finding') {
       throw new CommandError('invalid-input', `${file}: ${entry.row} is not a finding, so it cannot be changed`);
     }
-    if (entry.disposition === 'confirmed' && row.type === 'finding' && row.item.severities.length > 1) {
-      throw new CommandError(
-        'invalid-input',
-        `${file}: ${entry.row} has more than one severity, so it takes \`changed\` with the confirmed severity`,
-      );
-    }
+    if (entry.disposition === 'consolidated') checkConsolidation(entry, row, { rowOf, entryOf, linked, file });
   }
 }
 
@@ -266,13 +258,13 @@ function buildSensitiveRow(sensitivePath: string, index: number, inputs: QueueIn
     id: `C${pad(index + 1)}`,
     path: sensitivePath,
     files,
-    items: inputs.merged.items.filter((item) => fileSet.has(item.file)).map((item) => item.id),
+    items: inputs.merged.items.filter((item) => hasLocationIn(item, fileSet)).map((item) => item.id),
     reports: inputs.reports
       .filter(({ report }) => report.filesRead.some((file) => fileSet.has(file)))
       .map(({ name }) => name),
     byFile: files.map((file) => ({
       file,
-      items: inputs.merged.items.filter((item) => item.file === file).map((item) => item.id),
+      items: inputs.merged.items.filter((item) => hasLocationIn(item, new Set([file]))).map((item) => item.id),
       reports: inputs.reports.filter(({ report }) => report.filesRead.includes(file)).map(({ name }) => name),
       readers: inputs.reports
         .filter(({ report }) => report.filesRead.includes(file))
@@ -283,6 +275,11 @@ function buildSensitiveRow(sensitivePath: string, index: number, inputs: QueueIn
   };
 }
 
+/** Returns whether one of the item's locations is in one of the files. */
+function hasLocationIn(item: MergedItem, files: ReadonlySet<string>): boolean {
+  return listLocations(item).some((location) => files.has(location.file));
+}
+
 /** Refuses a reading note for a row that the queue does not contain. */
 function checkReadingRows(notes: readonly ReadingNote[], rows: readonly QueueRow[]): void {
   const ids = new Set(rows.map((row) => row.id));
@@ -291,11 +288,50 @@ function checkReadingRows(notes: readonly ReadingNote[], rows: readonly QueueRow
   }
 }
 
-/** Returns what the chain's head lacks before its seal, or null while its records contain no ruling or follow-up. */
-function listDraftGaps(chain: readonly ChainRun[]): QueueFile['gaps'] {
+/**
+ * Returns what the chain's head lacks before its seal, the finding texts included in a run begun under the brief that
+ * introduced them, or null while its records contain no ruling or follow-up.
+ */
+function listDraftGaps(chain: readonly ChainRun[], briefVersion: number): QueueFile['gaps'] {
   const head = chain.at(-1);
   if (head === undefined || (head.index.rulings.size === 0 && head.index.followUps.size === 0)) return null;
-  return listSealGaps(chain);
+  return listSealGaps(chain, { requireTexts: briefVersion >= FINDING_TEXT_BRIEF_VERSION });
+}
+
+/**
+ * Refuses a consolidation of a row that is not a finding, into a row that the queue does not contain or that the same
+ * file consolidates or rejects, and of a row whose observation a follow-up row links.
+ */
+function checkConsolidation(
+  entry: QueueEntry,
+  row: QueueRow,
+  context: {
+    rowOf: ReadonlyMap<string, QueueRow>;
+    entryOf: ReadonlyMap<string, QueueEntry>;
+    linked: ReadonlyMap<string, string>;
+    file: string;
+  },
+): void {
+  const { rowOf, entryOf, linked, file } = context;
+  function refuse(message: string): never {
+    throw new CommandError('invalid-input', `${file}: ${message}`);
+  }
+  if (row.type !== 'finding') refuse(`${entry.row} is not a finding, so it cannot be consolidated`);
+  const finding = linked.get(entry.row);
+  if (finding !== undefined) {
+    refuse(
+      `${entry.row} reports earlier finding ${finding}, so it cannot be consolidated; name the absorbing row as the follow-up's \`observation\`, or follow up ${finding} as \`duplicate-of\``,
+    );
+  }
+  const targets = entry.into ?? [];
+  for (const target of targets) {
+    if (rowOf.get(target)?.type !== 'finding')
+      refuse(`${entry.row} is consolidated into ${target}, which the queue has no finding row for`);
+    const disposition = entryOf.get(target)?.disposition;
+    if (disposition === 'consolidated' || disposition === 'rejected') {
+      refuse(`${entry.row} is consolidated into ${target}, which is itself ${disposition}`);
+    }
+  }
 }
 
 /** Pads a row number to two digits. */
@@ -314,6 +350,15 @@ function readChallenges(
   if (challenges === undefined) return undefined;
   const findings = rows.filter((row) => row.type === 'finding').map((row) => row.id);
   checkChallengeCoverage(challenges, findings, 'challenges/');
+  for (const { row, into } of challenges) {
+    const missing = (into ?? []).find((target) => !findings.includes(target));
+    if (missing !== undefined) {
+      throw new CommandError(
+        'invalid-input',
+        `challenges/: ${row} is consolidated into ${missing}, which the queue has no finding row for`,
+      );
+    }
+  }
   return new Map(challenges.map(({ row, ...challenge }) => [row, challenge]));
 }
 

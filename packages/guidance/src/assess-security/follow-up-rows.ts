@@ -1,9 +1,13 @@
 /** The retest's follow-up rows: one per earlier finding that the reviewer answers before the seal. */
 import { type ChainRun, type FindingStatus, foldChain, UNRESOLVED_STATUSES } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
-import type { QueueEntry } from './input-schemas.ts';
-import type { FollowUpOutcome, ObservationEvidence } from './records-schemas.ts';
-import type { FollowUpRow, MergedItem } from './schemas.ts';
+import type { Location } from './input-schemas.ts';
+import { withFindingLocations } from './locations.ts';
+import type { MergedItem } from './merge-schemas.ts';
+import type { ObservationEvidence } from './observation-evidence.ts';
+import type { QueueEntry } from './queue-input-schemas.ts';
+import type { FollowUpRow } from './queue-schemas.ts';
+import type { FollowUpOutcome, StoredRecordOf } from './records-schemas.ts';
 
 /** Everything from which `buildFollowUpRows` derives the rows. */
 export interface FollowUpInputs {
@@ -45,7 +49,7 @@ export function buildFollowUpRows(inputs: FollowUpInputs): FollowUpRow[] {
         status: finding.status,
         severity: finding.severity,
         originCommit: finding.originCommit,
-        evidence: findMintedEvidence(finding, earlier),
+        evidence: findOriginEvidence(finding, earlier).evidence,
         required: UNRESOLVED_STATUSES.has(finding.status),
         link,
         allowed: [...listLinkOutcomes(link), ...listDuplicateOutcome(candidates)],
@@ -65,14 +69,21 @@ export function buildFollowUpRows(inputs: FollowUpInputs): FollowUpRow[] {
     });
 }
 
-/** Returns the evidence that the seal of the finding's origin run copied from its minting observation. */
-export function findMintedEvidence(finding: FindingStatus, chain: readonly ChainRun[]): ObservationEvidence {
+/**
+ * Returns the evidence that the seal of a finding's origin run copied, with the client-facing locations of the text
+ * that the run recorded on the minted observation, and that text, or null when the run recorded none.
+ */
+export function findOriginEvidence(
+  finding: FindingStatus,
+  chain: readonly ChainRun[],
+): { evidence: ObservationEvidence & { locations: Location[] }; text: StoredRecordOf<'finding-text'> | null } {
   const run = chain.find(({ index }) => index.manifest.runId === finding.originRun);
   const minted = run?.index.seal?.minted.find((entry) => entry.finding === finding.finding);
-  if (minted === undefined) {
+  if (run === undefined || minted === undefined) {
     throw new CommandError('invalid-records', `the chain does not contain the seal that minted ${finding.finding}`);
   }
-  return minted.evidence;
+  const text = run.index.texts.get(minted.observation) ?? null;
+  return { evidence: withFindingLocations(minted.evidence, text), text };
 }
 
 // region | Helpers
@@ -81,16 +92,20 @@ type Link = NonNullable<FollowUpRow['link']>;
 
 const NO_DECISION = { decision: null, source: null } as const;
 
-/** Decides a linked observation: by its ruling in force, or before one by its finding row's recommendation. */
+/**
+ * Decides a linked observation: by its ruling in force, or before one by its finding row's recommendation. A
+ * consolidated observation decides nothing, because its flaw is reported by the observations that absorb it.
+ */
 function decideLink(
   row: string,
   head: ChainRun,
   recommendationOf: ReadonlyMap<string, Omit<QueueEntry, 'row'>>,
 ): Pick<Link, 'decision' | 'source'> {
   const ruling = head.index.rulings.get(`O${row.slice(1)}`);
+  if (ruling?.ruling.decision === 'consolidated') return NO_DECISION;
   if (ruling !== undefined) return { decision: ruling.ruling.decision, source: 'ruling' };
   const recommendation = recommendationOf.get(row);
-  if (recommendation === undefined) return NO_DECISION;
+  if (recommendation === undefined || recommendation.disposition === 'consolidated') return NO_DECISION;
   return { decision: recommendation.disposition === 'rejected' ? 'rejected' : 'confirmed', source: 'recommendation' };
 }
 

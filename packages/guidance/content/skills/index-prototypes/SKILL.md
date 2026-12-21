@@ -18,6 +18,7 @@ A ticket has one prototype set, in its artifact directory:
 ├── manifest.json        # set title, target, summary, index URL, one entry per registration
 ├── verdicts.json        # one verdict per slug, read back through `verdicts`
 ├── shots/{slug}-v{n}.png
+├── survey/{product}.png # comparable products' pages, from the brief's survey
 └── {slug}-v{n}.html     # prototype sources
 ```
 

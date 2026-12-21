@@ -4,27 +4,17 @@
  */
 import { z } from 'zod';
 
+import { ApprovedLocationsSchema, RefutationSchema, ScoreSchema, SEVERITIES, WeaknessSchema } from './input-schemas.ts';
+import { checkObservation, ObservationEvidenceSchema, ObservationEvidenceShape } from './observation-evidence.ts';
 import {
-  ACCEPTANCE_DECISIONS,
   ChallengeItemSchema,
   findChallengeSeverityIssue,
+  findConsolidationIssue,
   findEntrySeverityIssue,
-  FindingReferenceSchema,
-  FOLLOW_UP_OUTCOMES,
   QueueEntrySchema,
-  RefutationSchema,
-  ScoreSchema,
-  SEVERITIES,
-} from './input-schemas.ts';
-
-/** A record's ID within its run: `r-{n}`, counted from 1 in the order of `records.jsonl`. */
-export const RecordIdSchema = z.string().regex(/^r-[1-9]\d*$/, 'expected r- followed by a number');
-
-/** A finding's ID, unique across the chain: `M` followed by two or more digits. */
-export const FindingIdSchema = z.string().regex(/^M\d{2,}$/, 'expected M followed by two or more digits');
-
-/** An observation's ID, unique within its run: `O` followed by two or more digits. */
-export const ObservationIdSchema = z.string().regex(/^O\d{2,}$/, 'expected O followed by two or more digits');
+} from './queue-input-schemas.ts';
+import { FindingIdSchema, ObservationIdSchema, RecordIdSchema } from './record-ids.ts';
+import { ACCEPTANCE_DECISIONS, FINDING_TITLE_MAX_LENGTH, FOLLOW_UP_OUTCOMES } from './report-input-schemas.ts';
 
 /** The record types that `record` appends; the helper's `match` and `seal` append the only others. */
 export const APPENDED_RECORD_TYPES = [
@@ -36,6 +26,7 @@ export const APPENDED_RECORD_TYPES = [
   'observation-ruling',
   'follow-up',
   'acceptance',
+  'finding-text',
 ] as const;
 
 export const AUTHOR_KINDS = ['person', 'agent'] as const;
@@ -49,28 +40,8 @@ const AuthorSchema = z.strictObject({
 });
 
 const SupersedesSchema = RecordIdSchema.nullable().describe(
-  'The earlier ruling, follow-up, or acceptance of the same run and subject that this record replaces before the seal, or null.',
+  'The earlier ruling, follow-up, acceptance, or finding text of the same run and subject that this record replaces before the seal, or null.',
 );
-
-/** What an observation states about a flaw at its run's commit, which a minted finding keeps as its evidence. */
-const ObservationEvidenceShape = {
-  observation: ObservationIdSchema,
-  label: z.string().min(1),
-  entry: z.string().min(1).describe('The lens entry under which the flaw falls.'),
-  file: z.string().min(1),
-  startLine: z.number().int().positive(),
-  endLine: z.number().int().positive().nullable(),
-  flaw: z.string().min(1),
-  attackPath: z.string().min(1),
-  fix: z.string().min(1),
-  references: z.array(z.string().min(1)),
-  sources: z.array(FindingReferenceSchema).describe('Each lens finding that reports the flaw, as `{report}/{id}`.'),
-  carriedFrom: FindingIdSchema.nullable().describe(
-    'The earlier finding that this observation restates against the current code, or null for a lens observation.',
-  ),
-};
-
-export const ObservationEvidenceSchema = z.strictObject(ObservationEvidenceShape).superRefine(checkObservation);
 
 const RefutationShape = {
   observation: ObservationIdSchema,
@@ -89,6 +60,10 @@ const RulingSchema = z.discriminatedUnion('decision', [
     condition: z.string().min(1).nullable(),
   }),
   z.strictObject({ decision: z.literal('rejected') }),
+  z.strictObject({
+    decision: z.literal('consolidated'),
+    into: z.array(ObservationIdSchema).min(1).describe('Each observation that absorbs this one.'),
+  }),
 ]);
 
 const ObservationRulingShape = {
@@ -119,6 +94,20 @@ const AcceptanceShape = {
     .enum(SEVERITIES)
     .nullable()
     .describe('The severity accepted: required by `accepted`, and null for `withdrawn`.'),
+  supersedes: SupersedesSchema,
+};
+
+/** The client-facing text of the finding that an observation reports, which the reviewer approves. */
+const FindingTextShape = {
+  observation: ObservationIdSchema,
+  title: z.string().trim().min(1).max(FINDING_TITLE_MAX_LENGTH),
+  description: z.string().trim().min(1).describe('The flaw in plain words, leading with its consequence.'),
+  attackPath: z.string().trim().min(1),
+  fix: z.string().trim().min(1),
+  locations: ApprovedLocationsSchema.optional().describe(
+    "Every location that the client was given, the primary location first, in place of the evidence's locations.",
+  ),
+  weakness: WeaknessSchema.optional().describe('The weakness that the client was given for the finding.'),
   supersedes: SupersedesSchema,
 };
 
@@ -176,6 +165,9 @@ export const RecordInputSchema = z.discriminatedUnion('type', [
     .superRefine(checkPersonAuthor),
   z.strictObject({ type: z.literal('follow-up'), by: AuthorSchema, ...FollowUpShape }).superRefine(checkFollowUp),
   z.strictObject({ type: z.literal('acceptance'), by: AuthorSchema, ...AcceptanceShape }).superRefine(checkAcceptance),
+  z
+    .strictObject({ type: z.literal('finding-text'), by: AuthorSchema, ...FindingTextShape })
+    .superRefine(checkPersonAuthor),
 ]);
 
 /** One line of `records.jsonl`. */
@@ -212,6 +204,9 @@ export const StoredRecordSchema = z.discriminatedUnion('type', [
   z
     .strictObject({ ...StoredShape, type: z.literal('acceptance'), by: AuthorSchema, ...AcceptanceShape })
     .superRefine(checkAcceptance),
+  z
+    .strictObject({ ...StoredShape, type: z.literal('finding-text'), by: AuthorSchema, ...FindingTextShape })
+    .superRefine(checkPersonAuthor),
   z.strictObject({ ...StoredShape, type: z.literal('match'), by: AuthorSchema, ...MatchShape }).superRefine(checkMatch),
   z.strictObject({
     ...StoredShape,
@@ -233,7 +228,7 @@ export type Author = z.infer<typeof AuthorSchema>;
 export type FollowUpOutcome = (typeof FOLLOW_UP_OUTCOMES)[number];
 export type MatchKind = (typeof MATCH_KINDS)[number];
 export type MatchRecordInput = z.infer<typeof MatchRecordInputSchema>;
-export type ObservationEvidence = z.infer<typeof ObservationEvidenceSchema>;
+
 export type RecordInput = z.infer<typeof RecordInputSchema>;
 export type RecordType = StoredRecord['type'];
 export type StoredRecord = z.infer<typeof StoredRecordSchema>;
@@ -257,7 +252,7 @@ function checkAcceptance(
 
 /** Refuses an advisory challenge whose verdict, disposition, and severity disagree. */
 function checkChallenge(record: z.infer<z.ZodObject<typeof ChallengeShape>>, context: z.RefinementCtx): void {
-  const issue = findChallengeSeverityIssue(record);
+  const issue = findChallengeSeverityIssue(record) ?? findConsolidationIssue(withRow(record));
   if (issue !== undefined) context.addIssue({ code: 'custom', path: [], message: issue });
 }
 
@@ -297,20 +292,10 @@ function checkMatch(record: z.infer<z.ZodObject<typeof MatchShape>>, context: z.
   }
 }
 
-/** Refuses an end line above the start line, and an observation that neither a lens reports nor a finding carries. */
-function checkObservation(
-  observation: z.infer<z.ZodObject<typeof ObservationEvidenceShape>>,
-  context: z.RefinementCtx,
-): void {
-  if (observation.endLine !== null && observation.endLine < observation.startLine) {
-    context.addIssue({ code: 'custom', path: ['endLine'], message: 'is below startLine' });
-  }
-  if (observation.sources.length === 0 && observation.carriedFrom === null) {
-    context.addIssue({ code: 'custom', path: ['sources'], message: 'a lens observation names its sources' });
-  }
-}
-
-/** Refuses a ruling, a follow-up, or an acceptance that an agent wrote, because only a person rules or transcribes. */
+/**
+ * Refuses a ruling, a follow-up, an acceptance, or a finding text that an agent wrote, because only a person rules,
+ * transcribes, or approves.
+ */
 function checkPersonAuthor(record: { by: Author }, context: z.RefinementCtx): void {
   if (record.by.kind !== 'person') {
     context.addIssue({ code: 'custom', path: ['by', 'kind'], message: 'only a person rules' });
@@ -319,8 +304,13 @@ function checkPersonAuthor(record: { by: Author }, context: z.RefinementCtx): vo
 
 /** Refuses an advisory recommendation whose disposition and severity disagree. */
 function checkRecommendation(record: z.infer<z.ZodObject<typeof RecommendationShape>>, context: z.RefinementCtx): void {
-  const issue = findEntrySeverityIssue(record);
+  const issue = findEntrySeverityIssue(record) ?? findConsolidationIssue(withRow(record));
   if (issue !== undefined) context.addIssue({ code: 'custom', path: [], message: issue });
+}
+
+/** Returns a record's fields with the ID of its observation's finding row, `M{nn}` for `O{nn}`. */
+function withRow<Record extends { observation: string }>(record: Record): Record & { row: string } {
+  return { ...record, row: `M${record.observation.slice(1)}` };
 }
 
 // endregion | Helpers

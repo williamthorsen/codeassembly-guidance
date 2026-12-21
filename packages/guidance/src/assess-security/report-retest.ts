@@ -4,18 +4,23 @@
  */
 import { type ChainRun, type FindingAcceptance, type FindingStatus, foldChain } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
-import { findMintedEvidence } from './follow-up-rows.ts';
+import { findOriginEvidence } from './follow-up-rows.ts';
+import type { Position, Weakness } from './input-schemas.ts';
 import type { LensEntries } from './lens-entries.ts';
-import type { ObservationEvidence, StoredRecordOf } from './records-schemas.ts';
-import type { ReportFinding } from './report.ts';
-import type { ScoredSeverity } from './schemas.ts';
+import { withFindingLocations } from './locations.ts';
+import type { ObservationEvidence } from './observation-evidence.ts';
+import type { ScoredSeverity } from './queue-schemas.ts';
+import type { StoredRecordOf } from './records-schemas.ts';
+import type { ReportFinding, ReportText } from './report-finding.ts';
 
-/** Where a finding was first reported: the commit of the run that minted it, and its location at that commit. */
+/** Where a finding was first reported: the commit of the run that minted it, and its locations at that commit. */
 export interface FindingOrigin {
   commit: string;
   file: string;
   startLine: number;
   endLine: number | null;
+  /** Every location at that commit, the primary location first. */
+  locations: Position[];
 }
 
 /** What a retest states about a finding that counts as current risk, beside its evidence. */
@@ -53,6 +58,8 @@ export interface ResolvedFinding {
   origin: FindingOrigin;
   /** Whether this run set the status, rather than an earlier run of the chain. */
   setByThisRun: boolean;
+  /** The client-facing text that the reviewer approved, or null. */
+  text: ReportText | null;
 }
 
 /** A finding built from a finding row of this run's queue, and whether a lens reported its flaw. */
@@ -83,6 +90,20 @@ export interface RetestFindings {
   findingOfRow: Map<string, string>;
 }
 
+/** Returns a report finding with the client-facing locations and the weakness that its text states, if any. */
+export function applyFindingText(finding: ReportFinding, text: StoredRecordOf<'finding-text'> | null): ReportFinding {
+  const { file, startLine, endLine, locations } = finding;
+  const located = withFindingLocations({ file, startLine, endLine, locations }, text);
+  return {
+    ...finding,
+    file: located.file,
+    startLine: located.startLine,
+    endLine: located.endLine,
+    locations: located.locations,
+    references: applyWeakness(finding.references, text),
+  };
+}
+
 /**
  * Builds a retest's findings from the chain's status at its head. An open finding takes its evidence from the finding
  * row of the observation that its status cites, a finding not retested from the evidence that its origin run's seal
@@ -98,18 +119,19 @@ export function buildRetestFindings(inputs: RetestInputs): RetestFindings {
   const lastSeverityOf = indexLastSeverities(chain.slice(0, -1));
   for (const folded of foldChain(chain)) {
     const status = { ...folded, earlierSeverity: lastSeverityOf.get(folded.finding) ?? null };
-    const evidence = findMintedEvidence(status, chain);
+    const { evidence, text: originText } = findOriginEvidence(status, chain);
     const origin = {
       commit: status.originCommit,
       file: evidence.file,
       startLine: evidence.startLine,
       endLine: evidence.endLine,
+      locations: evidence.locations.map(({ file, startLine, endLine }) => ({ file, startLine, endLine })),
     };
     const latest = findLatestFollowUp(chain, status.finding);
     if (status.status === 'open') {
       findings.push(buildOpenFinding(status, origin, latest, head, inputs));
     } else if (status.status === 'not-retested') {
-      findings.push(buildUnretestedFinding(status, evidence, origin, latest, inputs));
+      findings.push(buildUnretestedFinding(status, evidence, originText, origin, latest, inputs));
     } else {
       if (latest === undefined) throw new CommandError('invalid-records', `${status.finding} has no follow-up`);
       resolved.push({
@@ -124,6 +146,7 @@ export function buildRetestFindings(inputs: RetestInputs): RetestFindings {
         reviewer: latest.followUp.by.name,
         origin,
         setByThisRun: latest.run === head,
+        text: toReportText(status.text),
       });
     }
   }
@@ -134,7 +157,23 @@ export function buildRetestFindings(inputs: RetestInputs): RetestFindings {
   return { findings, resolved, findingOfRow };
 }
 
+/** Returns the client-facing fields of a finding's text in force, or null. */
+export function toReportText(text: ReportText | null): ReportText | null {
+  if (text === null) return null;
+  const { title, description, attackPath, fix } = text;
+  return { title, description, attackPath, fix };
+}
+
 // region | Helpers
+
+const CWE_REFERENCE = /^CWE-\d+$/;
+
+/** Returns a finding's references with the weakness of its text, when it has one, in place of the CWEs among them. */
+function applyWeakness(references: readonly string[], text: { weakness?: Weakness | undefined } | null): string[] {
+  const weakness = text?.weakness;
+  if (weakness === undefined) return [...references];
+  return [...references.filter((reference) => !CWE_REFERENCE.test(reference)), `${weakness.cwe}: ${weakness.name}`];
+}
 
 /** A finding's follow-up in force, with the run that recorded it. */
 interface LatestFollowUp {
@@ -142,7 +181,10 @@ interface LatestFollowUp {
   run: ChainRun;
 }
 
-/** Builds an open finding from the finding row of the observation of this run that its status cites. */
+/**
+ * Builds an open finding from the finding row of the observation of this run that its status cites, with the locations
+ * and weakness of the text that this run recorded on that observation.
+ */
 function buildOpenFinding(
   status: FindingStatus,
   origin: FindingOrigin,
@@ -159,8 +201,10 @@ function buildOpenFinding(
   if (built === undefined) {
     throw new CommandError('invalid-records', `the queue has no disposed finding row ${row}, which reports ${finding}`);
   }
+  const text = head.index.texts.get(observation.observation) ?? null;
   return {
-    ...built.finding,
+    ...applyFindingText(built.finding, text),
+    text: toReportText(status.text),
     followUp: {
       status: 'open',
       regressed: status.regressed,
@@ -173,10 +217,14 @@ function buildOpenFinding(
   };
 }
 
-/** Builds a finding that this run did not retest from its origin evidence, at its last known severity. */
+/**
+ * Builds a finding that this run did not retest from its origin evidence, with the weakness of its origin run's text,
+ * at its last known severity.
+ */
 function buildUnretestedFinding(
   status: FindingStatus,
   evidence: ObservationEvidence,
+  originText: StoredRecordOf<'finding-text'> | null,
   origin: FindingOrigin,
   latest: LatestFollowUp | undefined,
   inputs: RetestInputs,
@@ -193,15 +241,17 @@ function buildUnretestedFinding(
     likelihood: severity.likelihood,
     impact: severity.impact,
     condition: severity.condition,
-    file: evidence.file,
-    startLine: evidence.startLine,
-    endLine: evidence.endLine,
+    file: origin.file,
+    startLine: origin.startLine,
+    endLine: origin.endLine,
+    locations: origin.locations.map((position) => ({ ...position, sources: [] })),
     flaw: evidence.flaw,
     disposition: 'confirmed',
     sources: [{ reference: finding, attackPath: evidence.attackPath, fix: evidence.fix }],
     closedTraces: [],
-    references: evidence.references,
+    references: applyWeakness(evidence.references, originText),
     questions: inputs.questionsOf.get(finding) ?? [],
+    text: toReportText(status.text),
     followUp: {
       status: 'not-retested',
       regressed: false,
