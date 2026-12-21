@@ -68,6 +68,21 @@ describe('buildQueueView', () => {
   });
 });
 
+describe('unread files in the view', () => {
+  it("names every file of a group as code, in the group's order", () => {
+    const queue = readQueue(buildCompleteQueueRun());
+    const rows = queue.rows
+      .filter((row) => row.type === 'coverage')
+      .map((row) => ({ ...row, files: ['scripts/build.ts', 'scripts/a b.ts'] }));
+
+    const table = buildClassTable({ type: 'coverage', rows });
+
+    expect(table.rows.map((cells) => cells[table.header.indexOf('Files')])).toEqual([
+      '`scripts/build.ts`, `scripts/a b.ts`',
+    ]);
+  });
+});
+
 describe('closed and attempted traces', () => {
   it("shows a finding row's closed traces and an untraced row's closing read", () => {
     const queue = readQueue(buildCompleteQueueRun());

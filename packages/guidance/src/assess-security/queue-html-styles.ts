@@ -94,7 +94,6 @@ details[open] summary { border-bottom: 1px solid var(--control-border); border-r
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { text-align: start; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 th { color: var(--text-secondary); font-weight: 600; font-size: 13px; }
-td.number { text-align: end; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) {
   dl { grid-template-columns: 1fr; gap: 2px; }
   dd { margin-bottom: 8px; }

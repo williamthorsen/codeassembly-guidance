@@ -154,10 +154,18 @@ export function buildClassTable({ type, rows }: { type: TableClassType; rows: re
     }
     case 'coverage':
       return buildTable(
-        ['Row', 'Directory', 'Unread files', 'Reason', 'Recommendation'],
+        ['Row', 'Directory', 'Files', 'Reason', 'Recommendation'],
         rows.flatMap((row) =>
           row.type === 'coverage'
-            ? [[row.id, row.directory, String(row.files.length), row.reason, formatEntry(row.recommendation)]]
+            ? [
+                [
+                  row.id,
+                  row.directory,
+                  row.files.map((file) => `\`${file}\``).join(', '),
+                  row.reason,
+                  formatEntry(row.recommendation),
+                ],
+              ]
             : [],
         ),
       );

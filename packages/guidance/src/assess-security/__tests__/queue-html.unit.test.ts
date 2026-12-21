@@ -184,6 +184,18 @@ describe('other findings on the page', () => {
   });
 });
 
+describe('unread files on the page', () => {
+  it('names each file of a group as code in a start-aligned cell', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const row = document.querySelector('tr#G01');
+    const headings = Array.from(row?.closest('table')?.querySelectorAll('th') ?? [], (heading) => heading.textContent);
+    const cell = row?.querySelectorAll('td')[headings.indexOf('Files')];
+    expect(Array.from(cell?.querySelectorAll('code') ?? [], (code) => code.textContent)).toEqual(['scripts/build.ts']);
+    expect(cell?.className).toBe('');
+  });
+});
+
 describe('renderQueueHtml in a retest', () => {
   it('escapes every value of the follow-up rows and the gaps', () => {
     const runDir = buildQueuedRetest();

@@ -137,7 +137,7 @@ describe('queue', () => {
     expect(markdown).toContain(
       '### C01: app/auth\n\nReading note: —\n\n| File | Findings | Read by |\n| --- | --- | --- |\n| app/auth/session.ts | M01 | Supplementary |',
     );
-    expect(markdown).toContain('| G01 | scripts | 1 | Build scripts were out of time. | — |');
+    expect(markdown).toContain('| G01 | scripts | `scripts/build.ts` | Build scripts were out of time. | — |');
     expect(readRunRecord(runDir).queue?.recommendations).toBe('recommendations.json');
   });
 

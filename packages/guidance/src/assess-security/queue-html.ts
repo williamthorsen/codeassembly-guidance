@@ -36,9 +36,6 @@ const LOCATION_PATTERN = /(?<![\w./-])[\w.-]+(?:\/[\w.-]+)*\.\w+:\d+(?:-\d+)?(?!
 /** A severity followed by its score in run text, as `formatSeverity` writes it: `high (L2×I3)`. */
 const SCORED_SEVERITY_PATTERN = /\b(critical|high|medium|low) \(L([1-3])×I([1-3])\)/g;
 
-/** The columns of a class table that hold numbers, by heading. */
-const NUMBER_COLUMNS: ReadonlySet<string> = new Set(['Unread files']);
-
 /**
  * Renders the queue as one HTML document: the gaps before the seal, the findings that need a ruling, the follow-ups on
  * earlier findings, then the sensitive code to read, then one collapsed line per other class. Every value taken from
@@ -128,10 +125,7 @@ function renderClassTable(type: TableClassType, queueRows: readonly QueueRow[]):
   const headCells = header.map((heading) => `<th scope="col">${escapeHtml(heading)}</th>`).join('');
   const bodyRows = rows
     .map((cells) => {
-      const tds = cells.map((cell, index) => {
-        const numeric = NUMBER_COLUMNS.has(header[index] ?? '') ? ' class="number"' : '';
-        return `<td${numeric}>${renderInline(cell)}</td>`;
-      });
+      const tds = cells.map((cell) => `<td>${renderInline(cell)}</td>`);
       const id = header[0] === 'Row' && cells[0] !== undefined ? ` id="${escapeHtml(cells[0])}"` : '';
       return `<tr${id}>${tds.join('')}</tr>`;
     })
