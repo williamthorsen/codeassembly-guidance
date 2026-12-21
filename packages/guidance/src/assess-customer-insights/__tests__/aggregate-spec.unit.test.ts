@@ -138,6 +138,16 @@ describe(resolveAggregates, () => {
       'unjoinable',
     ],
     [
+      'a second join to a table that the aggregate already reaches',
+      buildAggregate({
+        joins: [
+          { key: 'user', from: field('id'), to: { table: 'public.payments', column: 'user_id' } },
+          { key: 'user', from: { table: 'public.payments', column: 'user_id' }, to: field('id') },
+        ],
+      }),
+      'unjoinable',
+    ],
+    [
       'a join from a table that is not reached',
       buildAggregate({
         joins: [

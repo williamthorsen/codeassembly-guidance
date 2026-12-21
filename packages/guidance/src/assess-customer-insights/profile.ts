@@ -124,6 +124,21 @@ export async function writeProfile(input: {
 }
 
 /**
+ * Returns a date or timestamp as an ISO 8601 string that sorts as it compares: a date as `YYYY-MM-DD`, a timestamp
+ * without a zone as local time, and one with a zone in UTC. A value of another shape, such as `infinity`, is skipped.
+ */
+export function normalizeDate(value: string): string | undefined {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}:\d{2}(?:\.\d+)?)([+-]\d{2}(?::?\d{2})?)?)?$/.exec(value);
+  if (match === null) return undefined;
+  const [, day, time, zone] = match;
+  if (time === undefined) return day;
+  if (zone === undefined) return `${day}T${time}`;
+  const offset = zone.length === 3 ? `${zone}:00` : zone.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2');
+  const parsed = new Date(`${day}T${time}${offset}`);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
+}
+
+/**
  * Reads the `protected-fields` value as comma-separated fields, `column`, `table.column`, or `schema.table.column`, and
  * returns the tokens of any other shape, such as prose, as ignored.
  */
@@ -143,6 +158,12 @@ export function parseProtectedFields(value: string | null): { fields: ProtectedF
     fields.push({ table: names.length === 0 ? undefined : names.join('.'), column });
   }
   return { fields, ignored };
+}
+
+/** Resolves a file source's `access` as a path: `~/` against the home directory, a relative path against `root`. */
+export function resolveDumpPath(access: string, root: string): string {
+  if (access.startsWith('~/')) return path.join(homedir(), access.slice(2));
+  return path.resolve(root, access);
 }
 
 // region | Helpers
@@ -269,21 +290,6 @@ function getLengthBucket(length: number): LengthBucket {
   return '500+';
 }
 
-/**
- * Returns a date or timestamp as an ISO 8601 string that sorts as it compares: a date as `YYYY-MM-DD`, a timestamp
- * without a zone as local time, and one with a zone in UTC. A value of another shape, such as `infinity`, is skipped.
- */
-function normalizeDate(value: string): string | undefined {
-  const match = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}:\d{2}(?:\.\d+)?)([+-]\d{2}(?::?\d{2})?)?)?$/.exec(value);
-  if (match === null) return undefined;
-  const [, day, time, zone] = match;
-  if (time === undefined) return day;
-  if (zone === undefined) return `${day}T${time}`;
-  const offset = zone.length === 3 ? `${zone}:00` : zone.replace(/^([+-]\d{2})(\d{2})$/, '$1:$2');
-  const parsed = new Date(`${day}T${time}${offset}`);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
-}
-
 /** Maps the fields of a `COPY` block to its table's columns, creating a table that the dump did not define. */
 function prepareCopy(tables: Map<string, TableStats>, table: string, columns: readonly string[] | null): void {
   const known = tables.get(table);
@@ -305,12 +311,6 @@ function prepareCopy(tables: Map<string, TableStats>, table: string, columns: re
     known.columns.push(buildColumnStats(name, 'unknown'));
     return known.columns.length - 1;
   });
-}
-
-/** Resolves a file source's `access` as a path: `~/` against the home directory, a relative path against `root`. */
-function resolveDumpPath(access: string, root: string): string {
-  if (access.startsWith('~/')) return path.join(homedir(), access.slice(2));
-  return path.resolve(root, access);
 }
 
 /** Returns what the classifier reads from a column's counters. */

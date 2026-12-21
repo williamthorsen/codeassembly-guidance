@@ -291,6 +291,9 @@ class AggregateResolver {
       }
     }
     this.lookUp(join.from, use);
+    if (this.reached.includes(join.to.table)) {
+      this.refuse('unjoinable', `${use} joins ${join.to.table}, which the aggregate already reaches`);
+    }
     this.reached.push(join.to.table);
     this.lookUp(join.to, use);
     this.addLoad(join.from, 'text');
