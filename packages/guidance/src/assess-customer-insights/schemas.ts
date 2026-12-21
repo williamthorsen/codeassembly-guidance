@@ -1,7 +1,8 @@
 /** The schemas of the files that a customer-insights run writes, by the kind that `validate` and `schema` take. */
 import { z } from 'zod';
 
-import { ClassificationSchema, ProfileSchema } from './dump-schemas.ts';
+import { AggregatePlanSchema, ClassificationSchema, ProfileSchema } from './dump-schemas.ts';
+import { CURRENCY, ENTRY_ID, FIGURE_NAME, ISO_DATE, QUESTION_ID, SLUG, TEXT } from './schema-patterns.ts';
 
 export const COUNTS = ['customers', 'users'] as const;
 
@@ -60,18 +61,10 @@ export const STAGE_NUMBERS = ['0', '1', '2', '3', '4', '5', '6'] as const;
 
 export const STRENGTHS = ['strong', 'moderate', 'weak'] as const;
 
-const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected an ISO date, YYYY-MM-DD');
-const QUESTION_ID = z.string().regex(/^[A-Z]{2,}-\d+-\d{2}$/, 'expected a question ID such as RC-1-03');
 const FINDING_ID = z.string().regex(/^[A-Z]{2,}\d{2}$/, 'expected a finding ID such as RC03');
-const ENTRY_ID = z.string().regex(/^[A-Z]{2,}\d{2}$/, 'expected a lens entry ID such as RC01');
-const SLUG = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a kebab-case ID');
-const FIGURE_NAME = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a kebab-case figure name');
 const FIGURE_REFERENCE = z
   .string()
   .regex(/^[A-Z]{2,}-\d+-\d{2}\.[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a figure reference such as RC-1-03.paying');
-const TEXT = z.string().trim().min(1);
-
-const CURRENCY = z.string().regex(/^[A-Z]{3}$/, 'expected an ISO 4217 currency code such as CAD');
 
 const WindowSchema = z.strictObject({ from: ISO_DATE, to: ISO_DATE });
 
@@ -332,6 +325,7 @@ export type RunRecord = z.infer<typeof RunRecordSchema>;
 
 /** The file kinds that `validate` and `schema` take. */
 export const FILE_KINDS = {
+  'aggregate-plan': AggregatePlanSchema,
   answers: AnswersSchema,
   classification: ClassificationSchema,
   coverage: CoverageSchema,
