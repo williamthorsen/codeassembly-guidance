@@ -46,6 +46,14 @@ describe(redactConversation, () => {
     expect(result.counts).toMatchObject({ email: 1, name: { customer: 1, staff: 0 } });
   });
 
+  it('ignores a blank email, which would otherwise match between every two non-letters', () => {
+    const blank: Person = { role: 'customer', name: null, email: ' ' };
+    const result = redactConversation({ ...buildConversation(['Hi there! How are you?']), people: [blank] });
+
+    expect(result.messages[0]?.text).toBe('Hi there! How are you?');
+    expect(result.counts.email).toBe(0);
+  });
+
   it('does not replace a name inside a placeholder', () => {
     const named: Person = { role: 'staff', name: 'Email Phone', email: null };
     const result = redactConversation({ ...buildConversation(['a@example.org, Email']), people: [named] });

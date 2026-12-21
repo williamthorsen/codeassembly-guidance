@@ -32,7 +32,7 @@ export interface RedactedConversation {
 export function redactConversation(conversation: AdaptedConversation): RedactedConversation {
   const counts = buildEmptyRedactionCounts();
   const nameTerms = buildNameTerms(conversation.people);
-  const emails = conversation.people.map((person) => person.email).filter((email) => email !== null);
+  const emails = conversation.people.map((person) => person.email?.trim() ?? '').filter((email) => email !== '');
   function redact(text: string): string {
     return redactNames(redactEmails(redactClasses(text, counts), emails, counts), nameTerms, counts);
   }

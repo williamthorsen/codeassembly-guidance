@@ -99,6 +99,17 @@ describe(adaptIntercomConversation, () => {
     });
   });
 
+  it('records a blank name or email as absent, and leaves out an author who has neither', () => {
+    const conversation = adaptIntercomConversation(
+      buildConversation({
+        author: { type: 'user', name: ' ', email: '' },
+        parts: [buildPart('comment', { type: 'admin', name: 'Torvald', email: '' }, 'Hi', '2026-03-10T10:00:00Z')],
+      }),
+    );
+
+    expect(conversation?.people).toEqual([{ role: 'staff', name: 'Torvald', email: null }]);
+  });
+
   it('records an empty subject as null', () => {
     expect(adaptIntercomConversation(buildConversation({ subject: '' }))?.subject).toBeNull();
   });

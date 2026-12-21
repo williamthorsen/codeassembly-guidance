@@ -144,7 +144,7 @@ const SOURCE_PART_TYPE = 'source';
 /** Adds an author to the people once, when the author is a customer or a staff member who is not a team. */
 function addPerson(people: Person[], author: z.infer<typeof AuthorSchema>, role: MessageRole | undefined): void {
   if (role === undefined || role === 'automated' || author.type === 'team') return;
-  const person: Person = { role, name: author.name ?? null, email: author.email ?? null };
+  const person: Person = { role, name: toPresent(author.name), email: toPresent(author.email) };
   if (person.name === null && person.email === null) return;
   const known = people.some((entry) => entry.name === person.name && entry.email === person.email);
   if (!known) people.push(person);
@@ -158,6 +158,12 @@ function increment(counts: Record<string, number>, key: string): void {
 /** Returns whether a part type is a note: one that contains `note` as a word between underscores. */
 function isNote(partType: string): boolean {
   return /(?:^|_)note(?:_|$)/.test(partType);
+}
+
+/** Returns a trimmed string, or null for a value that is absent or blank, which the export records for some authors. */
+function toPresent(value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? '';
+  return trimmed === '' ? null : trimmed;
 }
 
 /** Returns a part type as a count key, `other` for one that is not snake_case, so that a key never holds free text. */
