@@ -158,6 +158,12 @@ describe(renderBand, () => {
     );
   });
 
+  it('removes backtick pairs from a picker entry and leaves an unmatched backtick literal', () => {
+    expect(renderBand({ id: '1.1', title: 'A', steps: [{ caption: 'Pick `Starter` and use ` alone' }] })).toContain(
+      '<option value="1">1. Pick Starter and use ` alone</option>',
+    );
+  });
+
   it('renders the caption after every control', () => {
     const block = renderBand(FULL_DATA);
 

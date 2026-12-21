@@ -81,6 +81,14 @@ describe('demo band runtime', () => {
     expect(page.button('[data-action="next"]').disabled).toBe(true);
   });
 
+  it('renders backtick pairs in a caption as code', () => {
+    const page = openPage({ data: { ...DATA, steps: [{ caption: 'Pick `Starter` and use ` alone' }] } });
+
+    page.click('[data-action="next"]');
+
+    expect(page.html('[data-part="caption"]')).toBe('Pick <code>Starter</code> and use ` alone');
+  });
+
   it('replays the steps without animation when an earlier step is chosen', () => {
     const page = openPage();
     page.choose('3');
@@ -293,6 +301,7 @@ function openPage(options: { data?: BandData; hooks?: string[]; declarative?: bo
     },
     notesHost: () => host('notes'),
     picker,
+    html: (selector: string) => host('controls').shadowRoot?.querySelector(selector)?.getHTML(),
     text: (selector: string) => host('controls').shadowRoot?.querySelector(selector)?.textContent,
   };
 }

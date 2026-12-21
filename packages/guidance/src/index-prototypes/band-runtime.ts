@@ -130,6 +130,20 @@ export const BAND_RUNTIME_SCRIPT = `(() => {
     return true;
   }
 
+  function showCaption(text) {
+    const parts = text.split(/\`([^\`]+)\`/);
+    caption.replaceChildren(
+      ...parts.map((part, index) => {
+        if (index % 2 === 0) {
+          return document.createTextNode(part);
+        }
+        const code = document.createElement('code');
+        code.textContent = part;
+        return code;
+      }),
+    );
+  }
+
   function showPosition() {
     if (steps.length === 0) {
       return;
@@ -138,6 +152,6 @@ export const BAND_RUNTIME_SCRIPT = `(() => {
     next.disabled = position === steps.length;
     reset.disabled = false;
     picker.value = String(position);
-    caption.textContent = position === 0 ? 'Scene not started' : steps[position - 1].caption;
+    showCaption(position === 0 ? 'Scene not started' : steps[position - 1].caption);
   }
 })();`;

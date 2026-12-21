@@ -107,7 +107,7 @@ export const BAND_STYLES = [
   '  border-color: var(--text); padding: 2px 11px; }',
   'button:disabled, button:disabled:hover { cursor: default; color: var(--text-muted); background: var(--surface);',
   '  opacity: 0.6; }',
-  'select { font: inherit; color: var(--text); background: var(--control-bg); cursor: pointer; min-height: 30px;',
+  'select { font: inherit; color: var(--text); background: var(--control-bg); cursor: pointer; height: 30px;',
   '  max-width: min(20rem, 100vw - 9rem); border: 1px solid var(--control-border); border-radius: 6px;',
   '  padding: 3px 8px; }',
   'select:hover { background: var(--control-hover); }',
