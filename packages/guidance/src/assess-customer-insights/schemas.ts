@@ -48,6 +48,9 @@ export const SOURCE_DOMAINS = ['application', 'billing', 'support'] as const;
 /** How the run reaches a source: it reads a file itself, or the developer relays its questions and answers. */
 export const SOURCE_KINDS = ['file', 'relay'] as const;
 
+/** How a file source is encoded: a `pg_dump` plain-SQL file, a `pg_dump` archive, or a file that the run sets aside. */
+export const SOURCE_FORMATS = ['postgres-plain', 'postgres-archive', 'other'] as const;
+
 /** The prefix of the question IDs that ask a relay source what it records. A lens never uses it. */
 export const SOURCE_QUESTION_PREFIX = 'SRC';
 
@@ -102,13 +105,19 @@ export const InputsSchema = z.strictObject({
   sampleThreshold: z.int().positive(),
   sources: z
     .array(
-      z.strictObject({
-        id: SLUG,
-        kind: z.enum(SOURCE_KINDS),
-        domain: z.enum(SOURCE_DOMAINS),
-        name: TEXT,
-        access: TEXT,
-      }),
+      z
+        .strictObject({
+          id: SLUG,
+          kind: z.enum(SOURCE_KINDS),
+          domain: z.enum(SOURCE_DOMAINS),
+          name: TEXT,
+          access: TEXT,
+          format: z.enum(SOURCE_FORMATS).optional(),
+        })
+        .refine((source) => source.kind === 'file' || source.format === undefined, {
+          error: 'only a file source has a format',
+          path: ['format'],
+        }),
     )
     .min(1),
   context: z.strictObject({
@@ -123,6 +132,8 @@ export const InputsSchema = z.strictObject({
 });
 
 export type Inputs = z.infer<typeof InputsSchema>;
+
+export type InputSource = Inputs['sources'][number];
 
 /** One round's question plan for one relay source. */
 export const QuestionPlanSchema = z.strictObject({
@@ -345,6 +356,8 @@ export type Flag = z.infer<typeof FlagsSchema>['flags'][number];
 export type QuestionPlan = z.infer<typeof QuestionPlanSchema>;
 
 export type SourceDomain = (typeof SOURCE_DOMAINS)[number];
+
+export type SourceFormat = (typeof SOURCE_FORMATS)[number];
 
 export type Recommendations = z.infer<typeof RecommendationsSchema>;
 

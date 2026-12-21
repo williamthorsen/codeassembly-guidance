@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
-import { writeJsonFile } from '../run-files.ts';
+import { getSourceFormat, parseInputsMarkdown, writeJsonFile } from '../run-files.ts';
 import { buildFinding } from '../test-utils/run-fixture.ts';
 
 const BRIEF = path.join(import.meta.dirname, '../../../content/skills/_data/customer-insights/brief.md');
@@ -123,6 +123,35 @@ describe(runCli, () => {
     expect(runCli(['validate', '--kind', 'inputs', '--file', 'inputs.md'], { root, now: () => NOW })).toMatchObject({
       ok: true,
     });
+  });
+
+  it('reads a file source without a format as other', () => {
+    const root = makeScratchDir('customer-insights-cli-');
+    const text = buildInputs('billing').replace(
+      'sources: [{ id: billing, kind: relay, domain: billing, name: Billing agent, access: The developer asks it in chat }]',
+      'sources: [{ id: billing, kind: relay, domain: billing, name: Billing agent, access: The developer asks it in chat }, { id: app-dump, kind: file, domain: application, name: App dump, access: ~/app.pgsql }]',
+    );
+    writeFileSync(path.join(root, 'inputs.md'), text);
+
+    expect(runCli(['validate', '--kind', 'inputs', '--file', 'inputs.md'], { root, now: () => NOW })).toMatchObject({
+      ok: true,
+    });
+    const fileSource = parseInputsMarkdown(text, 'inputs.md').sources.find((source) => source.id === 'app-dump');
+    expect(fileSource === undefined ? undefined : getSourceFormat(fileSource)).toBe('other');
+  });
+
+  it('refuses a format on a relay source', () => {
+    const root = makeScratchDir('customer-insights-cli-');
+    const text = buildInputs('billing').replace(
+      'access: The developer asks it in chat }',
+      'access: Chat, format: other }',
+    );
+    writeFileSync(path.join(root, 'inputs.md'), text);
+
+    const result = runCli(['validate', '--kind', 'inputs', '--file', 'inputs.md'], { root, now: () => NOW });
+
+    expect(result).toMatchObject({ ok: false, error: 'invalid-input' });
+    expect(result['message']).toContain('sources.0.format: only a file source has a format');
   });
 
   it('prints the JSON schema of a file kind', () => {

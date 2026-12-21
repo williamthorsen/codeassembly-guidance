@@ -7,7 +7,15 @@ import type { z } from 'zod';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { isRecord } from '../lib/type-guards.ts';
-import { type Inputs, InputsSchema, type RunRecord, RunRecordSchema, type STAGE_NUMBERS } from './schemas.ts';
+import {
+  type Inputs,
+  InputsSchema,
+  type InputSource,
+  type RunRecord,
+  RunRecordSchema,
+  type SourceFormat,
+  type STAGE_NUMBERS,
+} from './schemas.ts';
 
 /** The subdirectory of a ticket directory that contains its customer-insights runs. */
 export const TICKET_INSIGHTS_DIR = 'customer-insights';
@@ -36,6 +44,11 @@ export function listSources(runDir: string): string[] {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .toSorted();
+}
+
+/** Returns a source's format, `other` when `inputs.md` does not state one. */
+export function getSourceFormat(source: InputSource): SourceFormat {
+  return source.format ?? 'other';
 }
 
 /** Reads a JSON file and parses it with a schema, refusing a missing or invalid file with a named error. */
