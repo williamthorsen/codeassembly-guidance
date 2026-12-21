@@ -2,7 +2,7 @@
 slug: ui-copy-conventions
 description: 'Text in a product surface: written for the person who returns to the page, with rules for vocabulary, labels, helper text, errors, and empty states, a copy budget, and a closing check. Consult before writing labels, helper text, messages, or empty states for a page, a prototype, or a UI component. Not for tours, onboarding decks, or other presentational content.'
 delivery: [skill]
-version: '6'
+version: '7'
 ---
 
 # UI copy conventions
@@ -19,7 +19,7 @@ When a project names its own content guidelines, such as a design system's, thos
 - **Vocabulary.** One thing has one name across the product, and that name is the reader's word, never the implementation's: A package name or a formal term is not the reader's word. Example: ❌ A settings file called by its package's name, and a condition called a "Guard". ✅ "Settings file" and "Condition", used the same way on every view.
 - **Device verbs.** A verb that names a pointer action matches the device: "Click" under `pointer: fine` and "Tap" under `pointer: coarse`, per the device-forms rule of {rulebook:accessibility-conventions}. Never choose a device-neutral verb only to avoid the choice.
 - **Helper text** states a constraint or a consequence: the format that a field accepts, or what an action changes. The explanation that the consequence-at-the-control rule of {rulebook:accessibility-conventions} requires counts toward the copy budget's one line of helper text.
-- **An error** names the problem and the fix, in text that the page writes. A model's sentence or a system's message is the detail beneath that text, never the whole message. A message about a failed or a cancelled action also states what the attempt changed or cost; the consequence-at-the-control rule of {rulebook:accessibility-conventions} states that cost before the action. Example: ❌ A raw module-load error, or a cancelled job that stays charged and says nothing. ✅ "The converter could not start. Reinstall it from Settings." with the system's message under "Details", and "Cancelled. The 2 credits already used are not refunded."
+- **An error** names the problem and the fix, in text that the page writes, and contains the other details that {rulebook:message-content-conventions} lists. A model's sentence or a system's message is the detail beneath that text, never the whole message. A message about a failed or a cancelled action also states what the attempt changed or cost; the consequence-at-the-control rule of {rulebook:accessibility-conventions} states that cost before the action. Example: ❌ A raw module-load error, or a cancelled job that stays charged and says nothing. ✅ "The converter could not start. Reinstall it from Settings." with the system's message under "Details", and "Cancelled. The 2 credits already used are not refunded."
 - **Register.** A sentence never explains the page, reassures, congratulates, or narrates the reader ("you are done", "you can…").
 - **Minimizers.** Leave out "simply" and "just".
 - **Case.** Labels, buttons, headings, and messages take sentence case.
