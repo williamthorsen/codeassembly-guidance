@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -7,10 +7,73 @@ import { describe, expect, it } from 'vitest';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runAssessUsability } from '../cli.ts';
 import { FIXTURE_REPORT_PATH, readFixtureJson } from '../test-utils/fixture-report.ts';
+import { STANDARD_VOCABULARY } from '../vocabulary.ts';
 
 const FIXTURE = fileURLToPath(FIXTURE_REPORT_PATH);
 
+/** The fields of a report's subject, each of which a skeleton leaves empty. */
+const SUBJECT_FIELDS = ['product', 'target', 'medium', 'repository', 'ticket', 'commit', 'assessedOn', 'evidenceRoot'];
+
 describe(runAssessUsability, () => {
+  describe('init', () => {
+    it('writes a skeleton with the standard vocabulary that fails validation only on its empty subject and method', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const out = path.join(dir, 'usability', 'report.json');
+
+      const output = await runAssessUsability(['init', '--out', out]);
+
+      expect(output.exitCode).toBe(0);
+      expect(JSON.parse(output.stdout)).toEqual({ ok: true, command: 'init', out });
+      const skeleton: unknown = JSON.parse(readFileSync(out, 'utf8'));
+      expect(skeleton).toMatchObject({ schema: 1, vocabulary: STANDARD_VOCABULARY, findings: [], records: [] });
+      const invalid: unknown = JSON.parse((await runAssessUsability(['validate', out])).stdout);
+      expect(invalid).toMatchObject({ ok: false, error: 'invalid-report' });
+      expect(readErrorPaths(invalid).toSorted()).toEqual(
+        [...SUBJECT_FIELDS.map((field) => `subject.${field}`), 'method'].toSorted(),
+      );
+    });
+
+    it('writes a skeleton that is valid once its subject and method are filled in', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const out = path.join(dir, 'report.json');
+      await runAssessUsability(['init', '--out', out]);
+      const skeleton = JSON.parse(readFileSync(out, 'utf8'));
+      const { subject } = readFixtureJson();
+      writeFileSync(out, JSON.stringify({ ...skeleton, subject, method: 'One lens walked one use case.' }));
+
+      const output = await runAssessUsability(['validate', out]);
+
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: true, stage: 'assessed', counts: { findings: 0 } });
+    });
+
+    it('refuses a path at which a file or a directory exists, and leaves it unchanged', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const file = path.join(dir, 'report.json');
+      writeFileSync(file, '{"kept": true}');
+      const directory = path.join(dir, 'taken');
+      mkdirSync(directory);
+
+      const onFile = await runAssessUsability(['init', '--out', file]);
+      const onDirectory = await runAssessUsability(['init', `--out=${directory}`]);
+
+      expect(onFile.exitCode).toBe(1);
+      expect(JSON.parse(onFile.stdout)).toMatchObject({ ok: false, error: 'file-exists' });
+      expect(JSON.parse(onDirectory.stdout)).toMatchObject({ ok: false, error: 'file-exists' });
+      expect(readFileSync(file, 'utf8')).toBe('{"kept": true}');
+    });
+
+    it.each([
+      [['init']],
+      [['init', 'report.json', '--out', 'x.json']],
+      [['init', '--out', 'x.json', '--form', 'client']],
+    ])('rejects %j', async (argv) => {
+      const output = await runAssessUsability(argv);
+
+      expect(output.exitCode).toBe(1);
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: false, error: 'invalid-args' });
+    });
+  });
+
   describe('validate', () => {
     it('prints the latest stage and the counts of a valid file', async () => {
       const output = await runAssessUsability(['validate', FIXTURE]);
@@ -158,6 +221,8 @@ describe(runAssessUsability, () => {
       expect(output.exitCode).toBe(0);
       expect(output.stdout).toContain('The report file is one JSON object');
       for (const word of [
+        'init --out <file>',
+        'file-exists',
         'validate <report.json>',
         'render <report.json> --out <file> [--stage <stage>] [--form <form>]',
         'Forms: detailed (the default)',
@@ -179,6 +244,16 @@ describe(runAssessUsability, () => {
 });
 
 // region | Helpers
+
+/** Returns the path of each entry of a failure result's `errors`. */
+function readErrorPaths(result: unknown): string[] {
+  if (typeof result !== 'object' || result === null || !('errors' in result) || !Array.isArray(result.errors)) {
+    throw new TypeError('the result does not contain any errors');
+  }
+  return result.errors.map((entry: unknown) =>
+    typeof entry === 'object' && entry !== null && 'path' in entry ? String(entry.path) : '',
+  );
+}
 
 /** Writes a report object to `report.json` in `dir` and returns its path. */
 function writeReport(dir: string, report: unknown): string {
