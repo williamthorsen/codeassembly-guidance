@@ -1,4 +1,7 @@
-/** Routes each lens entry to the sources whose domain can answer it, and checks a question plan against that routing. */
+/**
+ * Routes each lens entry to the sources whose domain can answer it, and checks a question plan against that routing and
+ * against the figures that its relations name.
+ */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -6,11 +9,12 @@ import { parse as parseYaml } from 'yaml';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { isRecord } from '../lib/type-guards.ts';
-import { getRoundDir, readInputs, readJsonFile, requireRelaySource, writeJsonFile } from './run-files.ts';
+import { getRoundDir, listRounds, readInputs, readJsonFile, requireRelaySource, writeJsonFile } from './run-files.ts';
 import {
   type Coverage,
   CoverageSchema,
   type Inputs,
+  type QuestionPlan,
   QuestionPlanSchema,
   SOURCE_DOMAINS,
   SOURCE_QUESTION_PREFIX,
@@ -24,6 +28,12 @@ export interface MisroutedQuestion {
   question: string;
   entry: string;
   reason: string;
+}
+
+/** A figure reference of a reconciliation relation that does not name any expected figure. */
+export interface UnresolvedReference {
+  relation: string;
+  reference: string;
 }
 
 /**
@@ -45,10 +55,13 @@ export function buildCoverage(inputs: Inputs, briefPath: string): CoverageEntry[
 /**
  * Checks one round's question plan against `coverage.json`: A question that names a lens entry is misrouted when the
  * lenses do not contain the entry, when its ID does not start with the entry's prefix, or when the routing does not
- * send the entry to the plan's source. Reports also whether the plan asks the source what it records.
+ * send the entry to the plan's source. A reference of a relation is unresolved when it does not name an expected figure
+ * of a question in this plan or in a plan of an earlier round of the source, because `check-answers` never checks such
+ * a relation. Reports also whether the plan asks the source what it records.
  */
 export function checkPlan(input: { runDir: string; source: string; round: number }): {
   misrouted: MisroutedQuestion[];
+  unresolved: UnresolvedReference[];
   asksSource: boolean;
 } {
   requireRelaySource(input.runDir, input.source);
@@ -63,7 +76,13 @@ export function checkPlan(input: { runDir: string; source: string; round: number
     if (reason !== null) misrouted.push({ question: question.id, entry: question.entry, reason });
   }
   const asksSource = plan.questions.some((question) => isSourceQuestion(question.id));
-  return { misrouted, asksSource };
+  const expected = listExpectedFigures(input.runDir, input.source, input.round, plan);
+  const unresolved = plan.reconcile.flatMap((relation) =>
+    [relation.total, ...relation.parts]
+      .filter((reference) => !expected.has(reference))
+      .map((reference) => ({ relation: relation.id, reference })),
+  );
+  return { misrouted, unresolved, asksSource };
 }
 
 /** Returns whether a question asks a relay source what it records, by its ID's prefix. */
@@ -110,6 +129,20 @@ function findMisrouting(questionId: string, entry: CoverageEntry | undefined, so
     return `the entry's domains (${entry.domains.join(', ')}) do not include the domain of ${source}`;
   }
   return null;
+}
+
+/** Returns the reference of each figure that a plan of the source expects, up to and including a round. */
+function listExpectedFigures(runDir: string, source: string, round: number, plan: QuestionPlan): Set<string> {
+  const earlier = listRounds(runDir, source)
+    .filter((candidate) => candidate < round)
+    .map((candidate) => path.join(getRoundDir(runDir, source, candidate), 'plan.json'))
+    .filter((file) => existsSync(file))
+    .map((file) => readJsonFile(file, QuestionPlanSchema, 'missing-plan'));
+  return new Set(
+    [...earlier, plan].flatMap((each) =>
+      each.questions.flatMap((question) => question.expected.map((figure) => `${question.id}.${figure.name}`)),
+    ),
+  );
 }
 
 /** Parses a lens file's entries, each with its ID, its name, and the domains that it declares. */

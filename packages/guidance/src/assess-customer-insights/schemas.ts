@@ -130,15 +130,20 @@ export const QuestionPlanSchema = z.strictObject({
   round: z.int().positive(),
   questions: z
     .array(
-      z.strictObject({
-        id: QUESTION_ID,
-        lens: TEXT,
-        entry: ENTRY_ID.nullable(),
-        text: TEXT,
-        follows: QUESTION_ID.nullable(),
-        window: WindowSchema,
-        expected: z.array(ExpectedFigureSchema),
-      }),
+      z
+        .strictObject({
+          id: QUESTION_ID,
+          lens: TEXT,
+          entry: ENTRY_ID.nullable(),
+          text: TEXT,
+          follows: QUESTION_ID.nullable(),
+          addresses: z.enum(FLAG_KINDS).nullable(),
+          window: WindowSchema,
+          expected: z.array(ExpectedFigureSchema),
+        })
+        .refine((question) => (question.follows === null) === (question.addresses === null), {
+          error: 'a follow-up names the flag kind that it addresses, and only a follow-up does',
+        }),
     )
     .min(1),
   reconcile: z.array(

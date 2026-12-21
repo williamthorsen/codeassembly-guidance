@@ -48,6 +48,7 @@ export function buildQuestion(overrides: Partial<Question> = {}): Question {
     entry: 'RC01',
     text: 'How many accounts were paying at the end of each month?',
     follows: null,
+    addresses: null,
     window: WINDOW,
     expected: [{ name: 'paying', counts: 'customers' }],
     ...overrides,

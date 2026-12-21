@@ -59,7 +59,11 @@ describe(checkPlan, () => {
     writeCoverage({ runDir, briefPath: BRIEF });
     writeRound({ runDir, questions: [buildQuestion()], answers: [] });
 
-    expect(checkPlan({ runDir, source: 'billing', round: 1 })).toEqual({ misrouted: [], asksSource: false });
+    expect(checkPlan({ runDir, source: 'billing', round: 1 })).toEqual({
+      misrouted: [],
+      unresolved: [],
+      asksSource: false,
+    });
   });
 
   it('reports a question about an entry outside the domain of its source', () => {
@@ -90,7 +94,22 @@ describe(checkPlan, () => {
     const question = buildQuestion({ id: 'SRC-1-01', lens: 'Source', entry: null, expected: [] });
     writeRound({ runDir, questions: [question], answers: [] });
 
-    expect(checkPlan({ runDir, source: 'billing', round: 1 })).toEqual({ misrouted: [], asksSource: true });
+    expect(checkPlan({ runDir, source: 'billing', round: 1 })).toMatchObject({ misrouted: [], asksSource: true });
+  });
+
+  it('reports a relation reference that does not name an expected figure of this round or an earlier one', () => {
+    const runDir = makeRunDir();
+    writeCoverage({ runDir, briefPath: BRIEF });
+    writeRound({ runDir, questions: [buildQuestion()], answers: [] });
+    const monthly = buildQuestion({ id: 'RC-2-01', expected: [{ name: 'monthly', counts: 'customers' }] });
+    const reconcile = [
+      { id: 'paying-by-plan', total: 'RC-1-01.paying', parts: ['RC-2-01.monthly', 'RC-2-01.anual'], tolerance: 0 },
+    ];
+    writeRound({ runDir, round: 2, questions: [monthly], answers: [], reconcile });
+
+    expect(checkPlan({ runDir, source: 'billing', round: 2 }).unresolved).toEqual([
+      { relation: 'paying-by-plan', reference: 'RC-2-01.anual' },
+    ]);
   });
 });
 

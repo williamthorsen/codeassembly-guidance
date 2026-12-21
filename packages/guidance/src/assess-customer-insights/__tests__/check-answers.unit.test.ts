@@ -127,11 +127,67 @@ describe(checkAnswers, () => {
     writeRound({ runDir, questions: [question], answers: [buildAnswer(question, { definitions: null })] });
     expect(checkAnswers({ runDir, source: 'billing', round: 1 }).open).toHaveLength(1);
 
-    const followUp = buildQuestion({ id: 'RC-2-01', follows: 'RC-1-01' });
+    const followUp = buildQuestion({ id: 'RC-2-01', follows: 'RC-1-01', addresses: 'definitions-unstated' });
     writeRound({ runDir, round: 2, questions: [followUp], answers: [buildAnswer(followUp)] });
 
     expect(checkAnswers({ runDir, source: 'billing', round: 2 }).open).toEqual([]);
     expect(listOpenFlags(runDir)).toEqual([]);
+  });
+
+  it('keeps a flag open when a clean follow-up addresses another flag of the same question', () => {
+    const runDir = makeRunDir();
+    const question = buildQuestion();
+    writeRound({
+      runDir,
+      questions: [question],
+      answers: [buildAnswer(question, { definitions: null, filters: null })],
+    });
+    checkAnswers({ runDir, source: 'billing', round: 1 });
+
+    const definitions = buildQuestion({ id: 'RC-2-01', follows: 'RC-1-01', addresses: 'definitions-unstated' });
+    const filters = buildQuestion({ id: 'RC-2-02', follows: 'RC-1-01', addresses: 'filters-unstated' });
+    writeRound({
+      runDir,
+      round: 2,
+      questions: [definitions, filters],
+      answers: [buildAnswer(definitions), buildAnswer(filters, { status: 'unanswered' })],
+    });
+
+    const open = checkAnswers({ runDir, source: 'billing', round: 2 }).open;
+    expect(open.map((flag) => `${flag.question}:${flag.kind}`)).toEqual([
+      'RC-1-01:filters-unstated',
+      'RC-2-02:unanswered',
+    ]);
+  });
+
+  it('keeps two flags of one kind open until every follow-up that addresses the kind is clean', () => {
+    const runDir = makeRunDir();
+    const question = buildQuestion({
+      expected: [
+        { name: 'paying', counts: 'customers' },
+        { name: 'trialing', counts: 'customers' },
+      ],
+    });
+    writeRound({ runDir, questions: [question], answers: [buildAnswer(question, { figures: [] })] });
+    checkAnswers({ runDir, source: 'billing', round: 1 });
+
+    const paying = buildQuestion({ id: 'RC-2-01', follows: 'RC-1-01', addresses: 'figure-missing' });
+    const trialing = buildQuestion({ id: 'RC-2-02', follows: 'RC-1-01', addresses: 'figure-missing' });
+    writeRound({
+      runDir,
+      round: 2,
+      questions: [paying, trialing],
+      answers: [buildAnswer(paying), buildAnswer(trialing, { status: 'declined' })],
+    });
+    expect(checkAnswers({ runDir, source: 'billing', round: 2 }).open).toHaveLength(3);
+
+    writeRound({
+      runDir,
+      round: 2,
+      questions: [paying, trialing],
+      answers: [buildAnswer(paying), buildAnswer(trialing)],
+    });
+    expect(checkAnswers({ runDir, source: 'billing', round: 2 }).open).toEqual([]);
   });
 
   it('closes a flag through a chain of follow-ups whose last one is clean', () => {
@@ -139,11 +195,11 @@ describe(checkAnswers, () => {
     const question = buildQuestion();
     writeRound({ runDir, questions: [question], answers: [buildAnswer(question, { filters: null })] });
     checkAnswers({ runDir, source: 'billing', round: 1 });
-    const second = buildQuestion({ id: 'RC-2-01', follows: 'RC-1-01' });
+    const second = buildQuestion({ id: 'RC-2-01', follows: 'RC-1-01', addresses: 'filters-unstated' });
     writeRound({ runDir, round: 2, questions: [second], answers: [buildAnswer(second, { filters: null })] });
     expect(checkAnswers({ runDir, source: 'billing', round: 2 }).open).toHaveLength(2);
 
-    const third = buildQuestion({ id: 'RC-3-01', follows: 'RC-2-01' });
+    const third = buildQuestion({ id: 'RC-3-01', follows: 'RC-2-01', addresses: 'filters-unstated' });
     writeRound({ runDir, round: 3, questions: [third], answers: [buildAnswer(third)] });
 
     expect(checkAnswers({ runDir, source: 'billing', round: 3 }).open).toEqual([]);

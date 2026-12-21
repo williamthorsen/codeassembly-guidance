@@ -23,9 +23,12 @@ export interface OpenFlag extends Flag {
 
 type Answer = Answers['answers'][number];
 
-/** The flags and the follow-up links of a source's checked rounds. */
+/**
+ * The flags and the follow-up links of a source's checked rounds. `flagged` lists each flagged question's flag kinds,
+ * and `followers` lists the follow-ups of each flag, by `flagKey`.
+ */
 interface FollowUpGraph {
-  flagged: ReadonlySet<string>;
+  flagged: ReadonlyMap<string, ReadonlySet<Flag['kind']>>;
   followers: ReadonlyMap<string, readonly string[]>;
   checked: ReadonlySet<string>;
 }
@@ -78,24 +81,26 @@ export function listOpenFlags(runDir: string): OpenFlag[] {
 // region | Helpers
 
 /**
- * Sets `closedBy` on each flag whose question a resolved follow-up answers. A question is resolved when it is answered
- * without a flag, or when one of its follow-ups is resolved, so a chain of follow-ups closes every flag above it.
+ * Sets `closedBy` on each flag that its follow-ups resolve. A follow-up addresses one flag kind of the question that it
+ * follows, so an answer that clears one flag of a question leaves that question's other flags open.
  */
 function closeResolvedFlags(runDir: string, source: string): void {
   const rounds = listRounds(runDir, source).filter((round) =>
     existsSync(path.join(getRoundDir(runDir, source, round), 'flags.json')),
   );
-  const flagged = new Set<string>();
+  const flagged = new Map<string, Set<Flag['kind']>>();
   const followers = new Map<string, string[]>();
   const checked = new Set<string>();
   for (const round of rounds) {
     const roundDir = getRoundDir(runDir, source, round);
-    for (const flag of readFlags(roundDir)) flagged.add(flag.question);
+    for (const flag of readFlags(roundDir)) {
+      flagged.set(flag.question, (flagged.get(flag.question) ?? new Set()).add(flag.kind));
+    }
     for (const question of readPlan(roundDir).questions) {
       checked.add(question.id);
-      if (question.follows !== null) {
-        followers.set(question.follows, [...(followers.get(question.follows) ?? []), question.id]);
-      }
+      if (question.follows === null || question.addresses === null) continue;
+      const key = flagKey(question.follows, question.addresses);
+      followers.set(key, [...(followers.get(key) ?? []), question.id]);
     }
   }
   const graph = { flagged, followers, checked };
@@ -103,24 +108,33 @@ function closeResolvedFlags(runDir: string, source: string): void {
     const roundDir = getRoundDir(runDir, source, round);
     const flags = readFlags(roundDir).map((flag) => ({
       ...flag,
-      closedBy: findResolver(graph, flag.question, new Set([flag.question])),
+      closedBy: findResolver(graph, flag.question, flag.kind, new Set([flag.question])),
     }));
     writeJsonFile(path.join(roundDir, 'flags.json'), { flags });
   }
 }
 
 /**
- * Returns the follow-up of a question that resolves it: one answered without a flag, or one that a follow-up of its own
- * resolves. Returns null when none does.
+ * Returns the last follow-up that addresses a flag, once every follow-up that addresses it is resolved, and null
+ * otherwise. Two flags of one kind on one question, such as two missing figures, share their follow-ups, so the flag
+ * stays open until each of them is resolved.
  */
-function findResolver(graph: FollowUpGraph, question: string, seen: ReadonlySet<string>): string | null {
-  const followers = graph.followers.get(question) ?? [];
-  for (const follower of followers) {
-    if (seen.has(follower)) continue;
-    const isClean = graph.checked.has(follower) && !graph.flagged.has(follower);
-    if (isClean || findResolver(graph, follower, new Set([...seen, follower])) !== null) return follower;
-  }
-  return null;
+function findResolver(
+  graph: FollowUpGraph,
+  question: string,
+  kind: Flag['kind'],
+  seen: ReadonlySet<string>,
+): string | null {
+  const followers = graph.followers.get(flagKey(question, kind)) ?? [];
+  const isEveryFollowerResolved = followers.every(
+    (follower) => !seen.has(follower) && isResolved(graph, follower, new Set([...seen, follower])),
+  );
+  return isEveryFollowerResolved ? (followers.at(-1) ?? null) : null;
+}
+
+/** Returns the key of one flag kind of one question in a follow-up graph. */
+function flagKey(question: string, kind: Flag['kind']): string {
+  return `${question}:${kind}`;
 }
 
 /**
@@ -219,6 +233,13 @@ function indexFigures(runDir: string, source: string, lastRound: number): Map<st
     }
   }
   return figures;
+}
+
+/** Returns whether a checked question is answered without a flag, or has a resolver for each kind of its flags. */
+function isResolved(graph: FollowUpGraph, question: string, seen: ReadonlySet<string>): boolean {
+  if (!graph.checked.has(question)) return false;
+  const kinds = [...(graph.flagged.get(question) ?? [])];
+  return kinds.every((kind) => findResolver(graph, question, kind, seen) !== null);
 }
 
 /** Returns whether two windows name the same dates. */
