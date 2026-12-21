@@ -75,6 +75,7 @@ function allocateByLargestRemainder(counts: readonly number[], size: number): nu
   return shares;
 }
 
+/** Returns the hex SHA-256 of `{seed}:{export ID}`, which ranks a conversation within its month. */
 function hashEntry(seed: string, exportId: string): string {
   return createHash('sha256').update(`${seed}:${exportId}`).digest('hex');
 }

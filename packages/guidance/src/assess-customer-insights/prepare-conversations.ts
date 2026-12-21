@@ -159,10 +159,12 @@ interface IndexEntry {
 
 const SECONDS_PER_DAY = 86_400;
 
+/** Adds each count to the target's count of the same key. */
 function addCounts(target: Record<string, number>, counts: Readonly<Record<string, number>>): void {
   for (const [key, count] of Object.entries(counts)) target[key] = (target[key] ?? 0) + count;
 }
 
+/** Adds each redaction count to the target's. */
 function addRedactionCounts(target: RedactionCounts, counts: RedactionCounts): void {
   target.email += counts.email;
   target['ip-address'] += counts['ip-address'];
@@ -275,6 +277,7 @@ function replaceFile(file: string, content: string): void {
   renameSync(temporary, file);
 }
 
+/** Returns epoch seconds as an ISO date-time in UTC. */
 function toIsoDateTime(epochSeconds: number): string {
   return new Date(epochSeconds * 1000).toISOString();
 }

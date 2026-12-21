@@ -10,7 +10,10 @@ import { toPlainText } from './plain-text.ts';
 /** The most parts that Intercom's API returns for a conversation without paging; a conversation at it may be cut. */
 export const PART_LIMIT = 500;
 
-/** A conversation read from the export, unredacted. Its text, IDs, and people never reach a written file as they are. */
+/**
+ * A conversation read from the export, unredacted. Its text, IDs, and people never reach a written file as they
+ * are.
+ */
 export interface AdaptedConversation {
   exportId: string;
   /** The start, in epoch seconds. */
@@ -147,6 +150,7 @@ function addPerson(people: Person[], author: z.infer<typeof AuthorSchema>, role:
   if (!known) people.push(person);
 }
 
+/** Adds one to the count of a key. */
 function increment(counts: Record<string, number>, key: string): void {
   counts[key] = (counts[key] ?? 0) + 1;
 }

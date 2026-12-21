@@ -31,7 +31,10 @@ export const ConversationLineSchema = z.strictObject({
 
 export type ConversationLine = z.infer<typeof ConversationLineSchema>;
 
-/** The record of how `prepare-conversations` selected and redacted the conversations, without any text of the export. */
+/**
+ * The record of how `prepare-conversations` selected and redacted the conversations, without any text of the
+ * export.
+ */
 export const PreparationSchema = z.strictObject({
   source: SLUG,
   format: z.literal('intercom-conversations'),

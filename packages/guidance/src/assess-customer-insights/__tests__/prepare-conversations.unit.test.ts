@@ -247,6 +247,7 @@ function prepareRun(extraSources: readonly string[] = []): { runDir: string; exp
   return { runDir, exportDir };
 }
 
+/** Reads and parses each line of the written `conversations.jsonl`. */
 function readLines(runDir: string): ReturnType<typeof ConversationLineSchema.parse>[] {
   return readFileSync(path.join(runDir, 'file/intercom/conversations.jsonl'), 'utf8')
     .split('\n')
@@ -254,10 +255,12 @@ function readLines(runDir: string): ReturnType<typeof ConversationLineSchema.par
     .map((line) => ConversationLineSchema.parse(JSON.parse(line)));
 }
 
+/** Reads and parses the written `preparation.json`. */
 function readPreparation(runDir: string): ReturnType<typeof PreparationSchema.parse> {
   return PreparationSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'file/intercom/preparation.json'), 'utf8')));
 }
 
+/** Runs the command on the `intercom` source with the given extra arguments. */
 async function run(runDir: string, extra: readonly string[] = []): Promise<Record<string, unknown>> {
   return runCli(buildArgs(runDir, 'intercom', extra), { root: runDir, now: () => NOW });
 }
