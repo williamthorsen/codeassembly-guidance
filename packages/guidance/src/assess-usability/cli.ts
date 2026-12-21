@@ -285,18 +285,20 @@ async function record(filePath: string, recordsPath: string): Promise<AssessUsab
   }
   const seen = new Set(report.records.map((entry) => canonicalJson(entry)));
   const additions: unknown[] = [];
-  for (const entry of json.value) {
+  const positions: number[] = [];
+  for (const [position, entry] of json.value.entries()) {
     const key = canonicalJson(entry);
     if (seen.has(key)) continue;
     seen.add(key);
     additions.push(entry);
+    positions.push(position);
   }
   const combined = checkReport(filePath, {
     ...report,
     records: [...report.records, ...additions],
   });
   if ('ok' in combined) {
-    return combined;
+    return relocateRecordErrors(combined, report.records.length, positions);
   }
   if (additions.length > 0) {
     await replaceFile(path.resolve(filePath), `${JSON.stringify(combined, null, 2)}\n`);
@@ -310,6 +312,32 @@ async function record(filePath: string, recordsPath: string): Promise<AssessUsab
     stage,
     counts: viewAt(combined, stage).counts,
   };
+}
+
+/**
+ * Rewrites each error path into an appended record, `records[{index}]` of the combined list, to
+ * `--records[{position}]`, the record's position in the records file.
+ */
+function relocateRecordErrors(
+  result: AssessUsabilityResult,
+  existingCount: number,
+  positions: readonly number[],
+): AssessUsabilityResult {
+  if (result.ok || result.errors === undefined) {
+    return result;
+  }
+  const errors = result.errors.map((error) => {
+    const match = /^records\[(\d+)\]/.exec(error.path);
+    const index = match?.[1];
+    if (match === null || index === undefined) {
+      return error;
+    }
+    const position = positions[Number(index) - existingCount];
+    return position === undefined
+      ? error
+      : { ...error, path: `--records[${position}]${error.path.slice(match[0].length)}` };
+  });
+  return { ...result, errors };
 }
 
 /** Renders the report in the requested form at the requested stage and writes the page. */

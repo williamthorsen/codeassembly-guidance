@@ -272,18 +272,23 @@ describe(runAssessUsability, () => {
       expect(JSON.parse(output.stdout)).toMatchObject({ ok: true, appended: 0, skipped: 0, stage: 'assessed' });
     });
 
-    it('writes nothing and names the failing record when the result does not validate', async () => {
+    it('writes nothing and names the failing record by its position in the records file', async () => {
       const dir = makeScratchDir('assess-usability-');
-      const file = writeReport(dir, buildReport({ findings: FINDINGS }));
+      const existing: ReportRecord = { stage: 'triaged', type: 'disposition', subject: 'I1', disposition: 'deferred' };
+      const file = writeReport(dir, buildReport({ findings: FINDINGS, records: [existing] }));
       const before = readFileSync(file, 'utf8');
-      const invalid = [TRIAGE[0], { stage: 'triaged', type: 'disposition', subject: 'F1', disposition: 'declined' }];
+      const invalid = [
+        existing,
+        TRIAGE[0],
+        { stage: 'triaged', type: 'disposition', subject: 'F1', disposition: 'declined' },
+      ];
 
       const output = await runAssessUsability(['record', file, '--records', writeRecords(dir, invalid)]);
 
       expect(output.exitCode).toBe(1);
       const result: unknown = JSON.parse(output.stdout);
       expect(result).toMatchObject({ ok: false, error: 'invalid-report' });
-      expect(readErrorPaths(result)).toEqual(['records[1].subject']);
+      expect(readErrorPaths(result)).toEqual(['--records[2].subject']);
       expect(readFileSync(file, 'utf8')).toBe(before);
       expect(existsSync(`${file}.tmp-${process.pid}`)).toBe(false);
     });

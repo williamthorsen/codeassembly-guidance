@@ -30,7 +30,7 @@ assess-usability.mjs render <report.json> --out <file> [--stage <stage>] [--form
 | `unknown-stage`     | `--stage` is not one of the four stages.                                                                   |
 | `stage-not-reached` | The report's records do not reach `--stage`.                                                               |
 
-On any failure, `record` and `render` write nothing. Each entry of `errors` has a `path`, such as `findings[3].effect`, or `(root)` for the file itself, and a `message`. A system failure while writing, such as a permission error, ends the helper with exit 1 and a message on stderr.
+On any failure, `record` and `render` write nothing. Each entry of `errors` has a `path`, such as `findings[3].effect`, or `(root)` for the file itself, and a `message`. For a record that `record` appends, the path names its position in the records file, such as `--records[2].subject`. A system failure while writing, such as a permission error, ends the helper with exit 1 and a message on stderr.
 
 ## Report file
 
