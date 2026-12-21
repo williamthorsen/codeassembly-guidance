@@ -1,6 +1,8 @@
 /** The schemas of the files that a customer-insights run writes, by the kind that `validate` and `schema` take. */
 import { z } from 'zod';
 
+import { ClassificationSchema, ProfileSchema } from './dump-schemas.ts';
+
 export const COUNTS = ['customers', 'users'] as const;
 
 export const CONTEXT_ITEMS = [
@@ -331,12 +333,14 @@ export type RunRecord = z.infer<typeof RunRecordSchema>;
 /** The file kinds that `validate` and `schema` take. */
 export const FILE_KINDS = {
   answers: AnswersSchema,
+  classification: ClassificationSchema,
   coverage: CoverageSchema,
   dispositions: DispositionsSchema,
   findings: FindingsSchema,
   flags: FlagsSchema,
   inputs: InputsSchema,
   'lens-findings': LensFindingsSchema,
+  profile: ProfileSchema,
   'question-plan': QuestionPlanSchema,
   recommendations: RecommendationsSchema,
   refutation: RefutationSchema,

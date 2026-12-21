@@ -64,8 +64,15 @@ export function makeRunDir(): string {
   return runDir;
 }
 
-/** Writes an `inputs.md` that settles every context item and lists the relay source `billing` and any extra sources. */
-export function writeInputs(runDir: string, extraSources: readonly string[] = []): void {
+/**
+ * Writes an `inputs.md` that settles every context item and lists the relay source `billing` and any extra sources,
+ * with a `protected-fields` value that a test may replace.
+ */
+export function writeInputs(
+  runDir: string,
+  extraSources: readonly string[] = [],
+  protectedFields = 'Emails and names',
+): void {
   writeFileSync(
     path.join(runDir, 'inputs.md'),
     [
@@ -84,7 +91,7 @@ export function writeInputs(runDir: string, extraSources: readonly string[] = []
       '  window: { value: 2026-01-01 to 2026-06-30, source: ticket }',
       '  sources: { value: The billing agent, source: ticket }',
       '  terms-and-consent: { value: Aggregates only, source: developer }',
-      '  protected-fields: { value: Emails and names, source: developer }',
+      `  protected-fields: { value: "${protectedFields}", source: developer }`,
       '  metric-definitions: { value: null, source: open-question, openQuestion: { source: billing, question: RC-1-01 } }',
       '```',
       '',
