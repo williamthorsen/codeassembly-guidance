@@ -2,8 +2,9 @@
 
 /**
  * The page's styles. Each text token meets 4.5:1 against every surface on which it is set, in both themes, and the
- * focus ring, the outline or bar of the row that a fragment reaches, and the border of each collapsible class meet 3:1
- * against their surfaces.
+ * focus ring, the outline or bar of the row that a fragment reaches, the border of each collapsible class, and the
+ * edge of a table's scroll shadow meet 3:1 against their surfaces. Below 600px each table row stacks into lines that
+ * its cells' `data-label` attributes label.
  */
 export const STYLES = `
 :root {
@@ -92,19 +93,42 @@ summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 details[open] summary { border-bottom: 1px solid var(--control-border); border-radius: 8px 8px 0 0; }
 .details-body { padding: 12px 16px 16px; }
 .details-body > .card:last-child { margin-bottom: 0; }
-.table-wrap { overflow-x: auto; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.table-wrap {
+  position: relative;
+  overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--surface) 30%, transparent) left / 40px 100% no-repeat local,
+    linear-gradient(to left, var(--surface) 30%, transparent) right / 40px 100% no-repeat local,
+    linear-gradient(to right, var(--control-border), transparent) left / 12px 100% no-repeat scroll,
+    linear-gradient(to left, var(--control-border), transparent) right / 12px 100% no-repeat scroll;
+}
+.table-wrap:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { text-align: start; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 th { color: var(--text-secondary); font-weight: 600; font-size: 13px; }
+th[scope="row"] { color: var(--text); font-size: 14px; }
+th[scope="row"], td .location { white-space: nowrap; }
+/* Chromium breaks at a <wbr> even under nowrap, so a location in a cell hides its breaks. */
+td .location wbr { display: none; }
 .card:target { outline: 2px solid var(--focus); outline-offset: 2px; background: var(--code-surface); }
 .card:target, tr:target { scroll-margin-top: 16px; }
-tr:target > td { background: var(--code-surface); }
+tr:target > :is(th, td) { background: var(--code-surface); }
 :is(.card, tr):target code { background: var(--surface); }
-tr:target > td:first-child { box-shadow: inset 3px 0 0 var(--focus); }
+tr:target > :first-child { box-shadow: inset 3px 0 0 var(--focus); }
 @media (max-width: 600px) {
   dl { grid-template-columns: 1fr; gap: 2px; }
   dd { margin-bottom: 8px; }
-  table { min-width: 40rem; }
+  /* A stacked table does not scroll sideways, and its shadow layers draw a stray line at its top. */
+  .table-wrap { background: none; }
+  .table-wrap :is(table, thead, tbody, tr, th, td) { display: block; }
+  .table-wrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table-wrap tr { padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .table-wrap tbody tr:last-child { padding-bottom: 0; border-bottom: 0; }
+  .table-wrap tr:target { padding: 8px 8px 8px 11px; background: var(--code-surface); box-shadow: inset 3px 0 0 var(--focus); }
+  .table-wrap tr:target > :is(th, td) { background: none; box-shadow: none; }
+  .table-wrap :is(th, td) { padding: 2px 0; border-bottom: 0; }
+  .table-wrap td::before { content: attr(data-label) / ""; display: block; color: var(--text-secondary); font-size: 13px; }
 }
 `;
 
