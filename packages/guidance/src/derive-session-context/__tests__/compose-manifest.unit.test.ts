@@ -433,6 +433,21 @@ describe(composeManifest, () => {
       expect(manifest.ticket_dir).toBe(`/Users/test/ai-artifacts/projects/x/${testCase.ticketDir}`);
     });
 
+    it('composes the ticket id, ref, and ticket_dir of a bare-number branch from the Linear team', () => {
+      const manifest = composeManifest({
+        preferences: { project: { slug: 'x', ticket_ref_prefix: '#' }, linear_team: 'ABC' },
+        projectStage: NO_STAGE,
+        subdirectoryStages: [],
+        branchName: '357',
+        cwd: CWD,
+        home: HOME,
+        now: NOW,
+      });
+      expect(manifest.ticket_id).toBe('ABC-357');
+      expect(manifest.ticket_ref).toBe('ABC-357');
+      expect(manifest.ticket_dir).toBe('/Users/test/ai-artifacts/projects/x/tickets/ABC-357');
+    });
+
     it('emits a null ticket_dir and an absolute project_artifact_dir without a ticket', () => {
       const manifest = composeManifest({
         preferences: { project: { slug: 'x' }, artifacts: { base_dir: 'artifacts' } },

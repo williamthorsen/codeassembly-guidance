@@ -1,6 +1,6 @@
 # Ticket ID extraction (Jira-style)
 
-This is the canonical contract for extracting a Jira-style ticket ID from a branch name or commit message subject. Both the `get-ticket-id` skill (Bash) and the `derive-session-context` bundled TypeScript helper implement this contract; downstream callers rely on the two implementations producing identical results for the same input.
+This is the canonical contract for extracting a Jira-style ticket ID from a branch name or commit message subject. The `derive-session-context` bundled TypeScript helper implements it for branch names, and the `get-ticket-id` skill calls that helper's `ticket-id` subcommand rather than implementing it again. The skill's commit-message extraction applies the same pattern with `grep`.
 
 ## Contract
 
@@ -38,6 +38,10 @@ This is intentional: Case-insensitive unanchored matching is the price of suppor
 
 `PR-<n>` (e.g. `PR-123`) matches the pattern like any other two-letter prefix, so it extracts to `PR-123`. This is a sanctioned identity for a pull request that does not have a backing ticket, giving it a branch name and an artifact directory. Downstream URL derivation treats a `PR-<n>` id as a non-ticket: `derive-session-context` does not build a ticket URL for it, even when a ticket base URL is configured (see `resolveTicketUrls` in `compose-manifest.ts`).
 
-## Bare-numeric fallback (out of scope)
+## Bare-numeric fallback
 
-When the input does not contain a Jira-style ID, the `get-ticket-id` script falls back to a **bare numeric prefix** anchored at the start of the input, formatted via `project.ticket_ref_prefix` from `.agents/preferences.yaml`. That fallback is a separate, orthogonal feature for `#`-style projects and is not covered by this contract. See `extract_bare_number` in `packages/guidance/content/scripts/get-ticket-id.sh` for the bash implementation and `extract-ticket-id.ts` in `packages/guidance/src/derive-session-context/` for the equivalent TypeScript implementation.
+When a branch name does not contain a Jira-style ID, `extract-ticket-id.ts` in `packages/guidance/src/derive-session-context/` falls back to a **bare numeric prefix** anchored at the start of the name. The anchor keeps digits embedded in slugs (`feat/foo-2`) from matching. The preferences format the number:
+
+- When `integrations.linear` is the one integration that the repository's `.agents/preferences.yaml` enables, and `project.ticket_ref_prefix` is unset, empty, or `#`: `{team}-{number}`, the Linear identifier, from `integrations.linear.team`.
+- When `project.ticket_ref_prefix` is a project key, such as `MAC-`: `{prefix}{number}`.
+- Otherwise: the bare number. A `#` prefix appears only in `ticket_ref`, because it is a GitHub display convention and never part of an ID or a path.

@@ -120,6 +120,36 @@ describe(extractTicketId, () => {
       });
     });
   });
+
+  describe('Linear team', () => {
+    it.each([
+      { label: 'unset', ticketRefPrefix: undefined },
+      { label: 'empty', ticketRefPrefix: '' },
+      { label: '#', ticketRefPrefix: '#' },
+    ])('names a bare number {team}-{number} when the prefix is $label', ({ ticketRefPrefix }) => {
+      expect(
+        extractTicketId({
+          branchName: '357_feat_add-linear',
+          linearTeam: 'ABC',
+          ...(ticketRefPrefix !== undefined && { ticketRefPrefix }),
+        }),
+      ).toEqual({ ticket_id: 'ABC-357', ticket_ref: 'ABC-357' });
+    });
+
+    it('keeps a project-key prefix over the team', () => {
+      expect(extractTicketId({ branchName: '357', ticketRefPrefix: 'MAC-', linearTeam: 'ABC' })).toEqual({
+        ticket_id: 'MAC-357',
+        ticket_ref: 'MAC-357',
+      });
+    });
+
+    it('keeps an identifier that the branch names', () => {
+      expect(extractTicketId({ branchName: 'xyz-12', linearTeam: 'ABC' })).toEqual({
+        ticket_id: 'XYZ-12',
+        ticket_ref: 'XYZ-12',
+      });
+    });
+  });
 });
 
 describe(isPrIdentifier, () => {
