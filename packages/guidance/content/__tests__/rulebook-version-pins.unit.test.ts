@@ -42,7 +42,7 @@ const PINS = new Map<string, RulebookPin>([
     'checkout-conventions',
     { bodyHash: 'd05f1d696e2ec04b0485b9c4bca9588fb02e57277d374ac07dcf540a793c4b14', version: '1' },
   ],
-  ['cli-conventions', { bodyHash: 'fb1eb559747e889a32c0a43f87daf589738783556bede340bed5af1bd3100c43', version: '7' }],
+  ['cli-conventions', { bodyHash: '99a0e8a1771bbbb63ac6424dd63187bbe0a039f51a88ff35215938705771782c', version: '8' }],
   [
     'codeassembly-content-specification',
     { bodyHash: '8c4476aeba497a03ed724e97c20f02c1ee810739a2ad607a74ee9d20b66b422f', version: '35' },
@@ -76,6 +76,10 @@ const PINS = new Map<string, RulebookPin>([
     { bodyHash: 'c91d198f0b2eb16a91d8cbe04b87b3a46d239a5ff399e33a811a90ed372aed63', version: '2' },
   ],
   [
+    'message-content-conventions',
+    { bodyHash: 'c8e40366c1d3f877ecc8d3ed11c40a748fe9a15483debf3ce187fcd8e24fc663', version: '1' },
+  ],
+  [
     'readme-conventions',
     { bodyHash: '18738eff1711738619e5518484062dcbe3bfe75be8f54071901931eb7e1fbd65', version: '2' },
   ],
@@ -86,7 +90,7 @@ const PINS = new Map<string, RulebookPin>([
   ['shell-conventions', { bodyHash: '59c0361c59977741a30b72f9d6b5203314cc939909d930a21e0da037f39da900', version: '6' }],
   [
     'ui-copy-conventions',
-    { bodyHash: 'cc6dacc683e1c5cc440324cf383fad61c753adffd0a5f81c96bba6854f36158c', version: '6' },
+    { bodyHash: '4373d48214eacf54f8cacf4b200c525d43f901d9b089c79da469a42c04e5ec4f', version: '7' },
   ],
   [
     'visual-design-conventions',
