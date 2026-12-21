@@ -233,6 +233,25 @@ describe('other findings on the page', () => {
   });
 });
 
+describe('the pointer to the other findings', () => {
+  it('links the other findings from the findings that need a ruling', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildRecommendedRun())));
+
+    const guide = document.querySelector('section[aria-labelledby="rulings"] .guide');
+    expect(guide?.textContent).toMatch(/ The 1 finding that does not need a ruling is under Other findings\.$/);
+    expect(guide?.querySelector('a')?.getAttribute('href')).toBe('#other-findings');
+    expect(document.getElementById('other-findings')?.querySelector('#M02')).not.toBeNull();
+  });
+
+  it('is absent while every finding needs a ruling', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const guide = document.querySelector('section[aria-labelledby="rulings"] .guide');
+    expect(guide?.textContent).not.toContain('do not need a ruling');
+    expect(guide?.querySelector('a')).toBeNull();
+  });
+});
+
 describe('unread files on the page', () => {
   it('names each file of a group as code in a start-aligned cell', () => {
     const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));

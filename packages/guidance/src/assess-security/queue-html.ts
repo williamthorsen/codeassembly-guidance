@@ -15,6 +15,7 @@ import {
   FOLLOW_UP_GUIDE,
   FOLLOW_UP_REPLY_GUIDE,
   formatClassSummary,
+  formatOtherFindingsLead,
   GAP_GUIDE,
   type GapEntry,
   listFindingRows,
@@ -86,7 +87,7 @@ export function renderQueueHtml(queue: QueueFile): string {
 </header>
 ${renderGaps(view.gaps, inline)}<section aria-labelledby="rulings">
 <h2 id="rulings">Findings that need a ruling (${view.rulings.length})</h2>
-<p class="guide">${inline(RULING_GUIDE)}</p>
+<p class="guide">${inline(RULING_GUIDE)}${renderOtherFindingsPointer(view)}</p>
 ${rulings}
 </section>
 ${renderFollowUps(view.followUps, inline)}<section aria-labelledby="sensitive">
@@ -107,6 +108,18 @@ ${classes}
 // region | Helpers
 
 /**
+ * Builds the pattern that matches a row ID in escaped text, or null without rows. An ID matches only as a whole
+ * token: not inside a path or a file name, such as `src/M02.ts`, but before a sentence's closing period.
+ */
+function buildRowIdPattern(rowIds: ReadonlySet<string>): RegExp | null {
+  if (rowIds.size === 0) return null;
+  const alternatives = [...rowIds]
+    .map((id) => escapeHtml(id).replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`))
+    .toSorted((left, right) => right.length - left.length);
+  return new RegExp(String.raw`(?<![\w./-])(?:${alternatives.join('|')})(?![\w/-]|\.\w)`, 'g');
+}
+
+/**
  * Creates the renderer of run text: It escapes the text, renders each backticked span as code, and outside those spans
  * links each of the row IDs, then marks each `file:line` reference as code and each scored severity as a coloured
  * severity with its score as code.
@@ -121,18 +134,6 @@ function createInlineRenderer(rowIds: ReadonlySet<string>): InlineRenderer {
       .map((part, index) => (index % 2 === 1 ? `<code>${escapeHtml(part)}</code>` : renderPlain(part, rowIdPattern)))
       .join('');
   };
-}
-
-/**
- * Builds the pattern that matches a row ID in escaped text, or null without rows. An ID matches only as a whole
- * token: not inside a path or a file name, such as `src/M02.ts`, but before a sentence's closing period.
- */
-function buildRowIdPattern(rowIds: ReadonlySet<string>): RegExp | null {
-  if (rowIds.size === 0) return null;
-  const alternatives = [...rowIds]
-    .map((id) => escapeHtml(id).replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`))
-    .toSorted((left, right) => right.length - left.length);
-  return new RegExp(String.raw`(?<![\w./-])(?:${alternatives.join('|')})(?![\w/-]|\.\w)`, 'g');
 }
 
 /** Lists the ID of every row that the page anchors: each card and each table row. */
@@ -195,6 +196,11 @@ function renderClassTable(type: TableClassType, queueRows: readonly QueueRow[], 
     })
     .join('\n');
   return `<div class="table-wrap"><table><thead><tr>${headCells}</tr></thead><tbody>\n${bodyRows}\n</tbody></table></div>`;
+}
+
+/** Renders a link to a queue row from its already escaped ID. */
+function renderEscapedRowLink(id: string): string {
+  return `<a href="#${id}">${id}</a>`;
 }
 
 /**
@@ -272,6 +278,13 @@ function renderGuide(guide: Guide, inline: InlineRenderer): string {
   return `<p>${inline(guide.purpose)}</p>${listHtml}`;
 }
 
+/** Renders the line that links the other findings' class, after a space, or nothing when there are none. */
+function renderOtherFindingsPointer(view: QueueView): string {
+  const lead = formatOtherFindingsLead(view);
+  if (lead === null) return '';
+  return ` ${escapeHtml(lead)} <a href="#${CLASS_ANCHORS.finding}">${escapeHtml(CLASS_TITLES.finding)}</a>.`;
+}
+
 /** Escapes text outside a backticked span, linking its row IDs and marking its locations and scored severities. */
 function renderPlain(text: string, rowIdPattern: RegExp | null): string {
   const escaped = escapeHtml(text);
@@ -289,11 +302,6 @@ function renderPlain(text: string, rowIdPattern: RegExp | null): string {
 /** Renders a link to the card or the table row of a queue row. */
 function renderRowLink(row: string): string {
   return renderEscapedRowLink(escapeHtml(row));
-}
-
-/** Renders a link to a queue row from its already escaped ID. */
-function renderEscapedRowLink(id: string): string {
-  return `<a href="#${id}">${id}</a>`;
 }
 
 /** Renders one sensitive-code row as a card: its path and reading note, then each file with its guide. */
