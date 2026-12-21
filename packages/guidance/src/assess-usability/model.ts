@@ -41,7 +41,7 @@ export const compareIds: (first: string, second: string) => number = new Intl.Co
 
 type Finding = Report['findings'][number];
 
-/** What a grouping's or an idea's records say about it at one stage. */
+/** What a subject's records say about it at one stage. */
 export interface RecordFold {
   disposition: DispositionRecord | null;
   solutions: SolutionRecord[];
@@ -107,7 +107,8 @@ export function isStageReached(report: Pick<Report, 'records'>, stage: StageId):
 
 /**
  * Builds the report as it stood at one stage, reading and keeping only the records at or before that stage: findings
- * ranked by effect, then reach, then id, and each grouping's and idea's status derived from its records.
+ * ranked by effect, then reach, then id, and each grouping's, idea's, and ungrouped finding's status derived from its
+ * records; a grouped finding takes its grouping's status.
  */
 export function viewAt(report: Report, stage: StageId = latestStage(report)): ReportView {
   const reached = report.records.filter((record) => stageIndex(record.stage) <= stageIndex(stage));
@@ -127,7 +128,10 @@ export function viewAt(report: Report, stage: StageId = latestStage(report)): Re
       ...finding,
       reach: finding.useCases.length,
       lenses: lensIds.filter((id) => finding.sources.some((source) => source.startsWith(id))),
-      status: (finding.grouping === undefined ? undefined : statusOfGrouping.get(finding.grouping)) ?? 'open',
+      status:
+        finding.grouping === undefined
+          ? foldRecords(records, finding.id).status
+          : (statusOfGrouping.get(finding.grouping) ?? 'open'),
     }))
     .toSorted(
       (first, second) =>

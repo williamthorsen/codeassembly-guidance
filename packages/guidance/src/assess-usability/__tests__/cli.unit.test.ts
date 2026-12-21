@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runAssessUsability } from '../cli.ts';
+import type { ReportRecord } from '../schema.ts';
+import { buildReport } from '../test-utils/build-report.ts';
 import { FIXTURE_REPORT_PATH, readFixtureJson } from '../test-utils/fixture-report.ts';
 import { STANDARD_VOCABULARY } from '../vocabulary.ts';
 
@@ -13,6 +15,9 @@ const FIXTURE = fileURLToPath(FIXTURE_REPORT_PATH);
 
 /** The fields of a report's subject, each of which a skeleton leaves empty. */
 const SUBJECT_FIELDS = ['product', 'target', 'medium', 'repository', 'ticket', 'commit', 'assessedOn', 'evidenceRoot'];
+
+/** Findings of a built report: one in a grouping, one outside every grouping. */
+const FINDINGS = [{ id: 'F1', grouping: 'G1' }, { id: 'F2' }];
 
 describe(runAssessUsability, () => {
   describe('init', () => {
@@ -213,6 +218,100 @@ describe(runAssessUsability, () => {
     });
   });
 
+  describe('record', () => {
+    const TRIAGE: ReportRecord[] = [
+      { stage: 'triaged', type: 'disposition', subject: 'G1', disposition: 'ticket', ticket: '#7' },
+      { stage: 'triaged', type: 'solution', subject: 'G1', text: 'Label the button "Save".' },
+      { stage: 'triaged', type: 'disposition', subject: 'F2', disposition: 'declined', note: 'Out of scope.' },
+    ];
+
+    it('appends the records after the existing ones and prints the counts at the new stage', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const existing: ReportRecord = { stage: 'triaged', type: 'disposition', subject: 'I1', disposition: 'deferred' };
+      const file = writeReport(dir, buildReport({ findings: FINDINGS, records: [existing] }));
+
+      const output = await runAssessUsability(['record', file, '--records', writeRecords(dir, TRIAGE)]);
+
+      expect(output.exitCode).toBe(0);
+      expect(JSON.parse(output.stdout)).toMatchObject({
+        ok: true,
+        command: 'record',
+        appended: 3,
+        skipped: 0,
+        stage: 'triaged',
+        counts: { byStatus: { planned: 1, declined: 1, open: 0 } },
+      });
+      expect(readRecords(file)).toEqual([existing, ...TRIAGE]);
+    });
+
+    it('skips records that the file already contains, in any key order, and leaves the file unchanged', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const file = writeReport(dir, buildReport({ findings: FINDINGS }));
+      const recordsFile = writeRecords(dir, TRIAGE);
+      await runAssessUsability(['record', file, '--records', recordsFile]);
+      const before = readFileSync(file, 'utf8');
+      const reordered = TRIAGE.map((entry) => Object.fromEntries(Object.entries(entry).toReversed()));
+
+      const output = await runAssessUsability([
+        'record',
+        file,
+        '--records',
+        writeRecords(dir, [...reordered, TRIAGE[0]]),
+      ]);
+
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: true, appended: 0, skipped: 4 });
+      expect(readFileSync(file, 'utf8')).toBe(before);
+    });
+
+    it('accepts an empty array', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const file = writeReport(dir, buildReport({ findings: FINDINGS }));
+
+      const output = await runAssessUsability(['record', file, '--records', writeRecords(dir, [])]);
+
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: true, appended: 0, skipped: 0, stage: 'assessed' });
+    });
+
+    it('writes nothing and names the failing record by its position in the records file', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const existing: ReportRecord = { stage: 'triaged', type: 'disposition', subject: 'I1', disposition: 'deferred' };
+      const file = writeReport(dir, buildReport({ findings: FINDINGS, records: [existing] }));
+      const before = readFileSync(file, 'utf8');
+      const invalid = [
+        existing,
+        TRIAGE[0],
+        { stage: 'triaged', type: 'disposition', subject: 'F1', disposition: 'declined' },
+      ];
+
+      const output = await runAssessUsability(['record', file, '--records', writeRecords(dir, invalid)]);
+
+      expect(output.exitCode).toBe(1);
+      const result: unknown = JSON.parse(output.stdout);
+      expect(result).toMatchObject({ ok: false, error: 'invalid-report' });
+      expect(readErrorPaths(result)).toEqual(['--records[2].subject']);
+      expect(readFileSync(file, 'utf8')).toBe(before);
+      expect(existsSync(`${file}.tmp-${process.pid}`)).toBe(false);
+    });
+
+    it('rejects a records file that is not an array', async () => {
+      const dir = makeScratchDir('assess-usability-');
+      const file = writeReport(dir, buildReport({ findings: FINDINGS }));
+
+      const output = await runAssessUsability(['record', file, '--records', writeRecords(dir, TRIAGE[0])]);
+
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: false, error: 'invalid-records' });
+    });
+
+    it.each([
+      ['without --records', []],
+      ['with another flag', ['--records', 'records.json', '--out', 'page.html']],
+    ])('rejects a call %s', async (_label, flags) => {
+      const output = await runAssessUsability(['record', FIXTURE, ...flags]);
+
+      expect(JSON.parse(output.stdout)).toMatchObject({ ok: false, error: 'invalid-args' });
+    });
+  });
+
   it.each([[['--help']], [['-h']], [['validate', '--help']], [['render', '-h']]])(
     'prints the usage for %j',
     async (argv) => {
@@ -223,6 +322,7 @@ describe(runAssessUsability, () => {
       for (const word of [
         'init --out <file>',
         'file-exists',
+        'record <report.json> --records <file>',
         'validate <report.json>',
         'render <report.json> --out <file> [--stage <stage>] [--form <form>]',
         'Forms: detailed (the default)',
@@ -253,6 +353,19 @@ function readErrorPaths(result: unknown): string[] {
   return result.errors.map((entry: unknown) =>
     typeof entry === 'object' && entry !== null && 'path' in entry ? String(entry.path) : '',
   );
+}
+
+/** Reads the records of the report file at a path. */
+function readRecords(file: string): unknown {
+  const report: unknown = JSON.parse(readFileSync(file, 'utf8'));
+  return typeof report === 'object' && report !== null && 'records' in report ? report.records : undefined;
+}
+
+/** Writes a records value to `records.json` in `dir` and returns its path. */
+function writeRecords(dir: string, records: unknown): string {
+  const file = path.join(dir, 'records.json');
+  writeFileSync(file, JSON.stringify(records));
+  return file;
 }
 
 /** Writes a report object to `report.json` in `dir` and returns its path. */

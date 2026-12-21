@@ -33,7 +33,8 @@ export function validateReport(input: unknown): ValidationResult {
 
 /**
  * Adds an error for each finding, grouping, or idea id that another of those sections or the page's own elements also
- * use: Each becomes a row's anchor on the page, and a record's subject names a grouping or an idea by it.
+ * use: Each becomes a row's anchor on the page, and a record's subject names a grouping, an idea, or an ungrouped
+ * finding by it.
  */
 function checkAnchorIds(report: Report, errors: ValidationError[]): void {
   const owners = new Map<string, string>();
@@ -103,11 +104,18 @@ function checkReferences(report: Report, errors: ValidationError[]): void {
     check(`ideas[${index}].lens`, 'lens', idea.lens);
     for (const [position, id] of idea.relates.entries()) check(`ideas[${index}].relates[${position}]`, 'finding', id);
   }
+  const groupingOfFinding = new Map(report.findings.map((finding) => [finding.id, finding.grouping]));
   for (const [index, record] of report.records.entries()) {
-    if (!ids.grouping.has(record.subject) && !ideas.has(record.subject)) {
+    const grouping = groupingOfFinding.get(record.subject);
+    if (grouping !== undefined) {
       errors.push({
         path: `records[${index}].subject`,
-        message: `names "${record.subject}", which is neither a grouping nor an idea`,
+        message: `names the finding "${record.subject}", which takes the status of its grouping "${grouping}"`,
+      });
+    } else if (!ids.grouping.has(record.subject) && !ideas.has(record.subject) && !ids.finding.has(record.subject)) {
+      errors.push({
+        path: `records[${index}].subject`,
+        message: `names "${record.subject}", which is neither a grouping, an idea, nor a finding outside every grouping`,
       });
     }
     if (record.type === 'disposition' && record.disposition === 'ticket' && record.ticket === undefined) {

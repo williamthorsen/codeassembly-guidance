@@ -1,6 +1,6 @@
 /* eslint n/no-process-exit: off -- CLI entry point: The process must exit with the helper's resolved exit code, and `main` runs only behind the `isEntryPoint()` guard, never on import as a library. */
 /* eslint unicorn/no-process-exit: off -- same as above. */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 
@@ -28,6 +28,7 @@ type Form = (typeof FORMS)[number];
 /** The JSON result of a command. */
 export type AssessUsabilityResult =
   | { ok: true; command: 'init'; out: string }
+  | { ok: true; command: 'record'; appended: number; skipped: number; stage: StageId; counts: ReportCounts }
   | { ok: true; command: 'validate'; stage: StageId; counts: ReportCounts }
   | { ok: true; command: 'render'; out: string; form: Form; stage: StageId; bytes: number }
   | {
@@ -37,6 +38,7 @@ export type AssessUsabilityResult =
         | 'invalid-args'
         | 'unreadable-file'
         | 'invalid-json'
+        | 'invalid-records'
         | 'invalid-report'
         | 'unknown-form'
         | 'unknown-stage'
@@ -53,8 +55,8 @@ export interface CliOutput {
 
 const USAGE = `Usage: assess-usability <command> [options]
 
-Writes the skeleton of a usability report file, validates a report file, and renders it as the detailed
-report page, as the client report, or as the drawer that a prototype page loads.
+Writes the skeleton of a usability report file, appends stage records to it, validates it, and renders it
+as the detailed report page, as the client report, or as the drawer that a prototype page loads.
 
 Commands:
   init --out <file>
@@ -62,6 +64,12 @@ Commands:
       subject fields and method, and empty lists, and prints { ok, out }. The skeleton is not valid until
       its subject and method are filled in. Writes nothing, and fails with file-exists, when something
       already exists at the path.
+  record <report.json> --records <file>
+      Appends the records of a JSON array file to a valid report file, in file order, skipping each record
+      that the report or an earlier entry of the file already contains, and writes the report only when the
+      result validates. Prints { ok, appended, skipped, stage, counts }, the latter two as validate prints
+      them for the result. It never edits an earlier record or any other section; every later stage writes
+      its records through it.
   validate <report.json>
       Checks the report file and prints { ok, stage, counts }: the latest stage and the counts of the
       report's view at that stage.
@@ -83,7 +91,8 @@ The report file is one JSON object: the subject that was assessed, the vocabular
 the lenses, the use cases that each lens walked, the findings, the groupings of findings that one change
 would fix, the ideas, the unknowns, the method, an optional client section of the text written for a
 client (summary, scope, and limits), and an append-only list of stage records. A disposition
-record is written at triage; a solution record at triage, prototyping, or development. The stage of a
+record is written at triage; a solution record at triage, prototyping, or development. A record names a
+grouping, an idea, or a finding outside every grouping as its subject. The stage of a
 report is the stage of its latest-staged record, or assessed without any. The helper's doc,
 docs/assess-usability-helper.md, describes every field.
 
@@ -138,6 +147,13 @@ async function init(out: string): Promise<AssessUsabilityResult> {
   return { ok: true, command: 'init', out: outPath };
 }
 
+/** Serializes a value with its object keys sorted, so that two records equal in content serialize identically. */
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    isPlainObject(item) ? Object.fromEntries(Object.entries(item).toSorted(([a], [b]) => (a < b ? -1 : 1))) : item,
+  );
+}
+
 /** Returns a failure result. */
 function fail(
   error: Extract<AssessUsabilityResult, { ok: false }>['error'],
@@ -183,9 +199,26 @@ function isNodeError(value: unknown): value is NodeJS.ErrnoException {
   return value instanceof Error && 'code' in value;
 }
 
+/** Returns whether a value is a JSON object rather than an array or a primitive. */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /** Returns whether a value names a stage. */
 function isStageId(value: string): value is StageId {
   return STAGE_IDS.some((stage) => stage === value);
+}
+
+/** Writes a file through a temporary sibling renamed over it, so that a failed write leaves the original whole. */
+async function replaceFile(filePath: string, content: string): Promise<void> {
+  const temporary = `${filePath}.tmp-${process.pid}`;
+  await writeFile(temporary, content, 'utf8');
+  try {
+    await rename(temporary, filePath);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
 }
 
 /** Renders the report's view in a form: a page, or the drawer's script. */
@@ -200,26 +233,111 @@ function renderForm(form: Form, view: ReportView): string {
   }
 }
 
-/** Reads and validates a report file, returning the report or the failure. */
-async function readReport(filePath: string): Promise<Report | AssessUsabilityResult> {
+/** Reads and parses a JSON file, returning its value or the failure. */
+async function readJson(filePath: string): Promise<AssessUsabilityResult | { value: unknown }> {
   let text: string;
   try {
     text = await readFile(filePath, 'utf8');
   } catch (error) {
     return fail('unreadable-file', `${filePath} could not be read: ${describeError(error)}`);
   }
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    return { value: JSON.parse(text) };
   } catch (error) {
     return fail('invalid-json', `${filePath} is not valid JSON: ${describeError(error)}`);
   }
-  const result = validateReport(parsed);
+}
+
+/** Reads and validates a report file, returning the report or the failure. */
+async function readReport(filePath: string): Promise<Report | AssessUsabilityResult> {
+  const json = await readJson(filePath);
+  if ('ok' in json) {
+    return json;
+  }
+  return checkReport(filePath, json.value);
+}
+
+/** Validates a parsed report file, returning the report or the failure. */
+function checkReport(filePath: string, value: unknown): Report | AssessUsabilityResult {
+  const result = validateReport(value);
   if (!result.ok) {
     const count = result.errors.length;
     return fail('invalid-report', `${filePath} has ${count} invalid field${count === 1 ? '' : 's'}`, result.errors);
   }
   return result.report;
+}
+
+/**
+ * Appends the records of a file to a valid report file, skipping those that it already contains, and replaces the
+ * file only when the result validates.
+ */
+async function record(filePath: string, recordsPath: string): Promise<AssessUsabilityResult> {
+  const report = await readReport(filePath);
+  if ('ok' in report) {
+    return report;
+  }
+  const json = await readJson(recordsPath);
+  if ('ok' in json) {
+    return json;
+  }
+  if (!Array.isArray(json.value)) {
+    return fail('invalid-records', `${recordsPath} is not a JSON array of records`);
+  }
+  const seen = new Set(report.records.map((entry) => canonicalJson(entry)));
+  const additions: unknown[] = [];
+  const positions: number[] = [];
+  for (const [position, entry] of json.value.entries()) {
+    const key = canonicalJson(entry);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    additions.push(entry);
+    positions.push(position);
+  }
+  const combined = checkReport(filePath, {
+    ...report,
+    records: [...report.records, ...additions],
+  });
+  if ('ok' in combined) {
+    return relocateRecordErrors(combined, report.records.length, positions);
+  }
+  if (additions.length > 0) {
+    await replaceFile(path.resolve(filePath), `${JSON.stringify(combined, null, 2)}\n`);
+  }
+  const stage = latestStage(combined);
+  return {
+    ok: true,
+    command: 'record',
+    appended: additions.length,
+    skipped: json.value.length - additions.length,
+    stage,
+    counts: viewAt(combined, stage).counts,
+  };
+}
+
+/**
+ * Rewrites each error path into an appended record, `records[{index}]` of the combined list, to
+ * `--records[{position}]`, the record's position in the records file.
+ */
+function relocateRecordErrors(
+  result: AssessUsabilityResult,
+  existingCount: number,
+  positions: readonly number[],
+): AssessUsabilityResult {
+  if (result.ok || result.errors === undefined) {
+    return result;
+  }
+  const errors = result.errors.map((error) => {
+    const match = /^records\[(\d+)\]/.exec(error.path);
+    const index = match?.[1];
+    if (match === null || index === undefined) {
+      return error;
+    }
+    const position = positions[Number(index) - existingCount];
+    return position === undefined
+      ? error
+      : { ...error, path: `--records[${position}]${error.path.slice(match[0].length)}` };
+  });
+  return { ...result, errors };
 }
 
 /** Renders the report in the requested form at the requested stage and writes the page. */
@@ -259,6 +377,7 @@ async function runCommand(argv: readonly string[]): Promise<AssessUsabilityResul
     scanned = scanFlags(rest, [
       { name: 'form', takesValue: true },
       { name: 'out', takesValue: true },
+      { name: 'records', takesValue: true },
       { name: 'stage', takesValue: true },
     ]);
   } catch (error) {
@@ -276,11 +395,21 @@ async function runCommand(argv: readonly string[]): Promise<AssessUsabilityResul
     }
     return init(initOut);
   }
-  if (command !== 'validate' && command !== 'render') {
-    return fail('invalid-args', `expected the command init, validate, or render, got ${command ?? 'none'}; see --help`);
+  if (command !== 'record' && command !== 'validate' && command !== 'render') {
+    return fail(
+      'invalid-args',
+      `expected the command init, record, validate, or render, got ${command ?? 'none'}; see --help`,
+    );
   }
   if (filePath === undefined || extra.length > 0) {
     return fail('invalid-args', `${command} takes one report file; see --help`);
+  }
+  if (command === 'record') {
+    const recordsPath = values['records'];
+    if (recordsPath === undefined || scanned.flags.some((flag) => flag.name !== 'records')) {
+      return fail('invalid-args', 'record takes only --records <file>; see --help');
+    }
+    return record(filePath, recordsPath);
   }
   if (command === 'validate') {
     if (scanned.flags.length > 0) {
@@ -292,6 +421,9 @@ async function runCommand(argv: readonly string[]): Promise<AssessUsabilityResul
     }
     const stage = latestStage(report);
     return { ok: true, command: 'validate', stage, counts: viewAt(report, stage).counts };
+  }
+  if (values['records'] !== undefined) {
+    return fail('invalid-args', 'render does not take --records; see --help');
   }
   const out = values['out'];
   if (out === undefined) {
