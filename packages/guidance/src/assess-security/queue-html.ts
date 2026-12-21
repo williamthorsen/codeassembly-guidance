@@ -62,11 +62,11 @@ export function renderQueueHtml(queue: QueueFile): string {
   const rulings =
     view.rulings.length === 0
       ? '<p>None.</p>'
-      : view.rulings.map(({ row, reasons }) => renderFindingCard(row, reasons, inline)).join('\n');
+      : renderCardGrid(view.rulings.map(({ row, reasons }) => renderFindingCard(row, reasons, inline)));
   const sensitive =
     view.sensitive.length === 0
       ? '<p>None.</p>'
-      : view.sensitive.map((row) => renderSensitiveCard(row, inline)).join('\n');
+      : renderCardGrid(view.sensitive.map((row) => renderSensitiveCard(row, inline)));
   const classes = view.classes.map((queueClass) => renderClass(queueClass, inline)).join('\n');
   const replyGuide = view.followUps.length === 0 ? REPLY_GUIDE : `${REPLY_GUIDE} ${FOLLOW_UP_REPLY_GUIDE}`;
   return `<!doctype html>
@@ -156,6 +156,11 @@ function readTopSeverity(row: FindingRow): Severity {
   return top;
 }
 
+/** Renders a run of cards in the grid that lays them side by side as the page's width allows. */
+function renderCardGrid(cards: readonly string[]): string {
+  return `<div class="card-grid">\n${cards.join('\n')}\n</div>`;
+}
+
 /**
  * Renders one class as a block: its title, its tally, and its exceptions, then its guide, then a disclosure of its
  * finding cards or its table. The disclosure's summary does not contain the exceptions' links, because assistive
@@ -170,9 +175,7 @@ function renderClass(queueClass: QueueClass, inline: InlineRenderer): string {
   if (rows.length === 0) return `${open}\n${head}\n</div>`;
   const body =
     type === 'finding'
-      ? listFindingRows(rows)
-          .map((row) => renderFindingCard(row, [], inline))
-          .join('\n')
+      ? renderCardGrid(listFindingRows(rows).map((row) => renderFindingCard(row, [], inline)))
       : renderClassTable(type, rows, inline);
   const label = `Rows of ${CLASS_TITLES[type].toLowerCase()} (${rows.length})`;
   return `${open}
@@ -199,7 +202,7 @@ function renderClassTable(type: TableClassType, queueRows: readonly QueueRow[], 
       const tds = cells.map((cell, index) =>
         hasRowHeader && index === 0
           ? `<th scope="row" role="rowheader">${inline(cell)}</th>`
-          : `<td role="cell" data-label="${escapeHtml(header[index] ?? '')}">${inline(cell)}</td>`,
+          : `<td role="cell" data-label="${escapeHtml(header[index] ?? '')}"><div class="cell">${inline(cell)}</div></td>`,
       );
       const id = hasRowHeader && cells[0] !== undefined ? ` id="${escapeHtml(cells[0])}"` : '';
       return `<tr role="row"${id}>${tds.join('')}</tr>`;
@@ -261,7 +264,7 @@ function renderFollowUps(rows: readonly FollowUpRow[], inline: InlineRenderer): 
   return `<section aria-labelledby="follow-ups">
 <h2 id="follow-ups">Follow-ups on earlier findings (${rows.length})</h2>
 <p class="guide">${inline(FOLLOW_UP_GUIDE)}</p>
-${rows.map((row) => renderFollowUpCard(row, inline)).join('\n')}
+${renderCardGrid(rows.map((row) => renderFollowUpCard(row, inline)))}
 </section>
 `;
 }

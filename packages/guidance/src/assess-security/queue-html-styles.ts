@@ -3,8 +3,10 @@
 /**
  * The page's styles. Each text token meets 4.5:1 against every surface on which it is set, in both themes, and the
  * focus ring, the outline or bar of the row that a fragment reaches, the border of each collapsible class, and the
- * edge of a table's scroll shadow meet 3:1 against their surfaces. Below 600px each table row stacks into lines that
- * its cells' `data-label` attributes label.
+ * edge of a table's scroll shadow meet 3:1 against their surfaces. The page spans the viewport: Each run of cards flows
+ * into a grid that adds a column as the width allows, and each block of running text and each table cell's content
+ * keeps its own line-length cap. Below 600px each table row stacks into lines that its cells' `data-label` attributes
+ * label.
  */
 export const STYLES = `
 :root {
@@ -25,6 +27,8 @@ export const STYLES = `
   --low-surface: #e5edf6;
   --code-surface: #eef0f2;
   --focus: #0b5cc5;
+  --measure: 72ch;
+  --cell-measure: 60ch;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -53,7 +57,8 @@ body {
   color: var(--text);
   font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
-main { max-width: 72rem; margin: 0 auto; padding: 24px 16px 48px; }
+main { padding: 24px 16px 48px; }
+:is(p, li, dd, h3) { max-width: var(--measure); }
 h1 { font-size: 26px; line-height: 1.25; margin: 0 0 8px; }
 h2 { font-size: 20px; line-height: 1.3; margin: 40px 0 4px; }
 h3 { font-size: 16px; line-height: 1.4; margin: 0 0 8px; }
@@ -66,6 +71,14 @@ h4 code { font-size: 15px; font-weight: 600; padding: 2px 6px; }
 .secondary { color: var(--text-secondary); font-size: 13px; }
 .guide { color: var(--text-secondary); font-size: 13px; margin-bottom: 16px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin: 0 0 24px; }
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 36rem), 1fr));
+  gap: 24px;
+  align-items: start;
+  margin: 0 0 24px;
+}
+.card-grid > .card { margin: 0; }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
 .tag { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px; font-size: 13px; line-height: 1.4; }
 .severity { font-weight: 600; border-radius: 4px; padding: 0 4px; }
@@ -92,7 +105,7 @@ summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .card > .guide:last-child { margin-bottom: 0; }
 details[open] summary { border-bottom: 1px solid var(--control-border); border-radius: 8px 8px 0 0; }
 .details-body { padding: 12px 16px 16px; }
-.details-body > .card:last-child { margin-bottom: 0; }
+.details-body > .card-grid:last-child { margin-bottom: 0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .table-wrap {
   position: relative;
@@ -111,6 +124,7 @@ th[scope="row"] { color: var(--text); font-size: 14px; }
 th[scope="row"], td .location { white-space: nowrap; }
 /* Chromium breaks at a <wbr> even under nowrap, so a location in a cell hides its breaks. */
 td .location wbr { display: none; }
+.cell { max-width: var(--cell-measure); }
 .card:target { outline: 2px solid var(--focus); outline-offset: 2px; background: var(--code-surface); }
 .card:target, tr:target { scroll-margin-top: 16px; }
 tr:target > :is(th, td) { background: var(--code-surface); }
