@@ -42,7 +42,7 @@ export function classifyColumns(input: {
       (input.primaryKeys.get(facts.table) ?? []).includes(facts.column) ||
       input.foreignKeys.some((key) => key.table === facts.table && key.column === facts.column) ||
       getBaseType(facts.type) === 'uuid' ||
-      tokenize(facts.column).at(-1) === 'id';
+      isIdentifierToken(tokenize(facts.column).at(-1) ?? '');
     return { table: facts.table, column: facts.column, class: fieldClass, identifier, reason };
   });
   const user = findKey(USER_TABLES, input.primaryKeys, input.foreignKeys);
@@ -76,11 +76,25 @@ export function isDateType(type: string): boolean {
 
 // region | Helpers
 
-const ACCOUNT_TABLES = new Set(['accounts', 'organizations', 'orgs', 'teams', 'workspaces', 'companies']);
+/** The unqualified names of an account table, in the plural and the singular forms that schema generators use. */
+const ACCOUNT_TABLES = new Set([
+  'account',
+  'accounts',
+  'companies',
+  'company',
+  'org',
+  'organization',
+  'organizations',
+  'orgs',
+  'team',
+  'teams',
+  'workspace',
+  'workspaces',
+]);
 
 const DATE_TYPES = new Set(['date', 'timestamp', 'timestamp with time zone', 'timestamp without time zone']);
 
-const FREE_TEXT_HINTS = ['note', 'comment', 'body', 'description', 'message', 'content', 'text', 'bio'];
+const FREE_TEXT_HINTS = ['note', 'comment', 'body', 'description', 'message', 'content', 'text', 'bio', 'memo'];
 
 /** The types that are neither text nor unknown; a type outside this set and the text types is treated as text. */
 const KNOWN_TYPES = new Set([
@@ -107,6 +121,9 @@ const KNOWN_TYPES = new Set([
   'uuid',
 ]);
 
+/** The name tokens of a field that can place a person: coordinates, street lines, and postal codes. */
+const LOCATION_HINTS = ['lat', 'lng', 'latitude', 'longitude', 'line1', 'line2', 'postal', 'zip'];
+
 const PERSONAL_HINTS = [
   'email',
   'phone',
@@ -118,13 +135,18 @@ const PERSONAL_HINTS = [
   'password',
   'token',
   'secret',
+  'hash',
   'birth',
+  'born',
   'dob',
+  'gender',
+  'pronoun',
 ];
 
 const TEXT_TYPES = new Set(['text', 'character varying', 'varchar', 'character', 'char', 'citext']);
 
-const USER_TABLES = new Set(['users', 'profiles', 'members']);
+/** The unqualified names of a user table, in the plural and the singular forms that schema generators use. */
+const USER_TABLES = new Set(['member', 'members', 'profile', 'profiles', 'user', 'users']);
 
 /** Applies the class rules in precedence order: protected, then presence-only, then readable. */
 function classifyColumn(
@@ -137,6 +159,10 @@ function classifyColumn(
   const personalHint = findHint(facts.column, PERSONAL_HINTS);
   if (personalHint !== undefined) {
     return { fieldClass: 'protected', reason: `name matches a personal-data hint (${personalHint})` };
+  }
+  const locationHint = findHint(facts.column, LOCATION_HINTS);
+  if (locationHint !== undefined) {
+    return { fieldClass: 'protected', reason: `name matches a location hint (${locationHint})` };
   }
   const match = findDominantMatch(facts);
   if (match !== undefined) {
@@ -170,12 +196,14 @@ function findDominantMatch(facts: ColumnFacts): { dataClass: PersonalDataClass; 
   return { dataClass: top.dataClass, percent: Math.round((100 * top.count) / facts.scanned) };
 }
 
-/** Returns the first hint whose tokens appear consecutively among the column name's tokens. */
+/** Returns the first hint whose tokens match consecutive tokens of the column name, per `matchesHintToken`. */
 function findHint(column: string, hints: readonly string[]): string | undefined {
   const tokens = tokenize(column);
   return hints.find((hint) => {
     const hintTokens = hint.split('_');
-    return tokens.some((_token, start) => hintTokens.every((part, offset) => tokens[start + offset] === part));
+    return tokens.some((_token, start) =>
+      hintTokens.every((part, offset) => matchesHintToken(tokens[start + offset] ?? '', part)),
+    );
   });
 }
 
@@ -211,6 +239,21 @@ function listReferences(
   return foreignKeys
     .filter((foreign) => foreign.references.table === key.table && foreign.references.column === key.column)
     .map((foreign) => ({ table: foreign.table, column: foreign.column, key: kind }));
+}
+
+/** Returns whether a name token is an identifier's: `id`, or a token that ends with `uid`, such as `uuid` or `authuid`. */
+function isIdentifierToken(token: string): boolean {
+  return token === 'id' || token.endsWith('uid');
+}
+
+/**
+ * Returns whether a name token matches a hint token: the same word, its plural in `s` or `es`, or, for a hint of five
+ * or more letters, a compound that ends with it, such as `homephone`. A shorter hint matches only whole, so that `ip`
+ * does not match `zip`.
+ */
+function matchesHintToken(token: string, hint: string): boolean {
+  if ([hint, `${hint}s`, `${hint}es`].includes(token)) return true;
+  return hint.length >= 5 && token.endsWith(hint);
 }
 
 /** Returns whether a `protected-fields` entry names the column, comparing names without case. */

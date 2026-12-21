@@ -4,15 +4,30 @@ import { classifyColumns, type ColumnFacts, isTextType } from '../classify.ts';
 
 describe(classifyColumns, () => {
   it.each([
-    ['first_name', 'protected'],
-    ['lastName', 'protected'],
-    ['ip', 'protected'],
-    ['zip', 'readable'],
-    ['description', 'presence-only'],
-    ['admin_notes', 'readable'],
-    ['note', 'presence-only'],
-  ])('matches name hints by whole token: %s is %s', (column, expected) => {
-    expect(classifyOne(buildFacts({ column }))).toMatchObject({ class: expected });
+    ['first_name', 'protected', 'name matches a personal-data hint (first_name)'],
+    ['lastName', 'protected', 'name matches a personal-data hint (last_name)'],
+    ['ip', 'protected', 'name matches a personal-data hint (ip)'],
+    ['homephone', 'protected', 'name matches a personal-data hint (phone)'],
+    ['home_addresses', 'protected', 'name matches a personal-data hint (address)'],
+    ['born_on', 'protected', 'name matches a personal-data hint (born)'],
+    ['webhookHash', 'protected', 'name matches a personal-data hint (hash)'],
+    ['zip', 'protected', 'name matches a location hint (zip)'],
+    ['postal_code', 'protected', 'name matches a location hint (postal)'],
+    ['description', 'presence-only', 'name matches a free-text hint (description)'],
+    ['admin_notes', 'presence-only', 'name matches a free-text hint (note)'],
+    ['internal_memo', 'presence-only', 'name matches a free-text hint (memo)'],
+    ['skip', 'readable', 'no rule marks it protected or presence-only'],
+    ['template', 'readable', 'no rule marks it protected or presence-only'],
+  ])('matches name hints by token: %s is %s', (column, expected, reason) => {
+    expect(classifyOne(buildFacts({ column }))).toMatchObject({ class: expected, reason });
+  });
+
+  it.each([
+    ['user_id', true],
+    ['authuid', true],
+    ['paid', false],
+  ])('flags %s as an identifier: %s', (column, identifier) => {
+    expect(classifyOne(buildFacts({ column }))).toMatchObject({ identifier });
   });
 
   it('marks a field protected when at least half of its scanned values match a class', () => {
@@ -63,6 +78,24 @@ describe(classifyColumns, () => {
     expect(keys.user).toEqual({ table: 'auth.users', column: 'uid' });
     expect(keys.account).toBeNull();
     expect(keys.references).toHaveLength(2);
+  });
+
+  it('finds key tables named in the singular', () => {
+    const { keys } = classifyColumns({
+      columns: [],
+      primaryKeys: new Map([
+        ['app.User', ['id']],
+        ['app.Organization', ['id']],
+      ]),
+      foreignKeys: [{ table: 'app.Note', column: 'authorId', references: { table: 'app.User', column: 'id' } }],
+      protectedFields: [],
+    });
+
+    expect(keys).toEqual({
+      user: { table: 'app.User', column: 'id' },
+      account: { table: 'app.Organization', column: 'id' },
+      references: [{ table: 'app.Note', column: 'authorId', key: 'user' }],
+    });
   });
 });
 
