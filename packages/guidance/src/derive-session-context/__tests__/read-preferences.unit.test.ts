@@ -291,6 +291,43 @@ describe(readPreferences, () => {
     await expect(readPreferences({ cwd: projectDir, home: homeDir })).rejects.toThrow(/'pr' must be an object/);
   });
 
+  it('reads the Linear team when Linear is the one enabled integration', async () => {
+    await writeProjectYaml(
+      projectDir,
+      'integrations:\n  jira:\n    enabled: false\n  linear:\n    enabled: true\n    team: ABC\n',
+    );
+    const result = await readPreferences({ cwd: projectDir, home: homeDir });
+    expect(result.preferences.linear_team).toBe('ABC');
+  });
+
+  it('omits the Linear team when another integration is also enabled', async () => {
+    await writeProjectYaml(
+      projectDir,
+      'integrations:\n  jira:\n    enabled: true\n  linear:\n    enabled: true\n    team: ABC\n',
+    );
+    const result = await readPreferences({ cwd: projectDir, home: homeDir });
+    expect(result.preferences.linear_team).toBeUndefined();
+  });
+
+  it('omits the Linear team when integrations.linear.team is empty', async () => {
+    await writeProjectYaml(projectDir, "integrations:\n  linear:\n    enabled: true\n    team: ''\n");
+    const result = await readPreferences({ cwd: projectDir, home: homeDir });
+    expect(result.preferences.linear_team).toBeUndefined();
+  });
+
+  it('ignores a Linear integration that only the global file enables', async () => {
+    await writeGlobalYaml(homeDir, 'integrations:\n  linear:\n    enabled: true\n    team: ABC\n');
+    const result = await readPreferences({ cwd: projectDir, home: homeDir });
+    expect(result.preferences.linear_team).toBeUndefined();
+  });
+
+  it('throws with the offending key path when integrations.linear.team is not a string', async () => {
+    await writeProjectYaml(projectDir, 'integrations:\n  linear:\n    enabled: true\n    team: 42\n');
+    await expect(readPreferences({ cwd: projectDir, home: homeDir })).rejects.toThrow(
+      /'integrations\.linear\.team' must be a string/,
+    );
+  });
+
   it('takes triage_feedback.defer_days from the project file over the global file', async () => {
     await writeGlobalYaml(homeDir, 'triage_feedback:\n  defer_days: 30\n');
     await writeProjectYaml(projectDir, 'triage_feedback:\n  defer_days: 14\n');

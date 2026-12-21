@@ -1,0 +1,16 @@
+/** The string patterns that the schemas of a customer-insights run share: IDs, names, dates, and currencies. */
+import { z } from 'zod';
+
+export const CURRENCY = z.string().regex(/^[A-Z]{3}$/, 'expected an ISO 4217 currency code such as CAD');
+
+export const ENTRY_ID = z.string().regex(/^[A-Z]{2,}\d{2}$/, 'expected a lens entry ID such as RC01');
+
+export const FIGURE_NAME = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a kebab-case figure name');
+
+export const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected an ISO date, YYYY-MM-DD');
+
+export const QUESTION_ID = z.string().regex(/^[A-Z]{2,}-\d+-\d{2}$/, 'expected a question ID such as RC-1-03');
+
+export const SLUG = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a kebab-case ID');
+
+export const TEXT = z.string().trim().min(1);

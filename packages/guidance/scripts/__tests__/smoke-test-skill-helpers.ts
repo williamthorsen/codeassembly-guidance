@@ -26,6 +26,7 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { makeAnalyzePerformanceSmokeTest } from '../test-utils/make-analyze-performance-smoke-test.ts';
 import { makeAssessCodeHealthSmokeTest } from '../test-utils/make-assess-code-health-smoke-test.ts';
+import { makeAssessCustomerInsightsSmokeTest } from '../test-utils/make-assess-customer-insights-smoke-test.ts';
 import { makeAssessSecuritySmokeTest } from '../test-utils/make-assess-security-smoke-test.ts';
 import { makeAssessUsabilitySmokeTest } from '../test-utils/make-assess-usability-smoke-test.ts';
 import { makeCaptureEventSmokeTest } from '../test-utils/make-capture-event-smoke-test.ts';
@@ -132,6 +133,7 @@ function buildSmokeTests(): Record<string, SmokeTestInvocation> {
   return {
     '../src/analyze-performance/cli.ts': makeAnalyzePerformanceSmokeTest(),
     '../src/assess-code-health/cli.ts': makeAssessCodeHealthSmokeTest(),
+    '../src/assess-customer-insights/cli.ts': makeAssessCustomerInsightsSmokeTest(),
     '../src/assess-security/cli.ts': makeAssessSecuritySmokeTest(),
     '../src/assess-usability/cli.ts': makeAssessUsabilitySmokeTest(),
     '../src/capture-event/cli.ts': makeCaptureEventSmokeTest(),

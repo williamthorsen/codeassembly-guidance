@@ -12,12 +12,21 @@ import { splitFrontmatter } from '../test-utils/split-frontmatter.ts';
 // added as a delegate rather than as another path through each step.
 
 /** Text that only a platform call or a platform rule contains. */
-const PLATFORM_TEXT: ReadonlyArray<string> = ['gh issue', 'acli', 'manage-jira-ticket', 'integrations.jira', 'level-0'];
+const PLATFORM_TEXT: ReadonlyArray<string> = [
+  'gh issue',
+  'acli',
+  'manage-jira-ticket',
+  'integrations.jira',
+  'integrations.linear',
+  'level-0',
+  'save_issue',
+];
 
 /** Each delegate with the platform that it declares for the `ticket-creation` slot. */
 const DELEGATES: ReadonlyArray<[string, string]> = [
   ['create-gh-ticket', 'github'],
   ['create-jira-ticket', 'jira'],
+  ['create-linear-ticket', 'linear'],
 ];
 
 const INTERFACE = 'skills/_partials/ticket-delegate-interface.md';
@@ -68,10 +77,11 @@ describe('create-ticket delegation', () => {
     },
   );
 
-  it('pulls the GitHub delegate into the closure and leaves the Jira delegate to its collection', async () => {
+  it('pulls the GitHub delegate into the closure and leaves the other delegates to their collections', async () => {
     const closure = await resolveClosure(CONTENT_ROOT, { skill: ['create-ticket'] });
 
     expect(closure.skill).toContain('create-gh-ticket');
     expect(closure.skill).not.toContain('create-jira-ticket');
+    expect(closure.skill).not.toContain('create-linear-ticket');
   });
 });

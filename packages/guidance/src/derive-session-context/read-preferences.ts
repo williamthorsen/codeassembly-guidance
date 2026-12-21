@@ -37,7 +37,10 @@ export async function readPreferences(input: { cwd: string; home?: string }): Pr
   validateFile(globalPath, global);
 
   const merged = mergeSections(global?.value, project?.value);
-  const preferences: ResolvedPreferences = projectPreferences(merged, { warn: true });
+  const preferences: ResolvedPreferences = {
+    ...projectPreferences(merged, { warn: true }),
+    ...projectLinearTeam(project?.value),
+  };
 
   const sources: PreferencesReadResult['sources'] = {
     ...(project !== null && { project: projectPath }),
@@ -186,6 +189,25 @@ function projectPreferences(merged: Record<string, unknown>, options: { warn: bo
   return result;
 }
 
+/**
+ * Projects `integrations.linear.team` from the repository's own preferences, as the platform resolution cascade reads
+ * them, when Linear is the one integration that they enable and the key is not empty; throws when it is not a string.
+ */
+function projectLinearTeam(value: unknown): Pick<WritablePreferences, 'linear_team'> {
+  if (!isRecord(value) || !isRecord(value['integrations'])) {
+    return {};
+  }
+  const [only, ...others] = Object.entries(value['integrations']).filter(
+    ([, integration]) => isRecord(integration) && integration['enabled'] === true,
+  );
+  if (others.length > 0 || only?.[0] !== 'linear' || !isRecord(only[1])) {
+    return {};
+  }
+  const team = only[1]['team'];
+  const key = team === undefined ? '' : expectString(team, 'integrations.linear.team');
+  return key === '' ? {} : { linear_team: key };
+}
+
 /** Projects the `merge` section, returning an empty object when the section does not set a consumed key. */
 function projectMerge(value: unknown): Pick<WritablePreferences, 'merge'> {
   if (value === undefined) {
@@ -270,6 +292,7 @@ interface WritablePreferences {
   triage_feedback?: {
     defer_days?: number;
   };
+  linear_team?: string;
 }
 
 /**

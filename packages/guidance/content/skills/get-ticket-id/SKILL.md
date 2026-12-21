@@ -26,28 +26,24 @@ Note: `PR-<n>` (e.g., `PR-123`) is a sanctioned identifier for a pull request wi
 
 ### From branch name
 
-The script `{harness_home_dir}/scripts/get-ticket-id.sh` extracts a ticket ID from a branch name. It accepts an optional branch name (defaults to the current branch) and prints the resolved ticket ID, or an empty string when it cannot derive an ID.
+The session-context deriver extracts a ticket ID from a branch name. Its `ticket-id` subcommand prints `{"ticket_id": "...", "ticket_ref": "..."}` for `--branch`, or for the current branch, with both null when the branch name does not encode a ticket. It reads the preferences alone and never writes a branch manifest, so it is safe for a branch other than the session's:
+
+```bash
+node {harness_home_dir}/skills/derive-session-context/derive-session-context.mjs ticket-id --branch "{branch_name}"
+```
+
+Omit `--branch` for the current branch. Read `ticket_id` from the output.
 
 In branch names, `_` and `/` are interchangeable separators (see `branch-format.md`). The Jira-style match is case-insensitive and unanchored, so it extracts the ID regardless of which separator is used or whether an author/scope prefix appears (e.g., `wt/COMPPLAN-795`, `wthorsen/MAC-130`, `feat/COMPPLAN-795-add-foo`). The result is uppercased before being returned.
 
-When the branch name does not contain a Jira-style ID, the script falls back to a **bare issue number** anchored to the start of the branch name (terminated by `/`, `_`, `-`, or end-of-string). The anchor on the fallback prevents false matches against digits embedded in slugs that lack a Jira-style match.
+When the branch name does not contain a Jira-style ID, the deriver falls back to a **bare issue number** anchored to the start of the branch name, and formats it per the [bare-numeric fallback](../_data/ticket-id-extraction.md#bare-numeric-fallback):
 
-When the bare-numeric fallback applies, the script reads `project.ticket_ref_prefix` from `.agents/preferences.yaml` to format the result:
-
-- If `ticket_ref_prefix` is `#`: Return the **bare number only**. The `#` is a GitHub display convention and must not appear in file paths or returned values.
-- If `ticket_ref_prefix` is a Jira-style prefix (e.g., `MAC-`): Return `{prefix}{number}` (e.g., `MAC-147`).
-- If `.agents/preferences.yaml` does not configure a `ticket_ref_prefix`: Return the bare number (e.g., `42`).
-
-| Branch         | `ticket_ref_prefix` | Returned ticket ID |
-| -------------- | ------------------- | ------------------ |
-| `152`          | `#`                 | `152`              |
-| `147/feat/foo` | `MAC-`              | `MAC-147`          |
-| `42`           | _(none)_            | `42`               |
-
-```bash
-branch_name="${1:-$(git branch --show-current)}"
-{harness_home_dir}/scripts/get-ticket-id.sh "$branch_name"
-```
+| Branch         | Preferences                                     | `ticket_id` |
+| -------------- | ----------------------------------------------- | ----------- |
+| `152`          | `ticket_ref_prefix: '#'`                        | `152`       |
+| `147/feat/foo` | `ticket_ref_prefix: MAC-`                       | `MAC-147`   |
+| `42`           | none                                            | `42`        |
+| `357`          | Linear the only enabled integration, team `ABC` | `ABC-357`   |
 
 ### From commit message
 

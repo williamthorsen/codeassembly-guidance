@@ -1,0 +1,132 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import { getRoundDir, writeJsonFile } from '../run-files.ts';
+import type { Answers, Finding, QuestionPlan } from '../schemas.ts';
+
+type Answer = Answers['answers'][number];
+
+type Question = QuestionPlan['questions'][number];
+
+export const WINDOW = { from: '2026-01-01', to: '2026-06-30' };
+
+/** Returns a clean answer to a question: answered in its window, with stated definitions, filters, and units. */
+export function buildAnswer(question: Question, overrides: Partial<Answer> = {}): Answer {
+  return {
+    id: question.id,
+    status: 'answered',
+    window: question.window,
+    definitions: 'A paying account has an active subscription.',
+    filters: 'Test accounts excluded.',
+    figures: question.expected.map((figure, index) => ({ ...figure, value: 10 * (index + 1) })),
+    ...overrides,
+  };
+}
+
+/** Returns a finding in the brief's schema that cites one answered question. */
+export function buildFinding(overrides: Partial<Finding> = {}): Finding {
+  return {
+    id: 'RC01',
+    lens: 'Retention and churn',
+    claim: 'Monthly plans churn faster than annual plans.',
+    metric: { name: 'six-month retention', counts: 'customers', window: WINDOW, value: '62% against 88%' },
+    evidence: [{ source: 'billing', question: 'RC-1-01', figure: 'paying' }],
+    strength: 'moderate',
+    impact: { question: 'Whether to push annual plans', level: 'high' },
+    testsConsidered: [{ test: 'seasonality', result: 'The window spans two quarters.' }],
+    nextStep: 'Ask for the same split over 12 months.',
+    ...overrides,
+  };
+}
+
+/** Returns a question that expects one figure, counted as customers. */
+export function buildQuestion(overrides: Partial<Question> = {}): Question {
+  return {
+    id: 'RC-1-01',
+    lens: 'Retention and churn',
+    entry: 'RC01',
+    text: 'How many accounts were paying at the end of each month?',
+    follows: null,
+    addresses: null,
+    window: WINDOW,
+    expected: [{ name: 'paying', counts: 'customers' }],
+    ...overrides,
+  };
+}
+
+/** Creates a run directory under a scratch directory and returns its path. */
+export function makeRunDir(): string {
+  const runDir = path.join(makeScratchDir('customer-insights-'), 'run');
+  mkdirSync(path.join(runDir, 'lenses'), { recursive: true });
+  writeJsonFile(path.join(runDir, 'run.json'), { briefVersion: 1, createdAt: '2026-12-18T00:00:00.000Z', stages: {} });
+  writeInputs(runDir);
+  return runDir;
+}
+
+/**
+ * Writes an `inputs.md` that settles every context item and lists the relay source `billing` and any extra sources,
+ * with a `protected-fields` value that a test may replace.
+ */
+export function writeInputs(
+  runDir: string,
+  extraSources: readonly string[] = [],
+  protectedFields = 'Emails and names',
+): void {
+  writeFileSync(
+    path.join(runDir, 'inputs.md'),
+    [
+      '# Inputs',
+      '',
+      '```yaml',
+      'ticket: "#1"',
+      'lenses: [lenses/retention-and-churn.md]',
+      'sampleThreshold: 30',
+      'sources:',
+      '  - { id: billing, kind: relay, domain: billing, name: Billing agent, access: The developer asks it in chat }',
+      ...extraSources.map((source) => `  - ${source}`),
+      'context:',
+      '  research-questions: { value: Whether to push annual plans, source: ticket }',
+      '  business-model: { value: Monthly and annual plans, source: developer }',
+      '  window: { value: 2026-01-01 to 2026-06-30, source: ticket }',
+      '  sources: { value: The billing agent, source: ticket }',
+      '  terms-and-consent: { value: Aggregates only, source: developer }',
+      `  protected-fields: { value: "${protectedFields}", source: developer }`,
+      '  metric-definitions: { value: null, source: open-question, openQuestion: { source: billing, question: RC-1-01 } }',
+      '```',
+      '',
+    ].join('\n'),
+  );
+}
+
+/**
+ * Writes one relay round: its plan, its saved answers text, a clean ingestion, and its transcribed answers. Returns the
+ * round's directory.
+ */
+export function writeRound(input: {
+  runDir: string;
+  source?: string;
+  round?: number;
+  questions: Question[];
+  answers: Answer[];
+  reconcile?: QuestionPlan['reconcile'];
+}): string {
+  const source = input.source ?? 'billing';
+  const round = input.round ?? 1;
+  const roundDir = getRoundDir(input.runDir, source, round);
+  writeJsonFile(path.join(roundDir, 'plan.json'), {
+    source,
+    round,
+    questions: input.questions,
+    reconcile: input.reconcile ?? [],
+  });
+  writeFileSync(path.join(roundDir, 'answers.md'), 'Paying accounts: 120\n');
+  writeJsonFile(path.join(roundDir, 'ingest.json'), {
+    ingested: true,
+    acceptedVisible: false,
+    hits: [],
+    scannedAt: '2026-12-18T00:00:00.000Z',
+  });
+  writeJsonFile(path.join(roundDir, 'answers.json'), { answers: input.answers });
+  return roundDir;
+}

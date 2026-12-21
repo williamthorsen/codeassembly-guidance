@@ -1,0 +1,90 @@
+/** Collects the lens findings into the run's merged findings, and derives the refuter's input from them. */
+import { existsSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+
+import { CommandError } from '../assess-security/command-error.ts';
+import { getRoundDir, listRounds, listSources, readJsonFile, writeJsonFile } from './run-files.ts';
+import { AnswersSchema, type Finding, FindingsSchema, LensFindingsSchema, type MergedFinding } from './schemas.ts';
+
+/**
+ * Collects every `lenses/*.json` into `findings.json`. Refuses a finding whose evidence names a question without an
+ * answer, an ID that two lenses use, and a join that names an unknown ID or an ID already joined. A joined group takes
+ * the fields of its lowest ID and lists every ID of the group under `sources`.
+ */
+export function mergeFindings(input: { runDir: string; joins: ReadonlyArray<readonly string[]> }): MergedFinding[] {
+  const lensDir = path.join(input.runDir, 'lenses');
+  const lensFiles = existsSync(lensDir)
+    ? readdirSync(lensDir)
+        .filter((name) => name.endsWith('.json'))
+        .toSorted()
+    : [];
+  if (lensFiles.length === 0) throw new CommandError('missing-lens-findings', `${lensDir} has no lens findings`);
+
+  const byId = new Map<string, Finding>();
+  for (const name of lensFiles) {
+    const file = path.join(lensDir, name);
+    for (const finding of readJsonFile(file, LensFindingsSchema, 'missing-lens-findings').findings) {
+      if (byId.has(finding.id)) throw new CommandError('invalid-input', `${file}: the ID ${finding.id} is used twice`);
+      byId.set(finding.id, finding);
+    }
+  }
+  checkEvidence(input.runDir, byId.values().toArray());
+
+  const joined = new Map<string, string[]>();
+  for (const group of input.joins) {
+    const ids = [...group].toSorted();
+    for (const id of ids) {
+      if (!byId.has(id)) throw new CommandError('invalid-args', `--join names ${id}, which no lens reported`);
+      if (joined.has(id)) throw new CommandError('invalid-args', `--join names ${id} in two groups`);
+    }
+    for (const id of ids) joined.set(id, ids);
+  }
+
+  const merged: MergedFinding[] = [];
+  const entries = byId
+    .entries()
+    .toArray()
+    .toSorted(([a], [b]) => a.localeCompare(b));
+  for (const [id, finding] of entries) {
+    const group = joined.get(id) ?? [id];
+    if (group[0] !== id) continue;
+    merged.push({ ...finding, sources: group });
+  }
+  writeJsonFile(path.join(input.runDir, 'findings.json'), { findings: merged });
+  return merged;
+}
+
+/** Writes `refuter-input.json`: each finding's claim, metric, and evidence, without its strength or reasoning. */
+export function writeRefuterInput(runDir: string): number {
+  const { findings } = readJsonFile(path.join(runDir, 'findings.json'), FindingsSchema, 'missing-findings');
+  const items = findings.map(({ id, claim, metric, evidence }) => ({ id, claim, metric, evidence }));
+  writeJsonFile(path.join(runDir, 'refuter-input.json'), { findings: items });
+  return items.length;
+}
+
+// region | Helpers
+
+/** Refuses a finding that cites a question which no round of its source answered. */
+function checkEvidence(runDir: string, findings: readonly Finding[]): void {
+  const answered = new Set<string>();
+  for (const source of listSources(runDir)) {
+    for (const round of listRounds(runDir, source)) {
+      const file = path.join(getRoundDir(runDir, source, round), 'answers.json');
+      if (!existsSync(file)) continue;
+      for (const answer of readJsonFile(file, AnswersSchema, 'missing-transcription').answers) {
+        if (answer.status === 'answered') answered.add(`${source}:${answer.id}`);
+      }
+    }
+  }
+  for (const finding of findings) {
+    const unanswered = finding.evidence.find((item) => !answered.has(`${item.source}:${item.question}`));
+    if (unanswered !== undefined) {
+      throw new CommandError(
+        'unanswered-evidence',
+        `${finding.id} cites ${unanswered.source} ${unanswered.question}, which has no answer`,
+      );
+    }
+  }
+}
+
+// endregion | Helpers
