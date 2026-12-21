@@ -208,6 +208,13 @@ describe(runCli, () => {
     expect(result).toMatchObject({ ok: true, kind: 'answers', schema: { type: 'object' } });
   });
 
+  it('prints the schema of the preparation record', async () => {
+    const result = await runCli(['schema', '--kind', 'preparation'], { root: '/', now: () => NOW });
+
+    expect(result).toMatchObject({ ok: true, kind: 'preparation', schema: { type: 'object' } });
+    expect(JSON.stringify(result)).toContain('stratified-by-month');
+  });
+
   it('names the commands when the command is unknown', async () => {
     const result = await runCli(['frobnicate'], { root: '/', now: () => NOW });
 

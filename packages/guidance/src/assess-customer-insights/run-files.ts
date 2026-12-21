@@ -7,6 +7,7 @@ import type { z } from 'zod';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { isRecord } from '../lib/type-guards.ts';
+import type { DumpFormat } from './dump-reader.ts';
 import {
   type Inputs,
   type InputSource,
@@ -49,6 +50,13 @@ export function listSources(runDir: string): string[] {
 /** Returns a source's format, `other` when `inputs.md` does not state one. */
 export function getSourceFormat(source: InputSource): SourceFormat {
   return source.format ?? 'other';
+}
+
+/** Returns a dump source's format, refusing a source whose format `command` cannot read as a database dump. */
+export function requireDumpFormat(source: InputSource, command: string): DumpFormat {
+  const format = getSourceFormat(source);
+  if (format === 'postgres-plain' || format === 'postgres-archive') return format;
+  throw new CommandError('unsupported-format', `"${source.id}" has the format ${format}, which ${command} cannot read`);
 }
 
 /** Reads a JSON file and parses it with a schema, refusing a missing or invalid file with a named error. */

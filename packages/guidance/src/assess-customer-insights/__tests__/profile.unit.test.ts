@@ -155,12 +155,14 @@ describe(writeProfile, () => {
   it.each([
     ['billing', 'not-file-source'],
     ['other-file', 'unsupported-format'],
+    ['conversations', 'unsupported-format'],
     ['absent', 'unknown-source'],
   ])('refuses the source %s with %s', async (source, code) => {
     const runDir = makeRunDir();
     writeInputs(runDir, [
       SOURCE,
       '{ id: other-file, kind: file, domain: support, name: Ticket export, access: tickets.csv }',
+      '{ id: conversations, kind: file, domain: support, name: Intercom, access: intercom, format: intercom-conversations }',
     ]);
 
     await expect(writeProfile({ runDir, source, root: runDir, now: NOW })).rejects.toMatchObject({ code });

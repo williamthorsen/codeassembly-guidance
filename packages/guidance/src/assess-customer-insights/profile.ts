@@ -3,7 +3,6 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-import { CommandError } from '../assess-security/command-error.ts';
 import { findClasses, PERSONAL_DATA_CLASSES, type PersonalDataClass } from '../assess-security/personal-data.ts';
 import {
   classifyColumns,
@@ -21,7 +20,7 @@ import {
   type LengthBucket,
   type Profile,
 } from './dump-schemas.ts';
-import { getSourceFormat, readInputs, readJsonFile, requireFileSource, writeJsonFile } from './run-files.ts';
+import { readInputs, readJsonFile, requireDumpFormat, requireFileSource, writeJsonFile } from './run-files.ts';
 
 /** The most non-null values per column that the personal-data scan reads, which bounds its cost on a large table. */
 export const SCAN_LIMIT = 10_000;
@@ -52,10 +51,7 @@ export async function writeProfile(input: {
   now: Date;
 }): Promise<ProfileResult> {
   const listed = requireFileSource(input.runDir, input.source);
-  const format = getSourceFormat(listed);
-  if (format === 'other') {
-    throw new CommandError('unsupported-format', `"${input.source}" has the format other, which profile cannot read`);
-  }
+  const format = requireDumpFormat(listed, 'profile');
   const { fields: protectedFields, ignored } = parseProtectedFields(
     readInputs(input.runDir).context['protected-fields'].value,
   );

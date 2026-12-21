@@ -162,6 +162,17 @@ describe(writeAggregates, () => {
     });
   });
 
+  it('refuses a source whose format is not a database dump', async () => {
+    const runDir = makeRunDir();
+    writeInputs(runDir, [
+      '{ id: conversations, kind: file, domain: support, name: Intercom, access: intercom, format: intercom-conversations }',
+    ]);
+
+    await expect(writeAggregates({ runDir, source: 'conversations', root: runDir })).rejects.toMatchObject({
+      code: 'unsupported-format',
+    });
+  });
+
   it('refuses a group-by with more groups than the cap, and leaves the earlier answers in place', async () => {
     const runDir = await prepareRun({ dump: buildWideDump(101) });
     writeJsonFile(path.join(runDir, 'file/app-dump/answers.json'), { answers: [] });
