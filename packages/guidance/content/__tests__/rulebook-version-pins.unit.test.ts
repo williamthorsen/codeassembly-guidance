@@ -76,6 +76,10 @@ const PINS = new Map<string, RulebookPin>([
     { bodyHash: 'c91d198f0b2eb16a91d8cbe04b87b3a46d239a5ff399e33a811a90ed372aed63', version: '2' },
   ],
   [
+    'message-content-conventions',
+    { bodyHash: 'c8e40366c1d3f877ecc8d3ed11c40a748fe9a15483debf3ce187fcd8e24fc663', version: '1' },
+  ],
+  [
     'readme-conventions',
     { bodyHash: '18738eff1711738619e5518484062dcbe3bfe75be8f54071901931eb7e1fbd65', version: '2' },
   ],

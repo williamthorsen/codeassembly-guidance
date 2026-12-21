@@ -10,6 +10,7 @@ members:
     - cross-repo-migration-conventions
     - generated-content-policy
     - machine-readable-output-conventions
+    - message-content-conventions
     - readme-conventions
     - shared-data-conventions
     - ui-copy-conventions
