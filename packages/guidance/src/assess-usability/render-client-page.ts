@@ -159,7 +159,7 @@ function renderFindings(view: ClientView, triaged: boolean): string {
           ? '<span class="ur-muted">None yet</span>'
           : `<a href="#${escapeHtml(change.id)}">Change ${change.number}</a>`
       }</td>`,
-      triaged ? `<td>${renderStatusTag(change?.status ?? 'open')}</td>` : '',
+      triaged ? `<td>${renderStatusTag(finding.status)}</td>` : '',
     ].join('');
     return `<tr data-effect="${escapeHtml(finding.effect)}">${cells}</tr>`;
   });

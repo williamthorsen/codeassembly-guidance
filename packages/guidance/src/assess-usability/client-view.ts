@@ -11,6 +11,7 @@ export interface ClientFinding {
   expected: string;
   reach: number;
   change: string | null;
+  status: StatusId;
 }
 
 /** A grouping as a client reads it: one change, the findings that it addresses, and how far it has come. */
@@ -91,6 +92,7 @@ export function clientViewOf(view: ReportView): ClientView {
       expected: finding.expected,
       reach: finding.reach,
       change: finding.grouping ?? null,
+      status: finding.status,
     })),
     changes: view.groupings.map((grouping, index) => ({
       id: grouping.id,
