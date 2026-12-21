@@ -402,7 +402,7 @@ th[scope="row"] { color: var(--text); font-size: 14px; }
 th[scope="row"], td .location { white-space: nowrap; }
 /* Chromium breaks at a <wbr> even under nowrap, so a location in a cell hides its breaks. */
 td .location wbr { display: none; }
-.cell { max-width: var(--cell-measure); }
+.cell { max-width: var(--cell-measure); min-width: min-content; }
 .card:target { outline: 2px solid var(--focus); outline-offset: 2px; background: var(--code-surface); }
 .card:target, tr:target { scroll-margin-top: 16px; }
 tr:target > :is(th, td) { background: var(--code-surface); }
