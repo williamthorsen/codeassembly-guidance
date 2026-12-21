@@ -6,6 +6,12 @@
 _defaults:
   permissionMode: bypassPermissions
 
+customer-insights-assessor:
+  model: inherit
+
+customer-insights-refuter:
+  model: inherit
+
 disposition-challenger:
   model: inherit
 

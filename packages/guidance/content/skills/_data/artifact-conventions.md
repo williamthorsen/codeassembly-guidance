@@ -36,6 +36,8 @@ All artifacts are stored under a configurable base directory (`base_dir`, defaul
         │       ├── security/                                 ← a security review's run directories, kept by `assess-security` when the run has no engagement
         │       │   ├── {run-id}/                             ← `run.json`, `inputs.md`, `map.md`, `notifications.md`, the scanner results, lens reports, queue, and report
         │       │   └── {run-id}.json                         ← a run pointer to a run kept in an engagement's knowledge base
+        │       ├── customer-insights/                        ← a customer-insights assessment's run directories, kept by `assess-customer-insights`
+        │       │   └── {run-id}/                             ← `run.json`, `inputs.md`, the relay rounds, lens findings, refutation, queue, and report
         │       ├── performance/                              ← a performance analysis's measurements and summary, kept by `analyze-performance`
         │       │   ├── summary.json
         │       │   └── raw/                                  ← the helper's run directory: `manifest.json` and each page's raw responses
@@ -95,6 +97,10 @@ A `project.ticket_ref_prefix` other than `#` is part of the ticket ID, so it nam
 ### Security runs
 
 `security/` contains one directory per security review that `assess-security` runs without an engagement: the run record, the reconciled inputs, the map, the notification triggers, the redacted scanner results, the lens reports, the merged findings, the refutation, the queue with its recommendations and dispositions, and the report. A run under an engagement keeps the same directory in the engagement's knowledge base instead, and leaves a run pointer, `{run-id}.json`, in its place, which names the knowledge base and the run directory so that the ticket's sessions find the run; `docs/assess-security-helper.md` in the guidance package states its fields. The exported tree that the run reads is a scratch directory, never kept in either place.
+
+### Customer-insights runs
+
+`customer-insights/` contains one directory per customer-insights assessment that `assess-customer-insights` runs: the run record, the required context with each item's source, each relay source's rounds of question plans, saved answers, scans, transcriptions, and flags, the lens findings, the merged findings, the refutation, the queue with its recommendations and dispositions, and the report. The saved answers can contain a product's customer figures, so the directory stays on the machine; `docs/assess-customer-insights-helper.md` in the guidance package lists its files.
 
 ### Performance measurements
 

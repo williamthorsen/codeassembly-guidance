@@ -129,6 +129,7 @@ describe('entry points', () => {
     for (const skill of [
       'analyze-performance',
       'assess-code-health',
+      'assess-customer-insights',
       'assess-security',
       'assess-usability',
       'triage-spike-findings',
@@ -139,6 +140,16 @@ describe('entry points', () => {
     expect(content).toContain(
       '   - Otherwise: the directed skill, or without a directive the skill that saved the brief',
     );
+  });
+
+  it('routes a customer-insights run through locate-run', async () => {
+    const content = await readContentFile(ENTRY_POINTS);
+    const input = content.split('\n').find((line) => line.startsWith('- **The ticket directory**'));
+    const branch = content.split('\n').find((line) => line.startsWith('   - A `customer-insights/` run directory'));
+
+    expect(input).toContain('assess-customer-insights.mjs locate-run --ticket-dir {ticket_dir}');
+    expect(branch).toMatch(/When `finished` is false, \S*assess-customer-insights with `runDir`/);
+    expect(branch).toContain('When `finished` is true, stop, and report `{runDir}/report.md`');
   });
 
   it('routes a security review through locate-run, whether its run is local or behind a pointer', async () => {
