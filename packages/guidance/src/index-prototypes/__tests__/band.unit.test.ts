@@ -141,12 +141,12 @@ describe(renderBand, () => {
 
     expect(block).toContain(
       [
-        '<label class="label" for="demo-band-step">Step</label>',
+        '<span class="picker"><label class="label" for="demo-band-step">Step</label>',
         '<select id="demo-band-step" data-part="step" disabled>',
         '<option value="0" selected>Not started</option>',
         '<option value="1">1. Open the catalog</option>',
         '<option value="2">2. Pick Starter</option>',
-        '</select><span class="count">of 2</span>',
+        '</select><span class="count">of 2</span></span>',
       ].join(''),
     );
     expect(block.indexOf('data-action="reset"')).toBeLessThan(block.indexOf('data-part="step"'));

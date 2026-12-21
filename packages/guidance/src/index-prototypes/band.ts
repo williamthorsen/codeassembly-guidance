@@ -297,9 +297,9 @@ function renderStepPicker(steps: ReadonlyArray<{ caption: string }>): string {
     ),
   ];
   return [
-    '<label class="label" for="demo-band-step">Step</label>',
+    '<span class="picker"><label class="label" for="demo-band-step">Step</label>',
     `<select id="demo-band-step" data-part="step" disabled>${entries.join('')}</select>`,
-    `<span class="count">of ${steps.length}</span>`,
+    `<span class="count">of ${steps.length}</span></span>`,
   ].join('');
 }
 
