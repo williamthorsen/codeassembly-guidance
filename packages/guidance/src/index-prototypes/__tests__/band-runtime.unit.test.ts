@@ -1,6 +1,6 @@
 import { Script } from 'node:vm';
 
-import { HTMLButtonElement, HTMLElement, Window } from 'happy-dom';
+import { HTMLButtonElement, HTMLElement, HTMLSelectElement, Window } from 'happy-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { BAND_EXAMPLE_DATA, type BandData, renderBand } from '../band.ts';
@@ -52,7 +52,7 @@ describe('demo band runtime', () => {
     page.click('[data-action="next"]');
 
     expect(page.calls).toStrictEqual(['reset', 'step 0 instant', 'step 1 instant', 'step 2 animated']);
-    expect(page.text('[data-part="count"]')).toBe('Step 3 of 3');
+    expect(page.picker().value).toBe('3');
     expect(page.text('[data-part="caption"]')).toBe('Third');
   });
 
@@ -67,6 +67,30 @@ describe('demo band runtime', () => {
 
     expect(page.calls).toStrictEqual(['reset', 'step 0 instant', 'step 1 instant']);
     expect(page.text('[data-part="caption"]')).toBe('Second');
+    expect(page.picker().value).toBe('2');
+  });
+
+  it('replays every step from reset when a later step is chosen, animating only the last', () => {
+    const page = openPage();
+    page.calls.length = 0;
+
+    page.choose('3');
+
+    expect(page.calls).toStrictEqual(['reset', 'step 0 instant', 'step 1 instant', 'step 2 animated']);
+    expect(page.text('[data-part="caption"]')).toBe('Third');
+    expect(page.button('[data-action="next"]').disabled).toBe(true);
+  });
+
+  it('replays the steps without animation when an earlier step is chosen', () => {
+    const page = openPage();
+    page.choose('3');
+    page.calls.length = 0;
+
+    page.choose('1');
+
+    expect(page.calls).toStrictEqual(['reset', 'step 0 instant']);
+    expect(page.text('[data-part="caption"]')).toBe('First');
+    expect(page.picker().value).toBe('1');
   });
 
   it('disables Previous before the first step and Next at the last', () => {
@@ -91,6 +115,7 @@ describe('demo band runtime', () => {
 
     expect(page.calls).toStrictEqual(['reset']);
     expect(page.text('[data-part="caption"]')).toBe('Scene not started');
+    expect(page.picker().value).toBe('0');
     expect(page.button('[data-choice="dark"]').getAttribute('aria-pressed')).toBe('true');
   });
 
@@ -102,7 +127,7 @@ describe('demo band runtime', () => {
     page.click('[data-jump="list"]');
 
     expect(page.calls).toStrictEqual(['jump list']);
-    expect(page.text('[data-part="count"]')).toBe('Step 0 of 3');
+    expect(page.picker().value).toBe('0');
   });
 
   it('moves the pressed state to the chosen option', () => {
@@ -133,10 +158,18 @@ describe('demo band runtime', () => {
     expect(page.button('[data-jump="list"]').disabled).toBe(true);
     expect(page.button('[data-choice="dark"]').disabled).toBe(true);
     expect(page.button('[data-action="next"]').disabled).toBe(false);
+    expect(page.picker().disabled).toBe(false);
     expect(page.errors).toStrictEqual([
       'demo band: window.demoHooks does not define jump',
       'demo band: window.demoHooks does not define option',
     ]);
+  });
+
+  it('leaves the step picker disabled when the scene hooks are missing', () => {
+    const page = openPage({ hooks: ['jump', 'option'] });
+
+    expect(page.picker().disabled).toBe(true);
+    expect(page.errors).toStrictEqual(['demo band: window.demoHooks does not define reset, step']);
   });
 
   it('needs no hooks when the data has only notes', () => {
@@ -155,6 +188,7 @@ describe('demo band runtime', () => {
 
     expect(page.errors).toStrictEqual([]);
     expect(disabled).toStrictEqual(['Previous']);
+    expect(page.picker().disabled).toBe(false);
   });
 
   it('attaches the shadow roots when the parser did not', () => {
@@ -227,6 +261,13 @@ function openPage(options: { data?: BandData; hooks?: string[]; declarative?: bo
     }
     return found;
   };
+  const picker = (): HTMLSelectElement => {
+    const found = host('controls').shadowRoot?.querySelector('[data-part="step"]');
+    if (!(found instanceof HTMLSelectElement)) {
+      throw new TypeError('the controls do not contain the step picker');
+    }
+    return found;
+  };
   const button = (selector: string): HTMLButtonElement => {
     const found = host('controls').shadowRoot?.querySelector(selector);
     if (!(found instanceof HTMLButtonElement)) {
@@ -243,10 +284,15 @@ function openPage(options: { data?: BandData; hooks?: string[]; declarative?: bo
       [...(host('controls').shadowRoot?.querySelectorAll('button') ?? [])].filter(
         (element) => element instanceof HTMLButtonElement,
       ),
+    choose: (value: string) => {
+      picker().value = value;
+      picker().dispatchEvent(new window.Event('change'));
+    },
     click: (selector: string) => {
       button(selector).click();
     },
     notesHost: () => host('notes'),
+    picker,
     text: (selector: string) => host('controls').shadowRoot?.querySelector(selector)?.textContent,
   };
 }

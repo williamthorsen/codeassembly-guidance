@@ -20,7 +20,7 @@ export const BAND_RUNTIME_SCRIPT = `(() => {
   const data = JSON.parse(dataElement.textContent);
   const steps = data.steps || [];
   const caption = controls.querySelector('[data-part="caption"]');
-  const count = controls.querySelector('[data-part="count"]');
+  const picker = controls.querySelector('[data-part="step"]');
   const previous = controls.querySelector('[data-action="previous"]');
   const next = controls.querySelector('[data-action="next"]');
   const reset = controls.querySelector('[data-action="reset"]');
@@ -50,6 +50,11 @@ export const BAND_RUNTIME_SCRIPT = `(() => {
       previous.addEventListener('click', () => go(position - 1, false));
       next.addEventListener('click', () => go(position + 1, true));
       reset.addEventListener('click', () => go(0, false));
+      picker.disabled = false;
+      picker.addEventListener('change', () => {
+        const target = Number(picker.value);
+        go(target, target > position);
+      });
       showPosition();
     }
     const jumpButtons = Array.from(controls.querySelectorAll('[data-jump]'));
@@ -132,7 +137,7 @@ export const BAND_RUNTIME_SCRIPT = `(() => {
     previous.disabled = position === 0;
     next.disabled = position === steps.length;
     reset.disabled = false;
-    count.textContent = 'Step ' + position + ' of ' + steps.length;
+    picker.value = String(position);
     caption.textContent = position === 0 ? 'Scene not started' : steps[position - 1].caption;
   }
 })();`;
