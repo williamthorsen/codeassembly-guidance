@@ -29,6 +29,7 @@ export interface InProgressEntry {
 
 /** One warning that the skill presents with the picture. */
 export type Warning =
+  | { kind: 'blocked-by-umbrella'; number: number; umbrellas: number[] }
   | { blockers: number[]; kind: 'blocked-outside-now'; number: number }
   | { days: number; kind: 'milestone-past-due'; title: string }
   | { days: number; kind: 'stale-branch'; number: number; ref: string }
@@ -62,7 +63,7 @@ export function assessGroomStaleness(input: {
 /**
  * Collects the warnings, in this order: a configured Now milestone that is not open, each open milestone past due,
  * each in-progress ticket whose last commit is at least `staleBranchDays` old, each Now ticket blocked by an open
- * ticket outside Now, and a stale groom.
+ * ticket outside Now, each open ticket blocked by an open ticket that has sub-issues, and a stale groom.
  */
 export function collectWarnings(input: {
   groom: GroomStaleness;
@@ -99,6 +100,12 @@ export function collectWarnings(input: {
       return blocking !== undefined && !inNow(blocking);
     });
     if (blockers.length > 0) warnings.push({ blockers, kind: 'blocked-outside-now', number: issue.number });
+  }
+
+  // Block on the child whose work is needed: An umbrella holds its dependents until every child closes.
+  for (const issue of open) {
+    const umbrellas = issue.blockedBy.filter((blocker) => (byNumber.get(blocker)?.subIssues.total ?? 0) > 0);
+    if (umbrellas.length > 0) warnings.push({ kind: 'blocked-by-umbrella', number: issue.number, umbrellas });
   }
 
   if (groom.stale) warnings.push({ kind: 'groom-stale', reasons: groom.reasons });
