@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { listFindingFields, listFollowUpFields } from '../queue-format.ts';
 import { QueueFileSchema } from '../queue-schemas.ts';
-import { buildClassTable, buildQueueView, formatTally, locateRow } from '../queue-view.ts';
+import { buildClassTable, buildQueueView, formatTally, listFindingRows, locateRow } from '../queue-view.ts';
 import { appendRecords } from '../records.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 import {
@@ -84,27 +84,24 @@ describe('closed and attempted traces', () => {
       }
       return row;
     });
-    const findings = rows.filter((row) => row.type === 'finding');
     const flows = rows.filter((row) => row.type === 'untraced-flow');
 
-    const findingTable = buildClassTable({ type: 'finding', rows: findings, tally: [], exceptions: [] });
-    const flowTable = buildClassTable({ type: 'untraced-flow', rows: flows, tally: [], exceptions: [] });
+    const flowTable = buildClassTable({ type: 'untraced-flow', rows: flows });
 
-    const closedColumn = findingTable.header.indexOf('Closed traces');
-    expect(findingTable.rows.map((cells) => cells[closedColumn])).toEqual(['top10#1: The consumer checks.', '—', '—']);
     expect(flowTable.rows[0]?.[flowTable.header.indexOf('Closing read')]).toBe('The consumer is generated.');
-    const [m01] = findings;
-    if (m01?.type !== 'finding') throw new Error('the fixture has no finding');
+    const [m01] = listFindingRows(rows);
+    if (m01 === undefined) throw new Error('the fixture has no finding');
     expect(listFindingFields(m01)).toContainEqual(['Closed traces', 'top10#1: The consumer checks.']);
   });
 
-  it('leaves the closure columns out of tables whose rows have none', () => {
+  it('leaves the closure fields and columns out of rows that have none', () => {
     const queue = readQueue(buildCompleteQueueRun());
-    const findings = queue.rows.filter((row) => row.type === 'finding');
+    const [m01] = listFindingRows(queue.rows);
+    if (m01 === undefined) throw new Error('the fixture has no finding');
+    const flows = queue.rows.filter((row) => row.type === 'untraced-flow');
 
-    expect(buildClassTable({ type: 'finding', rows: findings, tally: [], exceptions: [] }).header).not.toContain(
-      'Closed traces',
-    );
+    expect(listFindingFields(m01).map(([label]) => label)).not.toContain('Closed traces');
+    expect(buildClassTable({ type: 'untraced-flow', rows: flows }).header).not.toContain('Closing read');
   });
 });
 

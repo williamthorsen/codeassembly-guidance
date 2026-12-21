@@ -133,7 +133,7 @@ describe('queue with challenges', () => {
 
     const markdown = renderQueue(parsed);
     expect(markdown).toContain('### M01: Supplementary S07\n\n- Needs a ruling: severity\n');
-    expect(markdown).toContain('| M02 | OWASP Top 10:2025 A05 | app/db.ts:3 |');
+    expect(markdown).toContain('#### M02: OWASP Top 10:2025 A05\n\n- Location: app/db.ts:3\n');
   });
 });
 

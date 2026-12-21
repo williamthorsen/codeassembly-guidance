@@ -12,6 +12,7 @@ import {
   FOLLOW_UP_REPLY_GUIDE,
   formatClassSummary,
   GAP_GUIDE,
+  listFindingRows,
   listRowFiles,
   NEEDS_OUTCOME_TAG,
   needsOutcome,
@@ -28,7 +29,7 @@ export function renderQueue(queue: QueueFile): string {
   const rulings =
     view.rulings.length === 0
       ? 'None.'
-      : view.rulings.map(({ row, reasons }) => renderRulingFinding(row, reasons)).join('\n\n');
+      : view.rulings.map(({ row, reasons }) => renderFinding(row, reasons, '###')).join('\n\n');
   const sensitive =
     view.sensitive.length === 0 ? 'None.' : view.sensitive.map((row) => renderSensitiveRow(row)).join('\n\n');
   const gaps = view.gaps.map(({ row, text }) => `- ${row}: ${text}`).join('\n');
@@ -36,10 +37,7 @@ export function renderQueue(queue: QueueFile): string {
   const collapsed = view.classes.map((queueClass) => renderClassLine(queueClass)).join('\n');
   const appendix = view.classes
     .filter(({ rows }) => rows.length > 0)
-    .map((queueClass) => {
-      const { header: columns, rows } = buildClassTable(queueClass);
-      return `### ${CLASS_TITLES[queueClass.type]}\n\n${renderTable(columns, rows)}`;
-    });
+    .map((queueClass) => `### ${CLASS_TITLES[queueClass.type]}\n\n${renderClassRows(queueClass)}`);
   return [
     '# Review queue',
     header,
@@ -72,6 +70,28 @@ function renderClassLine(queueClass: QueueClass): string {
   return `- **${CLASS_TITLES[queueClass.type]}**: ${formatClassSummary(queueClass)}. ${CLASS_GUIDES[queueClass.type]}`;
 }
 
+/** Renders every row of a class: each other finding under its own heading, and the other classes as a table. */
+function renderClassRows(queueClass: QueueClass): string {
+  const { type } = queueClass;
+  if (type === 'finding') {
+    return listFindingRows(queueClass.rows)
+      .map((row) => renderFinding(row, [], '####'))
+      .join('\n\n');
+  }
+  const { header, rows } = buildClassTable({ type, rows: queueClass.rows });
+  return renderTable(header, rows);
+}
+
+/**
+ * Renders one finding as a heading at the given level and a list of its fields, led by why it needs a ruling when it
+ * has reasons.
+ */
+function renderFinding(row: FindingRow, reasons: readonly RulingReason[], level: '###' | '####'): string {
+  const ruling: Array<[string, string]> = reasons.length === 0 ? [] : [['Needs a ruling', reasons.join(', ')]];
+  const list = [...ruling, ...listFindingFields(row)].map(([label, value]) => `- ${label}: ${foldLines(value)}`);
+  return `${level} ${row.id}: ${foldLines(row.item.label)}\n\n${list.join('\n')}`;
+}
+
 /** Renders one follow-up row as a heading and a list of its fields, led by a tag when it needs an outcome. */
 function renderFollowUp(row: FollowUpRow): string {
   const tags: Array<[string, string]> = needsOutcome(row) ? [['Tag', NEEDS_OUTCOME_TAG]] : [];
@@ -89,13 +109,6 @@ function renderGuide(file: string, guide: Guide): string {
       `- Relied on by ${items.join(', ')}, ${formatRange(startLine, endLine)}: ${check}`,
   );
   return [`**\`${file}\`**: ${guide.purpose}`, ...decisions, ...reliedOn].join('\n');
-}
-
-/** Renders one finding that needs a ruling as a heading and a list of its fields. */
-function renderRulingFinding(row: FindingRow, reasons: readonly RulingReason[]): string {
-  const fields: Array<[string, string]> = [['Needs a ruling', reasons.join(', ')], ...listFindingFields(row)];
-  const list = fields.map(([label, value]) => `- ${label}: ${foldLines(value)}`).join('\n');
-  return `### ${row.id}: ${foldLines(row.item.label)}\n\n${list}`;
 }
 
 /**

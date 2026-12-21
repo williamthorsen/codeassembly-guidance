@@ -114,7 +114,21 @@ describe('queue', () => {
       ].join('\n'),
     );
     expect(markdown).toContain(
-      '| M02 | OWASP Top 10:2025 A05 | app/db.ts:3 | medium (L1×I3) | rejected: The refuter is right. |',
+      [
+        '### Other findings',
+        '',
+        '#### M02: OWASP Top 10:2025 A05',
+        '',
+        '- Location: app/db.ts:3',
+        '- Flaw: The handler returns any account without checking its owner.',
+        '- Lens severity: medium (L1×I3)',
+        '- Confidence: high',
+        '- Refuter: disputed at low (L1×I2): The query is parameterized | escaped. (from memory)',
+        '- Recommendation: rejected: The refuter is right.',
+        '- Challenge: —',
+        '',
+        '### Dismissed leads',
+      ].join('\n'),
     );
     expect(markdown).toContain(
       '| semgrep-01 | semgrep | rule | app/server.ts:1 | top10: The input is a constant. | — |',

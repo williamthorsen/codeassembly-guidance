@@ -89,6 +89,7 @@ summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .card > .guide:last-child { margin-bottom: 0; }
 details[open] summary { border-bottom: 1px solid var(--control-border); border-radius: 8px 8px 0 0; }
 .details-body { padding: 12px 16px 16px; }
+.details-body > .card:last-child { margin-bottom: 0; }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { text-align: start; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--border); }

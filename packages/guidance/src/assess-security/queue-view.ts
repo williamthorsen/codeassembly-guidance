@@ -4,11 +4,13 @@
  */
 import { formatEntry, formatLocation, formatPrimaryLocation } from './markdown.ts';
 import { decideRuling, queuesUnreadFiles } from './queue.ts';
-import { formatClosedFlows, formatEarlierMatches, formatLensSeverities } from './queue-format.ts';
 import type { FindingRow, FollowUpRow, QueueFile, QueueRow, RulingReason, SensitiveRow } from './queue-schemas.ts';
 
 /** The row types that the view collapses into one line each: the findings without a ruling and the bookkeeping. */
 export type ClassType = 'finding' | 'dismissed-lead' | 'untraced-flow' | 'coverage';
+
+/** The collapsed classes that the view expands into a table; other findings expand into finding cards. */
+export type TableClassType = Exclude<ClassType, 'finding'>;
 
 /** The name of each collapsed class. */
 export const CLASS_TITLES: Readonly<Record<ClassType, string>> = {
@@ -106,33 +108,8 @@ export interface SensitiveFile {
 }
 
 /** Builds the table of every row of one class: its column headings and one row of cells per queue row. */
-export function buildClassTable({ type, rows }: QueueClass): ClassTable {
+export function buildClassTable({ type, rows }: { type: TableClassType; rows: readonly QueueRow[] }): ClassTable {
   switch (type) {
-    case 'finding': {
-      const findings = rows.flatMap((row) => (row.type === 'finding' ? [row] : []));
-      const hasClosures = findings.some(({ item }) => item.closedFlows !== undefined);
-      const hasEarlier = findings.some(({ earlier }) => earlier.length > 0);
-      return buildTable(
-        [
-          'Row',
-          'Label',
-          'Location',
-          'Lens severity',
-          ...(hasClosures ? ['Closed traces'] : []),
-          ...(hasEarlier ? ['Earlier findings'] : []),
-          'Recommendation',
-        ],
-        findings.map((row) => [
-          row.id,
-          row.item.label,
-          locateRow(row),
-          formatLensSeverities(row),
-          ...(hasClosures ? [formatClosedFlows(row) || '—'] : []),
-          ...(hasEarlier ? [formatEarlierMatches(row) || '—'] : []),
-          formatEntry(row.recommendation),
-        ]),
-      );
-    }
     case 'dismissed-lead':
       return buildTable(
         ['Row', 'Tool', 'Rule or advisory', 'Location', 'Reason', 'Recommendation'],
@@ -231,6 +208,11 @@ export function formatTally({ rows, tally }: QueueClass): string {
     disposition === 'none' ? `${count} without a recommendation` : `${count} ${disposition}`,
   );
   return `${rows.length}: ${parts.join(', ')}`;
+}
+
+/** Returns the finding rows among a class's rows, in row order. */
+export function listFindingRows(rows: readonly QueueRow[]): FindingRow[] {
+  return rows.flatMap((row) => (row.type === 'finding' ? [row] : []));
 }
 
 /** Returns a sensitive-code row's files with their items, reports, and guides, those without findings first. */
