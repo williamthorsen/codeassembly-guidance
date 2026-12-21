@@ -275,7 +275,9 @@ describe('queue', () => {
       disposition: 'rejected',
       reason: 'Trace it.',
     });
-    expect(readFileSync(path.join(runDir, 'queue.html'), 'utf8')).toContain('Exceptions: U01 (rejected)');
+    expect(readFileSync(path.join(runDir, 'queue.html'), 'utf8')).toContain(
+      'Exceptions: <a href="#U01">U01</a> (rejected)',
+    );
   });
 
   it('puts each reading note on its sensitive-code row, without a recommendation', () => {
