@@ -23,6 +23,13 @@ export const PERSONAL_DATA_CLASSES = ['email', 'ip-address', 'payment-card', 'ph
 
 export type PersonalDataClass = (typeof PERSONAL_DATA_CLASSES)[number];
 
+/** One match of a class in a line, from `start` up to but not including `end`. */
+export interface PersonalDataMatch {
+  dataClass: PersonalDataClass;
+  start: number;
+  end: number;
+}
+
 /** The largest file that the scan reads; a larger file is counted as skipped. */
 export const MAX_FILE_BYTES = 1024 * 1024;
 
@@ -93,31 +100,59 @@ export function isPublicAddress(candidate: string): boolean {
 
 /** Returns the classes of personal data that `line` contains, in the order given. */
 export function findClasses(line: string, classes: readonly PersonalDataClass[]): PersonalDataClass[] {
-  return classes.filter((dataClass) => DETECTORS[dataClass](line));
+  return classes.filter((dataClass) => MATCHERS[dataClass](line).length > 0);
+}
+
+/**
+ * Returns each match of the given classes in `line`, class by class in the order given and by position within a class.
+ * Spans of different classes may overlap, such as a digit run that is both a phone and a payment card.
+ */
+export function findMatches(line: string, classes: readonly PersonalDataClass[]): PersonalDataMatch[] {
+  return classes.flatMap((dataClass) => MATCHERS[dataClass](line).map((span) => ({ dataClass, ...span })));
 }
 
 // region | Helpers
 
-/** The grouping of a phone number, checked against a whole digit run so that a part of a longer run never matches. */
-const PHONE_SHAPE = /^(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\d{2,4}[\s.-])\d{3,4}[\s.-]?\d{3,4}$/;
+/** A match's position in a line, from `start` up to but not including `end`. */
+interface Span {
+  start: number;
+  end: number;
+}
 
-const DETECTORS: Readonly<Record<PersonalDataClass, (line: string) => boolean>> = {
-  email: (line) => new RegExp(EMAIL.source, 'i').test(line),
+/** Returns each span of one class in a line, applying the class's validation to every candidate. */
+const MATCHERS: Readonly<Record<PersonalDataClass, (line: string) => Span[]>> = {
+  email: (line) => collectSpans(line, EMAIL, () => true),
   'ip-address': (line) =>
-    [...line.matchAll(IPV4_CANDIDATE), ...line.matchAll(IPV6_CANDIDATE)].some(([candidate]) =>
-      isPublicAddress(candidate),
-    ),
+    [
+      ...collectSpans(line, IPV4_CANDIDATE, isPublicAddress),
+      ...collectSpans(line, IPV6_CANDIDATE, isPublicAddress),
+    ].toSorted((a, b) => a.start - b.start),
   'payment-card': (line) =>
-    line.matchAll(/(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g).some((match) => {
-      const digits = match[0].replaceAll(/\D/g, '');
+    collectSpans(line, PAYMENT_CARD_CANDIDATE, (candidate) => {
+      const digits = candidate.replaceAll(/\D/g, '');
       return digits.length >= 13 && digits.length <= 19 && passesLuhn(digits);
     }),
   phone: (line) =>
-    line.matchAll(DIGIT_RUN).some((match) => {
-      const digits = match[0].replaceAll(/\D/g, '').length;
-      return digits >= 10 && digits <= 15 && PHONE_SHAPE.test(match[0]);
+    collectSpans(line, DIGIT_RUN, (candidate) => {
+      const digits = candidate.replaceAll(/\D/g, '').length;
+      return digits >= 10 && digits <= 15 && PHONE_SHAPE.test(candidate);
     }),
 };
+
+/** A run of 13 to 19 digits, each optionally followed by a space or a hyphen, that may be a payment card number. */
+const PAYMENT_CARD_CANDIDATE = /(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g;
+
+/** The grouping of a phone number, checked against a whole digit run so that a part of a longer run never matches. */
+const PHONE_SHAPE = /^(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\d{2,4}[\s.-])\d{3,4}[\s.-]?\d{3,4}$/;
+
+/** Returns the span of each match of a global pattern in a line that `isValid` accepts. */
+function collectSpans(line: string, pattern: RegExp, isValid: (candidate: string) => boolean): Span[] {
+  return line
+    .matchAll(pattern)
+    .filter((match) => isValid(match[0]))
+    .map((match) => ({ start: match.index, end: match.index + match[0].length }))
+    .toArray();
+}
 
 /**
  * Returns whether an address is in a range that does not identify a person: private, loopback, link-local,
