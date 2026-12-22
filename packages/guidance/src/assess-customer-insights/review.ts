@@ -88,18 +88,7 @@ export function rankFindings(review: readonly ReviewedFinding[]): {
     const strength = disposition.strength ?? entry.finding.strength;
     const impact = disposition.impact ?? entry.finding.impact.level;
     const claim = disposition.claim ?? entry.finding.claim;
-    const { finding } = entry;
-    if (
-      disposition.disposition === 'changed' &&
-      strength === finding.strength &&
-      impact === finding.impact.level &&
-      claim === finding.claim
-    ) {
-      throw new CommandError(
-        'unchanged-finding',
-        `the changed disposition of ${finding.id} keeps the lens's strength, impact, and claim`,
-      );
-    }
+    requireChange(entry.finding, disposition, 'disposition');
     return { ...entry, disposition, claim, strength, impact, priority: scoreStrength(strength) * scoreImpact(impact) };
   });
   const ranked = all
@@ -111,6 +100,28 @@ export function rankFindings(review: readonly ReviewedFinding[]): {
         a.finding.id.localeCompare(b.finding.id),
     );
   return { ranked, rejected: all.filter((entry) => entry.disposition.disposition === 'rejected') };
+}
+
+/**
+ * Refuses, with `unchanged-finding`, a changed recommendation or disposition that keeps the lens's strength, impact,
+ * and claim.
+ */
+export function requireChange(
+  finding: MergedFinding,
+  change: Recommendation | Disposition,
+  kind: 'recommendation' | 'disposition',
+): void {
+  if (
+    change.disposition === 'changed' &&
+    (change.strength ?? finding.strength) === finding.strength &&
+    (change.impact ?? finding.impact.level) === finding.impact.level &&
+    (change.claim ?? finding.claim) === finding.claim
+  ) {
+    throw new CommandError(
+      'unchanged-finding',
+      `the changed ${kind} of ${finding.id} keeps the lens's strength, impact, and claim`,
+    );
+  }
 }
 
 // region | Helpers

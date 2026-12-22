@@ -1,5 +1,5 @@
 /** Renders the customer-insights report from the disposed findings, the run's records, and a template. */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
@@ -29,7 +29,6 @@ import {
   CONTEXT_ITEMS,
   FlagsSchema,
   type Inputs,
-  LensFindingsSchema,
   QuestionPlanSchema,
   type ReportNotes,
   ReportNotesSchema,
@@ -203,13 +202,16 @@ function renderLimitations(data: ReportData): string {
   const setAside = data.inputs.sources
     .filter((source) => source.kind === 'file' && getSourceFormat(source) === 'other')
     .map((source) => `${source.name} (file, ${source.access}): the helper cannot read its format.`);
-  const coverage = buildCoverage(data.inputs, data.briefPath);
-  const reported = listReportedLenses(data.runDir);
-  const unreported = [...new Set(coverage.map((entry) => entry.lens))]
-    .filter((lens) => !reported.has(lens))
+  const lenses = data.inputs.lenses.map((lens) => ({
+    lens,
+    entries: buildCoverage({ ...data.inputs, lenses: [lens] }, data.briefPath),
+  }));
+  const coverage = lenses.flatMap(({ entries }) => entries);
+  const unreported = lenses
+    .filter(({ lens }) => !existsSync(path.join(data.runDir, 'lenses', `${path.basename(lens, '.md')}.json`)))
     .map(
-      (lens) =>
-        `${lens}: the run did not read the answers through this lens, so the report does not contain its findings.`,
+      ({ lens, entries }) =>
+        `${entries[0]?.lens ?? lens}: the run did not read the answers through this lens, so the report does not contain its findings.`,
     );
   const uncovered = listUncovered(coverage).map(
     (entry) => `${entry.id} (${entry.lens}: ${entry.name}), which the domain ${entry.domains.join(' or ')} can answer.`,
@@ -225,17 +227,6 @@ function renderLimitations(data: ReportData): string {
   return sections
     .map(([heading, items]) => `### ${heading}\n\n${items.length === 0 ? 'None.' : renderList(items)}`)
     .join('\n\n');
-}
-
-/** Returns the label of each lens whose findings file is in `lenses/`, including a lens without any finding. */
-function listReportedLenses(runDir: string): Set<string> {
-  const lensDir = path.join(runDir, 'lenses');
-  if (!existsSync(lensDir)) return new Set();
-  return new Set(
-    readdirSync(lensDir)
-      .filter((name) => name.endsWith('.json'))
-      .map((name) => readJsonFile(path.join(lensDir, name), LensFindingsSchema, 'missing-lens-findings').lens),
-  );
 }
 
 /** Renders a Markdown list. */

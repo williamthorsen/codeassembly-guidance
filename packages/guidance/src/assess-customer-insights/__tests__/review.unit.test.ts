@@ -110,6 +110,18 @@ describe(writeQueue, () => {
     expect(queue).toContain('### RC01: Monthly plans churn faster than annual plans.');
     expect(queue).toContain('- **Evidence strength**: lens moderate, refuter weak');
   });
+
+  it("refuses a changed recommendation that keeps the lens's strength, impact, and claim", () => {
+    const runDir = makeReviewedRun();
+    writeJsonFile(path.join(runDir, 'recommendations.json'), {
+      recommendations: [
+        { finding: 'RC01', disposition: 'confirmed', reason: 'Plausible.' },
+        { finding: 'MP01', disposition: 'changed', strength: 'moderate', reason: 'Restates the lens.' },
+      ],
+    });
+
+    expect(() => writeQueue(runDir)).toThrow(expect.objectContaining({ code: 'unchanged-finding' }));
+  });
 });
 
 describe(renderReport, () => {
@@ -350,7 +362,7 @@ function makeAnsweredRun(findings: Finding[]): string {
   const runDir = makeRunDir();
   const question = buildQuestion();
   writeRound({ runDir, questions: [question], answers: [buildAnswer(question)] });
-  writeJsonFile(path.join(runDir, 'lenses', 'findings.json'), { lens: 'Retention and churn', findings });
+  writeJsonFile(path.join(runDir, 'lenses', 'retention-and-churn.json'), { lens: 'Retention and churn', findings });
   return runDir;
 }
 

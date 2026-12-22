@@ -4,11 +4,17 @@ import path from 'node:path';
 
 import { listOpenFlags, type OpenFlag } from './check-answers.ts';
 import { describeMetricUnit } from './metric-unit.ts';
-import { readReview, type ReviewedFinding } from './review.ts';
+import { readReview, requireChange, type ReviewedFinding } from './review.ts';
 
-/** Writes `queue.md` and returns the counts that it contains. */
+/**
+ * Writes `queue.md` and returns the counts that it contains, refusing a changed recommendation that keeps the lens's
+ * strength, impact, and claim with `unchanged-finding`.
+ */
 export function writeQueue(runDir: string): { findings: number; openFlags: number; withoutRecommendation: number } {
   const review = readReview(runDir);
+  for (const { finding, recommendation } of review) {
+    if (recommendation !== undefined) requireChange(finding, recommendation, 'recommendation');
+  }
   const openFlags = listOpenFlags(runDir);
   const lines = [
     '# Review queue',
