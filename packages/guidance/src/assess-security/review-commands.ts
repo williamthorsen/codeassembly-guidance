@@ -40,23 +40,31 @@ import {
   REFUTATION_FILE,
 } from './run-files.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
-import type { RunRecord } from './run-record-schemas.ts';
+import { ChallengeInputSchema, type RunRecord } from './run-record-schemas.ts';
 import { RECORDS_BRIEF_VERSION } from './schemas.ts';
 
 /**
- * Writes one challenger's input per batch of the queue's finding rows into `challenges/` and records the batches,
- * refusing a second run and a finding row without a recommendation.
+ * Writes one challenger's input per batch of the queue's finding rows that no recorded batch covers into
+ * `challenges/`, numbered after the recorded batches, and records the batches. It refuses a finding row without a
+ * recommendation among them, and a run in which every finding row is in a recorded batch.
  */
 export function runChallengeInput(runDir: string): CommandSuccess {
   const record = readRunRecord(runDir);
   if (record.queue === undefined)
     throw new CommandError('missing-queue', 'the run record has no queue; run `queue` first');
-  if (record.challengeInput !== undefined) {
-    throw new CommandError('invalid-args', 'the run record already has a challenge input; use a new run directory');
-  }
+  const recordedBatches = record.challengeInput?.batches ?? [];
+  const batched = new Set(
+    recordedBatches.flatMap(({ input }) =>
+      readInput(path.join(runDir, input), ChallengeInputSchema).rows.map(({ row }) => row),
+    ),
+  );
   const queue = readInput(path.join(runDir, record.queue.output), QueueFileSchema);
-  const batches = buildChallengeBatches(queue.rows).map((input, index) => {
-    const number = String(index + 1).padStart(2, '0');
+  const rows = queue.rows.filter((row) => row.type === 'finding' && !batched.has(row.id));
+  if (recordedBatches.length > 0 && rows.length === 0) {
+    throw new CommandError('invalid-args', 'every finding row of the queue is already in a challenge batch');
+  }
+  const batches = buildChallengeBatches(rows).map((input, index) => {
+    const number = String(recordedBatches.length + index + 1).padStart(2, '0');
     return {
       input,
       file: path.join(CHALLENGES_DIR, `batch-${number}.json`),
@@ -72,7 +80,10 @@ export function runChallengeInput(runDir: string): CommandSuccess {
     output,
     counts: { rows: input.rows.length },
   }));
-  updateRunRecord(runDir, (current) => ({ ...current, challengeInput: { batches: recorded } }));
+  updateRunRecord(runDir, (current) => ({
+    ...current,
+    challengeInput: { batches: [...(current.challengeInput?.batches ?? []), ...recorded] },
+  }));
   return { ok: true, batches: recorded };
 }
 

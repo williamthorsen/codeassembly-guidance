@@ -34,8 +34,8 @@ import { STAGE_NUMBERS } from './schemas.ts';
 export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
   add: deriveAdd,
   baseline: deriveScans,
-  'challenge-input': (_before, _action, after) => {
-    const batches = after.record.challengeInput?.batches ?? [];
+  'challenge-input': (before, _action, after) => {
+    const batches = (after.record.challengeInput?.batches ?? []).slice(before.record.challengeInput?.batches.length);
     const rowCount = batches.reduce((total, batch) => total + batch.counts.rows, 0);
     const counts = { batches: batches.length, rows: rowCount };
     return [buildDraft('challenges-batched', [], { stage: findStage(after), counts })];
