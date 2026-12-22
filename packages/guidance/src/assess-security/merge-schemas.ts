@@ -160,7 +160,7 @@ export const MatchFileSchema = z.strictObject({
       })
       .refine(({ startLine, endLine }) => endLine === null || endLine >= startLine, {
         path: ['endLine'],
-        message: 'is below startLine',
+        error: 'is below startLine',
       })
       .refine((entry) => entry.locations === undefined || startsAtPrimary(entry.locations, entry), {
         path: ['locations'],
@@ -197,7 +197,7 @@ const AddedFindingSchema = z
   })
   .refine(({ startLine, endLine }) => endLine === null || endLine >= startLine, {
     path: ['endLine'],
-    message: 'is below startLine',
+    error: 'is below startLine',
   })
   .refine((entry) => entry.locations === undefined || startsAtPrimary(entry.locations, entry), {
     path: ['locations'],
