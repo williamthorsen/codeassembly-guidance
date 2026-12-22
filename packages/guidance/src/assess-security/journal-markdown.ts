@@ -43,6 +43,7 @@ const SENTENCE_RENDERERS: EntryRenderers<JournalEvents> = {
     `Finding ${renderList(subjects)}: ${data.label} ${data.standardEntry}, likelihood ${data.likelihood} × impact ${data.impact}, ${data.confidence} confidence`,
   'lens-report-received': ({ subjects, data }) =>
     `Lens report ${renderList(subjects)} (${data.label}): ${pluralizeWithCount(data.counts.findings, 'finding')} over ${pluralizeWithCount(data.counts.filesRead, 'file')} read`,
+  'limit-added': ({ subjects, data }) => `Reviewer recorded ${renderList(subjects)} in round ${data.round}`,
   'match-input-written': ({ data }) =>
     `Wrote the match input: ${pluralizeWithCount(data.counts.items, 'item')} and ${pluralizeWithCount(data.counts.findings, 'earlier finding')}`,
   'notice-sent': ({ subjects, data }) => `Notice sent${renderAbout(subjects)}: ${data.note}`,

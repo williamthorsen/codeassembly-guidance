@@ -107,6 +107,11 @@ const HELPER_EVENT_DATA = {
     counts: z.strictObject({ filesRead: CountSchema, findings: CountSchema }),
     writtenAt: z.string().min(1).nullable(),
   }),
+  'limit-added': z.strictObject({
+    stage: StageSchema,
+    round: z.number().int().positive(),
+    reasonFile: ReasonFileSchema,
+  }),
   'match-input-written': z.strictObject({
     stage: StageSchema,
     counts: z.strictObject({ items: CountSchema, findings: CountSchema }),
@@ -234,6 +239,7 @@ export const JournalEntrySchema = z.discriminatedUnion('type', [
   buildEntrySchema('lead-dismissed'),
   buildEntrySchema('lens-finding'),
   buildEntrySchema('lens-report-received'),
+  buildEntrySchema('limit-added'),
   buildEntrySchema('match-input-written'),
   buildEntrySchema('notice-sent'),
   buildEntrySchema('notice-withdrawn'),
