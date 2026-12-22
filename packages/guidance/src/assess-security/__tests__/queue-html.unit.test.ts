@@ -499,7 +499,9 @@ describe('renderQueueHtml explanations', () => {
     const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
 
     const terms = Array.from(document.querySelectorAll('dl.legend dt'), (term) => term.textContent);
-    expect(terms).toEqual(expect.arrayContaining(['Lens', 'Refuter', 'Challenger', '(from memory)', 'Score']));
+    expect(terms).toEqual(
+      expect.arrayContaining(['Lens', 'Refuter', 'Challenger', '(from memory)', 'Score', 'Decision', 'Relied on by']),
+    );
     expect(document.querySelector('dl.legend')?.textContent).toContain('6 is high');
     expect(document.querySelectorAll('ul.rules li').length).toBeGreaterThan(3);
     expect(document.querySelector('pre code')?.textContent.split('\n')).toEqual([

@@ -34,7 +34,8 @@ export const CLASS_GUIDES: Readonly<Record<ClassType, string>> = {
 
 /**
  * The terms and marks of the view, each with what it means, in reading order. The brief's refutation, challenge, and
- * severity sections define the terms, and `severityOf` the mapping from a score to a severity.
+ * severity sections define the terms, `severityOf` the mapping from a score to a severity, and the
+ * `security-reading-guide` subagent the items of a reading guide.
  */
 export const LEGEND: ReadonlyArray<readonly [string, string]> = [
   [
@@ -65,6 +66,14 @@ export const LEGEND: ReadonlyArray<readonly [string, string]> = [
   [
     'Marked recommendation',
     'A recommendation of `rejected`, `changed`, or `consolidated` departs from what a lens or a scanner reported, so it is marked wherever it appears.',
+  ],
+  [
+    'Decision',
+    "In a file's reading guide, a range of lines at which the file makes a security decision, such as authenticating a caller or authorizing an action, with what it decides.",
+  ],
+  [
+    'Relied on by',
+    "In a file's reading guide, a check in the file on which the named findings in other files rely: whether their flaw is real or reachable depends on what the check does.",
   ],
 ];
 
