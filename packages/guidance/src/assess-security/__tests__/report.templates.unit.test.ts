@@ -4,7 +4,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
-import { readRunRecord } from '../run-record.ts';
+import type { RecordedLimit } from '../merge-schemas.ts';
+import { readRunRecord, updateRunRecord } from '../run-record.ts';
+import { ADDED_LIMIT, ADDING_REVIEWER } from '../test-utils/build-added-run.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
 import { readReport } from '../test-utils/read-run-file.ts';
@@ -209,6 +211,74 @@ describe('report', () => {
     expect(markdown).toContain('| Dynamic testing | The engagement covers code only. | SOW 2.4 |');
   });
 
+  it('lists each limit that the reviewer recorded with its origin, and each question for the client', () => {
+    const runDir = queueRun({
+      notes: buildReportNotes({
+        limitations: {
+          tools: [],
+          other: [{ subject: 'Dynamic testing', reason: 'The engagement covers code only.', term: 'SOW 2.4' }],
+        },
+      }),
+    });
+    writeDispositions(runDir, DISPOSITIONS);
+    writeLimits(runDir, [
+      { id: 'L01', ...ADDED_LIMIT, reviewer: ADDING_REVIEWER, round: 1 },
+      { id: 'L02', subject: 'The CDN headers', reason: 'Set outside the repository.', reviewer: 'Bo', round: 2 },
+    ]);
+
+    expect(report(runDir)).toMatchObject({
+      limitations: {
+        other: [
+          { id: null, subject: 'Dynamic testing', origin: { kind: 'run' } },
+          { id: 'L01', origin: { kind: 'reviewer', reviewer: ADDING_REVIEWER, row: 'C01' } },
+          { id: 'L02', origin: { kind: 'reviewer', reviewer: 'Bo', row: null } },
+        ],
+        clientQuestions: [{ limit: 'L01', subject: ADDED_LIMIT.subject, question: ADDED_LIMIT.question }],
+      },
+    });
+    const markdown = readReport(runDir);
+    expect(markdown).toContain('| Test or limit | Reason | Engagement term | Origin |');
+    expect(markdown).toContain('| Dynamic testing | The engagement covers code only. | SOW 2.4 | the run |');
+    expect(markdown).toContain(
+      `| L01: ${ADDED_LIMIT.subject} | ${ADDED_LIMIT.reason} | — | the reviewer, ${ADDING_REVIEWER}, reading C01 |`,
+    );
+    expect(markdown).toContain('| L02: The CDN headers | Set outside the repository. | — | the reviewer, Bo |');
+    expect(markdown).toContain(
+      `**Questions for the client**:\n\n- **L01** (${ADDED_LIMIT.subject}): ${ADDED_LIMIT.question}`,
+    );
+    expect(markdown).toContain('| Row | Path | Reviewed by a person | Not yet reviewed by a person |');
+  });
+
+  it('states the origin and the questions in the condensed limitations of the interim template', () => {
+    const runDir = queueRun();
+    writeDispositions(runDir, DISPOSITIONS);
+    writeLimits(runDir, [{ id: 'L01', ...ADDED_LIMIT, reviewer: ADDING_REVIEWER, round: 1 }]);
+
+    expect(report(runDir, { template: resolveReportTemplate('interim') })).toMatchObject({ ok: true });
+
+    const markdown = readReport(runDir);
+    expect(markdown).toContain(
+      `- L01: ${ADDED_LIMIT.subject}: ${ADDED_LIMIT.reason} Origin: the reviewer, ${ADDING_REVIEWER}, reading C01.`,
+    );
+    expect(markdown).toContain(`- **L01** (${ADDED_LIMIT.subject}): ${ADDED_LIMIT.question}`);
+  });
+
+  it('leaves the origin column and the questions out without reviewer limits', () => {
+    const runDir = queueRun({
+      notes: buildReportNotes({
+        limitations: { tools: [], other: [{ subject: 'Dynamic testing', reason: 'Code only.', term: null }] },
+      }),
+    });
+    writeDispositions(runDir, DISPOSITIONS);
+    writeLimits(runDir, []);
+
+    report(runDir);
+
+    const markdown = readReport(runDir);
+    expect(markdown).toContain('| Test or limit | Reason | Engagement term |\n');
+    expect(markdown).not.toContain('Questions for the client');
+  });
+
   it.each([
     ['a conditional finding that no question lists', buildReportNotes(), 'M03'],
     [
@@ -386,6 +456,12 @@ describe('report', () => {
 });
 
 // region | Helpers
+
+/** Writes the limits into `added.json` and names the file in the run record, as `add` would. */
+function writeLimits(runDir: string, limits: readonly RecordedLimit[]): void {
+  writeFileSync(path.join(runDir, 'added.json'), JSON.stringify({ items: [], limits }));
+  updateRunRecord(runDir, (record) => ({ ...record, additions: { output: 'added.json', rounds: [] } }));
+}
 
 /**
  * Copies the library's brief into a scratch directory with its default template, and with its lenses unless `lenses`

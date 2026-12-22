@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { readAddedItems } from './add.ts';
 import { readChain } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import type { CommandSuccess } from './data-commands.ts';
@@ -63,6 +64,7 @@ export function runReport(
   }
   const report = buildReport({
     queue,
+    limits: readAddedItems(runDir, record).limits,
     review: { dispositions, attestations },
     reports,
     coverage,
