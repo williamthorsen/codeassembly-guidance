@@ -34,8 +34,11 @@ export interface QueueInputs {
   sensitive: readonly string[];
   unreadReasons: ReadonlyMap<string, string>;
   recommendations: Recommendations | undefined;
-  /** Every challenger's items once the run has reached the challenge step, and undefined before it. */
-  challenges: readonly ChallengeItem[] | undefined;
+  /**
+   * Every challenger's items, and the rows of every recorded batch, once the run has reached the challenge step, and
+   * undefined before it.
+   */
+  challenges: { items: readonly ChallengeItem[]; batchedRows: ReadonlySet<string> } | undefined;
   /** Each sensitive file's reading guide once the run has reached the reading-guide step, and undefined before it. */
   guides: ReadonlyMap<string, Guide> | undefined;
   /** In a retest, each item's earlier findings, as `match` linked or carried them, by item ID. */
@@ -340,21 +343,21 @@ function pad(value: number): string {
 }
 
 /**
- * Maps each finding row to its challenge, refusing challenges that do not cover each finding row exactly once, or
- * returns undefined before the challenge step. An added row that no challenge names is left without one, because the
- * challenge round of its addition follows the queue that lists it.
+ * Maps each finding row to its challenge, refusing challenges that do not cover each lens row and each batched added
+ * row exactly once, or returns undefined before the challenge step. An added row outside every recorded batch is left
+ * without a challenge, because the challenge round of its addition follows the queue that lists it.
  */
 function readChallenges(
-  challenges: readonly ChallengeItem[] | undefined,
+  challenges: QueueInputs['challenges'],
   rows: readonly QueueRow[],
 ): Map<string, Omit<ChallengeItem, 'row'>> | undefined {
   if (challenges === undefined) return undefined;
+  const { items, batchedRows } = challenges;
   const findingRows = rows.filter((row) => row.type === 'finding');
   const findings = new Set(findingRows.map((row) => row.id));
-  const challenged = new Set(challenges.map(({ row }) => row));
-  const due = findingRows.filter((row) => row.item.added === undefined || challenged.has(row.id)).map(({ id }) => id);
-  checkChallengeCoverage(challenges, due, 'challenges/');
-  for (const { row, into } of challenges) {
+  const due = findingRows.filter((row) => row.item.added === undefined || batchedRows.has(row.id)).map(({ id }) => id);
+  checkChallengeCoverage(items, due, 'challenges/');
+  for (const { row, into } of items) {
     const missing = (into ?? []).find((target) => !findings.has(target));
     if (missing !== undefined) {
       throw new CommandError(
@@ -363,7 +366,7 @@ function readChallenges(
       );
     }
   }
-  return new Map(challenges.map(({ row, ...challenge }) => [row, challenge]));
+  return new Map(items.map(({ row, ...challenge }) => [row, challenge]));
 }
 
 // endregion | Helpers

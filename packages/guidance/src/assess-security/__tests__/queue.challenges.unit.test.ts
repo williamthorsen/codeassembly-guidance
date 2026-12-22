@@ -170,6 +170,18 @@ describe('queue with added findings', () => {
       message: expect.stringContaining('M03'),
     });
   });
+
+  it("refuses a later challenger's output that omits the added row of its batch", () => {
+    const runDir = buildAddedRun({ refuted: true });
+    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
+    writeFileSync(path.join(runDir, 'challenges', 'challenge-02.json'), JSON.stringify({ items: [] }));
+
+    expect(runQueue(runDir)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining('M04'),
+    });
+  });
 });
 
 describe('queue with reading guides', () => {

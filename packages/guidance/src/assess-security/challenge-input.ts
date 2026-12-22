@@ -1,10 +1,12 @@
 /** The stage 5 challenge: the challengers' batches of finding rows, and the check that a challenge covers its rows. */
+import path from 'node:path';
+
 import { checkBatchCoverage } from './batch-coverage.ts';
 import { CommandError } from './command-error.ts';
 import { type ChallengeItem, ChallengeSchema } from './queue-input-schemas.ts';
 import type { QueueRow } from './queue-schemas.ts';
 import { readInput } from './read-input.ts';
-import { type ChallengeInput, ChallengeInputSchema } from './run-record-schemas.ts';
+import { type ChallengeInput, ChallengeInputSchema, type RunRecord } from './run-record-schemas.ts';
 
 /** The most finding rows that one challenger receives. */
 export const CHALLENGE_BATCH_SIZE = 45;
@@ -42,6 +44,15 @@ export function checkChallengeCoverage(items: readonly ChallengeItem[], rows: re
     rows,
     'rows',
     file,
+  );
+}
+
+/** Returns the row IDs of every challenge batch that the run record names. */
+export function readBatchedRows(runDir: string, record: RunRecord): Set<string> {
+  return new Set(
+    (record.challengeInput?.batches ?? []).flatMap(({ input }) =>
+      readInput(path.join(runDir, input), ChallengeInputSchema).rows.map(({ row }) => row),
+    ),
   );
 }
 
