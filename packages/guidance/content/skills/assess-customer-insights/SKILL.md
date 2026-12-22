@@ -75,13 +75,14 @@ For each file source that a `file` list in `coverage.json` names, write `file/{s
 - Number them `{lens prefix}-1-{nn}`, such as `FA-1-02`, set each one's `entry` to its entry's ID, and describe in its `text` what it counts.
 - Set its `area` to the ID of a feature area whose `tables` include a table that it reads, its base table or a table that it joins; set `area` to `null` when it does not read a table of any feature area.
 - Take its window from the `window` item, on a date field of the base table, and its filters from the `metric-definitions` item, such as the exclusion of test accounts.
+- Filter the customers that it counts to those that `business-model` and `metric-definitions` define, and exclude the records that the dump keeps for another reason, such as a subscription to a free seat that adds a member to another customer's account.
 - Count the users or the customers that the entry's `**Counts:**` states unless its topic asks for the other unit. State a figure about an absence, such as the accounts that did not use an area, as two aggregates whose difference gives it.
 
 Run `validate --kind aggregate-plan` on each plan. `clock` the end.
 
 ### Stage 2: Collection
 
-`clock` the start once. For each file source that has a `plan.json`, run `aggregate --run-dir {run dir} --source {source}`. When it refuses an aggregate, correct that aggregate in the plan as the refusal names, validate the plan, and run `aggregate` again. Do not run `check-plan`, `ingest`, or `check-answers` for a file source: It does not have rounds or flags.
+`clock` the start once. For each file source that has a `plan.json`, run `aggregate --run-dir {run dir} --source {source}`. When it refuses an aggregate, correct that aggregate in the plan as the refusal names, validate the plan, and run `aggregate` again. The profile does not show a field's values; therefore, when a filter names a value that `inputs.md` does not state, such as a status or a product code, add an aggregate that groups by that field's value, run `aggregate`, and correct the filter from its groups. Do not run `check-plan`, `ingest`, or `check-answers` for a file source: It does not have rounds or flags.
 
 For each round of each relay source:
 
@@ -91,7 +92,7 @@ For each round of each relay source:
 4. Run `check-answers --run-dir {run dir} --source {source} --round {n}`. For each flag in its `flags`, other than the `unanswered` flag of a question that the source's `SRC` answer rules out, write a follow-up question into `relay/{source}/round-{n+1}/plan.json`, numbered `{lens prefix}-{n+1}-{nn}`, with `follows` naming the flagged question, `addresses` naming the flag's kind, and the same `entry`, that asks the source for exactly what the flag names. Write one follow-up per flag: A follow-up closes only the flags of the kind that it addresses. For a `totals-do-not-reconcile` flag, ask for the corrected figures and declare a `reconcile` relation over them, because only a relation shows that they now add up. Then compare the round's figures with those of earlier rounds. For two figures that should agree or add up and that no `reconcile` relation covers, add a question with `follows: null`, `addresses: null`, and `entry: null` to the same plan, asking for the figure that would let a relation check them, and declare that relation. Validate the plan, run `check-plan` on it, correct the plan until its `misrouted`, `unresolved`, and `unreconciled` are empty, and render its `plan.md`.
 5. Halt at the round's checkpoint: Show the flags and the open flags of earlier rounds, and offer another round with the follow-up plan, or proceeding to stage 3 with the open flags recorded. Recommend another round while a flag remains open on a figure that a research question depends on.
 
-At the checkpoint, also show each file source's `aggregate` counts and each declined aggregate by its ID and text, and offer to revise the plan and compute it again. A declined aggregate's groups were each below the helper's cell size; a revision that widens its window or drops a group-by may answer it.
+At the checkpoint, also show each file source's `aggregate` counts, its count of the customers that the run counts beside each such count that `inputs.md` states, and each declined aggregate by its ID and text, and offer to revise the plan and compute it again. A declined aggregate's groups were each below the helper's cell size; a revision that widens its window or drops a group-by may answer it.
 
 `clock` the end when the developer proceeds. A follow-up plan of a round that the developer did not run stays in its directory without answers, and the report's question log shows its questions as not transcribed.
 
