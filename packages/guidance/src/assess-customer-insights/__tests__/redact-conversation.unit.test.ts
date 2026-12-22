@@ -68,6 +68,13 @@ describe(redactConversation, () => {
     expect(result.counts).toMatchObject({ 'payment-card': 1, phone: 0 });
   });
 
+  it('replaces a phone that an address before it joined into one digit run', () => {
+    const result = redactConversation(buildConversation(['my ip is 81.2.69.160 604 555 0147 thanks']));
+
+    expect(result.messages[0]?.text).toBe('my ip is «ip-address» «phone» thanks');
+    expect(result.counts).toMatchObject({ 'ip-address': 1, phone: 1 });
+  });
+
   it('redacts the subject', () => {
     const result = redactConversation({ ...buildConversation(['hello']), subject: 'For Søren' });
 

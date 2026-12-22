@@ -114,16 +114,22 @@ function mergeSpans(matches: readonly PersonalDataMatch[]): PersonalDataMatch[] 
   return merged;
 }
 
-/** Replaces each match of a personal-data class, line by line, counting each merged span once. */
+/**
+ * Replaces each match of a personal-data class, line by line, counting each merged span once. A replacement can end a
+ * digit run early and leave a match that the run hid, so each line is read again until it does not contain a match.
+ */
 function redactClasses(text: string, counts: RedactionCounts): string {
   return text
     .split('\n')
     .map((line) => {
       let result = line;
-      const spans = mergeSpans(findMatches(line, PERSONAL_DATA_CLASSES)).toReversed();
-      for (const span of spans) {
-        result = `${result.slice(0, span.start)}«${span.dataClass}»${result.slice(span.end)}`;
-        counts[span.dataClass] += 1;
+      let spans = mergeSpans(findMatches(result, PERSONAL_DATA_CLASSES));
+      while (spans.length > 0) {
+        for (const span of spans.toReversed()) {
+          result = `${result.slice(0, span.start)}«${span.dataClass}»${result.slice(span.end)}`;
+          counts[span.dataClass] += 1;
+        }
+        spans = mergeSpans(findMatches(result, PERSONAL_DATA_CLASSES));
       }
       return result;
     })

@@ -72,6 +72,24 @@ describe(adaptIntercomConversation, () => {
     });
   });
 
+  it('treats an author type and a part type that name an inherited property as any other unknown value', () => {
+    const conversation = adaptIntercomConversation(
+      buildConversation({
+        parts: [
+          buildPart('comment', { type: 'constructor', name: 'Ghost' }, 'Hello?', '2026-03-10T10:00:00Z'),
+          buildPart('constructor', STAFF, 'Hi there', '2026-03-10T10:01:00Z'),
+        ],
+      }),
+    );
+
+    expect(conversation?.messages.map((message) => message.role)).toEqual(['customer', 'staff']);
+    expect(conversation?.partCounts).toEqual({
+      kept: { source: 1, constructor: 1 },
+      leftOut: { comment: 1 },
+      unrecognisedAuthor: 1,
+    });
+  });
+
   it('records the subject as plain text, the dates, the part count, and the people who are not bots or teams', () => {
     const conversation = adaptIntercomConversation(
       buildConversation({

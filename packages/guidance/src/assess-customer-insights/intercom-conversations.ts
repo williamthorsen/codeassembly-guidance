@@ -70,7 +70,7 @@ export function adaptIntercomConversation(value: unknown): AdaptedConversation |
     ...parts.map((part) => ({ partType: part.part_type, body: part.body, at: part.created_at, author: part.author })),
   ];
   for (const candidate of candidates) {
-    const role = AUTHOR_ROLES[candidate.author.type];
+    const role = AUTHOR_ROLES.get(candidate.author.type);
     addPerson(people, candidate.author, role);
     const text = isNote(candidate.partType) ? '' : toPlainText(candidate.body ?? '');
     const key = toPartTypeKey(candidate.partType);
@@ -98,14 +98,14 @@ export function adaptIntercomConversation(value: unknown): AdaptedConversation |
 // region | Helpers
 
 /** The role of each author type that has one; a message of another author type is left out. */
-const AUTHOR_ROLES: Readonly<Partial<Record<string, MessageRole>>> = {
-  admin: 'staff',
-  bot: 'automated',
-  contact: 'customer',
-  lead: 'customer',
-  team: 'staff',
-  user: 'customer',
-};
+const AUTHOR_ROLES: ReadonlyMap<string, MessageRole> = new Map([
+  ['admin', 'staff'],
+  ['bot', 'automated'],
+  ['contact', 'customer'],
+  ['lead', 'customer'],
+  ['team', 'staff'],
+  ['user', 'customer'],
+]);
 
 const AuthorSchema = z.looseObject({
   type: z.string(),
@@ -150,9 +150,9 @@ function addPerson(people: Person[], author: z.infer<typeof AuthorSchema>, role:
   if (!known) people.push(person);
 }
 
-/** Adds one to the count of a key. */
+/** Adds one to the count of a key, which the export names and which may therefore be an inherited property's name. */
 function increment(counts: Record<string, number>, key: string): void {
-  counts[key] = (counts[key] ?? 0) + 1;
+  counts[key] = (Object.hasOwn(counts, key) ? (counts[key] ?? 0) : 0) + 1;
 }
 
 /** Returns whether a part type is a note: one that contains `note` as a word between underscores. */
