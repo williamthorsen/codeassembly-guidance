@@ -175,6 +175,20 @@ describe('prepare-conversations', () => {
     expect(readLines(runDir)[0]?.truncated).toBe(true);
   });
 
+  it('counts a part type that names an inherited property as any other part type', async () => {
+    const { runDir, exportDir } = prepareRun();
+    const parts = [buildPart('constructor', STAFF, 'Looking into it', '2026-03-10T10:00:00Z')];
+    writeExport(exportDir, {
+      'a.json': buildConversation({ id: 'conv-alpha', parts }),
+      'b.json': buildConversation({ id: 'conv-beta', parts }),
+    });
+
+    const result = await run(runDir);
+
+    expect(result).toMatchObject({ ok: true, selected: 2 });
+    expect(readPreparation(runDir).messages.kept).toEqual({ source: 2, constructor: 2 });
+  });
+
   it.each([
     ['a relay source', 'billing', [], 'not-file-source'],
     ['a source of another domain', 'app', [], 'not-support-source'],

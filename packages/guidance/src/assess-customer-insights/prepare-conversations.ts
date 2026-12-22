@@ -159,9 +159,11 @@ interface IndexEntry {
 
 const SECONDS_PER_DAY = 86_400;
 
-/** Adds each count to the target's count of the same key. */
+/** Adds each count to the target's count of the same key, which may be an inherited property's name. */
 function addCounts(target: Record<string, number>, counts: Readonly<Record<string, number>>): void {
-  for (const [key, count] of Object.entries(counts)) target[key] = (target[key] ?? 0) + count;
+  for (const [key, count] of Object.entries(counts)) {
+    target[key] = (Object.hasOwn(target, key) ? (target[key] ?? 0) : 0) + count;
+  }
 }
 
 /** Adds each redaction count to the target's. */
