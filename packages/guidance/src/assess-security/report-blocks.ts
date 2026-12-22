@@ -2,7 +2,7 @@
 import { formatFilesRead } from './attestation.ts';
 import { type Score, severityOf } from './input-schemas.ts';
 import { formatPrimaryLocation, renderTable } from './markdown.ts';
-import type { LimitOrigin, ReportResult } from './report.ts';
+import type { ReportResult } from './report.ts';
 import { renderFullFinding, renderResolvedFinding } from './report-entries.ts';
 import {
   endSentence,
@@ -22,6 +22,7 @@ import {
   renderTableOrNone,
   toLocated,
 } from './report-format.ts';
+import { formatLimitOrigin, renderLimits } from './report-limitations.ts';
 import type { ReportBlock } from './report-template.ts';
 
 /** What a block renders from: the report, and the brief's likelihood and impact definitions. */
@@ -56,44 +57,6 @@ export function renderBlock(block: ReportBlock, condensed: boolean, context: Blo
 }
 
 // region | Helpers
-
-/** Formats where a limit came from: the run, or the reviewer who recorded it and the row whose reading raised it. */
-function formatLimitOrigin(origin: LimitOrigin): string {
-  if (origin.kind === 'run') return 'the run';
-  return origin.row === null
-    ? `the reviewer, ${origin.reviewer}`
-    : `the reviewer, ${origin.reviewer}, reading ${origin.row}`;
-}
-
-/**
- * Renders limits as a table of subject, reason, and engagement term, with their origin when they have one; condensed,
- * as one line each.
- */
-function renderLimits(
-  limits: ReadonlyArray<{ subject: string; reason: string; term: string | null; origin?: string }>,
-  header: string,
-  condensed: boolean,
-): string {
-  const hasOrigin = limits.some(({ origin }) => origin !== undefined);
-  if (!condensed) {
-    return renderTableOrNone(
-      [header, 'Reason', 'Engagement term', ...(hasOrigin ? ['Origin'] : [])],
-      limits.map(({ subject, reason, term, origin }) => [
-        subject,
-        reason,
-        term ?? '—',
-        ...(hasOrigin ? [origin ?? '—'] : []),
-      ]),
-    );
-  }
-  return renderList(
-    limits.map(({ subject, reason, term, origin }) => {
-      const cited = term === null ? '' : ` Engagement term: ${endSentence(term)}`;
-      const from = origin === undefined ? '' : ` Origin: ${endSentence(origin)}`;
-      return `${subject}: ${endSentence(reason)}${cited}${from}`;
-    }),
-  );
-}
 
 /** The coverage result, and the disposition of each group of unread files. */
 function renderCoverageGroups({ report }: BlockContext): string {

@@ -14,6 +14,7 @@ import type { StoredRecordOf } from './records-schemas.ts';
 import { checkNotes, checkTexts } from './report-checks.ts';
 import { buildFinding, type ReportFinding } from './report-finding.ts';
 import type { ReportNotes } from './report-input-schemas.ts';
+import { buildLimitations, type ReportLimitations } from './report-limitations.ts';
 import { applyFindingText, buildRetestFindings, type ResolvedFinding, toReportText } from './report-retest.ts';
 import {
   listTemplateBlocks,
@@ -48,19 +49,6 @@ export interface ReportInputs {
   limits: readonly RecordedLimit[];
 }
 
-/** Where a limit of the review came from: the run's report notes, or the reviewer at stage 5, with the row or not. */
-export type LimitOrigin = { kind: 'run' } | { kind: 'reviewer'; reviewer: string; row: string | null };
-
-/** A limit of the review as the report states it: a test not run or another limit, with its origin. */
-export interface ReportLimit {
-  /** The limit's ID, which a limit from the report notes does not have. */
-  id: string | null;
-  subject: string;
-  reason: string;
-  term: string | null;
-  origin: LimitOrigin;
-}
-
 /** The report as `report` prints it, from which a skill can check what the rendered template contains. */
 export interface ReportResult {
   commit: string;
@@ -80,12 +68,7 @@ export interface ReportResult {
   resolved: ResolvedFinding[];
   questions: ReportNotes['questions'];
   ratingRule: string | null;
-  limitations: {
-    tools: Array<{ name: string; status: ToolStatus; reason: string | null; term: string | null }>;
-    other: ReportLimit[];
-    /** Each question for the client that the reviewer recorded with a limit, by the limit's ID. */
-    clientQuestions: Array<{ limit: string; subject: string; question: string }>;
-  };
+  limitations: ReportLimitations;
   scope: {
     scope: string[];
     exclude: string[];
@@ -237,13 +220,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
     resolved: retest?.resolved ?? [],
     questions: notes.questions.toSorted((a, b) => compare(a.id, b.id)),
     ratingRule: notes.ratingRule,
-    limitations: {
-      tools: buildToolLimitations(inputs.tools, notes),
-      other: buildOtherLimitations(notes, inputs.limits),
-      clientQuestions: inputs.limits.flatMap(({ id, subject, question }) =>
-        question === undefined ? [] : { limit: id, subject, question },
-      ),
-    },
+    limitations: buildLimitations(inputs.tools, notes, inputs.limits),
     scope: {
       scope: inputs.exported.scope,
       exclude: inputs.exported.exclude,
@@ -280,31 +257,6 @@ function buildMatrix(findings: readonly ReportFinding[]): Record<MatrixCell, str
   };
   for (const finding of findings) matrix[`${finding.likelihood}x${finding.impact}`].push(finding.id);
   return matrix;
-}
-
-/** Lists the report notes' limits, from the run, then each limit that the reviewer recorded, from the reviewer. */
-function buildOtherLimitations(notes: ReportNotes, limits: readonly RecordedLimit[]): ReportLimit[] {
-  return [
-    ...notes.limitations.other.map((limit): ReportLimit => ({ id: null, ...limit, origin: { kind: 'run' } })),
-    ...limits.map(({ id, subject, reason, reviewer, row }): ReportLimit => ({
-      id,
-      subject,
-      reason,
-      term: null,
-      origin: { kind: 'reviewer', reviewer, row: row ?? null },
-    })),
-  ];
-}
-
-/** Lists each baseline tool that did not run, with the notes' reason when it sets one, and the term. */
-function buildToolLimitations(tools: readonly ToolRecord[], notes: ReportNotes): ReportResult['limitations']['tools'] {
-  const noteOf = new Map(notes.limitations.tools.map((note) => [note.name, note]));
-  return tools
-    .filter(({ status }) => status !== 'ran')
-    .map(({ name, status, reason }) => {
-      const note = noteOf.get(name);
-      return { name, status, reason: note?.reason ?? reason, term: note?.term ?? null };
-    });
 }
 
 /** Compares two strings by JavaScript's default string order. */
