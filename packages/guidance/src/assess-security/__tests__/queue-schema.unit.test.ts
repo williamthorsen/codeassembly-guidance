@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { type JsonSchemaDraft202012Object, registerSchema, validate } from '@hyperjump/json-schema/draft-2020-12';
@@ -22,21 +22,14 @@ describe('schema --kind queue', () => {
     expect(output.valid).toBe(true);
   });
 
-  it('accepts a queue written before challenges, rulings, reading guides, scope, and categories', async () => {
+  it('accepts a queue written before scope and categories', async () => {
     const schemaId = registerQueueSchema();
     const {
       scope: _scope,
       repository: _repository,
       categories: _categories,
-      ...queue
+      ...earlier
     } = readQueueJson(buildRecommendedRun());
-    const earlier = {
-      ...queue,
-      rows: queue.rows.map((row) => {
-        const { challenge: _challenge, ruling: _ruling, byFile: _byFile, reading: _reading, ...rest } = row;
-        return rest;
-      }),
-    };
 
     const output = await validate(schemaId, earlier);
 
@@ -60,6 +53,21 @@ describe('validate --kind queue', () => {
     const result = runCli(['validate', '--kind', 'queue', '--file', path.join(runDir, 'queue.json')], CONTEXT);
 
     expect(result).toMatchObject({ ok: true, kind: 'queue' });
+  });
+
+  it('rejects a queue whose finding row lacks a ruling', () => {
+    const runDir = buildRecommendedRun();
+    const queue = readQueueJson(runDir);
+    const rows = queue.rows.map((row) => {
+      const { ruling: _ruling, ...rest } = row;
+      return rest;
+    });
+    const file = path.join(runDir, 'queue.json');
+    writeFileSync(file, JSON.stringify({ ...queue, rows }));
+
+    const result = runCli(['validate', '--kind', 'queue', '--file', file], CONTEXT);
+
+    expect(result).toMatchObject({ ok: false, error: 'invalid-input', message: expect.stringContaining('ruling') });
   });
 });
 

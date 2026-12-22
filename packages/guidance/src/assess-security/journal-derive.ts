@@ -240,8 +240,7 @@ function deriveQueue(before: RunSnapshot, _action: CommandAction, after: RunSnap
       );
     }
     const challenge = row.type === 'finding' ? row.challenge : undefined;
-    const challenged =
-      previousRow?.type === 'finding' && previousRow.challenge !== null && previousRow.challenge !== undefined;
+    const challenged = previousRow?.type === 'finding' && previousRow.challenge !== null;
     if (challenge !== null && challenge !== undefined && !challenged) {
       drafts.push(
         buildDraft('challenge-received', [row.id], {
@@ -292,7 +291,7 @@ function deriveReport(_before: RunSnapshot, _action: CommandAction, after: RunSn
 /** Returns the files of a sensitive-code row that have a reading guide. */
 function listGuidedFiles(row: QueueRow | undefined): string[] {
   if (row?.type !== 'sensitive-code') return [];
-  return (row.byFile ?? []).filter(({ guide }) => guide !== null && guide !== undefined).map(({ file }) => file);
+  return row.byFile.filter(({ guide }) => guide !== null).map(({ file }) => file);
 }
 
 // endregion | Helpers

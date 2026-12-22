@@ -346,7 +346,7 @@ function renderSensitiveCard(row: SensitiveRow, inline: InlineRenderer): string 
     .map((entry) => {
       const { file, items, guide } = entry;
       const findings = items.length === 0 ? 'none' : items.join(', ');
-      const guideHtml = guide === undefined || guide === null ? '' : renderGuide(guide, inline);
+      const guideHtml = guide === null ? '' : renderGuide(guide, inline);
       return `<h4><code>${escapeHtml(file)}</code></h4>
 <div class="file-facts">
 <p class="secondary">Findings in this file: ${inline(findings)}</p>
