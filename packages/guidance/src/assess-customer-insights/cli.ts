@@ -15,6 +15,7 @@ import { confirmClassification } from './classification.ts';
 import { checkPlan, writeCoverage } from './coverage.ts';
 import { ingestAnswers } from './ingest.ts';
 import { mergeFindings, writeRefuterInput } from './merge.ts';
+import { prepareConversations } from './prepare-conversations.ts';
 import { writeProfile } from './profile.ts';
 import { writeQueue } from './queue.ts';
 import { renderReport } from './report.ts';
@@ -38,40 +39,31 @@ export interface CommandContext {
   now: () => Date;
 }
 
-type FlagName =
-  | 'accept-visible'
-  | 'brief'
-  | 'by'
-  | 'event'
-  | 'file'
-  | 'join'
-  | 'kind'
-  | 'round'
-  | 'run-dir'
-  | 'source'
-  | 'stage'
-  | 'template'
-  | 'ticket-dir';
-
-type ParsedFlags = ReadonlyMap<FlagName, readonly string[]>;
-
-const BOOLEAN_FLAGS: ReadonlySet<FlagName> = new Set(['accept-visible']);
-
-const FLAG_NAMES: readonly FlagName[] = [
+const FLAG_NAMES = [
   'accept-visible',
   'brief',
   'by',
   'event',
   'file',
+  'from',
   'join',
   'kind',
   'round',
   'run-dir',
+  'sample-size',
+  'seed',
   'source',
   'stage',
   'template',
   'ticket-dir',
-];
+  'to',
+] as const;
+
+type FlagName = (typeof FLAG_NAMES)[number];
+
+type ParsedFlags = ReadonlyMap<FlagName, readonly string[]>;
+
+const BOOLEAN_FLAGS: ReadonlySet<FlagName> = new Set(['accept-visible']);
 
 const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['join']);
 
@@ -140,6 +132,19 @@ const COMMAND_HANDLERS: Readonly<
       joined: findings.filter((finding) => finding.sources.length > 1).length,
     };
   },
+  'prepare-conversations': (flags, context) => ({
+    ok: true,
+    ...prepareConversations({
+      runDir: resolveRunDir(flags, context),
+      source: readRequired(flags, 'source'),
+      from: readRequired(flags, 'from'),
+      to: readRequired(flags, 'to'),
+      sampleSize: flags.get('sample-size')?.[0],
+      seed: flags.get('seed')?.[0],
+      root: context.root,
+      now: context.now(),
+    }),
+  }),
   profile: async (flags, context) => ({
     ok: true,
     ...(await writeProfile({

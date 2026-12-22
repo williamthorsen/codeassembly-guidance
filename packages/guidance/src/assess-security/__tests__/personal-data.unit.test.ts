@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
-import { findClasses, MAX_FILE_BYTES, PERSONAL_DATA_CLASSES } from '../personal-data.ts';
+import { findClasses, findMatches, MAX_FILE_BYTES, PERSONAL_DATA_CLASSES } from '../personal-data.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { ResultsFileSchema } from '../schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
@@ -42,6 +42,44 @@ describe('findClasses', () => {
     ['a time of day', 'opens at 09:30:00'],
   ])('finds nothing in %s', (_label, line) => {
     expect(findClasses(line, PERSONAL_DATA_CLASSES)).toEqual([]);
+  });
+});
+
+describe('findMatches', () => {
+  it.each([
+    ['email', PLANTED.email],
+    ['phone', PLANTED.phone],
+    ['payment-card', PLANTED.card],
+    ['ip-address', PLANTED.ipv4],
+    ['ip-address', PLANTED.ipv6],
+  ] as const)('returns the span of a %s', (dataClass, value) => {
+    const line = `see ${value} here`;
+
+    expect(findMatches(line, [dataClass])).toEqual([{ dataClass, start: 4, end: 4 + value.length }]);
+  });
+
+  it('returns every match on a line, class by class and by position within a class', () => {
+    const line = `a@example.org, then ${PLANTED.phone}, then b@example.org`;
+
+    const matches = findMatches(line, PERSONAL_DATA_CLASSES);
+
+    expect(matches.map(({ dataClass, start, end }) => [dataClass, line.slice(start, end)])).toEqual([
+      ['email', 'a@example.org'],
+      ['email', 'b@example.org'],
+      ['phone', PLANTED.phone],
+    ]);
+  });
+
+  it('leaves out a candidate that fails its validation', () => {
+    expect(findMatches('id 4111 1111 1111 1112 at 10.0.0.5', PERSONAL_DATA_CLASSES)).toEqual([]);
+  });
+
+  it('finds the classes that findClasses reports, on every line of the class tests', () => {
+    for (const line of [`contact: ${PLANTED.email}`, `card = "${PLANTED.card}"`, 'at 2026-12-16 12:00:00']) {
+      const classes = new Set(findMatches(line, PERSONAL_DATA_CLASSES).map(({ dataClass }) => dataClass));
+
+      expect([...classes]).toEqual(findClasses(line, PERSONAL_DATA_CLASSES));
+    }
   });
 });
 

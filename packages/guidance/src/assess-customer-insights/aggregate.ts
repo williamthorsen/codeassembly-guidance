@@ -12,8 +12,8 @@ import { requireConfirmedClassification } from './classification.ts';
 import { ColumnStore } from './column-store.ts';
 import { readDump } from './dump-reader.ts';
 import { AggregatePlanSchema, type FieldReference, type Profile, ProfileSchema } from './dump-schemas.ts';
-import { getFileSourceDir, resolveDumpPath } from './profile.ts';
-import { getSourceFormat, readJsonFile, requireFileSource, writeJsonFile } from './run-files.ts';
+import { getFileSourceDir } from './profile.ts';
+import { readJsonFile, requireDumpFormat, requireFileSource, resolveSourcePath, writeJsonFile } from './run-files.ts';
 import type { Answers } from './schemas.ts';
 
 /**
@@ -44,10 +44,7 @@ export async function writeAggregates(input: {
   root: string;
 }): Promise<AggregateResult> {
   const listed = requireFileSource(input.runDir, input.source);
-  const format = getSourceFormat(listed);
-  if (format === 'other') {
-    throw new CommandError('unsupported-format', `"${input.source}" has the format other, which aggregate cannot read`);
-  }
+  const format = requireDumpFormat(listed, 'aggregate');
   const classification = requireConfirmedClassification(input.runDir, input.source);
   const dir = getFileSourceDir(input.runDir, input.source);
   const profile = readJsonFile(path.join(dir, 'profile.json'), ProfileSchema, 'missing-profile');
@@ -60,7 +57,7 @@ export async function writeAggregates(input: {
       database,
       queries.flatMap((query) => query.loads),
     );
-    await store.load(readDump(resolveDumpPath(listed.access, input.root), format));
+    await store.load(readDump(resolveSourcePath(listed.access, input.root), format));
     const computed = queries.map((query) => computeAnswer(database, store, query, profile));
     const answers: Answers = { answers: computed.map((entry) => entry.answer) };
     const answersPath = path.join(dir, 'answers.json');

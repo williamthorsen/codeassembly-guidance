@@ -1,6 +1,7 @@
 /** The schemas of the files that a customer-insights run writes, by the kind that `validate` and `schema` take. */
 import { z } from 'zod';
 
+import { PreparationSchema } from './conversation-schemas.ts';
 import { AggregatePlanSchema, ClassificationSchema, ProfileSchema } from './dump-schemas.ts';
 import { CURRENCY, ENTRY_ID, FIGURE_NAME, ISO_DATE, QUESTION_ID, SLUG, TEXT } from './schema-patterns.ts';
 
@@ -51,8 +52,11 @@ export const SOURCE_DOMAINS = ['application', 'billing', 'support'] as const;
 /** How the run reaches a source: it reads a file itself, or the developer relays its questions and answers. */
 export const SOURCE_KINDS = ['file', 'relay'] as const;
 
-/** How a file source is encoded: a `pg_dump` plain-SQL file, a `pg_dump` archive, or a file that the run sets aside. */
-export const SOURCE_FORMATS = ['postgres-plain', 'postgres-archive', 'other'] as const;
+/**
+ * How a file source is encoded, named for the tool that produced it: a `pg_dump` plain-SQL file, a `pg_dump` archive,
+ * a directory of Intercom conversation objects, or a file that the run sets aside.
+ */
+export const SOURCE_FORMATS = ['postgres-plain', 'postgres-archive', 'intercom-conversations', 'other'] as const;
 
 /** The prefix of the question IDs that ask a relay source what it records. A lens never uses it. */
 export const SOURCE_QUESTION_PREFIX = 'SRC';
@@ -334,6 +338,7 @@ export const FILE_KINDS = {
   flags: FlagsSchema,
   inputs: InputsSchema,
   'lens-findings': LensFindingsSchema,
+  preparation: PreparationSchema,
   profile: ProfileSchema,
   'question-plan': QuestionPlanSchema,
   recommendations: RecommendationsSchema,

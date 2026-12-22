@@ -1,9 +1,7 @@
 /** Profiles a database-dump source and proposes its field classification, writing neither a row nor a field's value. */
 import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
 import path from 'node:path';
 
-import { CommandError } from '../assess-security/command-error.ts';
 import { findClasses, PERSONAL_DATA_CLASSES, type PersonalDataClass } from '../assess-security/personal-data.ts';
 import {
   classifyColumns,
@@ -21,7 +19,14 @@ import {
   type LengthBucket,
   type Profile,
 } from './dump-schemas.ts';
-import { getSourceFormat, readInputs, readJsonFile, requireFileSource, writeJsonFile } from './run-files.ts';
+import {
+  readInputs,
+  readJsonFile,
+  requireDumpFormat,
+  requireFileSource,
+  resolveSourcePath,
+  writeJsonFile,
+} from './run-files.ts';
 
 /** The most non-null values per column that the personal-data scan reads, which bounds its cost on a large table. */
 export const SCAN_LIMIT = 10_000;
@@ -52,17 +57,14 @@ export async function writeProfile(input: {
   now: Date;
 }): Promise<ProfileResult> {
   const listed = requireFileSource(input.runDir, input.source);
-  const format = getSourceFormat(listed);
-  if (format === 'other') {
-    throw new CommandError('unsupported-format', `"${input.source}" has the format other, which profile cannot read`);
-  }
+  const format = requireDumpFormat(listed, 'profile');
   const { fields: protectedFields, ignored } = parseProtectedFields(
     readInputs(input.runDir).context['protected-fields'].value,
   );
   const tables = new Map<string, TableStats>();
   const primaryKeys = new Map<string, string[]>();
   const foreignKeys: ForeignKey[] = [];
-  const events = readDump(resolveDumpPath(listed.access, input.root), format);
+  const events = readDump(resolveSourcePath(listed.access, input.root), format);
   for await (const event of events) {
     switch (event.kind) {
       case 'table':
@@ -158,12 +160,6 @@ export function parseProtectedFields(value: string | null): { fields: ProtectedF
     fields.push({ table: names.length === 0 ? undefined : names.join('.'), column });
   }
   return { fields, ignored };
-}
-
-/** Resolves a file source's `access` as a path: `~/` against the home directory, a relative path against `root`. */
-export function resolveDumpPath(access: string, root: string): string {
-  if (access.startsWith('~/')) return path.join(homedir(), access.slice(2));
-  return path.resolve(root, access);
 }
 
 // region | Helpers

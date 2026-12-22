@@ -1,5 +1,6 @@
 /** The paths of a run's files, and the reads and writes that check each file against its schema. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 
 import { parse as parseYaml } from 'yaml';
@@ -7,6 +8,7 @@ import type { z } from 'zod';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { isRecord } from '../lib/type-guards.ts';
+import type { DumpFormat } from './dump-reader.ts';
 import {
   type Inputs,
   type InputSource,
@@ -49,6 +51,13 @@ export function listSources(runDir: string): string[] {
 /** Returns a source's format, `other` when `inputs.md` does not state one. */
 export function getSourceFormat(source: InputSource): SourceFormat {
   return source.format ?? 'other';
+}
+
+/** Returns a dump source's format, refusing a source whose format `command` cannot read as a database dump. */
+export function requireDumpFormat(source: InputSource, command: string): DumpFormat {
+  const format = getSourceFormat(source);
+  if (format === 'postgres-plain' || format === 'postgres-archive') return format;
+  throw new CommandError('unsupported-format', `"${source.id}" has the format ${format}, which ${command} cannot read`);
 }
 
 /** Reads a JSON file and parses it with a schema, refusing a missing or invalid file with a named error. */
@@ -106,7 +115,10 @@ export function requireFileSource(runDir: string, source: string): InputSource {
   const listed = readInputs(runDir).sources.find((entry) => entry.id === source);
   if (listed === undefined) throw new CommandError('unknown-source', `inputs.md does not list the source "${source}"`);
   if (listed.kind !== 'file') {
-    throw new CommandError('not-file-source', `"${source}" is a ${listed.kind} source, which does not have a dump`);
+    throw new CommandError(
+      'not-file-source',
+      `"${source}" is a ${listed.kind} source, which the run does not read as a file`,
+    );
   }
   return listed;
 }
@@ -118,6 +130,12 @@ export function requireRelaySource(runDir: string, source: string): void {
   if (listed.kind !== 'relay') {
     throw new CommandError('not-relay-source', `"${source}" is a ${listed.kind} source, which does not have rounds`);
   }
+}
+
+/** Resolves a file source's `access` as a path: `~/` against the home directory, a relative path against `root`. */
+export function resolveSourcePath(access: string, root: string): string {
+  if (access.startsWith('~/')) return path.join(homedir(), access.slice(2));
+  return path.resolve(root, access);
 }
 
 /** Reads the run record. */
