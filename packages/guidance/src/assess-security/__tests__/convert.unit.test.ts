@@ -296,7 +296,7 @@ describe('a retest of a converted run', () => {
         },
       ],
     });
-    expect(run('queue', runDir)).toMatchObject({ ok: true });
+    expect(run('queue', runDir, '--brief', BRIEF_FILE)).toMatchObject({ ok: true });
     const queue = QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
     const followUps = queue.rows.flatMap((row) => (row.type === 'follow-up' ? [row] : []));
     expect(followUps.map(({ id }) => id)).toEqual(['M01', 'M03']);

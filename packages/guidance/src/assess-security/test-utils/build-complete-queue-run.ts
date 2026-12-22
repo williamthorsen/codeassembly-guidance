@@ -4,6 +4,7 @@ import path from 'node:path';
 import { runCli } from '../cli.ts';
 import { buildContext } from './build-context.ts';
 import { buildRecommendedRun, RECOMMENDED_RUN_QUEUE_FLAGS } from './build-recommended-run.ts';
+import { BRIEF_FILE } from './library-content.ts';
 
 /** The challenge that `buildCompleteQueueRun` writes: M02's challenger disagrees, and the others agree. */
 export const COMPLETE_QUEUE_CHALLENGES = [
@@ -42,7 +43,7 @@ export function buildCompleteQueueRun(): string {
   );
   runCli(['reading-guide-input', '--run-dir', runDir], context);
   writeFileSync(path.join(runDir, 'reading-guides', 'guide-01.json'), JSON.stringify({ files: COMPLETE_QUEUE_GUIDES }));
-  const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], context);
+  const result = runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...RECOMMENDED_RUN_QUEUE_FLAGS], context);
   if (!result.ok) throw new Error(`queue failed: ${result.message}`);
   return runDir;
 }

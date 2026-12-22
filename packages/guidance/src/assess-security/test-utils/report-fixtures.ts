@@ -67,7 +67,7 @@ export function queueRun(
     '--unread-reason',
     'scripts=Out of time.',
   ];
-  const result = runCli(['queue', '--run-dir', runDir, ...flags], CONTEXT);
+  const result = runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...flags], CONTEXT);
   if (!result.ok) throw new Error(`queue failed: ${result.message}`);
   return runDir;
 }

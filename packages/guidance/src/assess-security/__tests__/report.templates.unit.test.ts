@@ -425,15 +425,15 @@ describe('report', () => {
   });
 
   it.each([
-    ['a lens file that is missing beside the brief', { lenses: false }, 'lenses/'],
-    ['a brief without a severity scale', { severityScale: false }, 'Severity scale'],
-  ])('refuses %s, naming it', (_label, copy, named) => {
+    ['a lens file that is missing beside the brief', { lenses: false }, 'missing-lens', 'lenses/'],
+    ['a brief without a severity scale', { severityScale: false }, 'invalid-input', 'Severity scale'],
+  ])('refuses %s, naming it', (_label, copy, error, named) => {
     const runDir = queueRun();
     writeDispositions(runDir, DISPOSITIONS);
 
     const result = report(runDir, { brief: copyBrief(copy) });
 
-    expect(result).toMatchObject({ ok: false, error: 'invalid-input' });
+    expect(result).toMatchObject({ ok: false, error });
     expect(result.ok ? '' : result.message).toContain(named);
   });
 

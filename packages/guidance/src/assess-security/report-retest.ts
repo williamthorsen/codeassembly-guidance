@@ -6,7 +6,7 @@ import { type ChainRun, type FindingAcceptance, type FindingStatus, foldChain } 
 import { CommandError } from './command-error.ts';
 import { findOriginEvidence } from './follow-up-rows.ts';
 import type { Position, Weakness } from './input-schemas.ts';
-import type { LensEntries } from './lens-entries.ts';
+import type { LensFile } from './lens-file.ts';
 import { withFindingLocations } from './locations.ts';
 import type { ObservationEvidence } from './observation-evidence.ts';
 import type { ScoredSeverity } from './queue-schemas.ts';
@@ -73,7 +73,7 @@ export interface RetestInputs {
   /** The chain, ordered from its first review to this run, which is sealed. */
   chain: readonly ChainRun[];
   /** Each lens file that this run read, by path. */
-  lenses: ReadonlyMap<string, LensEntries>;
+  lenses: ReadonlyMap<string, LensFile>;
   /** The IDs of the open questions that list each finding. */
   questionsOf: ReadonlyMap<string, string[]>;
   /** Builds a finding, under `id`, from the finding row `row` of this run's queue; undefined for an unknown row. */
@@ -297,7 +297,7 @@ function indexLastSeverities(earlier: readonly ChainRun[]): Map<string, ScoredSe
  */
 function resolveEntry(
   evidence: ObservationEvidence,
-  lenses: ReadonlyMap<string, LensEntries>,
+  lenses: ReadonlyMap<string, LensFile>,
 ): { label: string; entryName: string } {
   const suffix = ` ${evidence.entry}`;
   const label = evidence.label.endsWith(suffix) ? evidence.label.slice(0, -suffix.length) : evidence.label;

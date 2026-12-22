@@ -4,6 +4,7 @@ import path from 'node:path';
 import { runCli } from '../cli.ts';
 import { buildContext } from './build-context.ts';
 import { buildReviewedRun } from './build-reviewed-run.ts';
+import { BRIEF_FILE } from './library-content.ts';
 
 /** The flags with which `buildRecommendedRun` runs `queue` on its rehearsal. */
 export const RECOMMENDED_RUN_QUEUE_FLAGS = [
@@ -34,7 +35,10 @@ export const FINDING_RECOMMENDATIONS = [
 export function buildRecommendedRun(): string {
   const runDir = buildReviewedRun();
   writeRecommendations(runDir, FINDING_RECOMMENDATIONS);
-  runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], buildContext('/nowhere'));
+  runCli(
+    ['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...RECOMMENDED_RUN_QUEUE_FLAGS],
+    buildContext('/nowhere'),
+  );
   return runDir;
 }
 

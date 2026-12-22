@@ -58,6 +58,13 @@ export const STAGE_NUMBERS = ['0', '1', '2', '3', '4', '5', '6'] as const;
 export const ExportRecordSchema = z.strictObject({
   commit: z.string().regex(/^[0-9a-f]{40,64}$/),
   root: z.string().min(1),
+  repository: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "The basename of the root's main worktree, or of the root outside a linked worktree; absent from an earlier export.",
+    ),
   scope: z.array(z.string().min(1)).min(1),
   exclude: z.array(z.string().min(1)),
   out: z.string().min(1),

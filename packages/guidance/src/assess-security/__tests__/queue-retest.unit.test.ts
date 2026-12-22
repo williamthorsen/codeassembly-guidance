@@ -6,13 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { type FollowUpRow, type QueueFile, QueueFileSchema } from '../queue-schemas.ts';
 import { buildQueueView } from '../queue-view.ts';
 import { appendRecords } from '../records.ts';
-import {
-  buildQueuedRetest,
-  CONFIRMING_RECOMMENDATIONS,
-  M03_APPROVED,
-  OUTSIDE_M03,
-  requeue,
-} from '../test-utils/build-match-retest.ts';
+import { buildQueuedRetest, M03_APPROVED, OUTSIDE_M03, requeue } from '../test-utils/build-match-retest.ts';
 import { buildFindingText, buildFollowUp, buildRuling } from '../test-utils/build-records.ts';
 
 const NOW = new Date('2026-12-19T12:00:00.000Z');
@@ -54,7 +48,7 @@ describe('follow-up rows', () => {
   });
 
   it('gives a row the locations that the client was given for its finding, the first as its primary', () => {
-    const queue = requeue(buildQueuedRetest(CONFIRMING_RECOMMENDATIONS, { approved: { M03: M03_APPROVED } }));
+    const queue = requeue(buildQueuedRetest({ retest: { approved: { M03: M03_APPROVED } } }));
 
     expect(findRow(queue, 'M03').evidence).toMatchObject({
       file: 'app/gone.ts',
@@ -97,7 +91,9 @@ describe('follow-up rows', () => {
 
   it('leaves a rejected link without a prefill, and states conditions for one without a decision', () => {
     const queue = requeue(
-      buildQueuedRetest([{ row: 'M08', disposition: 'rejected', reason: 'The query is bound now.' }]),
+      buildQueuedRetest({
+        recommendations: [{ row: 'M08', disposition: 'rejected', reason: 'The query is bound now.' }],
+      }),
     );
 
     expect(findRow(queue, 'M02')).toMatchObject({
@@ -141,17 +137,21 @@ describe('follow-up rows', () => {
 
   it('refuses to consolidate a row that a follow-up row links, and consolidates one that none links', () => {
     expect(() =>
-      buildQueuedRetest([{ row: 'M07', disposition: 'consolidated', into: ['M06'], reason: 'Same flaw.' }]),
+      buildQueuedRetest({
+        recommendations: [{ row: 'M07', disposition: 'consolidated', into: ['M06'], reason: 'Same flaw.' }],
+      }),
     ).toThrow('M07 reports earlier finding M01, so it cannot be consolidated');
     expect(() =>
-      buildQueuedRetest([{ row: 'M06', disposition: 'consolidated', into: ['M07'], reason: 'Same flaw.' }]),
+      buildQueuedRetest({
+        recommendations: [{ row: 'M06', disposition: 'consolidated', into: ['M07'], reason: 'Same flaw.' }],
+      }),
     ).not.toThrow();
   });
 
   it('refuses a recommendation for a follow-up row', () => {
-    expect(() => buildQueuedRetest([{ row: 'M02', disposition: 'confirmed', reason: 'Still open.' }])).toThrow(
-      'M02 is a follow-up row, which takes a follow-up',
-    );
+    expect(() =>
+      buildQueuedRetest({ recommendations: [{ row: 'M02', disposition: 'confirmed', reason: 'Still open.' }] }),
+    ).toThrow('M02 is a follow-up row, which takes a follow-up');
   });
 });
 

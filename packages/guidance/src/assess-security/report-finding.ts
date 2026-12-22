@@ -3,7 +3,7 @@ import type { FindingText } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import { resolveItemSources, resolveLensEntry } from './finding-evidence.ts';
 import type { Location, Score, Severity } from './input-schemas.ts';
-import type { LensEntries } from './lens-entries.ts';
+import { type LensFile, listReferences } from './lens-file.ts';
 import type { NamedLensReport } from './lens-reports.ts';
 import { joinLocations, listLocations } from './locations.ts';
 import type { MergedItem } from './merge-schemas.ts';
@@ -56,7 +56,7 @@ export function buildFinding(
   severity: ScoredSeverity,
   disposition: ResolvedDisposition,
   reports: readonly NamedLensReport[],
-  lenses: ReadonlyMap<string, LensEntries>,
+  lenses: ReadonlyMap<string, LensFile>,
   questionsOf: ReadonlyMap<string, string[]>,
   absorbed: readonly MergedItem[] = [],
 ): ReportFinding {
@@ -110,7 +110,7 @@ interface FindingEvidence {
 function resolveStated(
   stated: { lens: string; entry: string; attackPath: string; fix: string },
   reference: string,
-  lenses: ReadonlyMap<string, LensEntries>,
+  lenses: ReadonlyMap<string, LensFile>,
 ): FindingEvidence {
   const lens = lenses.get(stated.lens);
   if (lens === undefined) throw new Error(`the lens ${stated.lens} was not read`);
@@ -122,7 +122,7 @@ function resolveStated(
     label: lens.label,
     entry: stated.entry,
     name: lensEntry.name,
-    references: [...lens.sources, ...lensEntry.cwes],
+    references: listReferences(lens, lensEntry),
     sources: [{ reference, attackPath: stated.attackPath, fix: stated.fix }],
   };
 }
@@ -131,7 +131,7 @@ function resolveStated(
 function resolveLensEvidence(
   item: MergedItem,
   reports: readonly NamedLensReport[],
-  lenses: ReadonlyMap<string, LensEntries>,
+  lenses: ReadonlyMap<string, LensFile>,
 ): FindingEvidence {
   const { sources, labelSource } = resolveItemSources(item.id, item.sources, reports);
   const { entry, name, references } = resolveLensEntry(labelSource, lenses);

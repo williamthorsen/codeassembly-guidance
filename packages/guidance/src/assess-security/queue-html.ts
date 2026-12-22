@@ -1,35 +1,43 @@
 /** The reviewer's page of the stage 5 queue, `queue.html`: a static document without scripts, styled inline. */
 import { escapeHtml } from '../lib/escape-html.ts';
-import type { Severity } from './input-schemas.ts';
 import type { RecordedLimit } from './merge-schemas.ts';
-import { listSeverities } from './queue.ts';
-import { formatDepth, formatRange, formatReaders, listFindingFields, listFollowUpFields } from './queue-format.ts';
+import { formatRange, formatReaders, listFindingFields, listFollowUpFields, readTopSeverity } from './queue-format.ts';
+import {
+  buildHeader,
+  CLASS_GUIDES,
+  FOLLOW_UP_GUIDE,
+  formatRulingReasons,
+  GAP_GUIDE,
+  LEGEND,
+  LIMITS_GUIDE,
+  NEEDS_OUTCOME_TAG,
+  RULING_GUIDE,
+  SENSITIVE_GUIDE,
+} from './queue-guide.ts';
+import {
+  type InlineRenderer,
+  type PageContext,
+  renderCategoryLabel,
+  renderRecommendation,
+  renderReplyRules,
+} from './queue-html-explanations.ts';
 import { FAVICON, STYLES } from './queue-html-styles.ts';
 import type { Guide } from './queue-input-schemas.ts';
 import type { FindingRow, FollowUpRow, QueueFile, QueueRow, RulingReason, SensitiveRow } from './queue-schemas.ts';
 import {
   buildClassTable,
   buildQueueView,
-  CLASS_GUIDES,
   CLASS_TITLES,
   type ClassType,
-  FOLLOW_UP_GUIDE,
-  FOLLOW_UP_REPLY_GUIDE,
   formatClassSummary,
   formatLimit,
   formatOtherFindingsLead,
-  GAP_GUIDE,
   type GapEntry,
-  LIMITS_GUIDE,
   listFindingRows,
   listRowFiles,
-  NEEDS_OUTCOME_TAG,
   needsOutcome,
   type QueueClass,
   type QueueView,
-  REPLY_GUIDE,
-  RULING_GUIDE,
-  SENSITIVE_GUIDE,
   type TableClassType,
 } from './queue-view.ts';
 
@@ -50,9 +58,6 @@ const CLASS_ANCHORS: Readonly<Record<ClassType, string>> = {
   coverage: 'unread-files',
 };
 
-/** Escapes text and marks it up as `queue.md` shows it, linking each ID of a row on the page. */
-type InlineRenderer = (text: string) => string;
-
 /**
  * Renders the queue as one HTML document: the gaps before the seal, the findings that need a ruling, the follow-ups on
  * earlier findings, then the sensitive code to read, then one collapsed line per other class. Every value taken from
@@ -61,17 +66,16 @@ type InlineRenderer = (text: string) => string;
 export function renderQueueHtml(queue: QueueFile): string {
   const view = buildQueueView(queue);
   const inline = createInlineRenderer(listRowIds(view));
-  const header = `Commit ${view.commit}, brief version ${view.briefVersion}, purpose: ${view.purpose}${formatDepth(view.readingDepth)}. ${view.rowCount} rows.`;
+  const page: PageContext = { inline, categories: view.categories };
   const rulings =
     view.rulings.length === 0
       ? '<p>None.</p>'
-      : renderCardGrid(view.rulings.map(({ row, reasons }) => renderFindingCard(row, reasons, inline)));
+      : renderCardGrid(view.rulings.map(({ row, reasons }) => renderFindingCard(row, reasons, page)));
   const sensitive =
     view.sensitive.length === 0
       ? '<p>None.</p>'
       : renderCardGrid(view.sensitive.map((row) => renderSensitiveCard(row, inline)));
-  const classes = view.classes.map((queueClass) => renderClass(queueClass, inline)).join('\n');
-  const replyGuide = view.followUps.length === 0 ? REPLY_GUIDE : `${REPLY_GUIDE} ${FOLLOW_UP_REPLY_GUIDE}`;
+  const classes = view.classes.map((queueClass) => renderClass(queueClass, page)).join('\n');
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -85,10 +89,14 @@ export function renderQueueHtml(queue: QueueFile): string {
 <main>
 <header>
 <h1>${PAGE_TITLE}</h1>
-<p class="secondary">${escapeHtml(header)}</p>
-<p>${inline(replyGuide)}</p>
+<p class="secondary">${inline(buildHeader(view))}</p>
+${renderReplyRules(view, inline)}
 </header>
-${renderGaps(view.gaps, inline)}<section aria-labelledby="rulings">
+${renderGaps(view.gaps, inline)}<section aria-labelledby="legend">
+<h2 id="legend">How to read this page</h2>
+<dl class="legend">${LEGEND.map(([term, text]) => `<dt>${inline(term)}</dt><dd>${inline(text)}</dd>`).join('')}</dl>
+</section>
+<section aria-labelledby="rulings">
 <h2 id="rulings">Findings that need a ruling (${view.rulings.length})</h2>
 <p class="guide">${inline(RULING_GUIDE)}${renderOtherFindingsPointer(view)}</p>
 ${rulings}
@@ -149,16 +157,6 @@ function listRowIds(view: QueueView): Set<string> {
   ]);
 }
 
-/** Returns the highest severity that a lens or a `changed` recommendation gives a finding. */
-function readTopSeverity(row: FindingRow): Severity {
-  const order: Severity[] = ['low', 'medium', 'high', 'critical'];
-  let top: Severity = 'low';
-  for (const severity of listSeverities(row.item, row.recommendation)) {
-    if (order.indexOf(severity) > order.indexOf(top)) top = severity;
-  }
-  return top;
-}
-
 /** Renders a run of cards in the grid that lays them side by side as the page's width allows. */
 function renderCardGrid(cards: readonly string[]): string {
   return `<div class="card-grid">\n${cards.join('\n')}\n</div>`;
@@ -169,7 +167,8 @@ function renderCardGrid(cards: readonly string[]): string {
  * finding cards or its table. The disclosure's summary does not contain the exceptions' links, because assistive
  * technology exposes a summary as one button.
  */
-function renderClass(queueClass: QueueClass, inline: InlineRenderer): string {
+function renderClass(queueClass: QueueClass, page: PageContext): string {
+  const { inline } = page;
   const { type, rows } = queueClass;
   const title = `<span class="title">${escapeHtml(CLASS_TITLES[type])}</span>`;
   const head = `<p>${title}: ${inline(formatClassSummary(queueClass))}</p>
@@ -178,12 +177,12 @@ function renderClass(queueClass: QueueClass, inline: InlineRenderer): string {
   if (rows.length === 0) return `${open}\n${head}\n</div>`;
   const body =
     type === 'finding'
-      ? renderCardGrid(listFindingRows(rows).map((row) => renderFindingCard(row, [], inline)))
+      ? renderCardGrid(listFindingRows(rows).map((row) => renderFindingCard(row, [], page)))
       : renderClassTable(type, rows, inline);
   const label = `Rows of ${CLASS_TITLES[type].toLowerCase()} (${rows.length})`;
   return `${open}
 ${head}
-<details>
+<details class="group">
 <summary>${escapeHtml(label)}</summary>
 <div class="details-body">${body}</div>
 </details>
@@ -201,12 +200,14 @@ function renderClassTable(type: TableClassType, queueRows: readonly QueueRow[], 
   const hasRowHeader = header[0] === 'Row';
   const headCells = header.map((heading) => `<th scope="col" role="columnheader">${escapeHtml(heading)}</th>`).join('');
   const bodyRows = rows
-    .map((cells) => {
-      const tds = cells.map((cell, index) =>
-        hasRowHeader && index === 0
-          ? `<th scope="row" role="rowheader">${inline(cell)}</th>`
-          : `<td role="cell" data-label="${escapeHtml(header[index] ?? '')}"><div class="cell">${inline(cell)}</div></td>`,
-      );
+    .map((cells, rowIndex) => {
+      const tds = cells.map((cell, index) => {
+        if (hasRowHeader && index === 0) return `<th scope="row" role="rowheader">${inline(cell)}</th>`;
+        const heading = header[index] ?? '';
+        const content =
+          heading === 'Recommendation' ? renderRecommendation(cell, queueRows[rowIndex], inline) : inline(cell);
+        return `<td role="cell" data-label="${escapeHtml(heading)}"><div class="cell">${content}</div></td>`;
+      });
       const id = hasRowHeader && cells[0] !== undefined ? ` id="${escapeHtml(cells[0])}"` : '';
       return `<tr role="row"${id}>${tds.join('')}</tr>`;
     })
@@ -224,22 +225,25 @@ function renderEscapedRowLink(id: string): string {
 }
 
 /**
- * Renders one finding as a card: its ID and label, its severity tag followed by the reasons why it needs a ruling,
- * and its fields.
+ * Renders one finding as a card: its ID and its label, which toggles its category's details, its severity tag, the
+ * sentence that states why it needs a ruling when it has reasons, and its fields, with a departing recommendation
+ * marked.
  */
-function renderFindingCard(row: FindingRow, reasons: readonly RulingReason[], inline: InlineRenderer): string {
+function renderFindingCard(row: FindingRow, reasons: readonly RulingReason[], page: PageContext): string {
+  const { inline } = page;
   const severity = readTopSeverity(row);
-  const tags = [
-    `<li class="tag severity severity-${severity}">${escapeHtml(severity)}</li>`,
-    ...reasons.map((reason) => `<li class="tag">${escapeHtml(reason)}</li>`),
-  ].join('');
-  const tagsLabel = reasons.length === 0 ? 'Severity' : 'Severity and why a ruling is needed';
+  const tag = `<p class="tags"><span class="tag severity severity-${severity}">${escapeHtml(severity)}</span></p>`;
+  const ruling = reasons.length === 0 ? '' : `\n<p>${escapeHtml(formatRulingReasons(row, reasons))}</p>`;
   const fields = listFindingFields(row)
-    .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${inline(value)}</dd>`)
+    .map(([label, value]) => {
+      const valueHtml = label === 'Recommendation' ? renderRecommendation(value, row, inline) : inline(value);
+      return `<dt>${escapeHtml(label)}</dt><dd>${valueHtml}</dd>`;
+    })
     .join('');
+  const heading = renderCategoryLabel(row.item.label, page, (text) => `<h3>${escapeHtml(row.id)}: ${text}</h3>`);
   return `<article class="card" id="${escapeHtml(row.id)}">
-<h3>${escapeHtml(row.id)}: ${inline(row.item.label)}</h3>
-<ul class="tags" aria-label="${tagsLabel}">${tags}</ul>
+${heading}
+${tag}${ruling}
 <dl>${fields}</dl>
 </article>`;
 }

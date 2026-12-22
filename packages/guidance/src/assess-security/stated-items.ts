@@ -2,11 +2,9 @@
  * The merged item and the observation of a flaw that a lens did not report: one that `match` carries from an earlier
  * finding, or one that the reviewer adds at stage 5.
  */
-import path from 'node:path';
-
 import { CommandError } from './command-error.ts';
 import { type Position, type Score, severityOf } from './input-schemas.ts';
-import { readLensEntries } from './lens-entries.ts';
+import { type LensSource, listReferences, readLensFile } from './lens-file.ts';
 import type { MergedItem } from './merge-schemas.ts';
 import type { AppendableRecordInput } from './records.ts';
 import { HELPER } from './records-seal.ts';
@@ -43,7 +41,8 @@ export function buildStatedItem(
   origin: StatedOrigin,
   hint: string,
 ): { item: MergedItem; observation: AppendableRecordInput } {
-  const lens = readLensEntries(path.resolve(briefDir, stated.lens));
+  const source: LensSource = origin.kind === 'carried' ? { finding: origin.finding } : { added: id };
+  const lens = readLensFile(stated.lens, source, briefDir);
   const lensEntry = lens.entries.get(stated.entry);
   if (lensEntry === undefined) {
     throw new CommandError('invalid-input', `the lens ${stated.lens} has no entry ${stated.entry}; ${hint}`);
@@ -84,7 +83,7 @@ export function buildStatedItem(
     flaw,
     attackPath,
     fix,
-    references: [...lens.sources, ...lensEntry.cwes],
+    references: listReferences(lens, lensEntry),
     sources: [],
     carriedFrom: origin.kind === 'carried' ? origin.finding : null,
     ...(origin.kind === 'added' && { addedBy: origin.reviewer }),

@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { isRecord } from '../lib/type-guards.ts';
+import { findMainWorktree } from './main-worktree.ts';
 import { readRulesManifest } from './rules-manifest.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
 import { describeRoute, resolveTool, SCANNER_NAMES, type ScannerName } from './tools.ts';
@@ -87,17 +88,6 @@ function describeRuleset(rulesDir: string): PreflightReport['semgrepRuleset'] {
     : { path: rulesDir, exists, commit: manifest.commit, rules: manifest.rules };
 }
 
-/** Returns the main worktree of the repository at `root`, or undefined when `root` is not in a repository. */
-function findMainWorktree(root: string, dependencies: ScanDependencies): string | undefined {
-  let commonDir: string;
-  try {
-    commonDir = dependencies.git(['rev-parse', '--path-format=absolute', '--git-common-dir'], root).trim();
-  } catch {
-    return undefined;
-  }
-  return path.basename(commonDir) === '.git' ? path.dirname(commonDir) : undefined;
-}
-
 /**
  * Lists what Claude Code keeps for the root and, from a linked worktree, for the main worktree: each project directory,
  * the file snapshots of each of its sessions, the prompt history, and the pasted content that the project's prompts
@@ -108,7 +98,7 @@ function listDeletionPaths(
   dependencies: ScanDependencies,
 ): PreflightReport['deletionPaths'] {
   const projects = [options.root];
-  const mainRoot = findMainWorktree(options.root, dependencies);
+  const mainRoot = findMainWorktree(options.root, (args, root) => dependencies.git(args, root));
   if (mainRoot !== undefined && mainRoot !== options.root) projects.push(mainRoot);
   const claudeDir = path.join(options.home, '.claude');
   const entries: PreflightReport['deletionPaths'] = [];

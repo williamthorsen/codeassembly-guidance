@@ -100,7 +100,8 @@ const COMMAND_HANDLERS: Readonly<Record<CommandName, (flags: ParsedFlags, contex
     },
     'pii-scan': (flags, context) => runPiiScan(resolveRunDir(flags, context), flags.get('class') ?? []),
     preflight: runPreflightCommand,
-    queue: (flags, context) => runQueue(resolveRunDir(flags, context), flags),
+    queue: (flags, context) =>
+      runQueue(resolveRunDir(flags, context), flags, resolveRequiredPath(flags, 'brief', context)),
     'reading-depth': (flags, context) => runReadingDepth(resolveRunDir(flags, context), flags),
     'reading-guide-input': (flags, context) => runReadingGuideInput(resolveRunDir(flags, context)),
     record: runRecord,

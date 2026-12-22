@@ -1,7 +1,7 @@
 /** Resolves the lens evidence behind a merged item: its source findings, its label source, and its lens entry. */
 import { CommandError } from './command-error.ts';
 import type { LensFinding, LensReport } from './input-schemas.ts';
-import type { LensEntries } from './lens-entries.ts';
+import { type LensFile, listReferences } from './lens-file.ts';
 import type { NamedLensReport } from './lens-reports.ts';
 
 /** One source finding of a merged item, with the report that contains it. */
@@ -17,7 +17,7 @@ export interface ItemSource {
  */
 export function resolveLensEntry(
   labelSource: ItemSource,
-  lenses: ReadonlyMap<string, LensEntries>,
+  lenses: ReadonlyMap<string, LensFile>,
 ): { entry: string; name: string; references: string[] } {
   const { entry } = labelSource.finding;
   const lensPath = labelSource.report.lens.path;
@@ -25,7 +25,7 @@ export function resolveLensEntry(
   if (lens === undefined) throw new Error(`the lens ${lensPath} was not read`);
   const lensEntry = lens.entries.get(entry);
   if (lensEntry === undefined) throw new CommandError('invalid-input', `the lens ${lensPath} has no entry ${entry}`);
-  return { entry, name: lensEntry.name, references: [...lens.sources, ...lensEntry.cwes] };
+  return { entry, name: lensEntry.name, references: listReferences(lens, lensEntry) };
 }
 
 /**

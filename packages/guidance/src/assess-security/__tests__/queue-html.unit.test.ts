@@ -72,13 +72,18 @@ describe('renderQueueHtml', () => {
     const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
 
     const headings = Array.from(document.querySelectorAll('h2'), (heading) => heading.textContent);
-    expect(headings).toEqual(['Findings that need a ruling (3)', 'Sensitive code to read (1)', 'Other rows']);
+    expect(headings).toEqual([
+      'How to read this page',
+      'Findings that need a ruling (3)',
+      'Sensitive code to read (1)',
+      'Other rows',
+    ]);
     const cards = Array.from(document.querySelectorAll('section[aria-labelledby="rulings"] article'));
-    expect(cards.map((card) => card.id)).toEqual(['M01', 'M02', 'M03']);
-    const m02Tags =
-      cards[1] === undefined ? [] : Array.from(cards[1].querySelectorAll('.tag'), (tag) => tag.textContent);
-    expect(m02Tags).toEqual(['medium', 'challenged']);
-    expect(cards[2]?.querySelector('.tag.severity-critical')?.textContent).toBe('critical');
+    expect(cards.map((card) => card.id)).toEqual(['M03', 'M01', 'M02']);
+    const m02 = cards[2];
+    expect(Array.from(m02?.querySelectorAll('.tag') ?? [], (tag) => tag.textContent)).toEqual(['medium']);
+    expect(m02?.textContent).toContain('Needs your ruling: a challenger disagreed with the recommendation.');
+    expect(cards[0]?.querySelector('.tag.severity-critical')?.textContent).toBe('critical');
     expect(document.querySelector('#C01')?.textContent).toContain('Relied on by M03, L1: The session lookup.');
   });
 
@@ -149,13 +154,16 @@ describe('renderQueueHtml', () => {
     ]);
     expect(blocks.map((block) => block.querySelector(':scope > p')?.textContent)).toEqual([
       'Other findings: none',
-      'Dismissed leads: 1: 1 without a recommendation. Exceptions: semgrep-01 (none)',
-      'Untraced flows: 1: 1 without a recommendation. Exceptions: U01 (none)',
-      'Unread files: 1: 1 without a recommendation. Exceptions: G01 (none)',
+      'Dismissed leads: 1 row. 1 without a recommendation, which the reply must name. Not confirmed: semgrep-01 (none).',
+      'Untraced flows: 1 row. 1 without a recommendation, which the reply must name. Not confirmed: U01 (none).',
+      'Unread files: 1 row. 1 without a recommendation, which the reply must name. Not confirmed: G01 (none).',
     ]);
     const exceptions = blocks.map((block) => block.querySelector(':scope > p a')?.getAttribute('href') ?? null);
     expect(exceptions).toEqual([null, '#semgrep-01', '#U01', '#G01']);
-    const summaries = Array.from(document.querySelectorAll('details > summary'), (summary) => summary.textContent);
+    const summaries = Array.from(
+      document.querySelectorAll('details.group > summary'),
+      (summary) => summary.textContent,
+    );
     expect(summaries).toEqual([
       'Rows of dismissed leads (1)',
       'Rows of untraced flows (1)',
@@ -208,12 +216,12 @@ describe("the reviewer's limits on the page", () => {
 });
 
 describe('card grids on the page', () => {
-  it('lays each run of cards in one grid, in queue order', () => {
+  it('lays each run of cards in one grid, in the order of its section', () => {
     const complete = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
     const recommended = parsePage(renderQueueHtml(readQueue(buildRecommendedRun())));
     const retest = parsePage(renderQueueHtml(requeue(buildQueuedRetest())));
 
-    expect(listGridCardIds(complete, 'section[aria-labelledby="rulings"]')).toEqual(['M01', 'M02', 'M03']);
+    expect(listGridCardIds(complete, 'section[aria-labelledby="rulings"]')).toEqual(['M03', 'M01', 'M02']);
     expect(listGridCardIds(complete, 'section[aria-labelledby="sensitive"]')).toEqual(['C01']);
     expect(listGridCardIds(recommended, '#other-findings .details-body')).toEqual(['M02']);
     expect(listGridCardIds(retest, 'section[aria-labelledby="follow-ups"]')).toEqual(['M01', 'M02', 'M03']);
@@ -249,7 +257,11 @@ describe('row references on the page', () => {
 
   it('links the rows that a retest page cites, each link reaching an anchor', () => {
     const document = parsePage(
-      renderQueueHtml(requeue(buildQueuedRetest([{ row: 'M08', disposition: 'rejected', reason: 'Bound now.' }]))),
+      renderQueueHtml(
+        requeue(
+          buildQueuedRetest({ recommendations: [{ row: 'M08', disposition: 'rejected', reason: 'Bound now.' }] }),
+        ),
+      ),
     );
 
     expectEveryLinkToResolve(document);
@@ -284,9 +296,9 @@ describe('other findings on the page', () => {
       Refuter: 'disputed at low L1×I2: The query is parameterized | escaped. (from memory)',
       Challenge: 'agrees: The query is bound. (app/db.ts:3)',
     });
-    const tags = card?.querySelector('ul.tags');
-    expect(tags?.getAttribute('aria-label')).toBe('Severity');
+    const tags = card?.querySelector('.tags');
     expect(Array.from(tags?.querySelectorAll('.tag') ?? [], (tag) => tag.textContent)).toEqual(['medium']);
+    expect(card?.textContent).not.toContain('Needs your ruling');
   });
 });
 
@@ -413,11 +425,16 @@ describe('renderQueueHtml in a retest', () => {
 
   it('places the follow-ups after the rulings, the row that needs an outcome first and tagged', () => {
     const document = parsePage(
-      renderQueueHtml(requeue(buildQueuedRetest([{ row: 'M08', disposition: 'rejected', reason: 'Bound now.' }]))),
+      renderQueueHtml(
+        requeue(
+          buildQueuedRetest({ recommendations: [{ row: 'M08', disposition: 'rejected', reason: 'Bound now.' }] }),
+        ),
+      ),
     );
 
     const headings = Array.from(document.querySelectorAll('h2'), (heading) => heading.textContent);
     expect(headings).toEqual([
+      'How to read this page',
       'Findings that need a ruling (3)',
       'Follow-ups on earlier findings (3)',
       'Sensitive code to read (0)',
@@ -447,6 +464,75 @@ describe('renderQueueHtml in a retest', () => {
     const targets = Array.from(document.querySelectorAll('ul.gap-list a'), (link) => link.getAttribute('href'));
     expect(targets).toEqual(['#M06', '#M07', '#M08', '#M02']);
     for (const target of targets) expect(document.querySelector(target ?? '')).not.toBeNull();
+  });
+});
+
+describe('renderQueueHtml explanations', () => {
+  it('makes each category label the toggle of a panel with its Look-for text, CWE links, and source', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const toggle = document.querySelector('#M03 details.category');
+    expect(toggle?.querySelector(':scope > summary > h3')?.textContent).toBe(
+      'M03: OWASP Top 10:2025 A01: Broken Access Control',
+    );
+    const panel = toggle?.querySelector('.category-panel');
+    expect(panel?.textContent).toMatch(/^An action or a record that a user reaches/);
+    expect(panel?.textContent).not.toContain('Broken Access Control');
+    const links = Array.from(panel?.querySelectorAll('a') ?? [], (link) => link.getAttribute('href'));
+    expect(links).toContain('https://cwe.mitre.org/data/definitions/22.html');
+    expect(links).toContain('https://top10.owasp.org/2025/');
+    expect(document.querySelector('#M01 .category-panel')?.textContent).toContain(
+      'Drawn from: ASVS 5.0.0, V9 Self-contained Tokens.',
+    );
+  });
+
+  it('marks a rejected or changed recommendation and leaves a confirmed one unmarked', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const marks = (id: string) => Array.from(document.querySelectorAll(`#${id} .mark`), (mark) => mark.textContent);
+    expect(marks('M01')).toEqual([]);
+    expect(marks('M02')).toEqual(['rejected']);
+    expect(marks('M03')).toEqual(['changed']);
+  });
+
+  it('defines its terms, lists the reply rules, and shows a sample reply with a line per kind of row', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const terms = Array.from(document.querySelectorAll('dl.legend dt'), (term) => term.textContent);
+    expect(terms).toEqual(expect.arrayContaining(['Lens', 'Refuter', 'Challenger', '(from memory)', 'Score']));
+    expect(document.querySelector('dl.legend')?.textContent).toContain('6 is high');
+    expect(document.querySelectorAll('ul.rules li').length).toBeGreaterThan(3);
+    expect(document.querySelector('pre code')?.textContent.split('\n')).toEqual([
+      'M01 changed to L1×I3 if {condition}: {reason}',
+      'semgrep-01 rejected: {reason}',
+      'U01 confirmed: {reason}',
+      'read C01',
+      'G01 confirmed: {reason}',
+    ]);
+  });
+
+  it("gives another finding's label its category panel and marks its rejected recommendation", () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildRecommendedRun())));
+
+    const card = document.querySelector('#other-findings #M02');
+    expect(card?.querySelector(':scope details.category > summary')?.textContent).toBe(
+      'M02: OWASP Top 10:2025 A05: Injection',
+    );
+    expect(Array.from(card?.querySelectorAll('.mark') ?? [], (mark) => mark.textContent)).toEqual(['rejected']);
+  });
+
+  it('renders a queue written before categories and scope, its labels as text', () => {
+    const {
+      categories: _categories,
+      repository: _repository,
+      scope: _scope,
+      ...queue
+    } = readQueue(buildCompleteQueueRun());
+
+    const document = parsePage(renderQueueHtml(queue));
+
+    expect(document.querySelectorAll('details.category')).toHaveLength(0);
+    expect(document.querySelector('#M03 h3')?.textContent).toBe('M03: OWASP Top 10:2025 A01');
   });
 });
 

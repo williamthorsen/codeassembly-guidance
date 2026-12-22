@@ -167,7 +167,7 @@ describe('match', () => {
       runDir,
       ['M06', 'M07', 'M08'].map((row) => ({ row, disposition: 'confirmed', reason: 'The flaw holds.' })),
     );
-    expect(run('queue', runDir)).toMatchObject({ ok: true });
+    expect(run('queue', runDir, '--brief', BRIEF_FILE)).toMatchObject({ ok: true });
     const queue = QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
     const row = queue.rows.find(({ id }) => id === 'M08');
     expect(row).toMatchObject({

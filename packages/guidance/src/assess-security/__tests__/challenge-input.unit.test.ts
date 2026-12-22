@@ -14,6 +14,7 @@ import { buildAddedRun, runQueue } from '../test-utils/build-added-run.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildRecommendedRun, RECOMMENDED_RUN_QUEUE_FLAGS } from '../test-utils/build-recommended-run.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
+import { BRIEF_FILE } from '../test-utils/library-content.ts';
 
 const CONTEXT = buildContext('/nowhere');
 
@@ -43,7 +44,7 @@ describe('challenge-input', () => {
 
   it('refuses a finding row without a recommendation, naming it', () => {
     const runDir = buildReviewedRun();
-    runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+    runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
 
     const result = runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
 

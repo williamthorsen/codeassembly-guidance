@@ -7,7 +7,7 @@ import { CommandError } from './command-error.ts';
 import { computeCoverage } from './coverage.ts';
 import { disposeLead } from './dispose.ts';
 import { type ParsedFlags, parseReadingDepth, readRequired } from './flags.ts';
-import { readLenses } from './lens-entries.ts';
+import { readLenses } from './lens-file.ts';
 import { LENS_REPORTS_DIR, readLensReports } from './lens-reports.ts';
 import { mergeFindings, planDismissals } from './merge.ts';
 import { MergedFileSchema } from './merge-schemas.ts';
