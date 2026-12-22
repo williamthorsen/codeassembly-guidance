@@ -404,6 +404,7 @@ details.category > summary { border-radius: 4px; padding: 2px 4px; margin-inline
 details.category > summary > h3 { display: inline; margin: 0; }
 .category-panel { margin: 4px 0 12px; padding: 8px 12px; border-inline-start: 3px solid var(--text-secondary); background: var(--code-surface); border-radius: 0 4px 4px 0; }
 .category-panel > p { margin: 0 0 4px; }
+.category-panel a { white-space: nowrap; }
 .category-panel > p:last-child { margin-bottom: 0; }
 .details-body { padding: 12px 16px 16px; }
 .details-body > .card-grid:last-child { margin-bottom: 0; }
