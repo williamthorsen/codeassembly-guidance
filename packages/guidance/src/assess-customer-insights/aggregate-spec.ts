@@ -47,10 +47,22 @@ export interface ResolvedGroup {
   mode: LoadMode;
 }
 
-/** An aggregate whose every field is checked, with the column that counts each key that it reaches. */
+/**
+ * The column on which a query excludes test accounts: an account key column, or a user key column whose users the
+ * bridge table maps to their accounts.
+ */
+export type ResolvedExclusion =
+  | { via: 'account'; column: FieldReference }
+  | { via: 'user'; column: FieldReference; bridge: { user: FieldReference; account: FieldReference } };
+
+/**
+ * An aggregate whose every field is checked, with the column that counts each key that it reaches, and the column on
+ * which it excludes test accounts when the source declares markers.
+ */
 export interface ResolvedQuery {
   aggregate: Aggregate;
   countColumns: Partial<Record<KeyKind, FieldReference>>;
+  exclusion?: ResolvedExclusion;
   filters: ResolvedFilter[];
   groups: ResolvedGroup[];
   loads: LoadColumn[];
@@ -61,7 +73,11 @@ export function isNumericType(type: string): boolean {
   return NUMERIC_TYPES.has(getBaseType(type));
 }
 
-/** Resolves each aggregate of a plan, refusing the first rule that a spec breaks. */
+/**
+ * Resolves each aggregate of a plan, refusing the first rule that a spec breaks. When `excludeTestAccounts` is set,
+ * each query also records the column on which it excludes test accounts, and a query that cannot reach an account is
+ * refused.
+ */
 export function resolveAggregates(input: {
   plan: AggregatePlan;
   source: string;
@@ -69,6 +85,7 @@ export function resolveAggregates(input: {
   profile: Profile;
   coverage: readonly CoverageEntry[];
   featureAreas: readonly FeatureArea[];
+  excludeTestAccounts: boolean;
 }): ResolvedQuery[] {
   if (input.plan.source !== input.source) {
     throw new CommandError(
@@ -89,9 +106,10 @@ export function resolveAggregates(input: {
       });
       if (reason !== null) throw new CommandError('misrouted-entry', `${aggregate.id}: ${aggregate.entry}: ${reason}`);
     }
-    const query = new AggregateResolver(aggregate, catalog).resolve();
+    const resolver = new AggregateResolver(aggregate, catalog);
+    const query = resolver.resolve();
     checkArea(aggregate, input.featureAreas);
-    return query;
+    return input.excludeTestAccounts ? resolver.addExclusion(query) : query;
   });
 }
 
@@ -132,6 +150,25 @@ class AggregateResolver {
     private readonly catalog: Catalog,
   ) {
     this.reached = [aggregate.table];
+  }
+
+  /**
+   * Returns the query with the column on which it excludes test accounts: its account count column, or else its user
+   * count column through the bridge, whose two columns it loads. A query without a bridge to an account is refused.
+   */
+  addExclusion(query: ResolvedQuery): ResolvedQuery {
+    const { account, user } = query.countColumns;
+    if (account !== undefined) return { ...query, exclusion: { via: 'account', column: account } };
+    const bridge = findBridge(this.catalog.keys);
+    if (user === undefined || bridge === undefined) {
+      this.refuse(
+        'unjoinable',
+        'test accounts are declared, and it reaches neither an account key nor a single table that maps users to accounts',
+      );
+    }
+    this.addLoad(bridge.user, 'text');
+    this.addLoad(bridge.account, 'text');
+    return { ...query, exclusion: { via: 'user', column: user, bridge }, loads: this.loads.values().toArray() };
   }
 
   /** Returns the resolved query, or throws the refusal of the first rule that the spec breaks. */
@@ -342,6 +379,27 @@ function buildCatalog(classification: Classification, profile: Profile): Catalog
     if (type !== undefined) fields.set(toKey(field), { field, type });
   }
   return { fields, tables: new Set(classification.fields.map((field) => field.table)), keys: classification.keys };
+}
+
+/**
+ * Returns the table that maps users to accounts: the user key's own table when it holds exactly one account key column,
+ * and otherwise the single table that holds exactly one column of each key.
+ */
+function findBridge(keys: Classification['keys']): { user: FieldReference; account: FieldReference } | undefined {
+  if (keys.user !== null) {
+    const accounts = listKeyColumns(keys, keys.user.table, 'account');
+    const [account] = accounts;
+    if (account !== undefined && accounts.length === 1) return { user: keys.user, account };
+  }
+  const tables = new Set(keys.references.map((reference) => reference.table));
+  if (keys.account !== null) tables.add(keys.account.table);
+  const bridges = [...tables]
+    .map((table) => ({ users: listKeyColumns(keys, table, 'user'), accounts: listKeyColumns(keys, table, 'account') }))
+    .filter((columns) => columns.users.length === 1 && columns.accounts.length === 1);
+  const [bridge] = bridges;
+  const user = bridge?.users[0];
+  const account = bridge?.accounts[0];
+  return bridges.length === 1 && user !== undefined && account !== undefined ? { user, account } : undefined;
 }
 
 /** Returns whether a filter reads only whether its field has a value, or its length. */

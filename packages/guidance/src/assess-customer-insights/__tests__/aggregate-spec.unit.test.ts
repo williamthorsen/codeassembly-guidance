@@ -17,6 +17,10 @@ const MESSAGES = {
   window: { field: { table: 'public.messages', column: 'sent_at' }, from: '2026-01-01', to: '2026-06-30' },
   keys: { user: { table: 'public.messages', column: 'sender_id' } },
 } satisfies Partial<Aggregate>;
+const PAYMENTS = {
+  table: 'public.payments',
+  window: { field: { table: 'public.payments', column: 'paid_at' }, from: '2026-01-01', to: '2026-06-30' },
+} satisfies Partial<Aggregate>;
 const PAYMENTS_TO_USERS: Aggregate['joins'][number] = {
   key: 'user',
   from: { table: 'public.payments', column: 'user_id' },
@@ -233,6 +237,73 @@ describe(resolveAggregates, () => {
     );
   });
 
+  it('excludes test accounts on the account count column when the aggregate counts customers', () => {
+    const [query] = resolve(
+      buildAggregate({
+        joins: [
+          {
+            key: 'user',
+            from: { table: 'public.users', column: 'id' },
+            to: { table: 'public.memberships', column: 'user_id' },
+          },
+        ],
+        measures: [{ name: 'customers', counts: 'customers' }],
+      }),
+      { excludeTestAccounts: true },
+    );
+
+    expect(query?.exclusion).toEqual({
+      via: 'account',
+      column: { table: 'public.memberships', column: 'account_id' },
+    });
+  });
+
+  it('excludes test accounts from a users-only aggregate through the table that maps users to accounts', () => {
+    const [query] = resolve(buildAggregate({ ...PAYMENTS, measures: [{ name: 'payers', counts: 'users' }] }), {
+      excludeTestAccounts: true,
+    });
+
+    expect(query?.exclusion).toEqual({
+      via: 'user',
+      column: { table: 'public.payments', column: 'user_id' },
+      bridge: {
+        user: { table: 'public.memberships', column: 'user_id' },
+        account: { table: 'public.memberships', column: 'account_id' },
+      },
+    });
+    expect(query?.loads).toEqual(
+      expect.arrayContaining([
+        { table: 'public.memberships', column: 'user_id', mode: 'text' },
+        { table: 'public.memberships', column: 'account_id', mode: 'text' },
+      ]),
+    );
+  });
+
+  it('records no exclusion when the source declares no test accounts', () => {
+    expect(resolve(buildAggregate())[0]?.exclusion).toBeUndefined();
+  });
+
+  it.each([
+    ['no table', []],
+    [
+      'two tables',
+      [{ table: 'public.accounts', column: 'tier', key: 'user' }] satisfies Classification['keys']['references'],
+    ],
+  ])('refuses a users-only aggregate when %s maps users to accounts', (_label, extra) => {
+    const catalog = buildCatalogClassification();
+    const references = catalog.keys.references.filter(
+      (reference) => extra.length > 0 || reference.table !== 'public.memberships',
+    );
+    const classification = { ...catalog, keys: { ...catalog.keys, references: [...references, ...extra] } };
+
+    expect(() =>
+      resolve(buildAggregate({ ...PAYMENTS, measures: [{ name: 'payers', counts: 'users' }] }), {
+        classification,
+        excludeTestAccounts: true,
+      }),
+    ).toThrow(expect.objectContaining({ code: 'unjoinable', message: expect.stringContaining('AC-1-01') }));
+  });
+
   it('refuses a plan of another source', () => {
     expect(() =>
       resolveAggregates({
@@ -242,6 +313,7 @@ describe(resolveAggregates, () => {
         profile: buildCatalogProfile(),
         coverage: buildAggregateCoverage(),
         featureAreas: FEATURE_AREAS,
+        excludeTestAccounts: false,
       }),
     ).toThrow(expect.objectContaining({ code: 'source-mismatch' }));
   });
@@ -346,7 +418,10 @@ function field(column: string): { table: string; column: string } {
 function resolve(
   aggregate: Aggregate,
   overrides: Partial<
-    Pick<Parameters<typeof resolveAggregates>[0], 'classification' | 'coverage' | 'featureAreas'>
+    Pick<
+      Parameters<typeof resolveAggregates>[0],
+      'classification' | 'coverage' | 'excludeTestAccounts' | 'featureAreas'
+    >
   > = {},
 ) {
   return resolveAggregates({
@@ -356,6 +431,7 @@ function resolve(
     profile: buildCatalogProfile(),
     coverage: buildAggregateCoverage(),
     featureAreas: FEATURE_AREAS,
+    excludeTestAccounts: false,
     ...overrides,
   });
 }

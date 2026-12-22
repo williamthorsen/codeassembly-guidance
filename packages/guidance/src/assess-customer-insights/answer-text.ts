@@ -1,5 +1,5 @@
 /** Composes the text of an aggregate's answer: its definitions, its filters, and the figure-name slug of each group. */
-import type { KeyKind, ResolvedQuery } from './aggregate-spec.ts';
+import type { KeyKind, ResolvedExclusion, ResolvedQuery } from './aggregate-spec.ts';
 import type { FieldReference } from './dump-schemas.ts';
 
 /** The SQL operator of each filter that compares a value or a length. */
@@ -15,6 +15,12 @@ export const OPERATORS: Readonly<
   'length-lt': '<',
   'length-gte': '>=',
 };
+
+/** How many distinct accounts a source's test-account markers excluded, and how many each marker matched. */
+export interface ExclusionFacts {
+  excluded: number;
+  markers: ReadonlyArray<{ id: string; accounts: number }>;
+}
 
 /** One group of a query: the raw value of each group-by, and the distinct count of each key. */
 export interface GroupRow {
@@ -34,7 +40,10 @@ export function assignSlugs(groups: readonly GroupRow[], query: ResolvedQuery): 
   });
 }
 
-/** States the base table, the joins, the measures, the cell size, the suppression, and each figure's group values. */
+/**
+ * States the base table, the joins, the measures, the cell size, the suppression, each figure's group values, and the
+ * test accounts excluded.
+ */
 export function describeDefinitions(
   query: ResolvedQuery,
   facts: {
@@ -43,6 +52,7 @@ export function describeDefinitions(
     suppressed: number;
     kept: readonly GroupRow[];
     slugs: readonly string[];
+    exclusion?: ExclusionFacts | undefined;
   },
 ): string {
   const { aggregate } = query;
@@ -77,6 +87,9 @@ export function describeDefinitions(
     });
     sentences.push(`Groups by ${fields}: ${mapping.join('; ')}.`);
   }
+  if (facts.exclusion !== undefined && query.exclusion !== undefined) {
+    sentences.push(describeExclusion(facts.exclusion, query.exclusion));
+  }
   return sentences.join(' ');
 }
 
@@ -106,6 +119,16 @@ export function describeFilters(query: ResolvedQuery): string {
 }
 
 // region | Helpers
+
+/** States the test accounts excluded, by marker, and the column on which the query excludes them. */
+function describeExclusion(facts: ExclusionFacts, exclusion: ResolvedExclusion): string {
+  const byMarker = facts.markers.map((marker) => `${marker.id}: ${marker.accounts}`).join(', ');
+  const on =
+    exclusion.via === 'account'
+      ? `on ${render(exclusion.column)}`
+      : `on ${render(exclusion.column)}, a user being excluded when ${render(exclusion.bridge.account)} maps the user to an excluded account`;
+  return `Test accounts excluded ${on}: ${facts.excluded} distinct ${facts.excluded === 1 ? 'account' : 'accounts'} (${byMarker}).`;
+}
 
 /** States one group value as the figure-name mapping shows it. */
 function describeGroupValue(value: string | number | null, by: string): string {
