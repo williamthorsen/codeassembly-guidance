@@ -1,5 +1,5 @@
 ---
-version: 25
+version: 26
 ---
 
 # Security review procedure
@@ -139,7 +139,7 @@ An agent that did not produce the finding argues against it from the code. An it
 
 - **Input**: the review queue, which contains every item that a trigger below names.
 - **Output**: the reviewer's disposition of each item: confirmed, rejected, changed in severity, or, for a finding that reports the same flaw as other findings, consolidated into them, with a reason.
-- **Run record**: each reading guide, each finding that the reviewer adds with its refutation, each challenge, each disposition and its reviewer, whether the reviewer accepted the run's recommendation, each finding's ruling, each finding's approved text, in a retest each risk acceptance that the reviewer transcribes, and the seal.
+- **Run record**: each reading guide, each assisted pass's table, each finding that the reviewer adds with its refutation, each limit of the review that the reviewer records with its question for the client, each challenge, each disposition and its reviewer, whether the reviewer accepted the run's recommendation, each finding's ruling, each finding's approved text, in a retest each risk acceptance that the reviewer transcribes, and the seal.
 
 A person disposes of the queue. A finding is not final before that person confirms it. The run may recommend a disposition for each item, so that the reviewer can accept a batch as recommended.
 
@@ -155,7 +155,18 @@ While reviewing the queue, the reviewer may add a finding that no lens reported,
 
 An agent that did not write the recommendations challenges each finding's recommendation from the finding, the refutation, the recommendation's reason, and the code, and sees nothing else of the run. It agrees, or disagrees with the disposition and the severity that it would set, with its argument and the locations that it read. A finding needs a ruling when a lens or its recommendation scores it high or critical, when it has no recommendation, or when its challenger disagrees, and the queue presents those findings first.
 
-A sensitive-code item is the exception: It is a reading task for the reviewer, queued so that a person reads the code on which an all-clear rests. It does not take a disposition. The run notes what the lenses found in its files, and the reviewer attests which of its files the reviewer read, by file or by the whole item. Accepting a batch as recommended attests nothing, and the report states every file that the reviewer did not attest as not yet reviewed by a person. The queue presents the sensitive code directly after the findings, the files without findings first, and states for each row type why its items are queued and what each disposition attests.
+A sensitive-code item is the exception: It is a reading task for the reviewer, queued so that a person reads the code on which an all-clear rests. It does not take a disposition. The run notes what the lenses found in its files, and the reviewer attests which of its files the reviewer reviewed, by file or by the whole item. Accepting a batch as recommended attests nothing, and the report states every file that the reviewer did not attest as not yet reviewed by a person. The queue presents the sensitive code directly after the findings, the files without findings first, and states for each row type why its items are queued and what each disposition attests.
+
+The run recommends an assisted pass over each sensitive-code item in place of the reviewer's solo reading. The agent reads the item's files at the reviewed commit, starting from each range of its reading guide, and reads each library on which a security decision rests at the version that the lockfile pins, rather than recalling it. It presents the item as one table, with one line per range of the reading guide and per further point that it raises: the lines, the point's class, and the decision that the point asks of the reviewer. Every point takes one class:
+
+- **Matches**: The lines are a location of a finding row, which the line names; the reviewer weighs the row with what the lines show.
+- **New candidate**: The lines contain a flaw that no finding row reports; the reviewer decides whether to add it as a finding.
+- **Limit**: The lines rest on something outside the scope, such as a value that excluded infrastructure code sets, or on a library that the agent could not read at its pinned version; the reviewer decides whether to record it as a limit of the review.
+- **Sound**: The security decision that the lines make is correct. It takes one line and asks the reviewer to decide nothing, so that the table puts the decisions in front of the reviewer.
+
+After an assisted pass, an attestation states that the reviewer went through the pass and made its decisions, not that the reviewer read every file alone. The reviewer may decline the pass for an item and read its files alone.
+
+From the queue, such as during an assisted pass, the reviewer may also record a limit of the review: what the review could not check and why, the queue row whose reading raised it, and, optionally, a question for the client that would settle it. A limit is not an observation: It does not take a disposition, does not go through refutation, and a retest does not follow it up. The queue lists each limit, and the report states it among its limitations as raised by the reviewer.
 
 An agent that does not judge the files writes a reading guide for each sensitive file, from the file, the code that it calls, and the findings' locations and flaws, and sees nothing else of the run. The guide states what the file does in one sentence, the line ranges that make its security decisions with one line each on why, and the checks in it on which findings located in other files rely, naming those findings. It says where to read, not whether the code is sound.
 
@@ -180,7 +191,7 @@ A severity that depends on a condition states the condition in words, such as wh
 
 The report follows a template, a Markdown file of headings, fixed prose, and blocks that the helper fills from the run's data. The library provides two:
 
-- [Default](report-templates/default.md): the usual structure of a client report: a header, an executive summary, the scope and method, the assumptions, limitations, and open questions, a summary of findings ordered by severity, the detailed findings, recommendations, a disclaimer, and appendices that contain the severity scale, the risk matrix, and every queue item that is not a final finding, as disposed.
+- [Default](report-templates/default.md): the usual structure of a client report: a header, an executive summary, the scope and method, the assumptions, limitations, and open questions, each limit with its origin (the run or the reviewer) and each question for the client, a summary of findings ordered by severity, the detailed findings, recommendations, a disclaimer, and appendices that contain the severity scale, the risk matrix, and every queue item that is not a final finding, as disposed.
 - [Interim](report-templates/interim.md): a findings list delivered before a retest, under a header marked as preliminary, with the scope, the method, and the limitations condensed, the severity key, the summary of findings, and the detailed findings.
 
 The run uses the default template unless its inputs select the interim template or a template of the run's own. The header names the commit, the brief's version, and the run's purpose, states a risk-based reading depth with its reason, and marks a rehearsal's report as not deliverable. The report of a review at a risk-based depth is deliverable.
