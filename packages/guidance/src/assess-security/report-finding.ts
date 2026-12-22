@@ -38,6 +38,8 @@ export interface ReportFinding {
   followUp: FindingFollowUp | null;
   /** The client-facing text that the reviewer approved, which the report shows in place of the lens wording. */
   text: ReportText | null;
+  /** The reviewer who raised the finding at stage 5 of the run that found it; null for a lens or carried finding. */
+  addedBy: string | null;
 }
 
 /** A finding's client-facing text, as the reviewer approved it. */
@@ -45,8 +47,9 @@ export type ReportText = Pick<FindingText, 'attackPath' | 'description' | 'fix' 
 
 /**
  * Builds a report finding from a merged item, its disposition, its sources, and its lens entry, with the locations of
- * each item consolidated into it after its own. A carried item, which has no lens sources, takes its lens entry, attack
- * path, and fix from the evidence that `match` stored on it, as one source named by its earlier finding.
+ * each item consolidated into it after its own. A carried or added item, which has no lens sources, takes its lens
+ * entry, attack path, and fix from the evidence that `match` or `add` stored on it, as one source named by its earlier
+ * finding or by its own ID.
  */
 export function buildFinding(
   item: Extract<QueueRow, { type: 'finding' }>['item'],
@@ -58,7 +61,11 @@ export function buildFinding(
   absorbed: readonly MergedItem[] = [],
 ): ReportFinding {
   const evidence =
-    item.carried === undefined ? resolveLensEvidence(item, reports, lenses) : resolveCarried(item.carried, lenses);
+    item.carried !== undefined
+      ? resolveStated(item.carried, item.carried.finding, lenses)
+      : item.added !== undefined
+        ? resolveStated(item.added, item.id, lenses)
+        : resolveLensEvidence(item, reports, lenses);
   const { label, entry, name, references, sources } = evidence;
   return {
     id: item.id,
@@ -84,6 +91,7 @@ export function buildFinding(
     questions: questionsOf.get(item.id) ?? [],
     followUp: null,
     text: null,
+    addedBy: item.added?.reviewer ?? null,
   };
 }
 
@@ -98,23 +106,24 @@ interface FindingEvidence {
   sources: ReportFinding['sources'];
 }
 
-/** Resolves a carried item's evidence from the lens entry that `match` stored on it. */
-function resolveCarried(
-  carried: NonNullable<MergedItem['carried']>,
+/** Resolves a carried or added item's evidence from the lens entry that `match` or `add` stored on it. */
+function resolveStated(
+  stated: { lens: string; entry: string; attackPath: string; fix: string },
+  reference: string,
   lenses: ReadonlyMap<string, LensEntries>,
 ): FindingEvidence {
-  const lens = lenses.get(carried.lens);
-  if (lens === undefined) throw new Error(`the lens ${carried.lens} was not read`);
-  const lensEntry = lens.entries.get(carried.entry);
+  const lens = lenses.get(stated.lens);
+  if (lens === undefined) throw new Error(`the lens ${stated.lens} was not read`);
+  const lensEntry = lens.entries.get(stated.entry);
   if (lensEntry === undefined) {
-    throw new CommandError('invalid-input', `the lens ${carried.lens} has no entry ${carried.entry}`);
+    throw new CommandError('invalid-input', `the lens ${stated.lens} has no entry ${stated.entry}`);
   }
   return {
     label: lens.label,
-    entry: carried.entry,
+    entry: stated.entry,
     name: lensEntry.name,
     references: [...lens.sources, ...lensEntry.cwes],
-    sources: [{ reference: carried.finding, attackPath: carried.attackPath, fix: carried.fix }],
+    sources: [{ reference, attackPath: stated.attackPath, fix: stated.fix }],
   };
 }
 

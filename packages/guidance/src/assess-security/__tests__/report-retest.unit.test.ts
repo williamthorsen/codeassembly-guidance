@@ -5,16 +5,20 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { runCli } from '../cli.ts';
+import { ADDED_FINDING, ADDING_REVIEWER, buildAddedRefutation, runAdd } from '../test-utils/build-added-run.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import {
   buildFindingTextEntry,
   buildQueuedRetest,
   buildSealedRetest,
   CARRIED_M02,
+  CONFIRMING_RECOMMENDATIONS,
   FIXED_RULINGS,
   M03_APPROVED,
   OPEN_RULINGS,
+  requeue,
 } from '../test-utils/build-match-retest.ts';
+import { writeRecommendations } from '../test-utils/build-recommended-run.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
 
@@ -394,7 +398,69 @@ describe('report in a retest', () => {
   });
 });
 
+describe('report in a retest with an added finding', () => {
+  it('states in its entry that the reviewer raised it, and keeps the reviewer in the minted evidence', () => {
+    const runDir = buildSealedAddedRetest();
+
+    const result = report(runDir);
+
+    expect(result).toMatchObject({
+      ok: true,
+      findings: expect.arrayContaining([expect.objectContaining({ id: 'M09', addedBy: ADDING_REVIEWER })]),
+    });
+    expect(readEntry(runDir, 'M09')).toContain(`- **Origin**: Raised in review by ${ADDING_REVIEWER}`);
+    expect(readEntry(runDir, 'M06')).not.toContain('**Origin**');
+    expect(readSummaryRows(runDir).join('\n')).not.toContain(ADDING_REVIEWER);
+    const seal = readFileSync(path.join(runDir, 'records.jsonl'), 'utf8')
+      .split('\n')
+      .filter((line) => line.includes('"type":"seal"'));
+    expect(seal.join('')).toContain(`"addedBy":"${ADDING_REVIEWER}"`);
+  });
+});
+
 // region | Helpers
+
+/**
+ * Builds `buildQueuedRetest`'s retest with `ADDED_FINDING` added as M09, refuted, recommended, and challenged with
+ * every other finding row, confirms every item, and seals it.
+ */
+function buildSealedAddedRetest(): string {
+  const runDir = buildQueuedRetest();
+  const context = buildContext('/nowhere');
+  const added = runAdd(runDir, { reviewer: ADDING_REVIEWER, findings: [ADDED_FINDING] });
+  if (!added.ok) throw new Error(`add failed: ${added.message}`);
+  writeFileSync(
+    path.join(runDir, 'additions', 'refutation-01.json'),
+    JSON.stringify({ items: [buildAddedRefutation('M09')] }),
+  );
+  writeRecommendations(runDir, [
+    ...CONFIRMING_RECOMMENDATIONS,
+    { row: 'M09', disposition: 'confirmed', reason: 'The export leaks across tenants.' },
+  ]);
+  requeue(runDir);
+  const batched = runCli(['challenge-input', '--run-dir', runDir], context);
+  if (!batched.ok) throw new Error(`challenge-input failed: ${batched.message}`);
+  const challenges = ['M06', 'M07', 'M08', 'M09'].map((row) => ({
+    row,
+    verdict: 'agree',
+    argument: 'The flaw holds.',
+    evidence: ['app/db.ts:3'],
+  }));
+  writeFileSync(path.join(runDir, 'challenges', 'challenge-01.json'), JSON.stringify({ items: challenges }));
+  requeue(runDir);
+  const items = [...OPEN_RULINGS.items, { row: 'M09', disposition: 'confirmed', reason: 'It holds.' }];
+  writeFileSync(
+    path.join(runDir, 'dispositions.json'),
+    JSON.stringify({ reviewer: 'Ada', items, followUps: OPEN_RULINGS.followUps }),
+  );
+  const texts = ['M06', 'M07', 'M08', 'M09'].map((row) => buildFindingTextEntry(row));
+  writeFileSync(path.join(runDir, 'finding-texts.json'), JSON.stringify({ reviewer: 'Ada', texts }));
+  for (const command of ['rule', 'seal']) {
+    const result = runCli([command, '--run-dir', runDir], context);
+    if (!result.ok) throw new Error(`${command} failed: ${result.message}`);
+  }
+  return runDir;
+}
 
 type CliResult = ReturnType<typeof runCli>;
 
