@@ -72,7 +72,8 @@ export function readReview(runDir: string): ReviewedFinding[] {
 
 /**
  * Ranks the findings that the developer confirmed or changed, refusing a finding without a disposition with
- * `undisposed-finding`. Priority is strength (strong 3, moderate 2, weak 1) times impact (high 3, medium 2, low 1);
+ * `undisposed-finding`, and a changed disposition that keeps the lens's strength, impact, and claim with
+ * `unchanged-finding`. Priority is strength (strong 3, moderate 2, weak 1) times impact (high 3, medium 2, low 1);
  * a tie goes to the higher impact, then to the lower ID.
  */
 export function rankFindings(review: readonly ReviewedFinding[]): {
@@ -87,6 +88,18 @@ export function rankFindings(review: readonly ReviewedFinding[]): {
     const strength = disposition.strength ?? entry.finding.strength;
     const impact = disposition.impact ?? entry.finding.impact.level;
     const claim = disposition.claim ?? entry.finding.claim;
+    const { finding } = entry;
+    if (
+      disposition.disposition === 'changed' &&
+      strength === finding.strength &&
+      impact === finding.impact.level &&
+      claim === finding.claim
+    ) {
+      throw new CommandError(
+        'unchanged-finding',
+        `the changed disposition of ${finding.id} keeps the lens's strength, impact, and claim`,
+      );
+    }
     return { ...entry, disposition, claim, strength, impact, priority: scoreStrength(strength) * scoreImpact(impact) };
   });
   const ranked = all

@@ -127,6 +127,28 @@ describe(renderReport, () => {
     );
   });
 
+  it("refuses a changed disposition that keeps the lens's strength, impact, and claim", () => {
+    const runDir = makeReviewedRun();
+    writeJsonFile(path.join(runDir, 'dispositions.json'), {
+      reviewer: 'Reviewer',
+      dispositions: [
+        {
+          finding: 'MP01',
+          disposition: 'changed',
+          strength: 'moderate',
+          impact: 'medium',
+          reason: 'Restates the lens.',
+          asRecommended: true,
+        },
+        { finding: 'RC01', disposition: 'confirmed', reason: 'Matches the billing export.', asRecommended: true },
+      ],
+    });
+
+    expect(() => renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW })).toThrow(
+      expect.objectContaining({ code: 'unchanged-finding' }),
+    );
+  });
+
   it('ranks the confirmed and changed findings, and lists the rejected ones apart', () => {
     const runDir = makeReviewedRun();
     writeJsonFile(path.join(runDir, 'dispositions.json'), {
