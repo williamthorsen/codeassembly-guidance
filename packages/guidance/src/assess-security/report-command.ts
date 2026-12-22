@@ -71,7 +71,9 @@ export function runReport(
     lenses: readLenses(
       reports,
       briefDir,
-      queue.rows.flatMap((row) => (row.type === 'finding' ? (row.item.carried?.lens ?? []) : [])),
+      queue.rows.flatMap((row) =>
+        row.type === 'finding' ? [row.item.carried?.lens ?? [], row.item.added?.lens ?? []].flat() : [],
+      ),
     ),
     notes,
     template,

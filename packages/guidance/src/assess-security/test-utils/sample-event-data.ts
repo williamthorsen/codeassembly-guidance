@@ -20,6 +20,7 @@ export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] }
     wasRecommendationAccepted: false,
     reasonFile: 'dispositions.json',
   },
+  'finding-added': { stage: '5', round: 1, reasonFile: 'additions/round-01.json' },
   'finding-carried': { stage: '3', reasonFile: 'match.json' },
   'finding-linked': { stage: '3', reasonFile: 'match.json' },
   'finding-outside-export': { stage: '3', reasonFile: 'match.json' },

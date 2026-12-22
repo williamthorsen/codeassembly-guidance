@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { type CommandResult, runCli } from '../cli.ts';
 import { readJournal } from '../journal.ts';
 import { readRunRecords, RECORDS_FILE } from '../records-file.ts';
+import { buildAddedRun, runQueue } from '../test-utils/build-added-run.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildQueuedRetest } from '../test-utils/build-match-retest.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
@@ -154,6 +155,24 @@ describe('rule', () => {
     expect(listRulings(undisposed)).toEqual([]);
     expect(rule(sealed)).toMatchObject({ ok: false, error: 'sealed-run' });
     expect(rule(unrecorded)).toMatchObject({ ok: false, error: 'missing-records' });
+  });
+});
+
+describe('rule with added findings', () => {
+  it('refuses an added finding row without a challenge, and reads the dispositions once the row has one', () => {
+    const runDir = buildAddedRun({ refuted: true });
+
+    expect(rule(runDir)).toMatchObject({ ok: false, error: 'missing-challenge', rows: ['M04'] });
+
+    runCli(['challenge-input', '--run-dir', runDir], buildContext('/nowhere'));
+    const challenge = { row: 'M04', verdict: 'agree', argument: 'The filter is missing.', evidence: ['app/db.ts:2'] };
+    writeFileSync(path.join(runDir, 'challenges', 'challenge-02.json'), JSON.stringify({ items: [challenge] }));
+    runQueue(runDir);
+    expect(rule(runDir)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining('dispositions.json does not exist'),
+    });
   });
 });
 

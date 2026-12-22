@@ -1,5 +1,5 @@
 ---
-version: 24
+version: 25
 ---
 
 # Security review procedure
@@ -139,7 +139,7 @@ An agent that did not produce the finding argues against it from the code. An it
 
 - **Input**: the review queue, which contains every item that a trigger below names.
 - **Output**: the reviewer's disposition of each item: confirmed, rejected, changed in severity, or, for a finding that reports the same flaw as other findings, consolidated into them, with a reason.
-- **Run record**: each reading guide, each challenge, each disposition and its reviewer, whether the reviewer accepted the run's recommendation, each finding's ruling, each finding's approved text, in a retest each risk acceptance that the reviewer transcribes, and the seal.
+- **Run record**: each reading guide, each finding that the reviewer adds with its refutation, each challenge, each disposition and its reviewer, whether the reviewer accepted the run's recommendation, each finding's ruling, each finding's approved text, in a retest each risk acceptance that the reviewer transcribes, and the seal.
 
 A person disposes of the queue. A finding is not final before that person confirms it. The run may recommend a disposition for each item, so that the reviewer can accept a batch as recommended.
 
@@ -151,6 +151,8 @@ In a retest, the run also records, before the seal, each risk acceptance that th
 
 In a retest, the absence of an earlier finding from the lens reports does not show a fix, because a lens may have missed the flaw. A carried item therefore goes to the queue like any finding, and the reviewer reads the current code and confirms the flaw as still present or rejects it as fixed. Each finding row states the earlier findings that its item links or carries, with each one's status before this run, so that a link to a fixed finding shows as a possible regression.
 
+While reviewing the queue, the reviewer may add a finding that no lens reported, such as a flaw met while reading the sensitive code. The reviewer states it as a lens would, under the lens entry that fits it, with its locations, flaw, attack path, fix, and severity, and gives the reason for adding it. The run records it as the reviewer's observation of the commit, numbered after every item of the run, and puts it through stage 4 and the challenge below in a round of its own, so that an added finding faces the same arguments as a lens's. The reviewer then disposes of it like any finding, and its finding row and its entry in the report state that the reviewer raised it.
+
 An agent that did not write the recommendations challenges each finding's recommendation from the finding, the refutation, the recommendation's reason, and the code, and sees nothing else of the run. It agrees, or disagrees with the disposition and the severity that it would set, with its argument and the locations that it read. A finding needs a ruling when a lens or its recommendation scores it high or critical, when it has no recommendation, or when its challenger disagrees, and the queue presents those findings first.
 
 A sensitive-code item is the exception: It is a reading task for the reviewer, queued so that a person reads the code on which an all-clear rests. It does not take a disposition. The run notes what the lenses found in its files, and the reviewer attests which of its files the reviewer read, by file or by the whole item. Accepting a batch as recommended attests nothing, and the report states every file that the reviewer did not attest as not yet reviewed by a person. The queue presents the sensitive code directly after the findings, the files without findings first, and states for each row type why its items are queued and what each disposition attests.
@@ -159,14 +161,14 @@ An agent that does not judge the files writes a reading guide for each sensitive
 
 The queue has one row type per trigger, each with the fields that the reviewer needs to dispose of it:
 
-| Row            | Fields                                                                                                                                                                                                                                                                                        |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Finding        | The flaw in one line, the lens's and the refuter's severities side by side, the refuter's argument in one clause, the recommendation, the challenge, the traces that a closing read closed, whether the finding needs a ruling, and in a retest the earlier findings that it links or carries |
-| Dismissed lead | The tool, the rule or advisory, and the reason that it does not apply                                                                                                                                                                                                                         |
-| Untraced flow  | Where the trace stopped, the findings that depend on it, whether a targeted read would close it, and what a closing read found when it did not                                                                                                                                                |
-| Sensitive code | The files that handle authentication, sessions, authorization, cryptography, or secrets, each with its findings, the agents that read it, and its reading guide, and the run's reading note                                                                                                   |
-| Follow-up      | In a retest, the earlier finding with its evidence and its status, the observation that its match links or carries with that observation's ruling or recommendation, the outcomes that the evidence allows, the outcome that the evidence settles, and whether the seal needs one             |
-| Coverage       | In a rehearsal or a review at a risk-based depth, the unread files grouped by directory, the count in each group, and the reason that they went unread                                                                                                                                        |
+| Row            | Fields                                                                                                                                                                                                                                                                                                                                                |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Finding        | The flaw in one line, the lens's and the refuter's severities side by side, the refuter's argument in one clause, the recommendation, the challenge, the traces that a closing read closed, whether the finding needs a ruling, in a retest the earlier findings that it links or carries, and for an added finding the reviewer who added it and why |
+| Dismissed lead | The tool, the rule or advisory, and the reason that it does not apply                                                                                                                                                                                                                                                                                 |
+| Untraced flow  | Where the trace stopped, the findings that depend on it, whether a targeted read would close it, and what a closing read found when it did not                                                                                                                                                                                                        |
+| Sensitive code | The files that handle authentication, sessions, authorization, cryptography, or secrets, each with its findings, the agents that read it, and its reading guide, and the run's reading note                                                                                                                                                           |
+| Follow-up      | In a retest, the earlier finding with its evidence and its status, the observation that its match links or carries with that observation's ruling or recommendation, the outcomes that the evidence allows, the outcome that the evidence settles, and whether the seal needs one                                                                     |
+| Coverage       | In a rehearsal or a review at a risk-based depth, the unread files grouped by directory, the count in each group, and the reason that they went unread                                                                                                                                                                                                |
 
 A severity that depends on a condition states the condition in words, such as which victim makes the impact high, rather than as a bare product. The run's records keep the condition on the finding; the report states it once, as an open question that lists every finding that depends on it, and each of those findings cites the question.
 
@@ -261,6 +263,7 @@ The run adds each of these to the review queue, whether or not a lens reported a
 - A scanner result that an agent dismissed.
 - A flow that an agent could not trace to its end.
 - In a retest, an unresolved earlier finding that no merged item reports, carried into the queue as a finding.
+- A finding that the reviewer added at stage 5.
 - In a retest, each unresolved earlier finding, and each resolved one that a merged item links, as a follow-up.
 - In a rehearsal or a review at a risk-based depth, the unread files that [Coverage](#coverage) lists, as one grouped item.
 

@@ -7,16 +7,8 @@ import path from 'node:path';
 
 import { foldChain, parseFindingNumber, readChain, UNRESOLVED_STATUSES } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
-import { severityOf } from './input-schemas.ts';
-import { readLensEntries } from './lens-entries.ts';
 import { buildMatchInput, type MatchInput, requireRetest } from './match-input.ts';
-import {
-  type MatchFile,
-  MatchFileSchema,
-  type MergedFile,
-  MergedFileSchema,
-  type MergedItem,
-} from './merge-schemas.ts';
+import { type MatchFile, MatchFileSchema, type MergedFile, MergedFileSchema } from './merge-schemas.ts';
 import type { EarlierMatch } from './queue.ts';
 import { readInput } from './read-input.ts';
 import { type AppendableRecordInput, appendRecords } from './records.ts';
@@ -24,6 +16,7 @@ import { HELPER } from './records-seal.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import type { RunRecord } from './run-record-schemas.ts';
 import { RECORDS_BRIEF_VERSION } from './schemas.ts';
+import { buildStatedItem } from './stated-items.ts';
 
 /** The file, inside the run directory, that holds the match file that `match` recorded. */
 export const MATCH_FILE = 'match.json';
@@ -79,8 +72,14 @@ export function runMatch(
     ...input.findings.map(({ finding }) => parseFindingNumber(finding)),
   );
   const briefDir = path.dirname(options.brief);
-  const carried = match.carried.map((entry, position) =>
-    buildCarriedItem(entry, `M${String(lastNumber + position + 1).padStart(2, '0')}`, briefDir),
+  const carried = match.carried.map(({ finding, reason: _reason, ...stated }, position) =>
+    buildStatedItem(
+      stated,
+      `M${String(lastNumber + position + 1).padStart(2, '0')}`,
+      briefDir,
+      { kind: 'carried', finding },
+      `carry ${finding} under the lens's current entry for its flaw`,
+    ),
   );
   const records: AppendableRecordInput[] = [
     ...carried.map(({ observation }) => observation),
@@ -119,65 +118,6 @@ export function runMatch(
 }
 
 // region | Helpers
-
-type CarriedEntry = MatchFile['carried'][number];
-
-/**
- * Builds the merged item and the observation of one carried finding, taking the lens entry's references from the lens
- * file. An entry that the lens file lacks is `invalid-input`.
- */
-function buildCarriedItem(
-  entry: CarriedEntry,
-  id: string,
-  briefDir: string,
-): { item: MergedItem; observation: AppendableRecordInput } {
-  const lens = readLensEntries(path.resolve(briefDir, entry.lens));
-  const lensEntry = lens.entries.get(entry.entry);
-  if (lensEntry === undefined) {
-    throw new CommandError(
-      'invalid-input',
-      `the lens ${entry.lens} has no entry ${entry.entry}; carry ${entry.finding} under the lens's current entry for its flaw`,
-    );
-  }
-  const { finding, label, file, startLine, endLine, flaw, attackPath, fix, likelihood, impact, condition } = entry;
-  const locations = (entry.locations ?? [{ file, startLine, endLine }]).map((position) => ({
-    ...position,
-    sources: [],
-  }));
-  const item: MergedItem = {
-    id,
-    label,
-    labels: [label],
-    sources: [],
-    severities: [{ likelihood, impact, severity: severityOf(likelihood, impact), condition, sources: [] }],
-    file,
-    startLine,
-    endLine,
-    locations,
-    flaw,
-    confidence: 'high',
-    seenInPassing: false,
-    carried: { finding, lens: entry.lens, entry: entry.entry, attackPath, fix },
-  };
-  const observation: AppendableRecordInput = {
-    type: 'observation',
-    by: HELPER,
-    observation: `O${id.slice(1)}`,
-    label,
-    entry: entry.entry,
-    file,
-    startLine,
-    endLine,
-    locations,
-    flaw,
-    attackPath,
-    fix,
-    references: [...lens.sources, ...lensEntry.cwes],
-    sources: [],
-    carriedFrom: finding,
-  };
-  return { item, observation };
-}
 
 /**
  * Refuses a match file that names an unknown item or finding, covers one finding twice, links a duplicate, carries or

@@ -129,7 +129,8 @@ export function buildRetestFindings(inputs: RetestInputs): RetestFindings {
     };
     const latest = findLatestFollowUp(chain, status.finding);
     if (status.status === 'open') {
-      findings.push(buildOpenFinding(status, origin, latest, head, inputs));
+      const finding = buildOpenFinding(status, origin, latest, head, inputs);
+      findings.push({ ...finding, addedBy: evidence.addedBy ?? finding.addedBy });
     } else if (status.status === 'not-retested') {
       findings.push(buildUnretestedFinding(status, evidence, originText, origin, latest, inputs));
     } else {
@@ -252,6 +253,7 @@ function buildUnretestedFinding(
     references: applyWeakness(evidence.references, originText),
     questions: inputs.questionsOf.get(finding) ?? [],
     text: toReportText(status.text),
+    addedBy: evidence.addedBy ?? null,
     followUp: {
       status: 'not-retested',
       regressed: false,

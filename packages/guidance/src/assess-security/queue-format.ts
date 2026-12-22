@@ -102,7 +102,13 @@ export function listFindingFields(row: FindingRow): Array<[string, string]> {
     row.item.closedFlows === undefined ? [] : [['Closed traces', formatClosedFlows(row)]];
   const earlier: Array<[string, string]> =
     row.earlier.length === 0 ? [] : [['Earlier findings', formatEarlierMatches(row)]];
+  const added = row.item.added;
+  const origin: Array<[string, string]> =
+    added === undefined
+      ? []
+      : [['Origin', `raised by ${added.reviewer} at stage 5, round ${added.round}: ${added.reason}`]];
   return [
+    ...origin,
     ['Location', formatLocations(row.item, { attributed: true, code: false })],
     ['Flaw', row.item.flaw],
     ['Lens severity', formatLensSeverities(row)],

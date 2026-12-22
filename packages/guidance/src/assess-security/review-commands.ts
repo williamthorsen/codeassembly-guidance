@@ -5,8 +5,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { readAdditions } from './add.ts';
 import { readChain } from './chain-status.ts';
-import { buildChallengeBatches } from './challenge-input.ts';
+import { buildChallengeBatches, readBatchedRows } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
 import type { CommandSuccess } from './data-commands.ts';
 import { readResults } from './dispose.ts';
@@ -15,10 +16,9 @@ import { RefutationSchema } from './input-schemas.ts';
 import { readLensReports } from './lens-reports.ts';
 import { readEarlierMatches } from './match.ts';
 import { MergedFileSchema } from './merge-schemas.ts';
-import { buildQueue, isUnder, queuesUnreadFiles } from './queue.ts';
+import { buildQueue, isUnder, type QueueInputs, queuesUnreadFiles } from './queue.ts';
 import { renderQueueHtml } from './queue-html.ts';
 import {
-  type ChallengeItem,
   ChallengeSchema,
   type ReadingGuide,
   ReadingGuideSchema,
@@ -43,19 +43,23 @@ import type { RunRecord } from './run-record-schemas.ts';
 import { RECORDS_BRIEF_VERSION } from './schemas.ts';
 
 /**
- * Writes one challenger's input per batch of the queue's finding rows into `challenges/` and records the batches,
- * refusing a second run and a finding row without a recommendation.
+ * Writes one challenger's input per batch of the queue's finding rows that no recorded batch covers into
+ * `challenges/`, numbered after the recorded batches, and records the batches. It refuses a finding row without a
+ * recommendation among them, and a run in which every finding row is in a recorded batch.
  */
 export function runChallengeInput(runDir: string): CommandSuccess {
   const record = readRunRecord(runDir);
   if (record.queue === undefined)
     throw new CommandError('missing-queue', 'the run record has no queue; run `queue` first');
-  if (record.challengeInput !== undefined) {
-    throw new CommandError('invalid-args', 'the run record already has a challenge input; use a new run directory');
-  }
+  const recordedBatches = record.challengeInput?.batches ?? [];
+  const batched = readBatchedRows(runDir, record);
   const queue = readInput(path.join(runDir, record.queue.output), QueueFileSchema);
-  const batches = buildChallengeBatches(queue.rows).map((input, index) => {
-    const number = String(index + 1).padStart(2, '0');
+  const rows = queue.rows.filter((row) => row.type === 'finding' && !batched.has(row.id));
+  if (recordedBatches.length > 0 && rows.length === 0) {
+    throw new CommandError('invalid-args', 'every finding row of the queue is already in a challenge batch');
+  }
+  const batches = buildChallengeBatches(rows).map((input, index) => {
+    const number = String(recordedBatches.length + index + 1).padStart(2, '0');
     return {
       input,
       file: path.join(CHALLENGES_DIR, `batch-${number}.json`),
@@ -71,7 +75,10 @@ export function runChallengeInput(runDir: string): CommandSuccess {
     output,
     counts: { rows: input.rows.length },
   }));
-  updateRunRecord(runDir, (current) => ({ ...current, challengeInput: { batches: recorded } }));
+  updateRunRecord(runDir, (current) => ({
+    ...current,
+    challengeInput: { batches: [...(current.challengeInput?.batches ?? []), ...recorded] },
+  }));
   return { ok: true, batches: recorded };
 }
 
@@ -111,10 +118,11 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
   const recommendationsFile = path.join(runDir, RECOMMENDATIONS_FILE);
   const hasRecommendations = existsSync(recommendationsFile);
   const merged = readInput(path.join(runDir, merge.output), MergedFileSchema);
+  const additions = readAdditions(runDir, record);
   const queue = buildQueue({
     briefVersion: record.briefVersion,
-    merged,
-    refutation: readInput(refutationFile, RefutationSchema),
+    merged: { ...merged, items: [...merged.items, ...additions.items] },
+    refutation: { items: [...readInput(refutationFile, RefutationSchema).items, ...additions.refutation.items] },
     results: (record.baseline?.tools ?? []).flatMap((tool) =>
       tool.output === null ? [] : readResults(path.join(runDir, tool.output)).results,
     ),
@@ -306,18 +314,19 @@ function parseUnreadReasons(values: readonly string[]): Map<string, string> {
 }
 
 /**
- * Reads every challenger's output that the run record's challenge section names, refusing a batch whose output does
- * not exist, or returns undefined before the challenge step.
+ * Reads every challenger's output that the run record's challenge section names, with the rows of every recorded
+ * batch, refusing a batch whose output does not exist, or returns undefined before the challenge step.
  */
-function readChallenges(runDir: string, record: RunRecord): ChallengeItem[] | undefined {
+function readChallenges(runDir: string, record: RunRecord): QueueInputs['challenges'] {
   if (record.challengeInput === undefined) return undefined;
-  return record.challengeInput.batches.flatMap(({ output }) => {
+  const items = record.challengeInput.batches.flatMap(({ output }) => {
     const file = path.join(runDir, output);
     if (!existsSync(file)) {
       throw new CommandError('missing-challenge', `${file} does not exist; its challenger writes it`);
     }
     return readInput(file, ChallengeSchema).items;
   });
+  return { items, batchedRows: readBatchedRows(runDir, record) };
 }
 
 /**

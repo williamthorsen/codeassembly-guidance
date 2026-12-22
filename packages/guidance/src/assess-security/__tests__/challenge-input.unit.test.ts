@@ -5,10 +5,12 @@ import { describe, expect, it } from 'vitest';
 
 import { buildChallengeBatches, CHALLENGE_BATCH_SIZE } from '../challenge-input.ts';
 import { runCli } from '../cli.ts';
+import { readJournal } from '../journal.ts';
 import { ChallengeSchema } from '../queue-input-schemas.ts';
 import { QueueFileSchema, type QueueRow } from '../queue-schemas.ts';
 import { readRunRecord } from '../run-record.ts';
 import { ChallengeInputSchema } from '../run-record-schemas.ts';
+import { buildAddedRun, runQueue } from '../test-utils/build-added-run.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildRecommendedRun, RECOMMENDED_RUN_QUEUE_FLAGS } from '../test-utils/build-recommended-run.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
@@ -52,7 +54,7 @@ describe('challenge-input', () => {
     });
   });
 
-  it('refuses a second run', () => {
+  it('refuses a later run when every finding row is already in a batch', () => {
     const runDir = buildRecommendedRun();
     runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
 
@@ -60,6 +62,36 @@ describe('challenge-input', () => {
       ok: false,
       error: 'invalid-args',
     });
+  });
+
+  it('batches only the rows that the reviewer added since the earlier batches, numbered after them', () => {
+    const runDir = buildAddedRun({ refuted: true });
+
+    const result = runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
+
+    const batch = { input: 'challenges/batch-02.json', output: 'challenges/challenge-02.json', counts: { rows: 1 } };
+    expect(result).toEqual({ ok: true, batches: [batch] });
+    const input = ChallengeInputSchema.parse(JSON.parse(readFileSync(path.join(runDir, batch.input), 'utf8')));
+    expect(input.rows.map(({ row }) => row)).toEqual(['M04']);
+    expect(readRunRecord(runDir).challengeInput?.batches.map(({ input }) => input)).toEqual([
+      'challenges/batch-01.json',
+      'challenges/batch-02.json',
+    ]);
+    expect(readJournal(runDir).findLast(({ type }) => type === 'challenges-batched')?.data).toMatchObject({
+      counts: { batches: 1, rows: 1 },
+    });
+  });
+
+  it('attaches the later challenge to the added row once its challenger writes it', () => {
+    const runDir = buildAddedRun({ refuted: true });
+    runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
+    const challenge = { row: 'M04', verdict: 'agree', argument: 'The filter is missing.', evidence: ['app/db.ts:2'] };
+    writeFileSync(path.join(runDir, 'challenges', 'challenge-02.json'), JSON.stringify({ items: [challenge] }));
+
+    expect(runQueue(runDir)).toMatchObject({ ok: true });
+
+    const queue = QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
+    expect(queue.rows.find(({ id }) => id === 'M04')).toMatchObject({ challenge: { verdict: 'agree' } });
   });
 });
 

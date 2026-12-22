@@ -27,6 +27,7 @@ export function renderFullFinding(finding: ReportFinding): string {
   const retested = followUp?.status !== 'not-retested';
   const facts = [
     `- **Category**: ${formatCategory(finding)}`,
+    ...(finding.addedBy === null ? [] : [`- **Origin**: Raised in review by ${finding.addedBy}`]),
     ...(followUp === null
       ? [`- **Severity**: ${finding.severity}, likelihood ${finding.likelihood} × impact ${finding.impact}`]
       : [

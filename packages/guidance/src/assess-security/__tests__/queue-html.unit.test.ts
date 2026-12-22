@@ -5,8 +5,10 @@ import { type Document, Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 
 import { renderQueueHtml } from '../queue-html.ts';
+import { renderQueue } from '../queue-markdown.ts';
 import { type QueueFile, QueueFileSchema } from '../queue-schemas.ts';
 import { appendRecords } from '../records.ts';
+import { ADDING_REVIEWER, buildAddedRun } from '../test-utils/build-added-run.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 import { buildQueuedRetest, requeue } from '../test-utils/build-match-retest.ts';
 import { buildRecommendedRun } from '../test-utils/build-recommended-run.ts';
@@ -161,6 +163,19 @@ describe('renderQueueHtml', () => {
     ]);
     expect(blocks[0]?.querySelector('details')).toBeNull();
     expect(document.querySelectorAll('summary a')).toHaveLength(0);
+  });
+});
+
+describe('an added finding on the page', () => {
+  it("states the reviewer who raised it and the reason, escaping the queue's values", () => {
+    const queue = readQueue(buildAddedRun({ refuted: true }));
+    const origin = `raised by ${ADDING_REVIEWER} at stage 5, round 1: Found while reading the sensitive export code.`;
+
+    const card = parsePage(renderQueueHtml(queue)).querySelector('#M04');
+
+    expect(card?.textContent).toContain(`Origin${origin}`);
+    expect(renderQueue(queue)).toContain(`- Origin: ${origin}`);
+    expect(parsePage(renderQueueHtml(probeStrings(queue))).querySelectorAll('[data-probe]')).toHaveLength(0);
   });
 });
 

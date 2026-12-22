@@ -1,8 +1,22 @@
-/** The journal entries of the records that `match`, `record`, `rule`, and `seal` append. */
+/** The journal entries of the records that `add`, `match`, `record`, `rule`, and `seal` append. */
 import { buildDraft, type CommandAction, type Draft, findStage, type RunSnapshot } from './journal-drafts.ts';
 import { MATCH_FILE } from './match.ts';
 import { readRunRecords, RECORDS_FILE } from './records-file.ts';
 import type { StoredRecord } from './records-schemas.ts';
+
+/** Derives each finding that `add` appended as the reviewer's observation. */
+export function deriveAdd(before: RunSnapshot, action: CommandAction, after: RunSnapshot): Draft[] {
+  const round = after.record.additions?.rounds.at(-1);
+  if (round === undefined) return [];
+  const data = { stage: findStage(after), round: round.round, reasonFile: round.input };
+  return readRunRecords(action.runDir)
+    .slice(before.recordCount)
+    .flatMap((record): Draft[] =>
+      record.type === 'observation' && record.addedBy !== undefined
+        ? [buildDraft('finding-added', [`M${record.observation.slice(1)}`], data)]
+        : [],
+    );
+}
 
 /** Derives each link, carried finding, and finding outside the export that `match` appended. */
 export function deriveMatch(before: RunSnapshot, action: CommandAction, after: RunSnapshot): Draft[] {
