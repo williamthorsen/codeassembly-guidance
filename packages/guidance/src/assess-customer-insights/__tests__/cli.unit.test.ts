@@ -168,7 +168,7 @@ describe(runCli, () => {
   it('reads a test-account marker on a file source', () => {
     const text = buildInputs('billing', [APP_DUMP_SOURCE]).replace(
       '\n```\n',
-      `\ntestAccounts: [${COUPON_MARKER}]\n\`\`\`\n`,
+      () => `\ntestAccounts: [${COUPON_MARKER}]\n\`\`\`\n`,
     );
 
     expect(parseInputsMarkdown(text, 'inputs.md').testAccounts).toEqual([
@@ -189,7 +189,10 @@ describe(runCli, () => {
     ['a marker on an unlisted source', COUPON_MARKER.replace('app-dump', 'crm'), 'which sources does not list'],
   ])('refuses %s', async (_label, markers, message) => {
     const root = makeScratchDir('customer-insights-cli-');
-    const text = buildInputs('billing', [APP_DUMP_SOURCE]).replace('\n```\n', `\ntestAccounts: [${markers}]\n\`\`\`\n`);
+    const text = buildInputs('billing', [APP_DUMP_SOURCE]).replace(
+      '\n```\n',
+      () => `\ntestAccounts: [${markers}]\n\`\`\`\n`,
+    );
     writeFileSync(path.join(root, 'inputs.md'), text);
 
     const result = await runCli(['validate', '--kind', 'inputs', '--file', 'inputs.md'], { root, now: () => NOW });

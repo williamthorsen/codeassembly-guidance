@@ -4,6 +4,7 @@
  * coverage does not route to the source, or name the wrong feature area, before any row of the dump is read.
  */
 import { CommandError } from '../assess-security/command-error.ts';
+import { listKeyColumns } from './classification.ts';
 import { getBaseType, isDateType } from './classify.ts';
 import { type CoverageEntry, findMisrouting } from './coverage.ts';
 import type {
@@ -166,16 +167,9 @@ class AggregateResolver {
     this.loads.set(`${field.table}\t${field.column}\t${mode}`, { ...field, mode });
   }
 
-  /** Returns the confirmed columns of a table that hold a key: the key table's own column, or its references. */
+  /** Returns the confirmed columns of a table that hold a key. */
   private listKeyColumns(table: string, key: KeyKind): FieldReference[] {
-    const own = this.catalog.keys[key];
-    const columns = own !== null && own.table === table ? [own] : [];
-    for (const reference of this.catalog.keys.references) {
-      if (reference.key === key && reference.table === table) {
-        columns.push({ table: reference.table, column: reference.column });
-      }
-    }
-    return columns;
+    return listKeyColumns(this.catalog.keys, table, key);
   }
 
   /** Looks up a field on a reached table, refusing an unknown, an unreached, or a protected one. */

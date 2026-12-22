@@ -2,7 +2,7 @@
 import { z } from 'zod';
 
 import { PreparationSchema } from './conversation-schemas.ts';
-import { AggregatePlanSchema, ClassificationSchema, ProfileSchema } from './dump-schemas.ts';
+import { AggregatePlanSchema, ClassificationSchema, ProfileSchema, TestAccountMarkerSchema } from './dump-schemas.ts';
 import { CURRENCY, ENTRY_ID, FIGURE_NAME, ISO_DATE, QUESTION_ID, SLUG, TEXT } from './schema-patterns.ts';
 
 export const COUNTS = ['customers', 'users'] as const;
@@ -100,18 +100,6 @@ const ContextItemSchema = z
 /** A feature area of the product, with the dump tables that record its use, which the developer confirms. */
 const FeatureAreaSchema = z.strictObject({ id: SLUG, name: TEXT, tables: z.array(TEXT).default([]) });
 
-/** How a test-account marker compares a field's text with its values, without regard to case. */
-export const MARKER_MATCHES = ['equals', 'contains'] as const;
-
-/** A marker that identifies the product's own test accounts: a field of a dump source and the values that mark one. */
-const TestAccountMarkerSchema = z.strictObject({
-  id: SLUG,
-  source: SLUG,
-  field: z.strictObject({ table: TEXT, column: TEXT }),
-  match: z.enum(MARKER_MATCHES),
-  values: z.array(TEXT).min(1),
-});
-
 /**
  * The YAML block of `inputs.md`: the required context, each item with its source, the run's settings, the feature
  * areas, and the test-account markers.
@@ -165,8 +153,6 @@ export type FeatureArea = z.infer<typeof FeatureAreaSchema>;
 export type Inputs = z.infer<typeof InputsSchema>;
 
 export type InputSource = Inputs['sources'][number];
-
-export type TestAccountMarker = z.infer<typeof TestAccountMarkerSchema>;
 
 /** One round's question plan for one relay source. */
 export const QuestionPlanSchema = z.strictObject({

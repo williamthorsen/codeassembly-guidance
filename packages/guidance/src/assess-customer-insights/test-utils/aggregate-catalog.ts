@@ -15,11 +15,13 @@ const TABLES: Readonly<Record<string, readonly CatalogColumn[]>> = {
   'public.accounts': [
     ['id', 'bigint', 'readable', true],
     ['tier', 'text', 'readable', false],
+    ['subscription', 'jsonb', 'presence-only', false],
   ],
   'public.memberships': [
     ['user_id', 'bigint', 'readable', true],
     ['account_id', 'bigint', 'readable', true],
     ['role', 'text', 'readable', false],
+    ['login_alias', 'text', 'protected', false],
   ],
   'public.payments': [
     ['id', 'bigint', 'readable', true],
