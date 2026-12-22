@@ -19,6 +19,7 @@ import { buildRun } from '../test-utils/build-run.ts';
 import { BRIEF_FILE } from '../test-utils/library-content.ts';
 import { REPORTS } from '../test-utils/merge-reports.ts';
 import { readMerged } from '../test-utils/read-run-file.ts';
+import { recordBrief } from '../test-utils/record-brief.ts';
 
 /** The flags of a merge that reads the library's lens files and joins the two reports of the access-control flaw. */
 const JOINED_MERGE = ['merge', '--brief', BRIEF_FILE, '--join', 'top10/F01,supplementary/F01'];
@@ -335,7 +336,7 @@ describe('the observations that merge records', () => {
     ]);
   });
 
-  it('refuses a run begun under brief 15 without --brief, and writes nothing', () => {
+  it('refuses a run begun under brief 15 that neither records nor is given a brief, and writes nothing', () => {
     const runDir = buildRun({ reports: REPORTS });
 
     const result = runCli(
@@ -343,8 +344,20 @@ describe('the observations that merge records', () => {
       buildContext('/nowhere'),
     );
 
-    expect(result).toMatchObject({ ok: false, error: 'invalid-args' });
+    expect(result).toMatchObject({ ok: false, error: 'missing-brief', path: null });
     expect(existsSync(path.join(runDir, 'merged.json'))).toBe(false);
+  });
+
+  it('reads the lens files beside the brief that the run record records', () => {
+    const runDir = buildRun({ reports: REPORTS });
+    recordBrief(runDir);
+
+    const result = runCli(
+      ['merge', '--run-dir', runDir, '--join', 'top10/F01,supplementary/F01'],
+      buildContext('/nowhere'),
+    );
+
+    expect(result).toMatchObject({ ok: true });
   });
 
   it('writes nothing when the records refuse the observations', () => {

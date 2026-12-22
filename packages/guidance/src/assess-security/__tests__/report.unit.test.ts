@@ -10,6 +10,7 @@ import { buildContext } from '../test-utils/build-context.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
 import { readReport } from '../test-utils/read-run-file.ts';
+import { recordBrief } from '../test-utils/record-brief.ts';
 import { DISPOSITIONS, queueRun, report, writeDispositions } from '../test-utils/report-fixtures.ts';
 
 const CONTEXT = buildContext('/nowhere');
@@ -31,13 +32,31 @@ describe('report', () => {
     expect(report(runDir)).toMatchObject({ ok: false, error: 'missing-report-notes' });
   });
 
-  it.each([['--template'], ['--brief']])('requires %s', (flag) => {
+  it('requires --template', () => {
     const runDir = queueRun();
     writeDispositions(runDir, DISPOSITIONS);
-    const argv = ['report', '--run-dir', runDir, '--template', resolveReportTemplate('default'), '--brief', BRIEF_FILE];
-    argv.splice(argv.indexOf(flag), 2);
 
-    expect(runCli(argv, CONTEXT)).toMatchObject({ ok: false, error: 'invalid-args' });
+    expect(runCli(['report', '--run-dir', runDir, '--brief', BRIEF_FILE], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'invalid-args',
+    });
+  });
+
+  it('refuses a run that neither records nor is given a brief', () => {
+    const runDir = queueRun();
+    writeDispositions(runDir, DISPOSITIONS);
+    const argv = ['report', '--run-dir', runDir, '--template', resolveReportTemplate('default')];
+
+    expect(runCli(argv, CONTEXT)).toMatchObject({ ok: false, error: 'missing-brief', path: null });
+  });
+
+  it('renders the report from the brief that the run record records', () => {
+    const runDir = queueRun();
+    writeDispositions(runDir, DISPOSITIONS);
+    recordBrief(runDir);
+    const argv = ['report', '--run-dir', runDir, '--template', resolveReportTemplate('default')];
+
+    expect(runCli(argv, CONTEXT)).toMatchObject({ ok: true });
   });
 
   it('reports a sensitive file that no attestation names as unread, without refusing', () => {

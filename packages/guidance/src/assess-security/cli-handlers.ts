@@ -254,6 +254,13 @@ export function runValidate(flags: ParsedFlags, context: CommandContext): Comman
   return { ok: true, kind, file };
 }
 
+/** Resolves an optional path flag against the context's root, refusing an empty value as `invalid-args`. */
+export function resolveOptionalPath(flags: ParsedFlags, name: FlagName, context: CommandContext): string | undefined {
+  const value = readSingle(flags, name);
+  if (value === '') throw new CommandError('invalid-args', `--${name} may not be empty`);
+  return value === undefined ? undefined : path.resolve(context.root, value);
+}
+
 /** Resolves the optional `--out` against the context's root. */
 export function resolveOut(flags: ParsedFlags, context: CommandContext): string | undefined {
   const out = readSingle(flags, 'out');

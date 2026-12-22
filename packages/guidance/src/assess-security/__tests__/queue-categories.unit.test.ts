@@ -48,12 +48,13 @@ describe('queue categories', () => {
     expect(queue.categories?.[2]?.entrySource).toMatch(/^CWE Top 25 2025/);
   });
 
-  it('refuses a run without `--brief`, against whose directory a relative lens path resolves', () => {
+  it('refuses a run that neither records nor is given a brief, against whose directory a lens path resolves', () => {
     const runDir = buildReviewedRun();
 
     expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
       ok: false,
-      error: 'invalid-args',
+      error: 'missing-brief',
+      path: null,
     });
     expect(existsSync(path.join(runDir, 'queue.json'))).toBe(false);
   });

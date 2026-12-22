@@ -21,6 +21,7 @@ import { QueueFileSchema } from './queue-schemas.ts';
 import { readInput } from './read-input.ts';
 import { appendRecords } from './records.ts';
 import { buildRefuterInput } from './refuter-input.ts';
+import { resolveBrief } from './resolve-brief.ts';
 import { ADDED_FILE, ADDITIONS_DIR } from './run-files.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import type { RunRecord } from './run-record-schemas.ts';
@@ -37,7 +38,7 @@ import { buildStatedItem } from './stated-items.ts';
  */
 export function runAdd(
   runDir: string,
-  options: { file: string; brief: string; now: Date },
+  options: { file: string; brief: string | undefined; now: Date },
 ): { ok: true } & Record<string, unknown> {
   const record = readRunRecord(runDir);
   if (record.briefVersion < ADDITIONS_BRIEF_VERSION) {
@@ -68,7 +69,7 @@ export function runAdd(
     ...added.items.map(({ id }) => parseFindingNumber(id)),
   );
   const round = (record.additions?.rounds.length ?? 0) + 1;
-  const briefDir = path.dirname(options.brief);
+  const briefDir = path.dirname(resolveBrief(record, options.brief));
   const built = findings.map(({ reason, ...stated }, position) =>
     buildStatedItem(
       stated,

@@ -28,6 +28,7 @@ import { buildRecordChain } from '../test-utils/build-record-chain.ts';
 import { buildFollowUp, buildObservation, buildRuling } from '../test-utils/build-records.ts';
 import { buildRun } from '../test-utils/build-run.ts';
 import { BRIEF_FILE } from '../test-utils/library-content.ts';
+import { recordBrief } from '../test-utils/record-brief.ts';
 
 /** The parts of `match-input.json` that the location tests read. */
 const MatchInputSchema = z.looseObject({
@@ -341,6 +342,16 @@ describe('match', () => {
     expect(input.findings.find(({ finding }) => finding === 'M02')?.evidence.locations).toEqual([
       { file: 'app/db.ts', startLine: 3, endLine: null },
     ]);
+  });
+
+  it('reads the lens files beside the brief that the run record records', () => {
+    const runDir = buildMatchRetest();
+    run('match-input', runDir);
+    recordBrief(runDir);
+    const file = path.join(runDir, 'match.json');
+    writeFileSync(file, JSON.stringify(CARRYING_MATCH));
+
+    expect(run('match', runDir, '--file', file)).toMatchObject({ ok: true, counts: { carried: 1 } });
   });
 
   it('is refused a second time and after refuter-input', () => {

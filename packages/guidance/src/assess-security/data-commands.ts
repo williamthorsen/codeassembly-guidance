@@ -16,6 +16,7 @@ import { readInput } from './read-input.ts';
 import { appendRecords } from './records.ts';
 import { readRunRecords } from './records-file.ts';
 import { buildRefuterInput } from './refuter-input.ts';
+import { resolveBrief } from './resolve-brief.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import type { RunRecord } from './run-record-schemas.ts';
 import { RECORDS_BRIEF_VERSION } from './schemas.ts';
@@ -72,7 +73,7 @@ export function runCoverage(runDir: string): CommandSuccess {
 
 /**
  * Merges the lens reports' findings into `merged.json`, marks the leads that the reports dismiss, and in a run begun
- * under brief 15 or later records an observation per merged item, reading the lens files beside `options.brief`. It
+ * under brief 15 or later records an observation per merged item, reading the lens files beside the run's brief. It
  * first replaces the run record's coverage section, and refuses with `incomplete-coverage` a review whose coverage is
  * incomplete unless the record has a risk-based reading depth.
  */
@@ -248,15 +249,12 @@ function parseGroups(values: readonly string[] | undefined): string[][] {
 }
 
 /**
- * Returns the directory of the brief whose lens files a run begun under brief 15 or later reads at its merge, or
- * undefined for an earlier run, which records nothing. Such a run without `--brief` is `invalid-args`.
+ * Returns the directory of the run's brief, whose lens files a run begun under brief 15 or later reads at its merge, or
+ * undefined for an earlier run, which records nothing.
  */
 function readLensDir(record: RunRecord, brief: string | undefined): string | undefined {
   if (record.briefVersion < RECORDS_BRIEF_VERSION) return undefined;
-  if (brief === undefined) {
-    throw new CommandError('invalid-args', `--brief is required in a run begun under brief ${RECORDS_BRIEF_VERSION}`);
-  }
-  return path.dirname(brief);
+  return path.dirname(resolveBrief(record, brief));
 }
 
 // endregion | Helpers

@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -15,12 +15,24 @@ import { buildQueuedRetest } from '../test-utils/build-match-retest.ts';
 import { buildReportedRun } from '../test-utils/build-reported-run.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
 import { readAllFiles } from '../test-utils/read-all-files.ts';
+import { recordBrief } from '../test-utils/record-brief.ts';
 
 const ADDITIONS = { reviewer: ADDING_REVIEWER, findings: [ADDED_FINDING] };
 
 const HELPER_AUTHOR = { kind: 'agent', name: 'assess-security' };
 
 describe('add', () => {
+  it('reads the lens files beside the brief that the run record records', () => {
+    const runDir = buildCompleteQueueRun();
+    recordBrief(runDir);
+    const file = path.join(runDir, 'additions-input.json');
+    writeFileSync(file, JSON.stringify(ADDITIONS));
+
+    const result = runCli(['add', '--run-dir', runDir, '--file', file], buildContext('/nowhere'));
+
+    expect(result).toMatchObject({ ok: true, items: ['M04'] });
+  });
+
   it("adds a round numbered after the run, records each finding as the reviewer's, and writes its refuter input", () => {
     const runDir = buildCompleteQueueRun();
     const merged = readFileSync(path.join(runDir, 'merged.json'), 'utf8');
