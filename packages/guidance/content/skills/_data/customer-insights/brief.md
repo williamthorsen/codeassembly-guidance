@@ -20,7 +20,7 @@ A figure in an answer and a metric in a finding state which one they count, as `
 - **Ticket**: the issue ticket that states the research. The run reads the required context from its body and its comments.
 - **Required context**: the checklist below. Each item that the run uses records its value and its source.
 - **Lenses**: a list of lens files, each named by its path relative to this brief, by default every lens that the library provides.
-- **Sample threshold**: the count of customers or users below which a compared group is small, 30 by default.
+- **Sample threshold**: the count of customers or users below which a compared group is small, 30 by default. The group is the population over which a share or a rate is computed, not the members who show the behavior: A small share of a group that meets the threshold is not a small sample.
 - **Feature areas**: the product's feature areas, each with an ID, a name, and, for a database dump, the tables that record its use, which the developer confirms at stage 0.
 
 ### Required-context checklist
