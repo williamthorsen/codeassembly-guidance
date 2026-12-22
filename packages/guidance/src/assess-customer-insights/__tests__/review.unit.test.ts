@@ -189,7 +189,7 @@ describe(renderReport, () => {
 
     expect(report).toContain('| app-dump | - | AC-1-01 | How many users signed up? | answered | none |');
     expect(report).toContain('| app-dump | - | AC-1-02 | How many users signed up per month? | not computed | none |');
-    expect(report).toContain('#### Sources set aside\n\nNone.');
+    expect(report).toContain('### Sources set aside\n\nNone.');
   });
 
   it('lists among the limitations each lens entry that the run could not ask or read a source about', () => {
@@ -208,6 +208,29 @@ describe(renderReport, () => {
 
     expect(report).toContain(
       '- FA01 (Feature adoption: Use per feature area), which the domain application can answer.',
+    );
+  });
+
+  it('lists among the limitations each lens of the inputs without a findings file, and not a lens that reported', () => {
+    const runDir = makeReviewedRun();
+    const inputsPath = path.join(runDir, 'inputs.md');
+    writeFileSync(
+      inputsPath,
+      readFileSync(inputsPath, 'utf8').replace(
+        'lenses: [lenses/retention-and-churn.md]',
+        'lenses: [lenses/retention-and-churn.md, lenses/segments.md]',
+      ),
+    );
+    confirmEveryFinding(runDir);
+
+    const report = readFileSync(
+      renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW }).path,
+      'utf8',
+    );
+    const [, unreported] = /### Lenses that did not report\n\n(.*?)\n\n###/s.exec(report) ?? [];
+
+    expect(unreported).toBe(
+      '- Segments: the run did not read the answers through this lens, so the report does not contain its findings.',
     );
   });
 

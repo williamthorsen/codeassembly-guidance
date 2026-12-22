@@ -1,5 +1,5 @@
 /** Renders the customer-insights report from the disposed findings, the run's records, and a template. */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
@@ -29,6 +29,7 @@ import {
   CONTEXT_ITEMS,
   FlagsSchema,
   type Inputs,
+  LensFindingsSchema,
   QuestionPlanSchema,
   type ReportNotes,
   ReportNotesSchema,
@@ -165,7 +166,7 @@ function renderDetails(data: ReportData): string {
         '',
         `- **Metric**: ${finding.metric.name}, counting ${describeMetricUnit(finding.metric)}, ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
         `- **Evidence**: ${finding.evidence.map((item) => `${item.source} ${item.question} (${item.figure})`).join('; ')}`,
-        `- **Evidence strength**: ${strength}; **impact**: ${impact}, for ${finding.impact.question}`,
+        `- **Evidence strength**: ${strength}; **impact**: ${impact}; **research question**: ${finding.impact.question}`,
         `- **Refutation**: ${refutation.verdict}. ${refutation.argument}`,
         ...refutation.tests.map((test) => `  - ${test.test}: ${test.result}. ${test.argument}`),
         `- **Disposition**: ${disposition.disposition}. ${disposition.reason}`,
@@ -201,19 +202,39 @@ function renderLimitations(data: ReportData): string {
   const setAside = data.inputs.sources
     .filter((source) => source.kind === 'file' && getSourceFormat(source) === 'other')
     .map((source) => `${source.name} (file, ${source.access}): the helper cannot read its format.`);
-  const uncovered = listUncovered(buildCoverage(data.inputs, data.briefPath)).map(
+  const coverage = buildCoverage(data.inputs, data.briefPath);
+  const reported = listReportedLenses(data.runDir);
+  const unreported = [...new Set(coverage.map((entry) => entry.lens))]
+    .filter((lens) => !reported.has(lens))
+    .map(
+      (lens) =>
+        `${lens}: the run did not read the answers through this lens, so the report does not contain its findings.`,
+    );
+  const uncovered = listUncovered(coverage).map(
     (entry) => `${entry.id} (${entry.lens}: ${entry.name}), which the domain ${entry.domains.join(' or ')} can answer.`,
   );
   const sections = [
     ['Sources set aside', setAside],
+    ['Lenses that did not report', unreported],
     ['Lens entries that the run could not ask or read any source about', uncovered],
     ['Open answer flags', flags],
     ['Unsettled context', unsettled],
     ['Open questions', questions],
   ] as const;
   return sections
-    .map(([heading, items]) => `#### ${heading}\n\n${items.length === 0 ? 'None.' : renderList(items)}`)
+    .map(([heading, items]) => `### ${heading}\n\n${items.length === 0 ? 'None.' : renderList(items)}`)
     .join('\n\n');
+}
+
+/** Returns the label of each lens whose findings file is in `lenses/`, including a lens without any finding. */
+function listReportedLenses(runDir: string): Set<string> {
+  const lensDir = path.join(runDir, 'lenses');
+  if (!existsSync(lensDir)) return new Set();
+  return new Set(
+    readdirSync(lensDir)
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => readJsonFile(path.join(lensDir, name), LensFindingsSchema, 'missing-lens-findings').lens),
+  );
 }
 
 /** Renders a Markdown list. */

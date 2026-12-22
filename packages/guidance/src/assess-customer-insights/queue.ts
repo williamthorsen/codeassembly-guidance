@@ -50,7 +50,7 @@ function renderFinding(entry: ReviewedFinding): string[] {
     '',
     `- **Metric**: ${finding.metric.name} (${describeMetricUnit(finding.metric)}), ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
     `- **Evidence strength**: lens ${finding.strength}, refuter ${refutation.strength}`,
-    `- **Impact**: ${finding.impact.level}, for ${finding.impact.question}`,
+    `- **Impact**: ${finding.impact.level}; **research question**: ${finding.impact.question}`,
     `- **Refutation**: ${refutation.verdict}; ${refutation.argument}`,
     `- **Recommendation**: ${recommended}`,
     `- **Joins**: ${finding.sources.join(', ')}`,
