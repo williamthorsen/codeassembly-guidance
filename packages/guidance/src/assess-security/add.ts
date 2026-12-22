@@ -8,6 +8,7 @@ import path from 'node:path';
 import { parseFindingNumber } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import { findLastChainNumber } from './data-commands.ts';
+import { type Refutation, RefutationSchema } from './input-schemas.ts';
 import {
   type AddedFile,
   AddedFileSchema,
@@ -107,6 +108,25 @@ export function readAddedItems(runDir: string, record: RunRecord): AddedFile {
     throw new CommandError('invalid-input', `${file} does not exist; the run record names it as the added findings`);
   }
   return readInput(file, AddedFileSchema);
+}
+
+/**
+ * Returns every added item and each round's refutation of its items, refusing a round whose refutation does not exist,
+ * or none before the first round.
+ */
+export function readAdditions(
+  runDir: string,
+  record: RunRecord,
+): { items: AddedFile['items']; refutation: Refutation } {
+  const { items } = readAddedItems(runDir, record);
+  const refutations = (record.additions?.rounds ?? []).flatMap(({ refutation }) => {
+    const file = path.join(runDir, refutation);
+    if (!existsSync(file)) {
+      throw new CommandError('missing-refutation', `${file} does not exist; the refuter writes it for its round`);
+    }
+    return readInput(file, RefutationSchema).items;
+  });
+  return { items, refutation: { items: refutations } };
 }
 
 // region | Helpers

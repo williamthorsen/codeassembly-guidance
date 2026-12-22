@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { runCli } from '../cli.ts';
 import { renderQueue } from '../queue-markdown.ts';
 import { QueueFileSchema } from '../queue-schemas.ts';
+import { buildAddedRun, runQueue } from '../test-utils/build-added-run.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import {
   buildRecommendedRun,
@@ -134,6 +135,40 @@ describe('queue with challenges', () => {
     const markdown = renderQueue(parsed);
     expect(markdown).toContain('### M01: Supplementary S07\n\n- Needs a ruling: severity\n');
     expect(markdown).toContain('#### M02: OWASP Top 10:2025 A05\n\n- Location: app/db.ts:3\n');
+  });
+});
+
+describe('queue with added findings', () => {
+  it('lists an added finding with its refutation and recommendation, and leaves it unchallenged', () => {
+    const runDir = buildAddedRun({ refuted: true });
+
+    const row = readQueue(runDir).rows.find(({ id }) => id === 'M04');
+
+    expect(row).toMatchObject({
+      type: 'finding',
+      item: { added: { reviewer: 'Ada Reviewer', round: 1 } },
+      refutation: { verdict: 'upheld' },
+      recommendation: { disposition: 'confirmed' },
+      challenge: null,
+    });
+  });
+
+  it("refuses a round whose refutation the refuter has not written, and still refuses a lens row's missing challenge", () => {
+    const runDir = buildAddedRun();
+
+    expect(runQueue(runDir)).toMatchObject({
+      ok: false,
+      error: 'missing-refutation',
+      message: expect.stringContaining('refutation-01.json'),
+    });
+
+    const unchallenged = buildAddedRun({ refuted: true });
+    writeChallenge(unchallenged, [agreeWith('M01'), agreeWith('M02')]);
+    expect(runQueue(unchallenged)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining('M03'),
+    });
   });
 });
 

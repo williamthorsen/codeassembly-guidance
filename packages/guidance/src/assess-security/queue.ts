@@ -341,17 +341,21 @@ function pad(value: number): string {
 
 /**
  * Maps each finding row to its challenge, refusing challenges that do not cover each finding row exactly once, or
- * returns undefined before the challenge step.
+ * returns undefined before the challenge step. An added row that no challenge names is left without one, because the
+ * challenge round of its addition follows the queue that lists it.
  */
 function readChallenges(
   challenges: readonly ChallengeItem[] | undefined,
   rows: readonly QueueRow[],
 ): Map<string, Omit<ChallengeItem, 'row'>> | undefined {
   if (challenges === undefined) return undefined;
-  const findings = rows.filter((row) => row.type === 'finding').map((row) => row.id);
-  checkChallengeCoverage(challenges, findings, 'challenges/');
+  const findingRows = rows.filter((row) => row.type === 'finding');
+  const findings = new Set(findingRows.map((row) => row.id));
+  const challenged = new Set(challenges.map(({ row }) => row));
+  const due = findingRows.filter((row) => row.item.added === undefined || challenged.has(row.id)).map(({ id }) => id);
+  checkChallengeCoverage(challenges, due, 'challenges/');
   for (const { row, into } of challenges) {
-    const missing = (into ?? []).find((target) => !findings.includes(target));
+    const missing = (into ?? []).find((target) => !findings.has(target));
     if (missing !== undefined) {
       throw new CommandError(
         'invalid-input',

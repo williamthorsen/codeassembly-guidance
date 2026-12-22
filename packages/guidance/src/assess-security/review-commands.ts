@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { readAdditions } from './add.ts';
 import { readChain } from './chain-status.ts';
 import { buildChallengeBatches } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
@@ -111,10 +112,11 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
   const recommendationsFile = path.join(runDir, RECOMMENDATIONS_FILE);
   const hasRecommendations = existsSync(recommendationsFile);
   const merged = readInput(path.join(runDir, merge.output), MergedFileSchema);
+  const additions = readAdditions(runDir, record);
   const queue = buildQueue({
     briefVersion: record.briefVersion,
-    merged,
-    refutation: readInput(refutationFile, RefutationSchema),
+    merged: { ...merged, items: [...merged.items, ...additions.items] },
+    refutation: { items: [...readInput(refutationFile, RefutationSchema).items, ...additions.refutation.items] },
     results: (record.baseline?.tools ?? []).flatMap((tool) =>
       tool.output === null ? [] : readResults(path.join(runDir, tool.output)).results,
     ),
