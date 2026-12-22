@@ -114,7 +114,7 @@ output: {run dir}/lenses/{lens slug}.json
 
 **A reply that lacks its `Phase:` line is a subagent stopped by its turn limit.** Resume it once, asking only for its output; on Claude Code, send it a message with `SendMessage`, addressed by the agent ID that its dispatch returned. When it still does not return, dispatch it again once, and otherwise report the lens as not reported and continue without it.
 
-Run `merge --run-dir {run dir}`, adding `--join {ID},{ID}` for each group of findings that report one insight, which you decide by the claim and the metric. `clock` the end.
+Run `merge --run-dir {run dir}`, adding `--join {ID},{ID}`, such as `--join RC-F01,FA-F02`, for each group of findings that report one insight, which you decide by the claim and the metric. `clock` the end.
 
 ### Stage 4: Refutation
 
