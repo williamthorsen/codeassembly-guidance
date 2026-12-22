@@ -31,16 +31,16 @@ const AGGREGATE_EVIDENCE = [{ source: 'app-dump', question: 'AC-1-01', figure: '
 describe(mergeFindings, () => {
   it('joins a named group under its lowest ID and keeps every source ID', () => {
     const runDir = makeAnsweredRun([
-      buildFinding({ id: 'RC02' }),
-      buildFinding({ id: 'RC01' }),
-      buildFinding({ id: 'RC03' }),
+      buildFinding({ id: 'RC-F02' }),
+      buildFinding({ id: 'RC-F01' }),
+      buildFinding({ id: 'RC-F03' }),
     ]);
 
-    const merged = mergeFindings({ runDir, joins: [['RC03', 'RC01']] });
+    const merged = mergeFindings({ runDir, joins: [['RC-F03', 'RC-F01']] });
 
     expect(merged.map((finding) => [finding.id, finding.sources])).toEqual([
-      ['RC01', ['RC01', 'RC03']],
-      ['RC02', ['RC02']],
+      ['RC-F01', ['RC-F01', 'RC-F03']],
+      ['RC-F02', ['RC-F02']],
     ]);
   });
 
@@ -58,7 +58,7 @@ describe(mergeFindings, () => {
     const runDir = makeAnsweredRun([buildFinding({ evidence: AGGREGATE_EVIDENCE })]);
     writeAggregates(runDir, 'answered');
 
-    expect(mergeFindings({ runDir, joins: [] }).map((finding) => finding.id)).toEqual(['RC01']);
+    expect(mergeFindings({ runDir, joins: [] }).map((finding) => finding.id)).toEqual(['RC-F01']);
   });
 
   it('refuses a finding that cites a declined aggregate', () => {
@@ -73,7 +73,7 @@ describe(mergeFindings, () => {
   it('refuses a join that names an ID that no lens reported', () => {
     const runDir = makeAnsweredRun([buildFinding()]);
 
-    expect(() => mergeFindings({ runDir, joins: [['RC01', 'RC09']] })).toThrow(
+    expect(() => mergeFindings({ runDir, joins: [['RC-F01', 'RC-F09']] })).toThrow(
       expect.objectContaining({ code: 'invalid-args' }),
     );
   });
@@ -107,7 +107,7 @@ describe(writeQueue, () => {
 
     expect(writeQueue(runDir)).toEqual({ findings: 2, openFlags: 0, withoutRecommendation: 0 });
     const queue = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
-    expect(queue).toContain('### RC01: Monthly plans churn faster than annual plans.');
+    expect(queue).toContain('### RC-F01: Monthly plans churn faster than annual plans.');
     expect(queue).toContain('- **Evidence strength**: lens moderate, refuter weak');
   });
 
@@ -115,8 +115,8 @@ describe(writeQueue, () => {
     const runDir = makeReviewedRun();
     writeJsonFile(path.join(runDir, 'recommendations.json'), {
       recommendations: [
-        { finding: 'RC01', disposition: 'confirmed', reason: 'Plausible.' },
-        { finding: 'MP01', disposition: 'changed', strength: 'moderate', reason: 'Restates the lens.' },
+        { finding: 'RC-F01', disposition: 'confirmed', reason: 'Plausible.' },
+        { finding: 'MP-F01', disposition: 'changed', strength: 'moderate', reason: 'Restates the lens.' },
       ],
     });
 
@@ -130,7 +130,7 @@ describe(renderReport, () => {
     writeJsonFile(path.join(runDir, 'dispositions.json'), {
       reviewer: 'Reviewer',
       dispositions: [
-        { finding: 'RC01', disposition: 'confirmed', reason: 'Matches the billing export.', asRecommended: true },
+        { finding: 'RC-F01', disposition: 'confirmed', reason: 'Matches the billing export.', asRecommended: true },
       ],
     });
 
@@ -145,14 +145,14 @@ describe(renderReport, () => {
       reviewer: 'Reviewer',
       dispositions: [
         {
-          finding: 'MP01',
+          finding: 'MP-F01',
           disposition: 'changed',
           strength: 'moderate',
           impact: 'medium',
           reason: 'Restates the lens.',
           asRecommended: true,
         },
-        { finding: 'RC01', disposition: 'confirmed', reason: 'Matches the billing export.', asRecommended: true },
+        { finding: 'RC-F01', disposition: 'confirmed', reason: 'Matches the billing export.', asRecommended: true },
       ],
     });
 
@@ -167,13 +167,13 @@ describe(renderReport, () => {
       reviewer: 'Reviewer',
       dispositions: [
         {
-          finding: 'MP01',
+          finding: 'MP-F01',
           disposition: 'changed',
           strength: 'strong',
           reason: 'Reconciled in round 2.',
           asRecommended: false,
         },
-        { finding: 'RC01', disposition: 'rejected', reason: 'The window is one season.', asRecommended: true },
+        { finding: 'RC-F01', disposition: 'rejected', reason: 'The window is one season.', asRecommended: true },
       ],
     });
 
@@ -182,11 +182,11 @@ describe(renderReport, () => {
     expect(result).toMatchObject({ ranked: 1, rejected: 1 });
     const report = readFileSync(result.path, 'utf8');
     const [ranked, appendix] = report.split('### Other findings, as disposed', 2);
-    expect(ranked).toContain('| MP01 |');
+    expect(ranked).toContain('| MP-F01 |');
     expect(ranked).toContain('| strong | medium | 6 |');
-    expect(ranked).not.toContain('RC01');
+    expect(ranked).not.toContain('RC-F01');
     expect(appendix).toContain(
-      'RC01: Monthly plans churn faster than annual plans. Rejected: The window is one season.',
+      'RC-F01: Monthly plans churn faster than annual plans. Rejected: The window is one season.',
     );
     expect(report).toContain('**Customer**: the paying account.');
   });
@@ -197,13 +197,13 @@ describe(renderReport, () => {
       reviewer: 'Reviewer',
       dispositions: [
         {
-          finding: 'MP01',
+          finding: 'MP-F01',
           disposition: 'changed',
           claim: 'Annual plans have a higher list price.',
           reason: 'The figures compare prices, not revenue.',
           asRecommended: true,
         },
-        { finding: 'RC01', disposition: 'confirmed', reason: 'Matches the billing export.', asRecommended: true },
+        { finding: 'RC-F01', disposition: 'confirmed', reason: 'Matches the billing export.', asRecommended: true },
       ],
     });
 
@@ -212,9 +212,9 @@ describe(renderReport, () => {
       'utf8',
     );
 
-    expect(report).toContain('| MP01 | Annual plans have a higher list price. |');
-    expect(report).toContain("### MP01: Annual plans have a higher list price.\n\n- **Lens's claim**: ");
-    expect(report).not.toContain("### RC01: Monthly plans churn faster than annual plans.\n\n- **Lens's claim**");
+    expect(report).toContain('| MP-F01 | Annual plans have a higher list price. |');
+    expect(report).toContain("### MP-F01: Annual plans have a higher list price.\n\n- **Lens's claim**: ");
+    expect(report).not.toContain("### RC-F01: Monthly plans churn faster than annual plans.\n\n- **Lens's claim**");
   });
 
   it('lists a file source without a readable format among the limitations as set aside', () => {
@@ -296,13 +296,13 @@ describe(renderReport, () => {
 
   it('orders by priority, then by impact', () => {
     const runDir = makeReviewedRun([
-      buildFinding({ id: 'RC01', strength: 'moderate', impact: { question: 'D', level: 'high' } }),
-      buildFinding({ id: 'RC02', strength: 'strong', impact: { question: 'D', level: 'medium' } }),
-      buildFinding({ id: 'RC03', strength: 'strong', impact: { question: 'D', level: 'high' } }),
+      buildFinding({ id: 'RC-F01', strength: 'moderate', impact: { question: 'D', level: 'high' } }),
+      buildFinding({ id: 'RC-F02', strength: 'strong', impact: { question: 'D', level: 'medium' } }),
+      buildFinding({ id: 'RC-F03', strength: 'strong', impact: { question: 'D', level: 'high' } }),
     ]);
     writeJsonFile(path.join(runDir, 'dispositions.json'), {
       reviewer: 'Reviewer',
-      dispositions: ['RC01', 'RC02', 'RC03'].map((finding) => ({
+      dispositions: ['RC-F01', 'RC-F02', 'RC-F03'].map((finding) => ({
         finding,
         disposition: 'confirmed',
         reason: 'Checked.',
@@ -315,7 +315,7 @@ describe(renderReport, () => {
       'utf8',
     );
 
-    const order = ['| RC03 |', '| RC01 |', '| RC02 |'].map((row) => report.indexOf(row));
+    const order = ['| RC-F03 |', '| RC-F01 |', '| RC-F02 |'].map((row) => report.indexOf(row));
     expect(order).toEqual(order.toSorted((a, b) => a - b));
   });
 });
@@ -326,7 +326,7 @@ describe(renderReport, () => {
 function confirmEveryFinding(runDir: string): void {
   writeJsonFile(path.join(runDir, 'dispositions.json'), {
     reviewer: 'Reviewer',
-    dispositions: ['MP01', 'RC01'].map((finding) => ({
+    dispositions: ['MP-F01', 'RC-F01'].map((finding) => ({
       finding,
       disposition: 'confirmed',
       reason: 'Checked.',
@@ -366,11 +366,11 @@ function makeAnsweredRun(findings: Finding[]): string {
   return runDir;
 }
 
-/** Writes a merged, refuted, and recommended run whose default findings are RC01 and MP01. */
+/** Writes a merged, refuted, and recommended run whose default findings are RC-F01 and MP-F01. */
 function makeReviewedRun(
   findings: Finding[] = [
     buildFinding(),
-    buildFinding({ id: 'MP01', lens: 'Monetization and pricing', impact: { question: 'Pricing', level: 'medium' } }),
+    buildFinding({ id: 'MP-F01', lens: 'Monetization and pricing', impact: { question: 'Pricing', level: 'medium' } }),
   ],
 ): string {
   const runDir = makeAnsweredRun(findings);
