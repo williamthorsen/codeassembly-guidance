@@ -16,8 +16,8 @@ import { AnswersSchema, type Finding, FindingsSchema, LensFindingsSchema, type M
 
 /**
  * Collects every `lenses/*.json` into `findings.json`. Refuses a finding whose evidence names a question or an
- * aggregate without an answer, an ID that two lenses use, and a join that names an unknown ID or an ID already joined. A joined group takes
- * the fields of its lowest ID and lists every ID of the group under `sources`.
+ * aggregate without an answer, an ID that two lenses use, and a join that names an unknown ID or an ID already joined.
+ * A joined group takes the fields of its lowest ID and lists every ID of the group under `sources`.
  */
 export function mergeFindings(input: { runDir: string; joins: ReadonlyArray<readonly string[]> }): MergedFinding[] {
   const lensDir = path.join(input.runDir, 'lenses');
