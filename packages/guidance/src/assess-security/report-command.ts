@@ -28,8 +28,9 @@ const REPORT_TEMPLATES_DIR = 'report-templates';
  * Records the reviewer's dispositions and attestations of the queue in the run record and renders the stage 6 report
  * through the template, from the run's data and `report-notes.json`. It refuses with `undisposed-items` while any row
  * other than a sensitive-code row lacks a disposition, and with `missing-report-notes` before the notes exist. The
- * run's brief, `options.brief` or else the recorded one, supplies the severity definitions, the directory against which a relative lens path resolves, and, beside it,
- * the library template of the template's variant. A second run replaces the dispositions and the report.
+ * run's brief, `options.brief` or else the recorded one, supplies the severity definitions, the directory against which
+ * a relative lens path resolves, and, beside it, the library template of the template's variant. A second run replaces
+ * the dispositions and the report.
  */
 export function runReport(
   runDir: string,
