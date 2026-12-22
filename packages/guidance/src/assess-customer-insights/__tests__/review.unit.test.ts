@@ -157,6 +157,32 @@ describe(renderReport, () => {
     expect(report).toContain('**Customer**: the paying account.');
   });
 
+  it("shows a changed disposition's restated claim in the summary and the heading, with the lens's claim beneath", () => {
+    const runDir = makeReviewedRun();
+    writeJsonFile(path.join(runDir, 'dispositions.json'), {
+      reviewer: 'Reviewer',
+      dispositions: [
+        {
+          finding: 'MP01',
+          disposition: 'changed',
+          claim: 'Annual plans have a higher list price.',
+          reason: 'The figures compare prices, not revenue.',
+          asRecommended: true,
+        },
+        { finding: 'RC01', disposition: 'confirmed', reason: 'Matches the billing export.', asRecommended: true },
+      ],
+    });
+
+    const report = readFileSync(
+      renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW }).path,
+      'utf8',
+    );
+
+    expect(report).toContain('| MP01 | Annual plans have a higher list price. |');
+    expect(report).toContain("### MP01: Annual plans have a higher list price.\n\n- **Lens's claim**: ");
+    expect(report).not.toContain("### RC01: Monthly plans churn faster than annual plans.\n\n- **Lens's claim**");
+  });
+
   it('lists a file source without a readable format among the limitations as set aside', () => {
     const runDir = makeReviewedRun();
     writeInputs(runDir, [

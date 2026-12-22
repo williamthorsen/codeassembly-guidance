@@ -133,7 +133,7 @@ Handle a reply without its `Phase:` line as at stage 3; when it still does not r
 
 ### Stage 5: Human review
 
-`clock` the start. Write `recommendations.json`, per `schema --kind recommendations`, with a recommended disposition and its reason for each finding. Weigh the refuter's verdict and evidence strength against the lens's: Recommend `changed` with the lower strength when a refutation test fails, and `rejected` when the claim does not survive it. Run `validate --kind recommendations`, then `queue --run-dir {run dir}`, give the developer the absolute path of `queue.md`, and halt.
+`clock` the start. Write `recommendations.json`, per `schema --kind recommendations`, with a recommended disposition and its reason for each finding. Weigh the refuter's verdict and evidence strength against the lens's: Recommend `changed` with the lower strength when a refutation test fails, with a restated `claim` when the evidence supports a narrower claim than the lens's, and `rejected` when the claim does not survive it. Never recommend `changed` without a strength, an impact, or a claim that differs from the lens's. Run `validate --kind recommendations`, then `queue --run-dir {run dir}`, give the developer the absolute path of `queue.md`, and halt.
 
 Take the developer's dispositions from the reply: "as recommended" accepts every recommendation that the reply does not override. Write `dispositions.json`, per `schema --kind dispositions`, with `reviewer` from `git config user.name` and `asRecommended` on each entry, run `validate --kind dispositions`, and `clock` the end.
 

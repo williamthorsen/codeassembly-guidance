@@ -34,6 +34,7 @@ export interface ReviewedFinding {
 /** A disposed finding's final evidence strength, impact, and priority. */
 export interface RankedFinding extends ReviewedFinding {
   disposition: Disposition;
+  claim: string;
   strength: MergedFinding['strength'];
   impact: MergedFinding['impact']['level'];
   priority: number;
@@ -85,7 +86,8 @@ export function rankFindings(review: readonly ReviewedFinding[]): {
     }
     const strength = disposition.strength ?? entry.finding.strength;
     const impact = disposition.impact ?? entry.finding.impact.level;
-    return { ...entry, disposition, strength, impact, priority: scoreStrength(strength) * scoreImpact(impact) };
+    const claim = disposition.claim ?? entry.finding.claim;
+    return { ...entry, disposition, claim, strength, impact, priority: scoreStrength(strength) * scoreImpact(impact) };
   });
   const ranked = all
     .filter((entry) => entry.disposition.disposition !== 'rejected')

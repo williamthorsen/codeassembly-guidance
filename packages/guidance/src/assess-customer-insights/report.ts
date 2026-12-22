@@ -160,10 +160,11 @@ function renderContext(data: ReportData): string {
 function renderDetails(data: ReportData): string {
   if (data.ranked.length === 0) return 'The review did not confirm any finding.';
   return data.ranked
-    .map(({ finding, refutation, disposition, strength, impact }) =>
+    .map(({ finding, claim, refutation, disposition, strength, impact }) =>
       [
-        `### ${finding.id}: ${finding.claim}`,
+        `### ${finding.id}: ${claim}`,
         '',
+        ...(claim === finding.claim ? [] : [`- **Lens's claim**: ${finding.claim}`]),
         `- **Metric**: ${finding.metric.name}, counting ${describeMetricUnit(finding.metric)}, ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
         `- **Evidence**: ${finding.evidence.map((item) => `${item.source} ${item.question} (${item.figure})`).join('; ')}`,
         `- **Evidence strength**: ${strength}; **impact**: ${impact}; **research question**: ${finding.impact.question}`,
@@ -304,8 +305,8 @@ function renderRejected(data: ReportData): string {
 function renderSummary(data: ReportData): string {
   if (data.ranked.length === 0) return 'The review did not confirm any finding.';
   const rows = data.ranked.map(
-    ({ finding, strength, impact, priority }) =>
-      `| ${finding.id} | ${cell(finding.claim)} | ${describeMetricUnit(finding.metric)} | ${strength} | ${impact} | ${priority} |`,
+    ({ finding, claim, strength, impact, priority }) =>
+      `| ${finding.id} | ${cell(claim)} | ${describeMetricUnit(finding.metric)} | ${strength} | ${impact} | ${priority} |`,
   );
   return [
     '| ID | Claim | Counts | Evidence strength | Impact | Priority |',

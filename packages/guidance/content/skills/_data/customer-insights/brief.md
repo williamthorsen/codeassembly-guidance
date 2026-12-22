@@ -172,7 +172,7 @@ Refutation never removes a finding: A disputed finding goes to the review queue 
 ### 5. Human review
 
 - **Input**: the review queue.
-- **Output**: the developer's disposition of each finding: confirmed, rejected, or changed in evidence strength or impact, with a reason.
+- **Output**: the developer's disposition of each finding: confirmed, rejected, or changed in evidence strength, impact, or claim, with a reason. The report states a changed claim in place of the lens's claim, and the lens's claim beneath it.
 - **Run record**: each recommendation, each disposition, and whether the developer accepted the recommendation.
 
 A person disposes of every finding. A finding is not final before that person confirms or changes it. The run may recommend a disposition for each finding, so that the developer can accept a batch as recommended.

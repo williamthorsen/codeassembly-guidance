@@ -288,15 +288,19 @@ export const RefutationSchema = z.strictObject({
 const ChangeFields = {
   strength: z.enum(STRENGTHS).optional(),
   impact: z.enum(IMPACT_LEVELS).optional(),
+  claim: TEXT.optional(),
 };
 
-/** Requires a changed disposition to change the evidence strength or the impact. */
+/** Requires a changed disposition to change the evidence strength, the impact, or the claim. */
 function hasChange(entry: {
   disposition: string;
   strength?: string | undefined;
   impact?: string | undefined;
+  claim?: string | undefined;
 }): boolean {
-  return entry.disposition !== 'changed' || entry.strength !== undefined || entry.impact !== undefined;
+  return (
+    entry.disposition !== 'changed' || [entry.strength, entry.impact, entry.claim].some((value) => value !== undefined)
+  );
 }
 
 /** The run's recommended disposition of each finding. */
@@ -304,7 +308,7 @@ export const RecommendationsSchema = z.strictObject({
   recommendations: z.array(
     z
       .strictObject({ finding: FINDING_ID, disposition: z.enum(DISPOSITIONS), reason: TEXT, ...ChangeFields })
-      .refine(hasChange, { error: 'a changed disposition sets strength or impact' }),
+      .refine(hasChange, { error: 'a changed disposition sets strength, impact, or claim' }),
   ),
 });
 
@@ -320,7 +324,7 @@ export const DispositionsSchema = z.strictObject({
         asRecommended: z.boolean(),
         ...ChangeFields,
       })
-      .refine(hasChange, { error: 'a changed disposition sets strength or impact' }),
+      .refine(hasChange, { error: 'a changed disposition sets strength, impact, or claim' }),
   ),
 });
 

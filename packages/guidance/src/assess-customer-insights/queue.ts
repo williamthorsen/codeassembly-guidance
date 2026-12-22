@@ -42,6 +42,7 @@ function renderFinding(entry: ReviewedFinding): string[] {
           recommendation.disposition,
           recommendation.strength === undefined ? '' : `strength ${recommendation.strength}`,
           recommendation.impact === undefined ? '' : `impact ${recommendation.impact}`,
+          recommendation.claim === undefined ? '' : `claim "${recommendation.claim}"`,
         ]
           .filter((part) => part !== '')
           .join(', ') + `: ${recommendation.reason}`;
