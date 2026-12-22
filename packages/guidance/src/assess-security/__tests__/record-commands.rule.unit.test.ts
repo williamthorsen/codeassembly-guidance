@@ -11,6 +11,7 @@ import { buildAddedRun, runQueue } from '../test-utils/build-added-run.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildQueuedRetest } from '../test-utils/build-match-retest.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
+import { BRIEF_FILE } from '../test-utils/library-content.ts';
 
 /** A disposition of every row of the queue that `queueReviewedRun` builds. */
 const DISPOSITIONS = [
@@ -441,7 +442,7 @@ function listTexts(runDir: string): Array<[string, string, string, string | null
 function queueReviewedRun(items: ReadonlyArray<Record<string, unknown>>): string {
   const runDir = buildReviewedRun();
   const flags = ['--sensitive', 'app/auth', '--unread-reason', 'scripts=Out of time.'];
-  const queued = runCli(['queue', '--run-dir', runDir, ...flags], buildContext('/nowhere'));
+  const queued = runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...flags], buildContext('/nowhere'));
   if (!queued.ok) throw new Error(`queue failed: ${queued.message}`);
   writeDispositions(runDir, items);
   return runDir;

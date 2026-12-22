@@ -148,17 +148,22 @@ export const CONFIRMING_RECOMMENDATIONS = ['M06', 'M07', 'M08'].map((row) => ({
 }));
 
 /**
- * Builds `buildMatchRetest`'s retest, matches it by `CARRYING_MATCH`, which carries M02 into M08, and queues it with a
- * refutation that upholds every item at 3×3 and `recommendations`, which by default confirm each item, passing
- * `options` to `buildMatchRetest`. Returns the run directory.
+ * Builds `buildMatchRetest`'s retest, passing it `retest`, matches it by `match`, by default `CARRYING_MATCH`, which
+ * carries M02 into M08, and queues it with a refutation that upholds every item at 3×3 and `recommendations`, which by
+ * default confirm each item. Returns the run directory.
  */
-export function buildQueuedRetest(
-  recommendations: ReadonlyArray<Record<string, unknown>> = CONFIRMING_RECOMMENDATIONS,
-  options: Parameters<typeof buildMatchRetest>[0] = {},
-): string {
-  const runDir = buildMatchRetest(options);
+export function buildQueuedRetest({
+  recommendations = CONFIRMING_RECOMMENDATIONS,
+  match = CARRYING_MATCH,
+  retest = {},
+}: {
+  recommendations?: ReadonlyArray<Record<string, unknown>>;
+  match?: Record<string, unknown>;
+  retest?: Parameters<typeof buildMatchRetest>[0];
+} = {}): string {
+  const runDir = buildMatchRetest(retest);
   const file = path.join(runDir, 'match.json');
-  writeFileSync(file, JSON.stringify(CARRYING_MATCH));
+  writeFileSync(file, JSON.stringify(match));
   const context = buildContext('/nowhere');
   const matched = runCli(['match', '--run-dir', runDir, '--file', file, '--brief', BRIEF_FILE], context);
   if (!matched.ok) throw new Error(`the retest fixture did not match: ${matched.message}`);
@@ -214,7 +219,7 @@ export function buildSealedRetest(
   rulings: RetestRulings = OPEN_RULINGS,
   options: Parameters<typeof buildMatchRetest>[0] = {},
 ): string {
-  const runDir = buildQueuedRetest(CONFIRMING_RECOMMENDATIONS, options);
+  const runDir = buildQueuedRetest({ retest: options });
   writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', ...rulings }));
   const texts = rulings.items
     .filter(({ disposition }) => disposition === 'confirmed' || disposition === 'changed')
@@ -230,7 +235,7 @@ export function buildSealedRetest(
 
 /** Writes the run's queue again from its current state, and returns the queue. */
 export function requeue(runDir: string): QueueFile {
-  const queued = runCli(['queue', '--run-dir', runDir], buildContext('/nowhere'));
+  const queued = runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE], buildContext('/nowhere'));
   if (!queued.ok) throw new Error(`the retest fixture did not queue: ${queued.message}`);
   return QueueFileSchema.parse(JSON.parse(readFileSync(path.join(runDir, 'queue.json'), 'utf8')));
 }

@@ -14,6 +14,7 @@ import {
   writeRecommendations,
 } from '../test-utils/build-recommended-run.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
+import { BRIEF_FILE } from '../test-utils/library-content.ts';
 import { readQueue } from '../test-utils/read-run-file.ts';
 
 const CONTEXT = buildContext('/nowhere');
@@ -47,7 +48,10 @@ describe('queue with challenges', () => {
       agreeWith('M03'),
     ]);
 
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+    const result = runCli(
+      ['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...RECOMMENDED_RUN_QUEUE_FLAGS],
+      CONTEXT,
+    );
 
     expect(result).toMatchObject({ ok: true });
     const m02 = readQueue(runDir).rows.find((row) => row.id === 'M02');
@@ -56,7 +60,9 @@ describe('queue with challenges', () => {
       ruling: { needed: true, reasons: ['challenged'] },
     });
     const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
-    expect(markdown).toContain('### M02: OWASP Top 10:2025 A05\n\n- Needs a ruling: challenged\n');
+    expect(markdown).toContain(
+      '### M02: OWASP Top 10:2025 A05: Injection\n\nNeeds your ruling: a challenger disagreed with the recommendation.\n',
+    );
     expect(markdown).toContain(
       '- Challenge: disagrees, would be confirmed: The query is concatenated. (app/db.ts:3)\n',
     );
@@ -69,7 +75,7 @@ describe('queue with challenges', () => {
       { row: 'M02', disposition: 'consolidated', into: ['M01'], reason: 'The same flaw as M01.' },
       { row: 'M03', disposition: 'confirmed', reason: 'Both lenses hold.' },
     ]);
-    runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+    runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
     runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
     writeChallenge(runDir, [
       agreeWith('M01'),
@@ -77,10 +83,12 @@ describe('queue with challenges', () => {
       { ...agreeWith('M03'), verdict: 'disagree', disposition: 'consolidated', into: ['M01', 'M02'] },
     ]);
 
-    expect(runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT)).toMatchObject({ ok: true });
+    expect(
+      runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT),
+    ).toMatchObject({ ok: true });
 
     const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
-    expect(markdown).toContain('consolidated into M01: The same flaw as M01.');
+    expect(markdown).toContain('- Recommendation: **consolidated** into M01: The same flaw as M01.');
     expect(markdown).toContain('- Challenge: disagrees, would be consolidated into M01, M02: ');
   });
 
@@ -93,7 +101,10 @@ describe('queue with challenges', () => {
       agreeWith('M03'),
     ]);
 
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+    const result = runCli(
+      ['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...RECOMMENDED_RUN_QUEUE_FLAGS],
+      CONTEXT,
+    );
 
     expect(result).toMatchObject({ ok: false, error: 'invalid-input' });
     expect(JSON.stringify(result)).toContain('M02 is consolidated into M09');
@@ -103,7 +114,10 @@ describe('queue with challenges', () => {
     const runDir = buildRecommendedRun();
     runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
 
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+    const result = runCli(
+      ['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...RECOMMENDED_RUN_QUEUE_FLAGS],
+      CONTEXT,
+    );
 
     expect(result).toMatchObject({ ok: false, error: 'missing-challenge' });
   });
@@ -113,14 +127,17 @@ describe('queue with challenges', () => {
     runCli(['challenge-input', '--run-dir', runDir], CONTEXT);
     writeChallenge(runDir, [agreeWith('M01'), agreeWith('M02')]);
 
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+    const result = runCli(
+      ['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...RECOMMENDED_RUN_QUEUE_FLAGS],
+      CONTEXT,
+    );
 
     expect(result).toMatchObject({ ok: false, error: 'invalid-input', message: expect.stringContaining('M03') });
   });
 
-  it('reads and renders a queue written before challenges and rulings', () => {
+  it('reads and renders a queue written before challenges, rulings, scope, and categories', () => {
     const runDir = buildRecommendedRun();
-    const queue = readQueue(runDir);
+    const { scope: _scope, repository: _repository, categories: _categories, ...queue } = readQueue(runDir);
     const earlier = {
       ...queue,
       rows: queue.rows.map((row) => {
@@ -133,8 +150,9 @@ describe('queue with challenges', () => {
     const parsed = QueueFileSchema.parse(earlier);
 
     const markdown = renderQueue(parsed);
-    expect(markdown).toContain('### M01: Supplementary S07\n\n- Needs a ruling: severity\n');
+    expect(markdown).toContain('### M01: Supplementary S07\n\nNeeds your ruling: rated high.\n');
     expect(markdown).toContain('#### M02: OWASP Top 10:2025 A05\n\n- Location: app/db.ts:3\n');
+    expect(markdown).not.toContain('## Categories');
   });
 });
 
@@ -190,7 +208,10 @@ describe('queue with reading guides', () => {
     runCli(['reading-guide-input', '--run-dir', runDir], CONTEXT);
     writeGuide(runDir, [SESSION_GUIDE]);
 
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+    const result = runCli(
+      ['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...RECOMMENDED_RUN_QUEUE_FLAGS],
+      CONTEXT,
+    );
 
     expect(result).toMatchObject({ ok: true });
     const { file: _file, ...guide } = SESSION_GUIDE;
@@ -211,7 +232,10 @@ describe('queue with reading guides', () => {
     const runDir = buildRecommendedRun();
     runCli(['reading-guide-input', '--run-dir', runDir], CONTEXT);
 
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+    const result = runCli(
+      ['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...RECOMMENDED_RUN_QUEUE_FLAGS],
+      CONTEXT,
+    );
 
     expect(result).toMatchObject({ ok: false, error: 'missing-reading-guide' });
   });
@@ -221,7 +245,10 @@ describe('queue with reading guides', () => {
     runCli(['reading-guide-input', '--run-dir', runDir], CONTEXT);
     writeGuide(runDir, []);
 
-    const result = runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], CONTEXT);
+    const result = runCli(
+      ['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...RECOMMENDED_RUN_QUEUE_FLAGS],
+      CONTEXT,
+    );
 
     expect(result).toMatchObject({
       ok: false,

@@ -189,12 +189,41 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
+/** One category that a merged item's label names, with the details that its lens file states. */
+export const QueueCategorySchema = z.strictObject({
+  label: z.string().min(1).describe("The finding label that names the category: the lens's label and the entry ID."),
+  entry: z.string().min(1).describe('The entry ID within the lens, such as `A03`.'),
+  name: z.string().min(1).describe("The entry's name, from its heading."),
+  lookFor: z.string().min(1).describe("The entry's `**Look for:**` text."),
+  cwes: z.array(z.number().int().positive()).describe("The CWE numbers of the entry's `**CWEs:**` line."),
+  sources: z.array(z.string().min(1)).min(1).describe("The lens frontmatter's `source` URLs."),
+  entrySource: z.string().min(1).nullable().describe("The entry's `**Source:**` line, or null without one."),
+});
+
 /** The file that `queue` writes, `queue.json` in the run directory. */
 export const QueueFileSchema = z.strictObject({
   commit: z.string().min(1),
   briefVersion: BriefVersionSchema,
   purpose: z.enum(PURPOSES),
   readingDepth: ReadingDepthRecordSchema.omit({ reviewer: true }).optional(),
+  repository: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "The reviewed repository's name: the export's `repository`, or the basename of an earlier export's root; absent from an earlier queue.",
+    ),
+  scope: z
+    .array(z.string().min(1))
+    .min(1)
+    .optional()
+    .describe("The export's scope paths, which the review covered; absent from an earlier queue."),
+  categories: z
+    .array(QueueCategorySchema)
+    .optional()
+    .describe(
+      "Each category that a merged item's label or labels name, sorted by label, read from the lens files that the lens reports name; absent from an earlier queue.",
+    ),
   rows: z.array(QueueRowSchema),
   limits: z
     .array(RecordedLimitSchema)
@@ -222,6 +251,8 @@ export type FindingRow = Extract<QueueRow, { type: 'finding' }>;
 export type FollowUpLinkKind = (typeof FOLLOW_UP_LINK_KINDS)[number];
 
 export type FollowUpRow = Extract<QueueRow, { type: 'follow-up' }>;
+
+export type QueueCategory = z.infer<typeof QueueCategorySchema>;
 
 export type QueueFile = z.infer<typeof QueueFileSchema>;
 

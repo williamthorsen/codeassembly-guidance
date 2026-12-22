@@ -22,9 +22,14 @@ describe('schema --kind queue', () => {
     expect(output.valid).toBe(true);
   });
 
-  it('accepts a queue written before challenges, rulings, and reading guides', async () => {
+  it('accepts a queue written before challenges, rulings, reading guides, scope, and categories', async () => {
     const schemaId = registerQueueSchema();
-    const queue = readQueueJson(buildRecommendedRun());
+    const {
+      scope: _scope,
+      repository: _repository,
+      categories: _categories,
+      ...queue
+    } = readQueueJson(buildRecommendedRun());
     const earlier = {
       ...queue,
       rows: queue.rows.map((row) => {

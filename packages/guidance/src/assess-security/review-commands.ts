@@ -17,6 +17,7 @@ import { readLensReports } from './lens-reports.ts';
 import { readEarlierMatches } from './match.ts';
 import { MergedFileSchema } from './merge-schemas.ts';
 import { buildQueue, isUnder, type QueueInputs, queuesUnreadFiles } from './queue.ts';
+import { readCategoryLenses } from './queue-categories.ts';
 import { renderQueueHtml } from './queue-html.ts';
 import {
   ChallengeSchema,
@@ -82,8 +83,11 @@ export function runChallengeInput(runDir: string): CommandSuccess {
   return { ok: true, batches: recorded };
 }
 
-/** Builds the review queue from the run's state and writes `queue.json`, `queue.md`, and `queue.html`. */
-export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
+/**
+ * Builds the review queue from the run's state and writes `queue.json`, `queue.md`, and `queue.html`. The brief
+ * supplies the directory against which a relative lens path resolves.
+ */
+export function runQueue(runDir: string, flags: ParsedFlags, brief: string): CommandSuccess {
   const record = readRunRecord(runDir);
   const exported = requireExport(record);
   if (record.report !== undefined) {
@@ -119,9 +123,11 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
   const hasRecommendations = existsSync(recommendationsFile);
   const merged = readInput(path.join(runDir, merge.output), MergedFileSchema);
   const additions = readAdditions(runDir, record);
+  const queued = { ...merged, items: [...merged.items, ...additions.items] };
+  const reports = readLensReports(runDir);
   const queue = buildQueue({
     briefVersion: record.briefVersion,
-    merged: { ...merged, items: [...merged.items, ...additions.items] },
+    merged: queued,
     refutation: { items: [...readInput(refutationFile, RefutationSchema).items, ...additions.refutation.items] },
     results: (record.baseline?.tools ?? []).flatMap((tool) =>
       tool.output === null ? [] : readResults(path.join(runDir, tool.output)).results,
@@ -130,7 +136,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     exported,
     purpose,
     readingDepth,
-    reports: readLensReports(runDir),
+    reports,
     sensitive,
     unreadReasons,
     recommendations: hasRecommendations ? readInput(recommendationsFile, RecommendationsSchema) : undefined,
@@ -139,6 +145,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     matches: readEarlierMatches(runDir, record, merged),
     chain: record.briefVersion < RECORDS_BRIEF_VERSION ? undefined : readChain(runDir),
     limits: additions.limits,
+    lenses: readCategoryLenses(queued, reports, brief),
   });
   if (guides !== undefined) {
     checkGuideCoverage(guides, listGuidedFiles(queue.rows, excludedFiles(record)), `${READING_GUIDES_DIR}/`);

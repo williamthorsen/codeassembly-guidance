@@ -1,6 +1,7 @@
 /** The formatting of a queue row's fields for the reviewer's view, shared by `queue.html` and `queue.md`. */
+import { SEVERITIES, type Severity } from './input-schemas.ts';
 import { formatEntry, formatLocations, formatSeverity } from './markdown.ts';
-import { splitReportName } from './queue.ts';
+import { listSeverities, splitReportName } from './queue.ts';
 import type { ChallengeItem } from './queue-input-schemas.ts';
 import type { FindingRow, FollowUpRow, QueueFile, SensitiveRow } from './queue-schemas.ts';
 
@@ -135,6 +136,12 @@ export function listFollowUpFields(row: FollowUpRow): Array<[string, string]> {
     ['Prefilled outcome', formatPrefill(row)],
     ...recorded,
   ];
+}
+
+/** Returns the highest severity that a lens or a `changed` recommendation gives a finding. */
+export function readTopSeverity(row: FindingRow): Severity {
+  const severities = listSeverities(row.item, row.recommendation);
+  return SEVERITIES.find((severity) => severities.includes(severity)) ?? 'low';
 }
 
 // region | Helpers

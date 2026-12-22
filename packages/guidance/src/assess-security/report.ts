@@ -5,7 +5,7 @@
 import { buildSensitive, type ResolvedReview, type SensitiveReportRow } from './attestation.ts';
 import type { ChainRun } from './chain-status.ts';
 import type { Score, Severity } from './input-schemas.ts';
-import type { LensEntries } from './lens-entries.ts';
+import type { LensFile } from './lens-file.ts';
 import type { NamedLensReport } from './lens-reports.ts';
 import { formatLocation, formatPrimaryLocation } from './markdown.ts';
 import type { MergedItem, RecordedLimit } from './merge-schemas.ts';
@@ -35,7 +35,7 @@ export interface ReportInputs {
   exported: ExportRecord;
   tools: readonly ToolRecord[];
   /** Each lens file that a lens report names, by the `lens.path` that the report records. */
-  lenses: ReadonlyMap<string, LensEntries>;
+  lenses: ReadonlyMap<string, LensFile>;
   notes: ReportNotes;
   template: ReportTemplate;
   /** The library template of the template's variant, from which a derived template omits `omittedBlocks`. */

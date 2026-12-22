@@ -18,7 +18,7 @@ import {
 } from './convert-records.ts';
 import { MERGED_FILE } from './data-commands.ts';
 import { RefutationSchema } from './input-schemas.ts';
-import { readLenses } from './lens-entries.ts';
+import { readLenses } from './lens-file.ts';
 import { readLensReports } from './lens-reports.ts';
 import { MergedFileSchema, type MergedItem } from './merge-schemas.ts';
 import { buildObservations } from './observations.ts';

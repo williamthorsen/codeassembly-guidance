@@ -2,10 +2,21 @@
  * The reviewer's view of the stage 5 queue: the model that `queue.md` and `queue.html` share, the text of its fields,
  * and the sensitive files that the skill's halt names.
  */
+import { SEVERITIES } from './input-schemas.ts';
 import { formatEntry, formatLocation, formatPrimaryLocation } from './markdown.ts';
 import type { RecordedLimit } from './merge-schemas.ts';
 import { decideRuling, queuesUnreadFiles } from './queue.ts';
-import type { FindingRow, FollowUpRow, QueueFile, QueueRow, RulingReason, SensitiveRow } from './queue-schemas.ts';
+import { readTopSeverity } from './queue-format.ts';
+import type {
+  FindingRow,
+  FollowUpRow,
+  QueueCategory,
+  QueueFile,
+  QueueRow,
+  QueueRowType,
+  RulingReason,
+  SensitiveRow,
+} from './queue-schemas.ts';
 import { endSentence } from './report-format.ts';
 
 /** The row types that the view collapses into one line each: the findings without a ruling and the bookkeeping. */
@@ -22,47 +33,15 @@ export const CLASS_TITLES: Readonly<Record<ClassType, string>> = {
   coverage: 'Unread files',
 };
 
-/** The line under each collapsed class: what its rows are, and what `confirmed` and `rejected` record for one. */
-export const CLASS_GUIDES: Readonly<Record<ClassType, string>> = {
-  finding:
-    'Findings that do not need a ruling. `confirmed` keeps one at its lens severity, `changed` sets the stated severity, and `rejected` drops it.',
-  'dismissed-lead':
-    'Scanner results that the run dismissed. `confirmed` keeps one dismissed, and `rejected` reinstates it as a lead.',
-  'untraced-flow':
-    "Flows at which a lens's trace stopped. `confirmed` accepts one untraced, and `rejected` records that it needs a trace.",
-  coverage:
-    'Groups of files that the run did not read. `confirmed` accepts a group unread, and `rejected` records that it needs reading.',
-};
-
-/** The line under the findings that need a ruling. */
-export const RULING_GUIDE =
-  '`confirmed` keeps a finding at its headline lens severity, the highest of them, `changed` sets the stated severity, and `rejected` drops it.';
-
-/** The line under the sensitive code. */
-export const SENSITIVE_GUIDE =
-  'These files handle sign-in, sessions, permissions, cryptography, or secrets, so a conclusion that nothing serious was found rests on a person reading them. Read each file below, starting with its reading guide, then name each file or row read in the reply, one per line, such as `read C01` or `read app/auth/session.ts`. A reply of "as recommended" does not cover these files, and the report lists every file that the reply does not name as not yet reviewed by a person.';
-
-/** The line under the limits and the questions that the reviewer recorded. */
-export const LIMITS_GUIDE =
-  'Limits of the review that the reviewer recorded through `add`, each with the row whose reading raised it and any question for the client. The report lists each one under its limitations.';
-
-/** How the reviewer replies, stated once under the header. */
-export const REPLY_GUIDE =
-  'Reply with each override by row ID, such as `M03 rejected: {reason}` or `M04 changed to L2×I3: {reason}`. Every row not named takes its recommendation. The sensitive code takes the lines that its section describes.';
-
-/** How the reviewer answers an earlier finding, added to the reply guide in a queue that has follow-up rows. */
-export const FOLLOW_UP_REPLY_GUIDE =
-  'Answer an earlier finding by its ID, such as `M02 fixed: {reason}` or `M03 duplicate-of M01: {reason}`; a prefilled outcome stands unless the reply names another.';
-
-/** The line under the follow-ups on earlier findings. */
-export const FOLLOW_UP_GUIDE =
-  'Each earlier finding takes one of its allowed outcomes. "As recommended" accepts each prefilled outcome, and a row that needs an outcome takes the one that the reply names.';
-
-/** The line under the gaps before the seal. */
-export const GAP_GUIDE = 'The run is sealed once each entry below is answered.';
-
-/** The tag of a follow-up row that needs the reviewer's outcome. */
-export const NEEDS_OUTCOME_TAG = 'Needs an outcome';
+/** The order in which the view counts and samples the kinds of row. */
+export const ROW_TYPE_ORDER: readonly QueueRowType[] = [
+  'finding',
+  'follow-up',
+  'dismissed-lead',
+  'untraced-flow',
+  'sensitive-code',
+  'coverage',
+];
 
 /** The disposition that a row's recommendation sets, or `none` for a row without one. */
 export type TallyKey = 'confirmed' | 'changed' | 'rejected' | 'consolidated' | 'none';
@@ -82,8 +61,20 @@ export interface QueueView {
   briefVersion: number;
   purpose: QueueFile['purpose'];
   readingDepth: QueueFile['readingDepth'];
-  rowCount: number;
-  /** The findings that need a ruling, in row order, each with the reasons. */
+  /** The reviewed repository's name; absent from an earlier queue. */
+  repository: string | undefined;
+  /** The export's scope paths; absent from an earlier queue. */
+  scope: string[] | undefined;
+  /** The count of each kind of row that the queue contains, in the order of `ROW_TYPE_ORDER`. */
+  rowCounts: Array<{ type: QueueRowType; count: number }>;
+  /** The first row of each kind that the queue contains, in the order of `ROW_TYPE_ORDER`. */
+  firstRows: QueueRow[];
+  /** The categories that the labels name, by label; empty for an earlier queue. */
+  categories: ReadonlyMap<string, QueueCategory>;
+  /**
+   * The findings that need a ruling, each with the reasons: the highest severity first, then those that a challenger
+   * disputed, then by ID.
+   */
   rulings: Array<{ row: FindingRow; reasons: RulingReason[] }>;
   sensitive: SensitiveRow[];
   /** The follow-up rows: those that need an outcome first, then the rest, each group in finding order. */
@@ -195,8 +186,17 @@ export function buildQueueView(queue: QueueFile): QueueView {
     briefVersion: queue.briefVersion,
     purpose: queue.purpose,
     readingDepth: queue.readingDepth,
-    rowCount: queue.rows.length,
-    rulings: withReasons.filter(({ needed }) => needed).map(({ row, reasons }) => ({ row, reasons })),
+    repository: queue.repository,
+    scope: queue.scope,
+    rowCounts: ROW_TYPE_ORDER.map((type) => ({ type, count: listRowsOfType(queue.rows, type).length })).filter(
+      ({ count }) => count > 0,
+    ),
+    firstRows: ROW_TYPE_ORDER.flatMap((type) => listRowsOfType(queue.rows, type).slice(0, 1)),
+    categories: new Map((queue.categories ?? []).map((category) => [category.label, category])),
+    rulings: withReasons
+      .filter(({ needed }) => needed)
+      .map(({ row, reasons }) => ({ row, reasons }))
+      .toSorted(compareRulings),
     sensitive: queue.rows.filter((row) => row.type === 'sensitive-code'),
     followUps: orderFollowUps(queue.rows.filter((row) => row.type === 'follow-up')),
     gaps: listGapEntries(queue.gaps),
@@ -212,10 +212,19 @@ export function buildQueueView(queue: QueueFile): QueueView {
   };
 }
 
-/** Formats a class's tally followed by its exceptions, as `{tally}. Exceptions: {id} ({disposition}), …`. */
+/**
+ * Formats a class's tally followed by the rows whose recommendation is not `confirmed`, as `{tally}. Not confirmed:
+ * {id} ({disposition}), …`.
+ */
 export function formatClassSummary(queueClass: QueueClass): string {
   const exceptions = queueClass.exceptions.map((row) => `${row.id} (${readTallyKey(row)})`).join(', ');
-  return exceptions === '' ? formatTally(queueClass) : `${formatTally(queueClass)}. Exceptions: ${exceptions}`;
+  return exceptions === '' ? formatTally(queueClass) : `${formatTally(queueClass)} Not confirmed: ${exceptions}.`;
+}
+
+/** Formats a category label with the category's name, as `{label}: {name}`, or the label alone without a category. */
+export function formatCategoryLabel(label: string, categories: ReadonlyMap<string, QueueCategory>): string {
+  const category = categories.get(label);
+  return category === undefined ? label : `${label}: ${category.name}`;
 }
 
 /**
@@ -240,13 +249,21 @@ export function formatOtherFindingsLead({ classes }: QueueView): string | null {
     : `The ${count} findings that do not need a ruling are under`;
 }
 
-/** Formats a class's collapsed line as `{count}: {n} {disposition}, …`, or `none` for an empty class. */
+/**
+ * Formats a class's collapsed line: its row count, its recommendations, which apply unless the reply names the row,
+ * and the rows without one, which the reply must name; or `none` for an empty class.
+ */
 export function formatTally({ rows, tally }: QueueClass): string {
   if (rows.length === 0) return 'none';
-  const parts = tally.map(({ disposition, count }) =>
-    disposition === 'none' ? `${count} without a recommendation` : `${count} ${disposition}`,
-  );
-  return `${rows.length}: ${parts.join(', ')}`;
+  const recommended = tally.filter(({ disposition }) => disposition !== 'none');
+  const unrecommended = tally.find(({ disposition }) => disposition === 'none')?.count ?? 0;
+  const parts = [`${rows.length} ${rows.length === 1 ? 'row' : 'rows'}.`];
+  if (recommended.length > 0) {
+    const list = recommended.map(({ disposition, count }) => `${count} ${disposition}`).join(', ');
+    parts.push(`Recommended: ${list}; each applies unless the reply names the row.`);
+  }
+  if (unrecommended > 0) parts.push(`${unrecommended} without a recommendation, which the reply must name.`);
+  return parts.join(' ');
 }
 
 /** Returns the finding rows among a class's rows, in row order. */
@@ -347,6 +364,24 @@ function orderFollowUps(rows: readonly FollowUpRow[]): FollowUpRow[] {
 /** Pairs column headings with their rows of cells. */
 function buildTable(header: string[], rows: string[][]): ClassTable {
   return { header, rows };
+}
+
+/** Orders rulings by highest severity first, then a disputed recommendation before an undisputed one, then by ID. */
+function compareRulings(
+  left: { row: FindingRow; reasons: readonly RulingReason[] },
+  right: { row: FindingRow; reasons: readonly RulingReason[] },
+): number {
+  const bySeverity = SEVERITIES.indexOf(readTopSeverity(left.row)) - SEVERITIES.indexOf(readTopSeverity(right.row));
+  if (bySeverity !== 0) return bySeverity;
+  const byChallenge = Number(right.reasons.includes('challenged')) - Number(left.reasons.includes('challenged'));
+  if (byChallenge !== 0) return byChallenge;
+  if (left.row.id === right.row.id) return 0;
+  return left.row.id < right.row.id ? -1 : 1;
+}
+
+/** Lists the rows of one type, in queue order. */
+function listRowsOfType(rows: readonly QueueRow[], type: QueueRowType): QueueRow[] {
+  return rows.filter((row) => row.type === type);
 }
 
 /** Orders files without findings ahead of those with findings, keeping the order within each group. */

@@ -80,5 +80,8 @@ export function runAdd(runDir: string, additions: unknown): ReturnType<typeof ru
 
 /** Runs `queue` with the flags of `buildRecommendedRun`'s rehearsal. */
 export function runQueue(runDir: string): ReturnType<typeof runCli> {
-  return runCli(['queue', '--run-dir', runDir, ...RECOMMENDED_RUN_QUEUE_FLAGS], buildContext('/nowhere'));
+  return runCli(
+    ['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...RECOMMENDED_RUN_QUEUE_FLAGS],
+    buildContext('/nowhere'),
+  );
 }

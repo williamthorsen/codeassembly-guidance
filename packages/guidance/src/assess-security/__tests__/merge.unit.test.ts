@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { readChainStatus } from '../chain-status.ts';
 import { runCli } from '../cli.ts';
 import { readResults } from '../dispose.ts';
-import { readLensEntries } from '../lens-entries.ts';
+import { listReferences, readLensFile } from '../lens-file.ts';
 import { appendRecord } from '../records.ts';
 import { readRunRecords, RECORDS_FILE } from '../records-file.ts';
 import { sealRun } from '../records-seal.ts';
@@ -300,7 +300,8 @@ describe('the observations that merge records', () => {
 
     runCli([...JOINED_MERGE, '--run-dir', runDir], buildContext('/nowhere'));
 
-    const top10 = readLensEntries(path.join(path.dirname(BRIEF_FILE), 'lenses/owasp-top-10.md'));
+    const top10 = readLensFile('lenses/owasp-top-10.md', { report: 'top10' }, path.dirname(BRIEF_FILE));
+    const a01 = top10.entries.get('A01');
     const observations = readRunRecords(runDir).filter((record) => record.type === 'observation');
     expect(observations.map(({ observation, sources }) => [observation, sources])).toEqual([
       ['O01', ['top10/F02']],
@@ -316,7 +317,7 @@ describe('the observations that merge records', () => {
       flaw: 'The handler returns any account without checking its owner.',
       attackPath: 'An authenticated user requests another account by ID.',
       fix: 'Check that the account belongs to the session user.',
-      references: [...top10.sources, ...(top10.entries.get('A01')?.cwes ?? [])],
+      references: a01 === undefined ? [] : listReferences(top10, a01),
       carriedFrom: null,
     });
   });

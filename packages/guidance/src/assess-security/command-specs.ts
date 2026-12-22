@@ -155,8 +155,8 @@ export const COMMAND_SPECS = {
   },
   queue: {
     purpose: 'Build the review queue and its pages for the reviewer',
-    flags: [RUN_DIR, { name: 'sensitive' }, { name: 'unread-reason' }],
-    example: 'assess-security.mjs queue --run-dir run --sensitive src/auth',
+    flags: [RUN_DIR, { name: 'brief', required: true }, { name: 'sensitive' }, { name: 'unread-reason' }],
+    example: 'assess-security.mjs queue --run-dir run --brief brief.md --sensitive src/auth',
   },
   'reading-depth': {
     purpose: "Record the reviewer's reading depth",

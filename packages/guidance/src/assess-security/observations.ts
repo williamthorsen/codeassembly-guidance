@@ -1,6 +1,6 @@
 /** Builds the observation that `merge` records for each merged item. */
 import { resolveItemSources, resolveLensEntry } from './finding-evidence.ts';
-import type { LensEntries } from './lens-entries.ts';
+import type { LensFile } from './lens-file.ts';
 import type { NamedLensReport } from './lens-reports.ts';
 import { listLocations } from './locations.ts';
 import type { MergedItem } from './merge-schemas.ts';
@@ -16,7 +16,7 @@ type ObservationInput = Extract<RecordInput, { type: 'observation' }>;
 export function buildObservations(
   items: readonly MergedItem[],
   reports: readonly NamedLensReport[],
-  lenses: ReadonlyMap<string, LensEntries>,
+  lenses: ReadonlyMap<string, LensFile>,
 ): ObservationInput[] {
   return items.map((item) => {
     const { labelSource } = resolveItemSources(item.id, item.sources, reports);

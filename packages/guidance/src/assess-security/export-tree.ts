@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { CommandError } from './command-error.ts';
+import { findMainWorktree } from './main-worktree.ts';
 import type { ExportRecord } from './schemas.ts';
 
 /** The git operations that `export` performs, injected so that tests can replace them. */
@@ -46,7 +47,7 @@ export const realExportDependencies: ExportDependencies = {
 
 /**
  * Exports the commit's tree, limited to the scope, into `out`, then deletes the excluded files. Returns the record that
- * the run keeps: the resolved SHA and the sorted list of exported files.
+ * the run keeps: the resolved SHA, the reviewed repository's name, and the sorted list of exported files.
  */
 export function exportTree(options: ExportOptions, dependencies: ExportDependencies): ExportRecord {
   const { root, out } = options;
@@ -84,6 +85,7 @@ export function exportTree(options: ExportOptions, dependencies: ExportDependenc
   return {
     commit: sha,
     root,
+    repository: path.basename(findMainWorktree(root, (args, cwd) => dependencies.git(args, cwd)) ?? root),
     scope: [...options.scope],
     exclude: [...options.exclude],
     out,

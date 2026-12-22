@@ -85,6 +85,7 @@ describe('export', () => {
     expect(readRunRecord(runDir).export).toEqual({
       commit: head,
       root: repo,
+      repository: 'repo',
       scope: ['app'],
       exclude: ['app/fixtures/**', '**/*.generated.ts'],
       out,
@@ -158,6 +159,16 @@ describe('export', () => {
     ).toMatchObject({ ok: false, error: 'invalid-args' });
   });
 
+  it("records the main worktree's name as the repository when the root is a linked worktree", () => {
+    const worktree = path.join(scratch, 'ticket-12');
+    git('worktree', 'add', '--quiet', '--detach', worktree);
+
+    const result = runCli(exportArgs(path.join(scratch, 'run'), worktree), buildContext(scratch));
+
+    expect(result).toMatchObject({ ok: true });
+    expect(readRunRecord(path.join(scratch, 'run')).export).toMatchObject({ root: worktree, repository: 'repo' });
+  });
+
   describe('the run manifest', () => {
     it('records the resolved commit, the scope, and the exclusions of a first review', () => {
       const runDir = path.join(scratch, 'run');
@@ -224,14 +235,14 @@ describe('export', () => {
   // region | Helpers
 
   /** Returns the arguments of an export of `app` at HEAD into `tree` beside the run. */
-  function exportArgs(runDir: string): string[] {
+  function exportArgs(runDir: string, root = repo): string[] {
     const out = path.join(scratch, 'tree');
     return [
       'export',
       '--run-dir',
       runDir,
       '--root',
-      repo,
+      root,
       '--commit',
       'HEAD',
       '--out',

@@ -214,7 +214,10 @@ describe('report', () => {
     expect(report(runDir, { extra: ['--out', out] })).toMatchObject({ ok: true, output: out });
     expect(readFileSync(out, 'utf8')).toContain('# Security review report');
     expect(readRunRecord(runDir).report?.output).toBe(out);
-    expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: false, error: 'invalid-args' });
+    expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'invalid-args',
+    });
   });
 
   it.each([

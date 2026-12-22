@@ -3,17 +3,12 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { listFindingFields, listFollowUpFields } from '../queue-format.ts';
-import { QueueFileSchema } from '../queue-schemas.ts';
+import { listFindingFields, listFollowUpFields, readTopSeverity } from '../queue-format.ts';
+import { QueueFileSchema, type RulingReason } from '../queue-schemas.ts';
 import { buildClassTable, buildQueueView, formatTally, listFindingRows, locateRow } from '../queue-view.ts';
 import { appendRecords } from '../records.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
-import {
-  buildQueuedRetest,
-  CONFIRMING_RECOMMENDATIONS,
-  M03_APPROVED,
-  requeue,
-} from '../test-utils/build-match-retest.ts';
+import { buildQueuedRetest, M03_APPROVED, requeue } from '../test-utils/build-match-retest.ts';
 import { buildFollowUp } from '../test-utils/build-records.ts';
 
 /** A retest whose carried M08 is recommended rejected, so that M02 needs the reviewer's outcome. */
@@ -21,16 +16,43 @@ const REJECTED_M07 = [{ row: 'M08', disposition: 'rejected', reason: 'The query 
 
 const NOW = new Date('2026-12-19T12:00:00.000Z');
 
+const UNRECOMMENDED_TALLY = '1 row. 1 without a recommendation, which the reply must name.';
+
 describe('buildQueueView', () => {
-  it('lists the findings that need a ruling in row order, with their reasons', () => {
+  it('lists the findings that need a ruling by highest severity, with their reasons', () => {
     const view = buildQueueView(readQueue(buildCompleteQueueRun()));
 
-    expect(view.rulings.map(({ row, reasons }) => [row.id, reasons])).toEqual([
-      ['M01', ['severity']],
-      ['M02', ['challenged']],
-      ['M03', ['severity']],
+    expect(view.rulings.map(({ row, reasons }) => [row.id, readTopSeverity(row), reasons])).toEqual([
+      ['M03', 'critical', ['severity']],
+      ['M01', 'high', ['severity']],
+      ['M02', 'medium', ['challenged']],
     ]);
     expect(view.sensitive.map(({ id }) => id)).toEqual(['C01']);
+  });
+
+  it('orders rulings of one severity by whether a challenger disputed them, then by ID', () => {
+    const queue = readQueue(buildCompleteQueueRun());
+    const finding = queue.rows.find((row) => row.type === 'finding' && row.id === 'M01');
+    if (finding?.type !== 'finding') throw new Error('the fixture has no M01');
+    const rule = (id: string, reasons: RulingReason[]) => ({ ...finding, id, ruling: { needed: true, reasons } });
+    const rows = [rule('M09', ['severity']), rule('M08', ['severity', 'challenged']), rule('M07', ['severity'])];
+
+    const view = buildQueueView({ ...queue, rows });
+
+    expect(view.rulings.map(({ row }) => row.id)).toEqual(['M08', 'M07', 'M09']);
+  });
+
+  it('counts each kind of row and picks the first row of each kind', () => {
+    const view = buildQueueView(readQueue(buildCompleteQueueRun()));
+
+    expect(view.rowCounts).toEqual([
+      { type: 'finding', count: 3 },
+      { type: 'dismissed-lead', count: 1 },
+      { type: 'untraced-flow', count: 1 },
+      { type: 'sensitive-code', count: 1 },
+      { type: 'coverage', count: 1 },
+    ]);
+    expect(view.firstRows.map(({ id }) => id)).toEqual(['M01', 'semgrep-01', 'U01', 'C01', 'G01']);
   });
 
   it('collapses each other class with its tally and its exceptions, and states an empty class as none', () => {
@@ -44,9 +66,9 @@ describe('buildQueueView', () => {
       })),
     ).toEqual([
       { type: 'finding', tally: 'none', exceptions: [] },
-      { type: 'dismissed-lead', tally: '1: 1 without a recommendation', exceptions: ['semgrep-01'] },
-      { type: 'untraced-flow', tally: '1: 1 without a recommendation', exceptions: ['U01'] },
-      { type: 'coverage', tally: '1: 1 without a recommendation', exceptions: ['G01'] },
+      { type: 'dismissed-lead', tally: UNRECOMMENDED_TALLY, exceptions: ['semgrep-01'] },
+      { type: 'untraced-flow', tally: UNRECOMMENDED_TALLY, exceptions: ['U01'] },
+      { type: 'coverage', tally: UNRECOMMENDED_TALLY, exceptions: ['G01'] },
     ]);
   });
 
@@ -63,7 +85,9 @@ describe('buildQueueView', () => {
 
     const [, leads] = buildQueueView({ ...queue, rows }).classes;
 
-    expect(leads === undefined ? undefined : formatTally(leads)).toBe('3: 2 confirmed, 1 rejected');
+    expect(leads === undefined ? undefined : formatTally(leads)).toBe(
+      '3 rows. Recommended: 2 confirmed, 1 rejected; each applies unless the reply names the row.',
+    );
     expect(leads?.exceptions.map(({ id }) => id)).toEqual(['a-01']);
   });
 });
@@ -122,7 +146,7 @@ describe('closed and attempted traces', () => {
 
 describe('follow-ups in the view', () => {
   it('lists the rows that need an outcome first, then the rest, each group in finding order', () => {
-    const view = buildQueueView(requeue(buildQueuedRetest(REJECTED_M07)));
+    const view = buildQueueView(requeue(buildQueuedRetest({ recommendations: REJECTED_M07 })));
 
     expect(view.followUps.map(({ id }) => id)).toEqual(['M02', 'M01', 'M03']);
     expect(view.gaps).toEqual([]);
@@ -144,9 +168,7 @@ describe('follow-ups in the view', () => {
   });
 
   it("shows a row's earlier finding at the locations that the client was given", () => {
-    const view = buildQueueView(
-      requeue(buildQueuedRetest(CONFIRMING_RECOMMENDATIONS, { approved: { M03: M03_APPROVED } })),
-    );
+    const view = buildQueueView(requeue(buildQueuedRetest({ retest: { approved: { M03: M03_APPROVED } } })));
     const m03 = view.followUps.find(({ id }) => id === 'M03');
     if (m03 === undefined) throw new Error('the view has no M03');
 

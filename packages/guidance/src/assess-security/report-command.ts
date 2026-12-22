@@ -6,7 +6,7 @@ import { readAddedItems } from './add.ts';
 import { readChain } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import type { CommandSuccess } from './data-commands.ts';
-import { readLenses } from './lens-entries.ts';
+import { readLenses } from './lens-file.ts';
 import { readLensReports } from './lens-reports.ts';
 import { QueueFileSchema } from './queue-schemas.ts';
 import { readInput } from './read-input.ts';
@@ -73,9 +73,14 @@ export function runReport(
     lenses: readLenses(
       reports,
       briefDir,
-      queue.rows.flatMap((row) =>
-        row.type === 'finding' ? [row.item.carried?.lens ?? [], row.item.added?.lens ?? []].flat() : [],
-      ),
+      queue.rows.flatMap((row) => {
+        if (row.type !== 'finding') return [];
+        const { carried, added } = row.item;
+        return [
+          ...(carried === undefined ? [] : [{ lens: carried.lens, source: { finding: carried.finding } }]),
+          ...(added === undefined ? [] : [{ lens: added.lens, source: { added: row.id } }]),
+        ];
+      }),
     ),
     notes,
     template,

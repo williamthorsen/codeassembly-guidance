@@ -13,6 +13,7 @@ import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildRecommendedRun, writeRecommendations } from '../test-utils/build-recommended-run.ts';
 import { buildReviewedRun, REFUTATION } from '../test-utils/build-reviewed-run.ts';
+import { BRIEF_FILE } from '../test-utils/library-content.ts';
 import { readQueue } from '../test-utils/read-run-file.ts';
 
 const CONTEXT = buildContext('/nowhere');
@@ -23,7 +24,7 @@ describe('queue', () => {
   it('puts a row in the queue for every trigger and records the queue in the run record', () => {
     const runDir = buildReviewedRun();
 
-    const result = runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+    const result = runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...REHEARSAL_FLAGS], CONTEXT);
 
     expect(result).toEqual({
       ok: true,
@@ -101,7 +102,7 @@ describe('queue', () => {
       { row: 'M03', disposition: 'changed', likelihood: 3, impact: 3, condition: null, reason: 'Any user.' },
     ]);
 
-    runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+    runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...REHEARSAL_FLAGS], CONTEXT);
 
     const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
     expect(markdown).toContain(
@@ -109,7 +110,7 @@ describe('queue', () => {
         '- Lens severity: critical (L3×I3); high (L2×I3), when the victim is an admin',
         '- Confidence: medium',
         '- Refuter: upheld at high (L2×I3), when the victim is an admin: No owner check.',
-        '- Recommendation: changed to critical (L3×I3): Any user.',
+        '- Recommendation: **changed** to critical (L3×I3): Any user.',
         '- Challenge: —',
       ].join('\n'),
     );
@@ -117,14 +118,14 @@ describe('queue', () => {
       [
         '### Other findings',
         '',
-        '#### M02: OWASP Top 10:2025 A05',
+        '#### M02: OWASP Top 10:2025 A05: Injection',
         '',
         '- Location: app/db.ts:3',
         '- Flaw: The handler returns any account without checking its owner.',
         '- Lens severity: medium (L1×I3)',
         '- Confidence: high',
         '- Refuter: disputed at low (L1×I2): The query is parameterized | escaped. (from memory)',
-        '- Recommendation: rejected: The refuter is right.',
+        '- Recommendation: **rejected**: The refuter is right.',
         '- Challenge: —',
         '',
         '### Dismissed leads',
@@ -151,9 +152,10 @@ describe('queue', () => {
       .map(([, heading]) => heading)
       .toArray();
     expect(headings).toEqual([
+      'How to read this page',
       'Findings that need a ruling',
-      'M01: Supplementary S07',
-      'M03: OWASP Top 10:2025 A01',
+      'M03: OWASP Top 10:2025 A01: Broken Access Control',
+      'M01: Supplementary S07: Self-contained tokens',
       'Sensitive code to read',
       'C01: app/auth',
       'Other rows',
@@ -162,23 +164,33 @@ describe('queue', () => {
       'Dismissed leads',
       'Untraced flows',
       'Unread files',
+      'Categories',
+      'OWASP Top 10:2025 A01: Broken Access Control',
+      'OWASP Top 10:2025 A05: Injection',
+      'Supplementary S03: Unbounded resource allocation',
+      'Supplementary S07: Self-contained tokens',
     ]);
-    expect(markdown).toContain('Every row not named takes its recommendation');
+    expect(markdown).toContain('Sample reply:\n\n```text\nM01 changed to L1×I3 if {condition}: {reason}\n');
+    expect(markdown).toContain('Every row that the reply does not name takes its recommendation');
     expect(markdown).toContain(
-      'drops it. The 1 finding that does not need a ruling is under Other findings.\n\n### M01',
+      'drops it. The 1 finding that does not need a ruling is under Other findings.\n\n### M03',
     );
     expect(markdown).toContain('A reply of "as recommended" does not cover these files');
     const sensitive = markdown.slice(markdown.indexOf('## Sensitive code'), markdown.indexOf('## Other rows'));
     for (const term of ['dispose', 'all-clear', 'confirmed', 'rejected']) expect(sensitive).not.toContain(term);
-    expect(markdown).toContain('- **Other findings**: 1: 1 rejected. Exceptions: M02 (rejected). Findings that');
-    expect(markdown).toContain('- **Dismissed leads**: 1: 1 without a recommendation. Exceptions: semgrep-01 (none).');
+    expect(markdown).toContain(
+      '- **Other findings**: 1 row. Recommended: 1 rejected; each applies unless the reply names the row. Not confirmed: M02 (rejected). Findings that',
+    );
+    expect(markdown).toContain(
+      '- **Dismissed leads**: 1 row. 1 without a recommendation, which the reply must name. Not confirmed: semgrep-01 (none).',
+    );
   });
 
   it('lists each sensitive file once, those without findings first, in queue.md and the result', () => {
     const runDir = buildReviewedRun();
     const flags = ['--sensitive', 'app/auth', '--sensitive', '.', '--unread-reason', 'scripts=Out of time.'];
 
-    const result = runCli(['queue', '--run-dir', runDir, ...flags], CONTEXT);
+    const result = runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...flags], CONTEXT);
 
     expect(result).toMatchObject({
       ok: true,
@@ -207,11 +219,13 @@ describe('queue', () => {
         : { ...record, coverage: { ...record.coverage, complete: true, groups: [] } },
     );
 
-    expect(runCli(['queue', '--run-dir', runDir, '--unread-reason', 'scripts=x'], CONTEXT)).toMatchObject({
+    expect(
+      runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, '--unread-reason', 'scripts=x'], CONTEXT),
+    ).toMatchObject({
       ok: false,
       error: 'invalid-args',
     });
-    expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({
+    expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE], CONTEXT)).toMatchObject({
       ok: true,
       counts: { rowsByType: { coverage: 0 } },
     });
@@ -222,19 +236,22 @@ describe('queue', () => {
     const runDir = buildReviewedRun({ purpose: 'review', readingDepth: 'risk-based' });
     updateRunRecord(runDir, ({ readingDepth: _readingDepth, ...record }) => record);
 
-    expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: false, error: 'incomplete-coverage' });
+    expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'incomplete-coverage',
+    });
   });
 
   describe('a review at a risk-based depth', () => {
     it('queues each group of unread files with its reason, and states the depth', () => {
       const runDir = buildReviewedRun({ purpose: 'review', readingDepth: 'risk-based' });
 
-      expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({
+      expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE], CONTEXT)).toMatchObject({
         ok: false,
         error: 'missing-unread-reasons',
         directories: ['scripts'],
       });
-      expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+      expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
         ok: true,
         counts: { rowsByType: { coverage: 1 } },
       });
@@ -245,7 +262,7 @@ describe('queue', () => {
         reason: 'Build scripts were out of time.',
       });
       const markdown = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
-      expect(markdown).toContain('purpose: review, reading depth: risk-based (Out of time.).');
+      expect(markdown).toContain(', reading depth: risk-based (Out of time.). Security-review brief version');
       expect(markdown).toContain('### Unread files\n');
     });
 
@@ -257,7 +274,7 @@ describe('queue', () => {
           : { ...record, coverage: { ...record.coverage, complete: true, groups: [] } },
       );
 
-      expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({
+      expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE], CONTEXT)).toMatchObject({
         ok: true,
         counts: { rowsByType: { coverage: 0 } },
       });
@@ -267,10 +284,10 @@ describe('queue', () => {
 
   it('replaces the queue on a second run, keeping the row IDs', () => {
     const runDir = buildReviewedRun();
-    runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+    runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...REHEARSAL_FLAGS], CONTEXT);
     writeRecommendations(runDir, [{ row: 'U01', disposition: 'rejected', reason: 'Trace it.' }]);
 
-    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+    expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
       ok: true,
       counts: { recommendedRows: 1 },
     });
@@ -279,7 +296,7 @@ describe('queue', () => {
       reason: 'Trace it.',
     });
     expect(readFileSync(path.join(runDir, 'queue.html'), 'utf8')).toContain(
-      'Exceptions: <a href="#U01">U01</a> (rejected)',
+      'Not confirmed: <a href="#U01">U01</a> (rejected).',
     );
   });
 
@@ -287,7 +304,7 @@ describe('queue', () => {
     const runDir = buildReviewedRun();
     writeRecommendations(runDir, [], [{ row: 'C01', note: 'M01 is in the session cookie; read its flags.' }]);
 
-    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+    expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
       ok: true,
       counts: { recommendedRows: 0 },
     });
@@ -301,7 +318,7 @@ describe('queue', () => {
     const runDir = buildReviewedRun();
     writeRecommendations(runDir, [], [{ row: 'C02', note: 'n' }]);
 
-    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+    expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
       ok: false,
       error: 'invalid-input',
     });
@@ -327,7 +344,10 @@ describe('queue', () => {
   ] as const)('refuses %s and writes nothing', (_label, options, flags, error) => {
     const runDir = buildReviewedRun(options);
 
-    expect(runCli(['queue', '--run-dir', runDir, ...flags], CONTEXT)).toMatchObject({ ok: false, error });
+    expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...flags], CONTEXT)).toMatchObject({
+      ok: false,
+      error,
+    });
     expect(existsSync(path.join(runDir, 'queue.json'))).toBe(false);
     expect(readRunRecord(runDir).queue).toBeUndefined();
   });
@@ -343,7 +363,7 @@ describe('queue', () => {
     const runDir = buildReviewedRun();
     writeRecommendations(runDir, [entry]);
 
-    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+    expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
       ok: false,
       error: 'invalid-input',
     });
@@ -380,7 +400,7 @@ describe('queue', () => {
     const runDir = buildReviewedRun();
     writeRecommendations(runDir, entries);
 
-    const result = runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+    const result = runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...REHEARSAL_FLAGS], CONTEXT);
 
     expect(result).toMatchObject({ ok: false, error: 'invalid-input' });
     expect(JSON.stringify(result)).toContain(message);
@@ -390,14 +410,18 @@ describe('queue', () => {
     const runDir = buildReviewedRun();
     writeRecommendations(runDir, [{ row: 'M01', into: ['M02', 'M03'], disposition: 'consolidated', reason: 'x' }]);
 
-    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({ ok: true });
+    expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+      ok: true,
+    });
   });
 
   it('accepts a recommendation for `confirmed` on an item with two severities', () => {
     const runDir = buildReviewedRun();
     writeRecommendations(runDir, [{ row: 'M03', disposition: 'confirmed', reason: 'Both lenses hold.' }]);
 
-    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({ ok: true });
+    expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({
+      ok: true,
+    });
   });
 
   it('puts an item in the sensitive-code row of a file that holds only its second location', () => {
@@ -417,7 +441,7 @@ describe('queue', () => {
     );
     writeFileSync(mergedFile, JSON.stringify({ ...merged, items }));
 
-    const result = runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT);
+    const result = runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE, ...REHEARSAL_FLAGS], CONTEXT);
 
     expect(result).toMatchObject({ sensitiveFiles: [{ file: 'app/auth/session.ts', items: ['M01', 'M02'] }] });
     const row = readQueue(runDir).rows.find(({ id }) => id === 'C01');
@@ -435,14 +459,20 @@ describe('queue', () => {
     const runDir = buildReviewedRun();
     updateRunRecord(runDir, ({ merge: _merge, ...record }) => record);
 
-    expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: false, error: 'missing-merge' });
+    expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'missing-merge',
+    });
   });
 
   it('reports missing-coverage before coverage', () => {
     const runDir = buildReviewedRun();
     updateRunRecord(runDir, ({ coverage: _coverage, ...record }) => record);
 
-    expect(runCli(['queue', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: false, error: 'missing-coverage' });
+    expect(runCli(['queue', '--run-dir', runDir, '--brief', BRIEF_FILE], CONTEXT)).toMatchObject({
+      ok: false,
+      error: 'missing-coverage',
+    });
   });
 });
 

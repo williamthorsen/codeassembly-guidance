@@ -1,12 +1,16 @@
 /** The stage 5 review queue: its rows, one type per human-review trigger. */
+import path from 'node:path';
+
 import type { ChainRun } from './chain-status.ts';
 import { checkChallengeCoverage } from './challenge-input.ts';
 import { CommandError } from './command-error.ts';
 import { buildFollowUpRows } from './follow-up-rows.ts';
 import { type Refutation, type Severity, severityOf } from './input-schemas.ts';
+import type { LensFile } from './lens-file.ts';
 import type { NamedLensReport } from './lens-reports.ts';
 import { listLocations } from './locations.ts';
 import type { MergedFile, MergedItem, RecordedLimit } from './merge-schemas.ts';
+import { buildCategories } from './queue-categories.ts';
 import type { ChallengeItem, Guide, QueueEntry, ReadingNote, Recommendations } from './queue-input-schemas.ts';
 import type { QueueFile, QueueRow, RulingReason } from './queue-schemas.ts';
 import { listSealGaps } from './records-seal.ts';
@@ -47,6 +51,8 @@ export interface QueueInputs {
   chain: readonly ChainRun[] | undefined;
   /** Each limit of the review that the reviewer recorded through `add`. */
   limits: readonly RecordedLimit[];
+  /** Each lens file that `listCategoryLenses` names, parsed, keyed by the path that its sources record. */
+  lenses: ReadonlyMap<string, LensFile>;
 }
 
 /** An earlier finding that `match` linked to a finding row's item or carried into it. */
@@ -58,7 +64,8 @@ export type EarlierMatch = Extract<QueueRow, { type: 'finding' }>['earlier'][num
  * untraced flow, each `--sensitive` path with each of its files' reading guide, and, in a run that queues unread
  * files, each group of them, with the run's recommendation for each row, or its reading note for a sensitive-code
  * row, and each limit that the reviewer recorded. Once the run's records contain a ruling or a follow-up, it lists what
- * the run lacks before its seal.
+ * the run lacks before its seal. It also records the reviewed repository, the export's scope, and each category that a
+ * merged item's labels name.
  */
 export function buildQueue(inputs: QueueInputs): QueueFile {
   const findingRows = buildFindingRows(inputs.merged, inputs.refutation, inputs.matches);
@@ -103,6 +110,9 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
     briefVersion: inputs.briefVersion,
     purpose: inputs.purpose,
     ...(inputs.readingDepth !== undefined && { readingDepth: inputs.readingDepth }),
+    repository: inputs.exported.repository ?? path.basename(inputs.exported.root),
+    scope: inputs.exported.scope,
+    categories: buildCategories(inputs.merged, inputs.reports, inputs.lenses),
     rows: rows.map((row): QueueRow => {
       if (row.type === 'sensitive-code') {
         const byFile = row.byFile?.map((entry) => ({ ...entry, guide: inputs.guides?.get(entry.file) ?? null }));
