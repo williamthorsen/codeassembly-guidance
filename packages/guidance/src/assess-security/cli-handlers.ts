@@ -166,6 +166,7 @@ export function runInitRun(flags: ParsedFlags, context: CommandContext): Command
   const result = initRun(
     {
       runDir: resolveRunDir(flags, context),
+      brief: resolveRequiredPath(flags, 'brief', context),
       ...(ticketDir !== undefined && { ticketDir: path.resolve(context.root, ticketDir) }),
       ...(kb !== undefined && { kb }),
       ...(kbPath !== undefined && { kbPath: path.resolve(context.root, kbPath) }),

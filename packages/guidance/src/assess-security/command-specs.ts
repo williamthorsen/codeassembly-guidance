@@ -99,11 +99,12 @@ export const COMMAND_SPECS = {
     purpose: "Create a run directory and, for a run in a knowledge base, the ticket's pointer to it",
     flags: [
       RUN_DIR,
+      { name: 'brief', required: true },
       { name: 'ticket-dir', description: 'The ticket directory that gets the run pointer; needs --kb and --kb-path' },
       { name: 'kb' },
       { name: 'kb-path' },
     ],
-    example: 'assess-security.mjs init-run --run-dir run',
+    example: 'assess-security.mjs init-run --run-dir run --brief brief.md',
   },
   journal: {
     purpose: "Append one of the agent's own actions to the journal",

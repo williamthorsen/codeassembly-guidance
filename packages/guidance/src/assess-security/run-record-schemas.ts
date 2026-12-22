@@ -149,6 +149,8 @@ export const StageTimesSchema = z.strictObject({
  */
 export const RunRecordSchema = z.looseObject({
   briefVersion: BriefVersionSchema,
+  /** The absolute path of the brief that `init-run` recorded; absent from a record written before it did. */
+  brief: z.string().min(1).optional(),
   stages: z.partialRecord(z.enum(STAGE_NUMBERS), StageTimesSchema),
   export: ExportRecordSchema.optional(),
   purpose: z.enum(PURPOSES).optional(),

@@ -11,7 +11,9 @@ import { z } from 'zod';
 
 import { isErrorCode } from '../lib/type-guards.ts';
 import { CommandError } from './command-error.ts';
-import { readRunRecord } from './run-record.ts';
+import { requireBrief } from './resolve-brief.ts';
+import { readRunRecord, RUN_RECORD_FILE } from './run-record.ts';
+import { BRIEF_VERSION } from './schemas.ts';
 
 /** The directories that a new run directory contains. */
 export const RUN_SUBDIRECTORIES = ['batches', 'lenses', 'map'] as const;
@@ -43,6 +45,8 @@ export const realRunFiles: RunFiles = {
 
 export interface InitRunInput {
   runDir: string;
+  /** The absolute path of the brief, which the run record records. */
+  brief: string;
   /** The ticket directory in which to write a pointer; requires `kb` and `kbPath`. */
   ticketDir?: string;
   kb?: string;
@@ -51,6 +55,7 @@ export interface InitRunInput {
 
 export interface InitRunResult {
   runDir: string;
+  brief: string;
   pointer: string | null;
 }
 
@@ -72,8 +77,9 @@ export type LocateRunResult =
     };
 
 /**
- * Creates the run directory with its subdirectories and, for a run in a knowledge base, the ticket's pointer to it. A
- * refused write is `run-dir-not-writable`, with the path that a sandbox grant names.
+ * Creates the run directory with its subdirectories and its run record, which records the brief, and, for a run in a
+ * knowledge base, the ticket's pointer to it. A refused write is `run-dir-not-writable`, with the path that a sandbox
+ * grant names.
  */
 export function initRun(input: InitRunInput, files: RunFiles): InitRunResult {
   const target = resolvePointer(input);
@@ -83,8 +89,11 @@ export function initRun(input: InitRunInput, files: RunFiles): InitRunResult {
   if (target !== undefined && existsSync(target.file)) {
     throw new CommandError('invalid-args', `the pointer ${target.file} already exists`);
   }
+  const brief = requireBrief(input.brief);
+  const record = { briefVersion: BRIEF_VERSION, brief, stages: {} };
   try {
     for (const name of RUN_SUBDIRECTORIES) files.mkdir(path.join(input.runDir, name));
+    files.writeFile(path.join(input.runDir, RUN_RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`);
   } catch (error) {
     if (!isRefusal(error)) throw error;
     const grant = input.kbPath ?? findExistingAncestor(input.runDir);
@@ -93,10 +102,10 @@ export function initRun(input: InitRunInput, files: RunFiles): InitRunResult {
       grant,
     });
   }
-  if (target === undefined) return { runDir: input.runDir, pointer: null };
+  if (target === undefined) return { runDir: input.runDir, brief, pointer: null };
   files.mkdir(path.dirname(target.file));
   files.writeFile(target.file, `${JSON.stringify(target.pointer, null, 2)}\n`);
-  return { runDir: input.runDir, pointer: target.file };
+  return { runDir: input.runDir, brief, pointer: target.file };
 }
 
 /**
