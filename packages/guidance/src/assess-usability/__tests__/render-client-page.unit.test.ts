@@ -120,6 +120,23 @@ describe(renderClientPage, () => {
     expect(row?.textContent).toContain('None yet');
   });
 
+  it('shows the status of a finding without a change from its own records', () => {
+    const report = readFixtureReport();
+    const document = openDocument(
+      {
+        ...report,
+        findings: report.findings.map((f) => (f.id === 'F19' ? { ...f, grouping: undefined } : f)),
+        records: [{ stage: 'triaged', type: 'disposition', subject: 'F19', disposition: 'declined' }],
+      },
+      'triaged',
+    );
+
+    const row = [...document.querySelectorAll('#findings-wrap tbody tr')].find((entry) =>
+      entry.textContent.startsWith('F19'),
+    );
+    expect(row?.querySelector('.ur-status-declined')).not.toBeNull();
+  });
+
   it('names each landmark differently', () => {
     const page = renderClientPage(clientViewOf(viewAt(readFixtureReport(), 'developed')));
     const headings = new Map(page.matchAll(/<h2 id="([^"]+)">([^<]+)<\/h2>/g).map((match) => [match[1], match[2]]));

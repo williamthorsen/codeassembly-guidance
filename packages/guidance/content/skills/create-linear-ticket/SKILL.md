@@ -21,6 +21,8 @@ Every call below goes through the Linear MCP server, in the team that `integrati
 
 Linear expresses parent, blocked-by, and blocking, and applies labels. It does not have any rule that changes a relationship decision.
 
+Read whether a candidate blocker has children, for step 4, through the Linear MCP server, identifying its tools as [Linear's fetch](../_data/ticket-platform-linear.md#fetch) states: It has children when a tool that lists issues by their parent returns one for the candidate. When the server does not offer such a tool, report that the check did not run.
+
 ## Create
 
 Read `integrations.linear.team`. Return `fallback`, without any call, with the warning that names the cause:

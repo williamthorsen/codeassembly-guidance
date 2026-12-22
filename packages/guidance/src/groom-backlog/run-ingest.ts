@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 import { z } from 'zod';
 
-import { classify, isUmbrella } from './classify.ts';
+import { classify, findUncoveredWork, isUmbrella } from './classify.ts';
 import { type CommandContext, CommandError, type CommandResult } from './command.ts';
 import { resolveShortSha } from './fetch.ts';
 import { appendRecords, buildReplyPath, resolveLedgerPaths } from './ledger.ts';
@@ -26,6 +26,7 @@ export async function runIngest(flags: ParsedFlags, context: CommandContext): Pr
     .parse(JSON.parse(readFileSync(ticketFile, 'utf8')));
   const inProgress = ticket.inProgress;
   const umbrella = isUmbrella(ticket);
+  const uncoveredWork = findUncoveredWork(ticket);
 
   let parsed: unknown;
   try {
@@ -43,14 +44,14 @@ export async function runIngest(flags: ParsedFlags, context: CommandContext): Pr
     throw new CommandError('invalid-reply', `the reply assesses #${reply.number}, not #${ticket.number}`);
   }
 
-  const policyClass = classify(reply, { inProgress, umbrella });
+  const policyClass = classify(reply, { inProgress, umbrella, uncoveredWork });
   const paths = await resolveLedgerPaths(context.git, context.root);
   const assessedAt = toSeconds(context.now);
   const sha = await resolveShortSha(context.git, context.root);
 
   const replyFile = buildReplyPath(paths, run, reply.number);
   mkdirSync(path.dirname(replyFile), { recursive: true });
-  const stored = { ...reply, assessedAt, sha, ticketUpdatedAt: ticket.updatedAt, inProgress, umbrella };
+  const stored = { ...reply, assessedAt, sha, ticketUpdatedAt: ticket.updatedAt, inProgress, umbrella, uncoveredWork };
   writeFileSync(replyFile, `${JSON.stringify(stored, null, 2)}\n`, 'utf8');
 
   const record: LedgerRecord = {
@@ -70,6 +71,8 @@ export async function runIngest(flags: ParsedFlags, context: CommandContext): Pr
     rule: reply.rule,
     dependsOn: reply.dependsOn,
     overlaps: reply.overlaps,
+    misplacedParent: reply.misplacedParent,
+    uncoveredWork,
   };
   appendRecords(paths.ledgerFile, [record]);
   return { ok: true, number: reply.number, class: policyClass, recommendation: reply.recommendation, replyFile };

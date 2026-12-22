@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { classify, type ClassifyContext, isAllBaseline, isEffectiveBaseline, isUmbrella } from '../classify.ts';
+import {
+  classify,
+  type ClassifyContext,
+  findUncoveredWork,
+  isAllBaseline,
+  isEffectiveBaseline,
+  isUmbrella,
+} from '../classify.ts';
 import { buildReply } from '../test-utils/build-reply.ts';
 import type { InProgress } from '../types.ts';
 
@@ -17,25 +24,29 @@ const COMPLETE = buildReply({
   evidence: { drift: [], relevance: [], progress: ['Done in src/a.ts'], advisability: [], complexity: [] },
 });
 
-const IDLE: ClassifyContext = { inProgress: null, umbrella: false };
+const IDLE: ClassifyContext = { inProgress: null, umbrella: false, uncoveredWork: [] };
 
 const PARTIAL_KEEP = buildReply({ verdicts: { ...buildReply().verdicts, progress: 'partial' } });
 
 describe(classify, () => {
   it('escalates an in-progress completion rather than closing it', () => {
-    expect(classify(COMPLETE, { inProgress: IN_PROGRESS, umbrella: false })).toBe('escalate-in-progress');
+    expect(classify(COMPLETE, { inProgress: IN_PROGRESS, umbrella: false, uncoveredWork: [] })).toBe(
+      'escalate-in-progress',
+    );
   });
 
   it('keeps silently an all-baseline keep of an in-progress ticket', () => {
-    expect(classify(buildReply(), { inProgress: IN_PROGRESS, umbrella: false })).toBe('silent-keep');
+    expect(classify(buildReply(), { inProgress: IN_PROGRESS, umbrella: false, uncoveredWork: [] })).toBe('silent-keep');
   });
 
   it('escalates a non-baseline keep of an in-progress ticket', () => {
-    expect(classify(PARTIAL_KEEP, { inProgress: IN_PROGRESS, umbrella: false })).toBe('escalate-in-progress');
+    expect(classify(PARTIAL_KEEP, { inProgress: IN_PROGRESS, umbrella: false, uncoveredWork: [] })).toBe(
+      'escalate-in-progress',
+    );
   });
 
   it("keeps silently an umbrella's keep whose only non-baseline verdict is partial progress", () => {
-    expect(classify(PARTIAL_KEEP, { inProgress: null, umbrella: true })).toBe('silent-keep');
+    expect(classify(PARTIAL_KEEP, { inProgress: null, umbrella: true, uncoveredWork: [] })).toBe('silent-keep');
   });
 
   it('escalates a keep with partial progress on a ticket that is not an umbrella', () => {
@@ -89,10 +100,44 @@ describe(classify, () => {
     expect(classify(buildReply(), IDLE)).toBe('silent-keep');
   });
 
+  it('escalates an all-baseline keep that reports a misplaced parent', () => {
+    const reply = buildReply({ misplacedParent: { parent: 5, reason: 'The umbrella ships without the variant.' } });
+
+    expect(classify(reply, IDLE)).toBe('escalate');
+    expect(classify(reply, { ...IDLE, inProgress: IN_PROGRESS })).toBe('escalate-in-progress');
+  });
+
+  it('escalates an all-baseline keep of a ticket with work that no child covers', () => {
+    const context = { ...IDLE, umbrella: false, uncoveredWork: ['The docs are written.'] };
+
+    expect(classify(buildReply(), context)).toBe('escalate');
+    expect(classify(buildReply(), { ...context, inProgress: IN_PROGRESS })).toBe('escalate-in-progress');
+  });
+
   it('escalates a keep with a non-baseline verdict', () => {
     const reply = buildReply({ verdicts: { ...buildReply().verdicts, drift: 'partial' } });
 
     expect(classify(reply, IDLE)).toBe('escalate');
+  });
+});
+
+describe(findUncoveredWork, () => {
+  const BODY = '- [ ] Every child is closed.\n- [ ] The docs are written.\n- [x] The schema ships.\n';
+
+  it('returns the unchecked criteria other than that every child is closed, of a ticket with children', () => {
+    expect(findUncoveredWork({ body: BODY, subIssues: { completed: 1, total: 2 } })).toStrictEqual([
+      'The docs are written.',
+    ]);
+  });
+
+  it('reports the work of a ticket whose children are all closed', () => {
+    expect(findUncoveredWork({ body: BODY, subIssues: { completed: 2, total: 2 } })).toStrictEqual([
+      'The docs are written.',
+    ]);
+  });
+
+  it('returns nothing for a ticket without children', () => {
+    expect(findUncoveredWork({ body: BODY, subIssues: { completed: 0, total: 0 } })).toStrictEqual([]);
   });
 });
 

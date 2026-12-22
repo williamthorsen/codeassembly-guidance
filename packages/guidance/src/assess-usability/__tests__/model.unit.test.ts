@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { groupBy, isStageReached, latestStage, viewAt } from '../model.ts';
-import type { ReportRecord } from '../schema.ts';
+import type { ReportRecord, StageId } from '../schema.ts';
 import { buildReport } from '../test-utils/build-report.ts';
 import { readFixtureReport } from '../test-utils/fixture-report.ts';
 
@@ -148,11 +148,24 @@ describe(viewAt, () => {
     expect(viewAt(buildReport({ findings: [], records })).groupings[0]?.status).toBe('declined');
   });
 
-  it('leaves a finding without a grouping open at every stage', () => {
+  it('leaves a finding without a grouping open when no record names it', () => {
     const records: ReportRecord[] = [{ stage: 'developed', type: 'solution', subject: 'G1', text: 'Built.' }];
     const report = buildReport({ findings: [{ id: 'F1' }], records });
 
     expect(viewAt(report).findings[0]?.status).toBe('open');
+  });
+
+  it('derives the status of a finding without a grouping from its own records', () => {
+    const records: ReportRecord[] = [
+      { stage: 'triaged', type: 'disposition', subject: 'F1', disposition: 'ticket', ticket: '#7' },
+      { stage: 'triaged', type: 'disposition', subject: 'F2', disposition: 'declined', note: 'Out of scope.' },
+      { stage: 'developed', type: 'solution', subject: 'F1', text: 'Merged.', pullRequest: '#8' },
+    ];
+    const report = buildReport({ findings: [{ id: 'F1' }, { id: 'F2' }], records });
+    const statusAt = (stage: StageId) => viewAt(report, stage).findings.map((finding) => finding.status);
+
+    expect(statusAt('triaged')).toEqual(['planned', 'declined']);
+    expect(statusAt('developed')).toEqual(['fixed', 'declined']);
   });
 
   it('does not change the view at an earlier stage when a later record is appended', () => {

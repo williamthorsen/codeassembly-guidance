@@ -34,15 +34,19 @@ GitHub alone is supported, through `gh`. On any other platform, stop at step 1 a
 
 The helper's `ingest` command classifies each assessment into one class, and you apply that class's action. The classes are tested in this order, and the first match wins.
 
-| Class                  | Action                                                                                                                                | Comment                                               |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `silent-keep`          | A `keep` whose verdicts are all baseline, whether or not the ticket is in progress. Keep it open.                                     | Never                                                 |
-| `escalate-in-progress` | Any other assessment of a ticket that a detected signal shows to be under way. Present it in a digest, and apply the user's decision. | As for `escalate`, once the user decides              |
-| `auto-close-complete`  | A high-confidence `close-complete` with a verified reference, or with `complete` progress and evidence. Close as complete.            | Always                                                |
-| `auto-close-half-met`  | A high-confidence reply under the half-met rule. Close as superseded.                                                                 | Always, with the `Remainder` section                  |
-| `escalate`             | Every other assessment. Present it in a digest, and apply the user's decision.                                                        | On a close, and on a keep with a non-baseline verdict |
+| Class                  | Action                                                                                                                                                                                               | Comment                                               |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `silent-keep`          | A `keep` whose verdicts are all baseline, that does not report a misplaced parent, and whose ticket does not have work that no child covers, whether or not the ticket is in progress. Keep it open. | Never                                                 |
+| `escalate-in-progress` | Any other assessment of a ticket that a detected signal shows to be under way. Present it in a digest, and apply the user's decision.                                                                | As for `escalate`, once the user decides              |
+| `auto-close-complete`  | A high-confidence `close-complete` with a verified reference, or with `complete` progress and evidence. Close as complete.                                                                           | Always                                                |
+| `auto-close-half-met`  | A high-confidence reply under the half-met rule. Close as superseded.                                                                                                                                | Always, with the `Remainder` section                  |
+| `escalate`             | Every other assessment. Present it in a digest, and apply the user's decision.                                                                                                                       | On a close, and on a keep with a non-baseline verdict |
 
 **The half-met rule.** A ticket whose motivation other work has met, and whose remainder does not have acceptance criteria of its own, closes as superseded with a comment whose `Remainder` section lists each unmet part, so that a reader can reopen it from the comment alone.
+
+**A misplaced parent.** An assessor reports `misplacedParent` when the parent's outcome is met without the ticket, per the parent test in the ticketing preferences. The digest shows it under the entry, and the sweep never moves a ticket's parent: Moving it is the user's action, through `gh issue edit`.
+
+**Work that no child covers.** An umbrella does not contain any work of its own, per "Recording relationships" in the ticketing preferences. For a ticket that has children, the helper's `ingest` reports each unchecked criterion other than "Every child is closed" as work that none of the children covers, and the digest shows it under the entry. The sweep never files the missing child: Filing it is the user's action, through {skill:create-ticket} with `--parent`.
 
 **Cross-references.** The helper's pass finds candidates by text, and only the assessor's verification makes one evidence: `auto-close-complete` counts a reference only when the assessor marked it verified.
 

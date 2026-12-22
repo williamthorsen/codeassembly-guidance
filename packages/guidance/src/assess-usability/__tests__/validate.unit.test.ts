@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { ReportRecord } from '../schema.ts';
+import { buildReport } from '../test-utils/build-report.ts';
 import { readFixtureReport } from '../test-utils/fixture-report.ts';
 import { validateReport } from '../validate.ts';
 
@@ -142,6 +144,20 @@ describe(validateReport, () => {
       'ideas[0].relates[0]',
       'records[0].subject',
       'records[1].ticket',
+    ]);
+  });
+
+  it('accepts a record whose subject is a finding outside every grouping', () => {
+    const records: ReportRecord[] = [{ stage: 'triaged', type: 'disposition', subject: 'F1', disposition: 'declined' }];
+
+    expect(validateReport(buildReport({ findings: [{ id: 'F1' }], records })).ok).toBe(true);
+  });
+
+  it('rejects a record whose subject is a finding inside a grouping, naming the grouping', () => {
+    const records: ReportRecord[] = [{ stage: 'triaged', type: 'disposition', subject: 'F1', disposition: 'declined' }];
+
+    expect(errors(validateReport(buildReport({ findings: [{ id: 'F1', grouping: 'G2' }], records })))).toEqual([
+      { path: 'records[0].subject', message: 'names the finding "F1", which takes the status of its grouping "G2"' },
     ]);
   });
 

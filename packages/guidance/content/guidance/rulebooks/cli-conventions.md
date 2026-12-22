@@ -2,7 +2,7 @@
 slug: cli-conventions
 description: 'How a command-line tool talks to its user: subcommands and options, standard option names, configuration, writing modes, help on every command, exit codes, error messages, unexpected crashes, JSON output, progress and outcome reports, check results, color, the split of logic from presentation, and help topics. Consult before writing or changing any command-line tool, in any language.'
 delivery: skill
-version: '7'
+version: '8'
 ---
 
 # CLI conventions
@@ -102,9 +102,11 @@ A usage error exits 2 so that a script that runs a check can tell the problems t
 
 ## Error messages
 
+{rulebook:message-content-conventions} states the details that an error contains; these rules state their form in a CLI.
+
 - **Errors go to stderr**, never to stdout, where they would be read as output.
 - **Each error is prefixed with the program's name**, as `<bin>: message`, so that a reader of combined output can tell which program wrote it. A subcommand's errors may name the subcommand too: `<bin> deploy: message`.
-- **Each error names the fix.** State what went wrong, then the command or action that resolves it. A refusal names the condition under which the command would run.
+- **A refusal names the condition under which the command would run**, as well as the fix.
 - **An unknown command or option suggests the nearest valid name**, so that a typo costs one more run rather than a trip to the help.
 - **An invalid value lists the accepted values.** A tool rejects a value that it does not accept, from a flag or from an environment variable, rather than silently falling back to a default.
 - **A secret is never taken as an argument**, because shell history and the process list expose arguments. A secret comes from stdin, a prompt, or a file.
@@ -155,6 +157,8 @@ Example, for a check that found problems, run with `--json`:
 ## Progress and outcome
 
 These rules apply to a command that runs for more than a moment or changes state: a deploy, an install, a migration, a sync.
+
+A failure's report contains the details that {rulebook:message-content-conventions} lists.
 
 - **Report each step as it completes**, one line per step, so that a reader can tell where a slow or failed run stopped.
 - **End with what changed.** Name the state before and after when both exist, such as the release replaced and the release deployed. When nothing changed, say so in a line of its own; silence does not distinguish "nothing to do" from "did nothing".

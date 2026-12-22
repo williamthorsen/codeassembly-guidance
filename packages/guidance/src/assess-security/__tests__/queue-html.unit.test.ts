@@ -9,6 +9,7 @@ import { type QueueFile, QueueFileSchema } from '../queue-schemas.ts';
 import { appendRecords } from '../records.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 import { buildQueuedRetest, requeue } from '../test-utils/build-match-retest.ts';
+import { buildRecommendedRun } from '../test-utils/build-recommended-run.ts';
 import { buildFollowUp } from '../test-utils/build-records.ts';
 
 /** A value that breaks out of its element or attribute unless the page escapes it. */
@@ -134,18 +135,226 @@ describe('renderQueueHtml', () => {
     expect(Array.from(flaw?.querySelectorAll('code') ?? [], (code) => code.textContent)).toEqual(['app/db.ts:3']);
   });
 
-  it('collapses each non-empty class into a summary that names its count and its exceptions', () => {
+  it('states each class with its count and linked exceptions above a disclosure of its rows', () => {
     const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
 
-    const summaries = Array.from(document.querySelectorAll('details > summary'), (summary) => summary.textContent);
-    expect(summaries).toEqual([
+    const blocks = Array.from(document.querySelectorAll('section[aria-labelledby="others"] > .class-block'));
+    expect(blocks.map((block) => block.id)).toEqual([
+      'other-findings',
+      'dismissed-leads',
+      'untraced-flows',
+      'unread-files',
+    ]);
+    expect(blocks.map((block) => block.querySelector(':scope > p')?.textContent)).toEqual([
+      'Other findings: none',
       'Dismissed leads: 1: 1 without a recommendation. Exceptions: semgrep-01 (none)',
       'Untraced flows: 1: 1 without a recommendation. Exceptions: U01 (none)',
       'Unread files: 1: 1 without a recommendation. Exceptions: G01 (none)',
     ]);
-    expect(document.querySelector('section[aria-labelledby="others"] .card')?.textContent).toContain(
-      'Other findings: none',
+    const exceptions = blocks.map((block) => block.querySelector(':scope > p a')?.getAttribute('href') ?? null);
+    expect(exceptions).toEqual([null, '#semgrep-01', '#U01', '#G01']);
+    const summaries = Array.from(document.querySelectorAll('details > summary'), (summary) => summary.textContent);
+    expect(summaries).toEqual([
+      'Rows of dismissed leads (1)',
+      'Rows of untraced flows (1)',
+      'Rows of unread files (1)',
+    ]);
+    expect(blocks[0]?.querySelector('details')).toBeNull();
+    expect(document.querySelectorAll('summary a')).toHaveLength(0);
+  });
+});
+
+describe('card grids on the page', () => {
+  it('lays each run of cards in one grid, in queue order', () => {
+    const complete = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+    const recommended = parsePage(renderQueueHtml(readQueue(buildRecommendedRun())));
+    const retest = parsePage(renderQueueHtml(requeue(buildQueuedRetest())));
+
+    expect(listGridCardIds(complete, 'section[aria-labelledby="rulings"]')).toEqual(['M01', 'M02', 'M03']);
+    expect(listGridCardIds(complete, 'section[aria-labelledby="sensitive"]')).toEqual(['C01']);
+    expect(listGridCardIds(recommended, '#other-findings .details-body')).toEqual(['M02']);
+    expect(listGridCardIds(retest, 'section[aria-labelledby="follow-ups"]')).toEqual(['M01', 'M02', 'M03']);
+    expectEveryLinkToResolve(complete);
+  });
+});
+
+describe('row references on the page', () => {
+  it('links each row ID that a field cites, and each link reaches an anchor on the page', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const card = document.querySelector('#C01');
+    const cited = Array.from(card?.querySelectorAll('a') ?? [], (link) => link.getAttribute('href'));
+    expect(cited).toEqual(['#M01', '#M03']);
+    expectEveryLinkToResolve(document);
+  });
+
+  it('links a row ID in run text only as a whole token, outside code spans and locations', () => {
+    const queue = readQueue(buildCompleteQueueRun());
+    const row = queue.rows.find((candidate) => candidate.type === 'finding');
+    if (row?.type !== 'finding') throw new Error('The complete queue lacks a finding.');
+    row.item.flaw = 'Like M02, not `M03`, src/M02.ts:3, M020, or M99, as M03.';
+
+    const document = parsePage(renderQueueHtml(queue));
+
+    const flaw = document.querySelector(`#${row.id} dd:nth-of-type(2)`);
+    expect(flaw?.textContent).toBe(row.item.flaw.replaceAll('`', ''));
+    expect(Array.from(flaw?.querySelectorAll('a') ?? [], (link) => link.getAttribute('href'))).toEqual([
+      '#M02',
+      '#M03',
+    ]);
+  });
+
+  it('links the rows that a retest page cites, each link reaching an anchor', () => {
+    const document = parsePage(
+      renderQueueHtml(requeue(buildQueuedRetest([{ row: 'M08', disposition: 'rejected', reason: 'Bound now.' }]))),
     );
+
+    expectEveryLinkToResolve(document);
+  });
+});
+
+describe('other findings on the page', () => {
+  it('expands each into a card with the fields of a ruling card, anchored by its row ID', () => {
+    const queue = readQueue(buildRecommendedRun());
+    const challenge = { verdict: 'agree' as const, argument: 'The query is bound.', evidence: ['app/db.ts:3'] };
+    const rows = queue.rows.map((row) => (row.id === 'M02' && row.type === 'finding' ? { ...row, challenge } : row));
+
+    const document = parsePage(renderQueueHtml({ ...queue, rows }));
+
+    const card = document.querySelector('#M02');
+    expect(card?.matches('details article.card')).toBe(true);
+    expect(Array.from(card?.querySelectorAll('dt') ?? [], (term) => term.textContent)).toEqual([
+      'Location',
+      'Flaw',
+      'Lens severity',
+      'Confidence',
+      'Refuter',
+      'Recommendation',
+      'Challenge',
+    ]);
+    const fields = Object.fromEntries(
+      Array.from(card?.querySelectorAll('dt') ?? [], (term) => [term.textContent, term.nextElementSibling.textContent]),
+    );
+    expect(fields).toMatchObject({
+      Flaw: 'The handler returns any account without checking its owner.',
+      Confidence: 'high',
+      Refuter: 'disputed at low L1×I2: The query is parameterized | escaped. (from memory)',
+      Challenge: 'agrees: The query is bound. (app/db.ts:3)',
+    });
+    const tags = card?.querySelector('ul.tags');
+    expect(tags?.getAttribute('aria-label')).toBe('Severity');
+    expect(Array.from(tags?.querySelectorAll('.tag') ?? [], (tag) => tag.textContent)).toEqual(['medium']);
+  });
+});
+
+describe('the pointer to the other findings', () => {
+  it('links the other findings from the findings that need a ruling', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildRecommendedRun())));
+
+    const guide = document.querySelector('section[aria-labelledby="rulings"] .guide');
+    expect(guide?.textContent).toMatch(/ The 1 finding that does not need a ruling is under Other findings\.$/);
+    expect(guide?.querySelector('a')?.getAttribute('href')).toBe('#other-findings');
+    expect(document.querySelector('#other-findings')?.querySelector('#M02')).not.toBeNull();
+  });
+
+  it('is absent while every finding needs a ruling', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const guide = document.querySelector('section[aria-labelledby="rulings"] .guide');
+    expect(guide?.textContent).not.toContain('do not need a ruling');
+    expect(guide?.querySelector('a')).toBeNull();
+  });
+});
+
+describe('unread files on the page', () => {
+  it('names each file of a group as code in a start-aligned cell', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const row = document.querySelector('tr#G01');
+    const cell = row?.querySelector('td[data-label="Files"]');
+    expect(Array.from(cell?.querySelectorAll('code') ?? [], (code) => code.textContent)).toEqual(['scripts/build.ts']);
+    expect(cell?.className).toBe('');
+  });
+});
+
+describe('class tables on the page', () => {
+  it('names each table and its scroll region by a caption that repeats the class title', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const tables = Array.from(document.querySelectorAll('table'));
+    expect(tables.map((table) => table.querySelector('caption')?.textContent)).toEqual([
+      'Dismissed leads',
+      'Untraced flows',
+      'Unread files',
+    ]);
+    for (const table of tables) {
+      const captionId = table.querySelector('caption')?.id;
+      const region = table.parentElement;
+      expect(table.getAttribute('aria-labelledby')).toBe(captionId);
+      expect(region?.getAttribute('role')).toBe('region');
+      expect(region?.getAttribute('aria-labelledby')).toBe(captionId);
+      expect(region?.getAttribute('tabindex')).toBe('0');
+    }
+    expect(new Set(tables.map((table) => table.querySelector('caption')?.id)).size).toBe(tables.length);
+  });
+
+  it("makes each row's ID its header and labels each other cell with its column heading", () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const row = document.querySelector('tr#U01');
+    const headings = Array.from(
+      row?.closest('table')?.querySelectorAll(':scope > thead th') ?? [],
+      (heading) => heading.textContent,
+    );
+    const header = row?.firstElementChild;
+    expect(header?.tagName).toBe('TH');
+    expect(header?.getAttribute('scope')).toBe('row');
+    expect(header?.getAttribute('role')).toBe('rowheader');
+    expect(header?.textContent).toBe('U01');
+    expect(Array.from(row?.querySelectorAll('td') ?? [], (cell) => cell.getAttribute('data-label'))).toEqual(
+      headings.slice(1),
+    );
+  });
+
+  it("holds each cell's content in one block that caps its line length", () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const cells = Array.from(document.querySelectorAll('td'));
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) {
+      expect(Array.from(cell.children, (child) => child.className)).toEqual(['cell']);
+    }
+    expect(document.querySelector('tr#G01 td[data-label="Files"] .cell code')?.textContent).toBe('scripts/build.ts');
+  });
+
+  it('marks a location in a table cell as a location, which the page keeps on one line', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const location = document.querySelector('tr#semgrep-01 td[data-label="Location"] code');
+    expect(location?.className).toBe('location');
+    expect(location?.textContent).toMatch(/:\d+/);
+  });
+
+  it('gives every part of a table its table role explicitly', () => {
+    const document = parsePage(renderQueueHtml(readQueue(buildCompleteQueueRun())));
+
+    const table = document.querySelector('table');
+    if (table === null) throw new Error('The complete queue lacks a table.');
+    const roles: Record<string, string> = {
+      TABLE: 'table',
+      THEAD: 'rowgroup',
+      TBODY: 'rowgroup',
+      TR: 'row',
+      TD: 'cell',
+    };
+    const parts = [table, ...Array.from(table.querySelectorAll(':scope > thead, :scope > tbody, tr, td'))];
+    for (const element of parts) {
+      expect(element.getAttribute('role')).toBe(roles[element.tagName]);
+    }
+    const headings = Array.from(table.querySelectorAll(':scope > thead th'));
+    for (const heading of headings) {
+      expect(heading.getAttribute('role')).toBe('columnheader');
+    }
   });
 });
 
@@ -199,6 +408,20 @@ describe('renderQueueHtml in a retest', () => {
 });
 
 // region | Helpers
+
+/** Asserts that the page has links and that each one names the ID of an element on the page. */
+function expectEveryLinkToResolve(document: Document): void {
+  const targets = Array.from(document.querySelectorAll('a[href^="#"]'), (link) => link.getAttribute('href') ?? '');
+  expect(targets.length).toBeGreaterThan(0);
+  for (const target of targets) expect(document.getElementById(target.slice(1)), target).not.toBeNull();
+}
+
+/** Lists the IDs of the cards in the one card grid inside a container, asserting that the grid is the only one. */
+function listGridCardIds(document: Document, container: string): string[] {
+  const grids = document.querySelectorAll(`${container} .card-grid`);
+  expect(grids).toHaveLength(1);
+  return Array.from(grids[0]?.querySelectorAll(':scope > article.card') ?? [], (card) => card.id);
+}
 
 /** Parses a page into a happy-dom document. */
 function parsePage(html: string): Document {

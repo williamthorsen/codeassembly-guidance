@@ -61,6 +61,8 @@ Choose one `recommendation`:
 
 **Dependencies.** When the right disposition depends on the outcome of another open ticket, name it in `dependsOn`. Name one ticket, the one whose outcome decides this ticket's.
 
+**The parent.** When `parent` is not `null`, read the parent with `gh issue view {parent} --json title,body,comments`, and apply the parent test of "Recording relationships" in the ticketing preferences: When the parent's outcome is met without this ticket, as for a ticket that extends or refines the feature that the parent delivers, report it in `misplacedParent`, with the parent's number and one sentence that states why. Otherwise `misplacedParent` is `null`. A misplaced parent does not change the recommendation: Moving the ticket is the user's decision, which the digest presents.
+
 **Overlaps.** When another open ticket covers the same work, in whole or in part, report it in `overlaps`, with the ticket that should survive and why. List every ticket of the group in `tickets`, this one included.
 
 **Draft the edit.** When you recommend `update`, `revise`, or `split`, draft the edit in `draft`, so that the user can confirm it rather than write it. Rewrite only the `## ` sections that the assessment shows to be wrong, each complete and ready to publish, including its `###` subsections; a section that you leave out is kept as it stands. Name each section by its heading without the `## `. A section that the ticket does not have is appended. When the drafted ticket's title no longer describes its work, put the replacement in `title`, in sentence case; otherwise `title` is `null`. For `split`, list the new tickets in `children`, each with a `title` and a whole `body`, and rewrite the original in `sections`: With two pieces, the original keeps the first piece; with three or more, the original becomes an umbrella that keeps its problem and context, lists the children, and has "Every child is closed" as its acceptance criterion. For every other recommendation, `draft` is `null`.
@@ -101,6 +103,7 @@ One fenced JSON block, last and alone. Do not write prose after it.
   "references": [{ "ref": "#140", "verified": true, "note": "Adds the configurable retry count" }],
   "dependsOn": null,
   "overlaps": [],
+  "misplacedParent": null,
   "draft": {
     "sections": [
       { "heading": "Context", "body": "The uploader lives in `src/transport/upload.ts`, and the retry count is configurable." },
@@ -119,6 +122,7 @@ One fenced JSON block, last and alone. Do not write prose after it.
 - `relatedTickets`: the other tickets that the assessment names.
 - `references`: one entry per entry of `crossReferences`, in the same order.
 - `overlaps`: each entry has `tickets`, `survivor`, and `reason`.
+- `misplacedParent`: `parent` (the parent's number) and `reason`, or `null`.
 - `draft`: `sections` (each `heading` and `body`), `title` (the replacement title or `null`), and `children` (each `title` and `body`) for `update`, `revise`, and `split`, `children` non-empty only for `split`; `null` otherwise.
 
 An empty list is written `[]` rather than omitted.
@@ -138,5 +142,7 @@ An empty list is written `[]` rather than omitted.
 <!-- include: ../_partials/shell-commands.md / -->
 
 <!-- include: ../_partials/technical-recommendations.md / -->
+
+<!-- guidance-hook: ticketing-preferences -->
 
 <!-- guidance-hook: writing-preferences -->

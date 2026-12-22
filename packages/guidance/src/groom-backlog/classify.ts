@@ -1,5 +1,5 @@
 /** Classifies an assessor's reply under the sweep's decision policy. */
-import { extractUncheckedItems, isChildCriterion } from './parent-status.ts';
+import { extractUncheckedCriteria, extractUncheckedItems, isChildCriterion } from './parent-status.ts';
 import type { AssessorReply } from './schemas.ts';
 import type { InProgress, Issue } from './types.ts';
 
@@ -26,15 +26,19 @@ export const BASELINE_VERDICTS = {
 export interface ClassifyContext {
   inProgress: InProgress | null;
   umbrella: boolean;
+  uncoveredWork: readonly string[];
 }
 
 /**
  * Returns the first class in `CLASSES` whose condition the reply meets. A silent keep neither closes nor comments, so
  * it applies to an in-progress ticket too; every other assessment of an in-progress ticket escalates, so that work under
- * way is never closed or commented on without a human decision.
+ * way is never closed or commented on without a human decision. A misplaced parent, and work that none of a ticket's
+ * children covers, each rule out a silent keep, so that the user sees it in a digest.
  */
 export function classify(reply: AssessorReply, context: ClassifyContext): PolicyClass {
-  if (reply.recommendation === 'keep' && isEffectiveBaseline(reply.verdicts, context.umbrella)) return 'silent-keep';
+  const isQuietKeep =
+    reply.recommendation === 'keep' && reply.misplacedParent === null && context.uncoveredWork.length === 0;
+  if (isQuietKeep && isEffectiveBaseline(reply.verdicts, context.umbrella)) return 'silent-keep';
   if (context.inProgress !== null) return 'escalate-in-progress';
 
   const isHigh = reply.confidence === 'high';
@@ -45,6 +49,14 @@ export function classify(reply: AssessorReply, context: ClassifyContext): Policy
   }
   if (reply.rule === 'half-met' && isHigh) return 'auto-close-half-met';
   return 'escalate';
+}
+
+/**
+ * Returns each unchecked criterion of a ticket that has children, other than "Every child is closed": work that none of
+ * the children covers, since an umbrella does not contain any work of its own.
+ */
+export function findUncoveredWork(ticket: Pick<Issue, 'body' | 'subIssues'>): string[] {
+  return ticket.subIssues.total > 0 ? extractUncheckedCriteria(ticket.body) : [];
 }
 
 /** Returns whether every verdict that has a baseline is at it. */

@@ -52,7 +52,7 @@ Present, in this order, and omit a section that is empty rather than reporting a
 2. **Umbrellas**: each as `#N title: completed/total done`.
 3. **In progress**: each ticket with its branch (`ref`) and the days since its last commit, or its assignees when it does not have a branch. List the user's own (`yours`) first, under their own heading.
 4. **Blocked**: each blocked Now ticket with its open blockers.
-5. **Warnings**: one line each. `now-not-found`: the configured milestone is not open. `milestone-past-due`: the milestone and the days overdue. `stale-branch`: the ticket, the branch, and the days since its last commit. `blocked-outside-now`: the Now ticket and its blockers outside Now. `groom-stale`: the last groom's date and age, the open tickets created since it, or that the backlog has never been groomed.
+5. **Warnings**: one line each. `now-not-found`: the configured milestone is not open. `milestone-past-due`: the milestone and the days overdue. `stale-branch`: the ticket, the branch, and the days since its last commit. `blocked-outside-now`: the Now ticket and its blockers outside Now. `blocked-by-umbrella`: the ticket and the umbrellas that block it, and that it should block on the child whose work it needs, per "Recording relationships" in the ticketing preferences. `groom-stale`: the last groom's date and age, the open tickets created since it, or that the backlog has never been groomed.
 
 ### 3. Present the candidates
 

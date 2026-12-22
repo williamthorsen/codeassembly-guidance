@@ -2,7 +2,7 @@
 slug: command-output-conventions
 description: Which form of a command's output an agent reads, which is the structured form when the tool offers one, and what it prints from that output, which is the fact that the step needs, decided before the command runs, and how an agent bounds and checks its own wait on a long-running operation.
 delivery: ambient
-version: '3'
+version: '4'
 ---
 
 # Command output conventions
@@ -28,6 +28,7 @@ The harness reports the end of a background command, a browser-automation script
 
 - Give every long-running command a deadline and a verdict: a timeout flag, or a watchdog that exits and names the last step that completed. A script that holds a connection open on purpose, such as one that keeps a shared browser running, exits explicitly after its last check.
 - Make progress visible while the command runs: Write its output straight to a file, never through `tail`, `head`, or another stage that prints only at exit. An empty file behind such a stage looks the same as a hang.
-- After starting background work, schedule a check on it after a period matched to the expected duration, rather than rely on the developer to check in. Use a monitor or a background until-loop whose condition covers success, failure, and absence of progress, or a scheduled wake-up when the harness offers one, such as Claude Code's `run_in_background`, `Monitor`, and `ScheduleWakeup`.
+- For work that the harness tracks, such as a subagent or a background command, rely on its completion notification rather than schedule a wake-up. Bound the work itself, so that a hang also ends in a notification: Run it with a timeout, such as a background `timeout 1800 gh pr checks <pr> --watch`, or under a monitor or a background until-loop whose condition covers success, failure, and absence of progress, such as Claude Code's `run_in_background` and `Monitor`. A wake-up on such work costs a turn, and with it a read of the session's whole context, and reports nothing that the notification would not. When the work cannot be bounded, as with a subagent, a fallback wake-up is acceptable only at a long delay, of 1200 seconds or more.
+- For work that the harness cannot track, which is external state that no local command watches, schedule a wake-up when the harness offers one, such as Claude Code's `ScheduleWakeup`, at a delay matched to how fast that state changes, rather than rely on the developer to check in.
 - When a check finds no progress, stop the operation and find where it stalled, rather than wait longer.
 - Before rerunning a check against a dev server, confirm that the server serves the current code, such as from its rebuild log or a marker in its response: A file watcher can miss an edit, and the check then tests stale code.

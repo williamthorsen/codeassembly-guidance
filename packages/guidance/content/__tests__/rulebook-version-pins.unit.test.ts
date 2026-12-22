@@ -36,20 +36,20 @@ interface RulePin {
 const PINS = new Map<string, RulebookPin>([
   [
     'accessibility-conventions',
-    { bodyHash: '9d72b03d99110031143fd8cf9a5545ec38a7335dfeb05ba83fa7eb400f2f7dbd', version: '9' },
+    { bodyHash: '3abfd74c8944a1b9696cb4045e017116d59dba5c0461929a4aacdcf62c217b68', version: '10' },
   ],
   [
     'checkout-conventions',
     { bodyHash: 'd05f1d696e2ec04b0485b9c4bca9588fb02e57277d374ac07dcf540a793c4b14', version: '1' },
   ],
-  ['cli-conventions', { bodyHash: 'fb1eb559747e889a32c0a43f87daf589738783556bede340bed5af1bd3100c43', version: '7' }],
+  ['cli-conventions', { bodyHash: '99a0e8a1771bbbb63ac6424dd63187bbe0a039f51a88ff35215938705771782c', version: '8' }],
   [
     'codeassembly-content-specification',
     { bodyHash: '8c4476aeba497a03ed724e97c20f02c1ee810739a2ad607a74ee9d20b66b422f', version: '35' },
   ],
   [
     'command-output-conventions',
-    { bodyHash: '2216219a1e051c3e7738079ca371b12fc772709a2a6a97937cbba83f57de96ea', version: '3' },
+    { bodyHash: 'dc555f649397ec6e7356cf156448aa9786ae924e398e3421e2612b26b72a7321', version: '4' },
   ],
   [
     'commit-conventions',
@@ -76,6 +76,10 @@ const PINS = new Map<string, RulebookPin>([
     { bodyHash: 'c91d198f0b2eb16a91d8cbe04b87b3a46d239a5ff399e33a811a90ed372aed63', version: '2' },
   ],
   [
+    'message-content-conventions',
+    { bodyHash: 'c8e40366c1d3f877ecc8d3ed11c40a748fe9a15483debf3ce187fcd8e24fc663', version: '1' },
+  ],
+  [
     'readme-conventions',
     { bodyHash: '18738eff1711738619e5518484062dcbe3bfe75be8f54071901931eb7e1fbd65', version: '2' },
   ],
@@ -86,11 +90,11 @@ const PINS = new Map<string, RulebookPin>([
   ['shell-conventions', { bodyHash: '59c0361c59977741a30b72f9d6b5203314cc939909d930a21e0da037f39da900', version: '6' }],
   [
     'ui-copy-conventions',
-    { bodyHash: 'cc6dacc683e1c5cc440324cf383fad61c753adffd0a5f81c96bba6854f36158c', version: '6' },
+    { bodyHash: '4373d48214eacf54f8cacf4b200c525d43f901d9b089c79da469a42c04e5ec4f', version: '7' },
   ],
   [
     'visual-design-conventions',
-    { bodyHash: '62ebce5e4a2dfe970871d202db8bf5c6079632ce725caa3f26d16d806327cbe9', version: '7' },
+    { bodyHash: '8b9e3f845537d6c63ad579d09d6f27c174bdd2263e9afc58319b1d6d8bcecf6c', version: '9' },
   ],
   [
     'williamthorsen-code-layout-preferences',
@@ -110,7 +114,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'williamthorsen-ticketing-preferences',
-    { bodyHash: '5b7cf87cdcaee45da90f49814f964ab43b6bb4e05ef5afd006d9e20f8b473543', version: '11' },
+    { bodyHash: 'eeed1dee78faeeb9deb5fb084a37343298548b53bd5a330a3f2c20d80e3b29cb', version: '13' },
   ],
   [
     'williamthorsen-tooling-preferences',
@@ -122,11 +126,11 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'williamthorsen-visual-design-preferences',
-    { bodyHash: 'd66935c7c267cf869e18202b6ef3792992d6beb4418d6e37939e8322a95e89be', version: '2' },
+    { bodyHash: 'af44679d376389d109c60934930bd7ef35941a62cf695d845f663a30b9353041', version: '3' },
   ],
   [
     'williamthorsen-workflow-preferences',
-    { bodyHash: 'efa8c32ac846384ea6d7ddcf570d0c793716b6ce94300e4bde143719f09a7e36', version: '22' },
+    { bodyHash: '1e24da77c20a2b459f5c30571b5b311f2f49ca4a73d0a82094faac5d8587dd71', version: '23' },
   ],
   [
     'williamthorsen-writing-preferences',

@@ -27,7 +27,12 @@ describe(runCli, () => {
     });
 
     it('stores a valid reply, appends its assessment record, and reports its class', async () => {
-      const reply = buildReply({ dependsOn: 7, verdicts: { ...buildReply().verdicts, relevance: 'uncertain' } });
+      const misplacedParent = { parent: 3, reason: 'The umbrella ships without it.' };
+      const reply = buildReply({
+        dependsOn: 7,
+        misplacedParent,
+        verdicts: { ...buildReply().verdicts, relevance: 'uncertain' },
+      });
 
       const result = await runCli(['ingest', '--run', 'r', '--ticket', 'ticket.json'], {
         ...context,
@@ -47,9 +52,33 @@ describe(runCli, () => {
           rule: null,
           dependsOn: 7,
           overlaps: [],
+          misplacedParent,
         }),
       ]);
       expect(existsSync(path.join(root, 'local', 'ticket-triage', 'assessments', 'r', '10.json'))).toBe(true);
+    });
+
+    it('escalates a keep of a ticket with children and work that none of them covers, and records the work', async () => {
+      writeFileSync(
+        path.join(root, 'ticket.json'),
+        JSON.stringify({
+          number: 10,
+          updatedAt: '2026-02-01T00:00:00Z',
+          inProgress: null,
+          body: '- [ ] Every child is closed.\n- [ ] The docs are written.',
+          subIssues: { completed: 2, total: 2 },
+        }),
+      );
+
+      const result = await runCli(['ingest', '--run', 'r', '--ticket', 'ticket.json'], {
+        ...context,
+        stdin: JSON.stringify(buildReply()),
+      });
+
+      expect(result).toMatchObject({ ok: true, class: 'escalate' });
+      expect(readLedgerLines(root)).toStrictEqual([
+        expect.objectContaining({ uncoveredWork: ['The docs are written.'] }),
+      ]);
     });
 
     it("keeps silently an umbrella's keep with partial progress, and stores the umbrella flag", async () => {

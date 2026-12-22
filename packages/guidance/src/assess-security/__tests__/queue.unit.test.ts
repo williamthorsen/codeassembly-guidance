@@ -114,7 +114,21 @@ describe('queue', () => {
       ].join('\n'),
     );
     expect(markdown).toContain(
-      '| M02 | OWASP Top 10:2025 A05 | app/db.ts:3 | medium (L1×I3) | rejected: The refuter is right. |',
+      [
+        '### Other findings',
+        '',
+        '#### M02: OWASP Top 10:2025 A05',
+        '',
+        '- Location: app/db.ts:3',
+        '- Flaw: The handler returns any account without checking its owner.',
+        '- Lens severity: medium (L1×I3)',
+        '- Confidence: high',
+        '- Refuter: disputed at low (L1×I2): The query is parameterized | escaped. (from memory)',
+        '- Recommendation: rejected: The refuter is right.',
+        '- Challenge: —',
+        '',
+        '### Dismissed leads',
+      ].join('\n'),
     );
     expect(markdown).toContain(
       '| semgrep-01 | semgrep | rule | app/server.ts:1 | top10: The input is a constant. | — |',
@@ -123,7 +137,7 @@ describe('queue', () => {
     expect(markdown).toContain(
       '### C01: app/auth\n\nReading note: —\n\n| File | Findings | Read by |\n| --- | --- | --- |\n| app/auth/session.ts | M01 | Supplementary |',
     );
-    expect(markdown).toContain('| G01 | scripts | 1 | Build scripts were out of time. | — |');
+    expect(markdown).toContain('| G01 | scripts | `scripts/build.ts` | Build scripts were out of time. | — |');
     expect(readRunRecord(runDir).queue?.recommendations).toBe('recommendations.json');
   });
 
@@ -150,6 +164,9 @@ describe('queue', () => {
       'Unread files',
     ]);
     expect(markdown).toContain('Every row not named takes its recommendation');
+    expect(markdown).toContain(
+      'drops it. The 1 finding that does not need a ruling is under Other findings.\n\n### M01',
+    );
     expect(markdown).toContain('A reply of "as recommended" does not cover these files');
     const sensitive = markdown.slice(markdown.indexOf('## Sensitive code'), markdown.indexOf('## Other rows'));
     for (const term of ['dispose', 'all-clear', 'confirmed', 'rejected']) expect(sensitive).not.toContain(term);
@@ -261,7 +278,9 @@ describe('queue', () => {
       disposition: 'rejected',
       reason: 'Trace it.',
     });
-    expect(readFileSync(path.join(runDir, 'queue.html'), 'utf8')).toContain('Exceptions: U01 (rejected)');
+    expect(readFileSync(path.join(runDir, 'queue.html'), 'utf8')).toContain(
+      'Exceptions: <a href="#U01">U01</a> (rejected)',
+    );
   });
 
   it('puts each reading note on its sensitive-code row, without a recommendation', () => {

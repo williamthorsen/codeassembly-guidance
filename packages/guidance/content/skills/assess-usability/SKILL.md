@@ -1,15 +1,15 @@
 ---
 name: assess-usability
-description: Assess a product's usability through three to five lenses, one subagent per lens walking its use cases in a browser or a shell, and merge their reports into a ranked findings artifact that a triage pass can dispose of. Use when asked to evaluate a site's, an app's, or a CLI's usability, or to find the bugs, flaws, and obvious gaps that a user would meet.
+description: Assess a product's usability through three to five lenses, one subagent per lens walking its use cases in a browser or a shell, and merge their reports into a usability report file, rendered as a ranked findings page, that a triage pass can dispose of. Use when asked to evaluate a site's, an app's, or a CLI's usability, or to find the bugs, flaws, and obvious gaps that a user would meet.
 user-invocable: true
 supported-harnesses: [claude]
 ---
 
 # Assess usability
 
-Find where a product would lead its users to conclude that it is broken or unfinished. Each lens is a {subagent:usability-assessor} that walks its use cases in a browser or, for a command-line product, in a shell, without seeing any other lens's report. You prepare the targets, write the brief that every lens reads, dispatch the lenses one at a time, and merge their reports into one findings artifact.
+Find where a product would lead its users to conclude that it is broken or unfinished. Each lens is a {subagent:usability-assessor} that walks its use cases in a browser or, for a command-line product, in a shell, without seeing any other lens's report. You prepare the targets, write the brief that every lens reads, dispatch the lenses one at a time, and merge their reports into the run's output, the report file `{ticket_dir}/usability/report.json`. A bundled helper writes the report file's skeleton, validates it, and renders it as pages; you write the report's data and never a page's markup or styles.
 
-When the findings leave nothing to triage, or the ticket is not on a [triage platform](../_data/spike-conventions.md#triage-platforms), the skill's remote writes are the [closing post](../_data/spike-conventions.md#closing-post) on the ticket and the ticket's close, both made on one consent from the developer; otherwise the triage round makes both. It does not create a ticket or edit any other issue. The findings artifact is the input of `triage-spike-findings`, which decides what becomes a ticket.
+When the findings leave nothing to triage, or the ticket is not on a [triage platform](../_data/spike-conventions.md#triage-platforms), the skill's remote writes are the [closing post](../_data/spike-conventions.md#closing-post) on the ticket and the ticket's close, both made on one consent from the developer; otherwise the triage round makes both. It does not create a ticket or edit any other issue. The findings artifact, which names the report file, is the input of `triage-spike-findings`, which decides what becomes a ticket.
 
 ## Inputs
 
@@ -66,7 +66,7 @@ Save the brief with {skill:save-artifact} as a ticket-level `usability-brief` ar
 
 ### 4. Dispatch the lenses
 
-Dispatch one lens at a time, under either medium, in the order of the brief's lens table, and wait for each to return before dispatching the next. Create `{ticket_dir}/usability/{lens slug}/` before dispatching each lens. Send one {tool:Task} call, `subagent_type: usability-assessor`, with this block and nothing else composed into it:
+Before the first dispatch, note the short SHA of the assessed repository's `HEAD` and the UTC date, which step 5 writes to the report's subject. Dispatch one lens at a time, under either medium, in the order of the brief's lens table, and wait for each to return before dispatching the next. Create `{ticket_dir}/usability/{lens slug}/` before dispatching each lens. Send one {tool:Task} call, `subagent_type: usability-assessor`, with this block and nothing else composed into it:
 
 ```dispatch
 brief: {path to the saved brief}
@@ -82,28 +82,53 @@ Save each report as `{ticket_dir}/usability/{lens slug}-report.md` as soon as it
 
 ### 5. Synthesize
 
-Merge the reports into one findings document:
+Every command of the helper prints one JSON result; `--help` describes the report file's sections and the commands:
 
-- **Ranked findings.** Merge findings that describe one problem across lenses, keeping every source ID and every evidence path. Rank by effect (blocks, slows, confuses, polish), then by reach: the number of distinct use cases, across all lenses, in whose flow the finding was reported. A merged finding takes the strongest effect of its sources and states `Reproduced: yes` when any source does.
-- **Use cases.** Each lens's use cases with their outcomes.
-- **Ideas.** Every lens's ideas, with duplicates merged and each one's source IDs kept. An idea never enters the ranked findings.
-- **Proposed groupings.** Findings that one change would fix, grouped, each group with a one-line title and its finding IDs. Do not search the tracker or file anything: `triage-spike-findings` checks each group against the open issues.
-- **Residual unknowns.** Every use case marked `not exercised`, every entry under a report's **Limits**, every lens recorded as not reported, and the engine limit that the brief's **Settled** section states, when it states one.
+```bash
+node {harness_home_dir}/skills/assess-usability/assess-usability.mjs {command} {arguments}
+```
+
+Write the skeleton with `init --out {ticket_dir}/usability/report.json`. It contains the vocabulary of effects, kinds, and reach that every report uses; do not change it. Then fill the skeleton from the brief and the lens reports:
+
+- **Subject.** `product`, the product's short name from the brief's **Product**, without a leading article, which the page's title reads as `{product}: Usability report`; `target`, each target's URL or binary, with what it serves, joined with `; `; `medium`, from **Settled**; `repository`, the `owner/name` of the repository under assessment; `ticket`, the ticket's reference, or the ID that {skill:save-artifact} generated; `commit`, the short SHA of that repository's `HEAD` when the lenses ran; `assessedOn`, the UTC date on which the lenses ran; and `evidenceRoot`, the ticket directory relative to the project's artifact directory (`project_artifact_dir`), such as `tickets/424/`.
+- **Lenses.** Each lens's ID prefix and name from the brief, including a lens recorded as not reported.
+- **Use cases.** Each line of a report's **Use cases and flows**, in the report's order, with the ID `{prefix}-{n}`. Map the outcome: `completed`, `friction` for completed with friction, `failed`, and `not-exercised`, whose reason is the `note`. A line that states several outcomes, such as one per viewport, takes the worst of them.
+- **Findings.** Merge the findings that describe one problem across lenses, keeping every source ID in `sources` and every evidence path in `evidence`, each relative to `{ticket_dir}`, as `usability/{lens slug}/{file}`. A source that describes several problems, only one of which another source shares, stays a finding of its own, in the same grouping as the one with which it overlaps. A merged finding takes the strongest effect of its sources. Its `useCases` are the use cases in whose flow any of its sources was reported, or, for a source that its report does not tie to a use case, the use case whose flow its steps follow. Its `area` is the product area that you name from its `Where`: a region of a page, or a group of commands, named the same way across lenses. When every source states `Reproduced: once`, add "Observed once; a second attempt did not reproduce it." to `observed`. Number the findings `F01`, `F02`, … in rank order: by effect (blocks, slows, confuses, polish), then by reach, the number of its use cases, then by the lens table's order of its first source, then by that source's number.
+- **Groupings.** Put each finding in the grouping of the change that would fix it, as `G1`, `G2`, …; a change that fixes one finding is a grouping of one. Title each grouping as an imperative, with UI labels quoted, and name it in each of its findings' `grouping`. Do not search the tracker or file anything: `triage-spike-findings` checks each group against the open issues.
+- **Ideas.** Every lens's ideas as `I1`, `I2`, …, with duplicates merged, each with the lens of its first source in the lens table's order and, in `relates`, the merged findings that prompted it. Drop the report's trailing reference from the text; an idea that a use case prompted names the use case's ID in its text. An idea never enters the findings.
+- **Unknowns.** One entry per distinct limit on what the assessment established: every use case marked `not exercised`, every entry under a report's **Limits** that another lens did not cover, but not a note on how the lens worked, such as the state in which it left the browser, every lens recorded as not reported, and the engine limit that the brief's **Settled** section states, when it states one.
 - **Method.** One paragraph: the lenses, the targets with their write rules, and the order of the runs.
-- **Lens reports.** Each report, appended unedited.
+- **Client.** The text for a client, without lens IDs, paths, or tickets: `summary`, two to four sentences on what the assessment found; `scope`, what was assessed and how, in paragraphs separated by a blank line; and `limits`, the unknowns as a client reads them. Write it once; no later stage edits it.
 
-Write every evidence path relative to `{ticket_dir}`, so that a later session can open the evidence that a finding cites.
+Leave `records` empty: Each later stage appends its own. Run `validate {report file}`, fix each field that its `errors` name, and repeat until it passes.
 
-### 6. Save and publish
+### 6. Render, publish, and save
 
-Save the document with {skill:save-artifact} as a ticket-level `usability-findings` artifact.
+Render the detailed page and the client report:
 
-Then publish it as an artifact page: Load the artifact-design skill, and render the ranked findings as a table that can be filtered by effect, followed by the ideas and the residual unknowns. List each finding's evidence paths; do not embed the screenshots or the transcripts.
+```bash
+node {harness_home_dir}/skills/assess-usability/assess-usability.mjs render {ticket_dir}/usability/report.json --out {ticket_dir}/usability/report.html
+node {harness_home_dir}/skills/assess-usability/assess-usability.mjs render {ticket_dir}/usability/report.json --form client --out {ticket_dir}/usability/client-report.html
+```
+
+When the Artifact tool is loaded, publish `report.html` with it, unchanged; otherwise, do not publish it. Do not publish the client report: The developer decides whether a client sees it.
+
+Save the record of the run with {skill:save-artifact} as a ticket-level `usability-findings` artifact, whose body is these lines, with every path written `~/`-relative, followed by a `## Lens reports` list of the path of each saved lens report:
+
+```markdown
+Report file: {path of usability/report.json}
+Detailed page: {path of usability/report.html}
+Client report: {path of usability/client-report.html}
+Page URL: {the published page's URL, or "not published"}
+Counts: {n} use cases exercised; {n} findings ({n} blocks, {n} slows, {n} confuses, {n} polish); {n} ideas
+```
+
+Take the counts from the last `validate` result's `counts`; a use case is exercised when its outcome is not `not-exercised`.
 
 ### 7. Report
 
-Give the developer the findings artifact's path, the page's URL, and one line of counts: use cases exercised, findings by effect, and ideas.
+Give the developer the report file's path, the findings artifact's path, the page's URL or local path, the client report's path, and the record's counts line.
 
 When the artifact has any finding or idea and the ticket is on a [triage platform](../_data/spike-conventions.md#triage-platforms), name `triage-spike-findings` as the next step, with the findings artifact's path as its input, and do not offer the closing post: The triage round ends the spike and offers it, as [Closing post](../_data/spike-conventions.md#closing-post) states. Findings above the ceiling of a [findings batch](../_data/spike-conventions.md#findings-batches) are triaged in several batches, each on its own ticket.
 
-Otherwise, name the findings and ideas left for disposal by hand when there are any, and offer to close the ticket with the closing post in the same response's action-items block. The post's contents, the consent, and the checks that a rerun relies on are stated in [Closing post](../_data/spike-conventions.md#closing-post). For an assessment, the answers that the post gives are the use cases exercised and the page's URL.
+Otherwise, name the findings and ideas left for disposal by hand when there are any, and offer to close the ticket with the closing post in the same response's action-items block. The post's contents, the consent, and the checks that a rerun relies on are stated in [Closing post](../_data/spike-conventions.md#closing-post). For an assessment, the answers that the post gives are the use cases exercised and the page's URL, or its path when it was not published.
