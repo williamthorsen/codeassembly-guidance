@@ -98,7 +98,7 @@ describe('renderQueueHtml', () => {
       ...queue,
       rows: queue.rows.map((row) =>
         row.type === 'sensitive-code'
-          ? { ...row, byFile: row.byFile?.map((entry) => ({ ...entry, reports, readers })) }
+          ? { ...row, byFile: row.byFile.map((entry) => ({ ...entry, reports, readers })) }
           : row,
       ),
     };

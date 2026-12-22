@@ -58,14 +58,10 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
     recommendation: RecommendationSchema,
     challenge: ChallengeItemSchema.omit({ row: true })
       .nullable()
-      .optional()
-      .describe(
-        "The challenger's verdict on the recommendation; null before the challenge step, absent from an earlier queue.",
-      ),
+      .describe("The challenger's verdict on the recommendation; null before the challenge step."),
     ruling: z
       .strictObject({ needed: z.boolean(), reasons: z.array(z.enum(RULING_REASONS)) })
-      .optional()
-      .describe('Whether the finding needs a ruling and why; absent from an earlier queue.'),
+      .describe('Whether the finding needs a ruling and why.'),
     earlier: z
       .array(
         z.strictObject({
@@ -167,16 +163,11 @@ export const QueueRowSchema = z.discriminatedUnion('type', [
             .describe(
               "Each lens report that read the file, by its lens's label and its batch; absent from an earlier queue.",
             ),
-          guide: GuideSchema.nullable()
-            .optional()
-            .describe('The reading guide; null before the reading-guide step, absent from an earlier queue.'),
+          guide: GuideSchema.nullable().describe('The reading guide; null before the reading-guide step.'),
         }),
       )
-      .optional()
-      .describe(
-        'Each file with the items located in it and the lens reports that read it; absent from an earlier queue.',
-      ),
-    reading: z.string().min(1).nullable().optional().describe("The run's reading note; absent from an earlier queue."),
+      .describe('Each file with the items located in it and the lens reports that read it.'),
+    reading: z.string().min(1).nullable().describe("The run's reading note."),
     recommendation: RecommendationSchema,
   }),
   z.strictObject({

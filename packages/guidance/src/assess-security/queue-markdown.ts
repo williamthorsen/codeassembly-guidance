@@ -204,7 +204,7 @@ function renderSensitiveRow(row: SensitiveRow): string {
   );
   const guides: string[] = [];
   for (const { file, guide } of files) {
-    if (guide !== undefined && guide !== null) guides.push(renderGuide(file, guide));
+    if (guide !== null) guides.push(renderGuide(file, guide));
   }
   return [`### ${row.id}: ${row.path}`, `Reading note: ${note}`, table, ...guides].join('\n\n');
 }
