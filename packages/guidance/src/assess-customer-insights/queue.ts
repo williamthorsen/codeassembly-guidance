@@ -19,7 +19,7 @@ export function writeQueue(runDir: string): { findings: number; openFlags: numbe
   const lines = [
     '# Review queue',
     '',
-    'Dispose of each finding: `confirmed`, `rejected`, or `changed` (a new evidence strength or impact), with a reason. "As recommended" accepts every recommendation that the reply does not override.',
+    'Dispose of each finding: `confirmed`, `rejected`, or `changed` (a new evidence strength, impact, or claim), with a reason. "As recommended" accepts every recommendation that the reply does not override.',
     '',
     '## Findings',
     '',
