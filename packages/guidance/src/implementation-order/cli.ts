@@ -110,9 +110,9 @@ const UNRECORDED_LEGEND = '🔗 not recorded on the tracker';
  * Tickets keep the order in which the arguments name them unless a blocker of any kind would follow the ticket that it
  * blocks. Each open native blocker of a named ticket is listed after the named tickets, unless it has sub-issues.
  * Closed tickets are left out, as tickets and as blockers. A named ticket that has sub-issues is left out of the
- * tickets but stays a blocker. A judged dependency that the tracker does not record is a proposal when the tracker can
- * hold it: between two GitHub tickets whose visibility `gh` reports, unless a public ticket would name a blocker that is
- * not public, and between two `--jira` work items.
+ * tickets but stays a blocker. A judged dependency that the tracker does not record is a proposal when the tracker
+ * can hold it: between two GitHub tickets whose visibility `gh` reports, unless a public ticket would name a blocker
+ * that is not public, and between two `--jira` work items.
  *
  * Throws on a malformed flag, an edge naming an unknown ticket, and a ticket that cannot be read.
  */

@@ -23,7 +23,7 @@ export const IssueViewSchema = z.object({
   url: z.string(),
 });
 
-/** The `gh repo view` field that the helper requests, to decide whether a blocker may be recorded between two repositories. */
+/** The `gh repo view` field that the helper requests, to decide whether a blocker may join two repositories. */
 export const REPO_VIEW_FIELDS = 'visibility';
 
 export const RepoViewSchema = z.object({ visibility: z.enum(['INTERNAL', 'PRIVATE', 'PUBLIC']) });
