@@ -28,6 +28,7 @@ describe('RecordInputSchema', () => {
     ['a run', buildRunInput()],
     ['an observation', buildObservation()],
     ['a carried observation without sources', buildObservation({ sources: [], carriedFrom: 'M01' })],
+    ['an observation that the reviewer added', buildObservation({ by: REVIEWER, sources: [], addedBy: REVIEWER.name })],
     [
       'a refutation',
       {
@@ -119,6 +120,21 @@ describe('RecordInputSchema', () => {
     ],
     ['a duplicate target on `fixed`', buildFollowUp({ outcome: 'fixed', duplicateOf: 'M02' }), 'only `duplicate-of`'],
     ['an observation without sources', buildObservation({ sources: [] }), 'names its sources'],
+    [
+      'an added observation by an agent',
+      buildObservation({ sources: [], addedBy: AGENT.name }),
+      'is by the person who added it',
+    ],
+    [
+      'an added observation by another person',
+      buildObservation({ by: REVIEWER, sources: [], addedBy: 'Someone Else' }),
+      'is by the person who added it',
+    ],
+    [
+      'an added observation with lens sources',
+      buildObservation({ by: REVIEWER, addedBy: REVIEWER.name }),
+      'has no lens sources',
+    ],
     ['an end line below the start line', buildObservation({ endLine: 3 }), 'is below startLine'],
     [
       'a disagreeing challenge without a disposition',

@@ -154,7 +154,7 @@ export const RecordInputSchema = z.discriminatedUnion('type', [
   }),
   z
     .strictObject({ type: z.literal('observation'), by: AuthorSchema, ...ObservationEvidenceShape })
-    .superRefine(checkObservation),
+    .superRefine(checkObservationRecord),
   z.strictObject({ type: z.literal('refutation'), by: AuthorSchema, ...RefutationShape }),
   z
     .strictObject({ type: z.literal('recommendation'), by: AuthorSchema, ...RecommendationShape })
@@ -182,7 +182,7 @@ export const StoredRecordSchema = z.discriminatedUnion('type', [
   }),
   z
     .strictObject({ ...StoredShape, type: z.literal('observation'), by: AuthorSchema, ...ObservationEvidenceShape })
-    .superRefine(checkObservation),
+    .superRefine(checkObservationRecord),
   z.strictObject({ ...StoredShape, type: z.literal('refutation'), by: AuthorSchema, ...RefutationShape }),
   z
     .strictObject({ ...StoredShape, type: z.literal('recommendation'), by: AuthorSchema, ...RecommendationShape })
@@ -289,6 +289,17 @@ function checkMatch(record: z.infer<z.ZodObject<typeof MatchShape>>, context: z.
   }
   if (record.kind === 'outside-export' && record.observation !== null) {
     context.addIssue({ code: 'custom', path: ['observation'], message: '`outside-export` takes no observation' });
+  }
+}
+
+/** Refuses what `checkObservation` refuses, and an added observation whose author is not the person who added it. */
+function checkObservationRecord(
+  record: z.infer<z.ZodObject<typeof ObservationEvidenceShape>> & { by: Author },
+  context: z.RefinementCtx,
+): void {
+  checkObservation(record, context);
+  if (record.addedBy !== undefined && (record.by.kind !== 'person' || record.by.name !== record.addedBy)) {
+    context.addIssue({ code: 'custom', path: ['by'], message: 'an added observation is by the person who added it' });
   }
 }
 

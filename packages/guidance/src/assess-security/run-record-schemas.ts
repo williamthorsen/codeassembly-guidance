@@ -3,7 +3,7 @@
  */
 import { z } from 'zod';
 
-import { MatchRecordSchema, MergedItemSchema, MergeRecordSchema } from './merge-schemas.ts';
+import { AdditionsRecordSchema, MatchRecordSchema, MergedItemSchema, MergeRecordSchema } from './merge-schemas.ts';
 import { QUEUE_DISPOSITIONS, QueueEntrySchema, RowIdSchema } from './queue-input-schemas.ts';
 import { FindingRefutationSchema, QUEUE_ROW_TYPES, ScoredSeveritySchema } from './queue-schemas.ts';
 import {
@@ -164,6 +164,7 @@ export const RunRecordSchema = z.looseObject({
   challengeInput: ChallengeInputRecordSchema.optional(),
   readingGuideInput: ReadingGuideInputRecordSchema.optional(),
   queue: QueueRecordSchema.optional(),
+  additions: AdditionsRecordSchema.optional(),
   report: ReportRecordSchema.optional(),
 });
 

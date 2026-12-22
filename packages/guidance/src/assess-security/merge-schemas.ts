@@ -1,6 +1,6 @@
 /**
- * The documents of the merge and match stages: the merged items, `merged.json`, `match.json`, and their run-record
- * sections.
+ * The documents of the merge and match stages and of the reviewer's additions: the merged items, `merged.json`,
+ * `match.json`, `added.json`, the additions file, and their run-record sections.
  */
 import { z } from 'zod';
 
@@ -21,20 +21,23 @@ const MergeDecisionsSchema = z.strictObject({
 
 /**
  * One item of `merged.json`: the findings, from any lens or batch, that report one flaw at one location or several, or
- * the observation that `match` carries from an earlier finding that no lens reported.
+ * the observation that `match` carries from an earlier finding that no lens reported. An item of `added.json` has the
+ * same shape, with the reviewer's addition in place of lens sources.
  */
 export const MergedItemObjectSchema = z.strictObject({
   id: z.string().regex(/^M\d{2,}$/),
   label: z.string().min(1),
   labels: z.array(z.string().min(1)),
-  sources: z.array(z.string().min(1)).describe('Each lens finding of the item; empty for a carried item.'),
+  sources: z.array(z.string().min(1)).describe('Each lens finding of the item; empty for a carried or added item.'),
   severities: z.array(
     z.strictObject({
       likelihood: ScoreSchema,
       impact: ScoreSchema,
       severity: z.enum(SEVERITIES),
       condition: z.string().min(1).nullable(),
-      sources: z.array(z.string().min(1)).describe('The lens findings that score the item so; empty when carried.'),
+      sources: z
+        .array(z.string().min(1))
+        .describe('The lens findings that score the item so; empty when carried or added.'),
     }),
   ),
   file: z.string().min(1),
@@ -76,12 +79,28 @@ export const MergedItemObjectSchema = z.strictObject({
     })
     .optional()
     .describe('The earlier finding that `match` carried into the item, with its evidence; absent from a lens item.'),
+  added: z
+    .strictObject({
+      reviewer: z.string().trim().min(1),
+      round: z.number().int().positive().describe('The `add` call that added the item, counted from 1.'),
+      reason: z.string().trim().min(1).describe('How the reviewer found the flaw.'),
+      lens: z.string().min(1).describe("The lens file, relative to the brief's directory."),
+      entry: z.string().min(1),
+      attackPath: z.string().min(1),
+      fix: z.string().min(1),
+    })
+    .optional()
+    .describe('The reviewer who added the item at stage 5, with its evidence; absent from a lens or carried item.'),
 });
 
 export const MergedItemSchema = MergedItemObjectSchema.superRefine((item, context) => {
   const hasSources = item.sources.length > 0 && item.severities.every(({ sources }) => sources.length > 0);
-  if ((item.carried === undefined) !== hasSources) {
-    context.addIssue({ code: 'custom', path: ['sources'], message: 'only a carried item has no sources' });
+  const isWithoutLens = item.carried !== undefined || item.added !== undefined;
+  if (isWithoutLens === hasSources) {
+    context.addIssue({ code: 'custom', path: ['sources'], message: 'only a carried or added item has no sources' });
+  }
+  if (item.carried !== undefined && item.added !== undefined) {
+    context.addIssue({ code: 'custom', path: ['added'], message: 'an item is carried or added, not both' });
   }
   if (item.locations !== undefined && !startsAtPrimary(item.locations, item)) {
     context.addIssue({
@@ -151,6 +170,63 @@ export const MatchFileSchema = z.strictObject({
   outside: z.array(z.strictObject({ finding: z.string().regex(/^M\d{2,}$/), reason: z.string().trim().min(1) })),
 });
 
+/** One finding that the reviewer adds at stage 5: the fields of a carried finding, with how it was found. */
+const AddedFindingSchema = z
+  .strictObject({
+    label: z.string().min(1),
+    lens: z
+      .string()
+      .min(1)
+      .describe("The lens file, relative to the brief's directory, whose entry the flaw falls under."),
+    entry: z.string().min(1),
+    file: z.string().min(1),
+    startLine: z.number().int().positive(),
+    endLine: z.number().int().positive().nullable(),
+    locations: z
+      .array(PositionSchema)
+      .min(1)
+      .optional()
+      .describe('Every location of the flaw, the primary location first.'),
+    flaw: z.string().min(1),
+    attackPath: z.string().min(1),
+    fix: z.string().min(1),
+    likelihood: ScoreSchema,
+    impact: ScoreSchema,
+    condition: z.string().min(1).nullable(),
+    reason: z.string().trim().min(1).describe('How the reviewer found the flaw.'),
+  })
+  .refine(({ startLine, endLine }) => endLine === null || endLine >= startLine, {
+    path: ['endLine'],
+    message: 'is below startLine',
+  })
+  .refine((entry) => entry.locations === undefined || startsAtPrimary(entry.locations, entry), {
+    path: ['locations'],
+    error: 'starts at a location other than the primary one',
+  });
+
+/** The file that the reviewer writes for `add --file`: the findings of one round, with the reviewer who raised them. */
+export const AdditionsFileSchema = z.strictObject({
+  reviewer: z.string().trim().min(1).describe('The name of the reviewer who raised the findings.'),
+  findings: z.array(AddedFindingSchema).min(1),
+});
+
+/** The file that `add` writes, `added.json` in the run directory: every item that the reviewer added, in order. */
+export const AddedFileSchema = z.strictObject({ items: z.array(MergedItemSchema) });
+
+/** The run record's additions section: the added items' file, and each round's input, refuter input, and refutation. */
+export const AdditionsRecordSchema = z.strictObject({
+  output: z.string().min(1),
+  rounds: z.array(
+    z.strictObject({
+      round: z.number().int().positive(),
+      input: z.string().min(1),
+      refuterInput: z.string().min(1),
+      refutation: z.string().min(1),
+      counts: z.strictObject({ findings: CountSchema }),
+    }),
+  ),
+});
+
 /** The file that `merge` writes, `merged.json` in the run directory. */
 export const MergedFileSchema = z.strictObject({
   items: z.array(MergedItemSchema),
@@ -170,6 +246,12 @@ export const MatchRecordSchema = z.strictObject({
   output: z.string().min(1),
   counts: z.strictObject({ links: CountSchema, carried: CountSchema, outside: CountSchema }),
 });
+
+export type AddedFile = z.infer<typeof AddedFileSchema>;
+
+export type AdditionsFile = z.infer<typeof AdditionsFileSchema>;
+
+export type AdditionsRecord = z.infer<typeof AdditionsRecordSchema>;
 
 export type MatchFile = z.infer<typeof MatchFileSchema>;
 
