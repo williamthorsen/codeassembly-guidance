@@ -184,6 +184,9 @@ describe('queue', () => {
       'drops it. The 1 finding that does not need a ruling is under Other findings.\n\n### M03',
     );
     expect(markdown).toContain('A reply of "as recommended" does not cover these files');
+    const legend = markdown.slice(markdown.indexOf('## How to read'), markdown.indexOf('## Findings that need'));
+    expect(legend).toContain("- **Decision**: In a file's reading guide, a range of lines");
+    expect(legend).toContain("- **Relied on by**: In a file's reading guide, a check in the file");
     const sensitive = markdown.slice(markdown.indexOf('## Sensitive code'), markdown.indexOf('## Other rows'));
     for (const term of ['dispose', 'all-clear', 'confirmed', 'rejected']) expect(sensitive).not.toContain(term);
     expect(markdown).toContain(
