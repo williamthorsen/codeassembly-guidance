@@ -48,7 +48,7 @@ export interface ReportInputs {
   limits: readonly RecordedLimit[];
 }
 
-/** Where a limit of the review came from: the run's report notes, or the reviewer at stage 5, from a queue row or not. */
+/** Where a limit of the review came from: the run's report notes, or the reviewer at stage 5, with the row or not. */
 export type LimitOrigin = { kind: 'run' } | { kind: 'reviewer'; reviewer: string; row: string | null };
 
 /** A limit of the review as the report states it: a test not run or another limit, with its origin. */

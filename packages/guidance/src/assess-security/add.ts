@@ -1,6 +1,6 @@
 /**
- * The stage-5 step that adds the reviewer's own findings and limits to the queue: the command that numbers them, records
- * each finding as the reviewer's observation, and writes the round's refuter input.
+ * The stage-5 step that adds the reviewer's own findings and limits to the queue: the command that numbers them,
+ * records each finding as the reviewer's observation, and writes the round's refuter input.
  */
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -128,7 +128,7 @@ export function runAdd(
   };
 }
 
-/** Returns the items and the limits that the reviewer added in the run's earlier rounds; none before the first round. */
+/** Returns the items and the limits that the reviewer added in the run's earlier rounds; none before the first. */
 export function readAddedItems(runDir: string, record: RunRecord): AddedFile {
   if (record.additions === undefined) return { items: [], limits: [] };
   const file = path.join(runDir, record.additions.output);
