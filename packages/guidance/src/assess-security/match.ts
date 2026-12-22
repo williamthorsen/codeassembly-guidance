@@ -13,6 +13,7 @@ import type { EarlierMatch } from './queue.ts';
 import { readInput } from './read-input.ts';
 import { type AppendableRecordInput, appendRecords } from './records.ts';
 import { HELPER } from './records-seal.ts';
+import { resolveBrief } from './resolve-brief.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import type { RunRecord } from './run-record-schemas.ts';
 import { RECORDS_BRIEF_VERSION } from './schemas.ts';
@@ -56,7 +57,7 @@ export function readEarlierMatches(runDir: string, record: RunRecord, merged: Me
  */
 export function runMatch(
   runDir: string,
-  options: { file: string; brief: string; now: Date },
+  options: { file: string; brief: string | undefined; now: Date },
 ): { ok: true } & Record<string, unknown> {
   const record = readRunRecord(runDir);
   const { chain, merge } = requireRetest(runDir, record);
@@ -71,7 +72,7 @@ export function runMatch(
     ...input.items.map(({ id }) => parseFindingNumber(id)),
     ...input.findings.map(({ finding }) => parseFindingNumber(finding)),
   );
-  const briefDir = path.dirname(options.brief);
+  const briefDir = path.dirname(resolveBrief(record, options.brief));
   const carried = match.carried.map(({ finding, reason: _reason, ...stated }, position) =>
     buildStatedItem(
       stated,

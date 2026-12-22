@@ -30,6 +30,7 @@ import { QueueFileSchema, type QueueRowType } from './queue-schemas.ts';
 import { listSensitiveFiles } from './queue-view.ts';
 import { readInput } from './read-input.ts';
 import { buildReadingGuideBatches, checkGuideCoverage, listGuidedFiles } from './reading-guide-input.ts';
+import { resolveBrief } from './resolve-brief.ts';
 import {
   CHALLENGES_DIR,
   QUEUE_FILE,
@@ -84,10 +85,10 @@ export function runChallengeInput(runDir: string): CommandSuccess {
 }
 
 /**
- * Builds the review queue from the run's state and writes `queue.json`, `queue.md`, and `queue.html`. The brief
- * supplies the directory against which a relative lens path resolves.
+ * Builds the review queue from the run's state and writes `queue.json`, `queue.md`, and `queue.html`. The run's brief,
+ * `brief` or else the recorded one, supplies the directory against which a relative lens path resolves.
  */
-export function runQueue(runDir: string, flags: ParsedFlags, brief: string): CommandSuccess {
+export function runQueue(runDir: string, flags: ParsedFlags, brief: string | undefined): CommandSuccess {
   const record = readRunRecord(runDir);
   const exported = requireExport(record);
   if (record.report !== undefined) {
@@ -145,7 +146,7 @@ export function runQueue(runDir: string, flags: ParsedFlags, brief: string): Com
     matches: readEarlierMatches(runDir, record, merged),
     chain: record.briefVersion < RECORDS_BRIEF_VERSION ? undefined : readChain(runDir),
     limits: additions.limits,
-    lenses: readCategoryLenses(queued, reports, brief),
+    lenses: readCategoryLenses(queued, reports, resolveBrief(record, brief)),
   });
   if (guides !== undefined) {
     checkGuideCoverage(guides, listGuidedFiles(queue.rows, excludedFiles(record)), `${READING_GUIDES_DIR}/`);

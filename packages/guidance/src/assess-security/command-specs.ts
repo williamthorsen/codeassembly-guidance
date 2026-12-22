@@ -19,6 +19,12 @@ export interface CommandSpec {
 
 const RUN_DIR: CommandFlag = { name: 'run-dir', required: true };
 
+/** The `--brief` of a command that reads the brief recorded by `init-run` when the flag is absent. */
+const RUN_BRIEF: CommandFlag = {
+  name: 'brief',
+  description: 'The security-review brief, in place of the recorded one',
+};
+
 const KINDS = Object.keys(FILE_KINDS).join(', ');
 
 /** Every command of the helper, by name. */
@@ -33,9 +39,9 @@ export const COMMAND_SPECS = {
         required: true,
         description: "The reviewer's additions file: `findings`, `limits` (brief 26 or later), or both",
       },
-      { name: 'brief', required: true },
+      RUN_BRIEF,
     ],
-    example: 'assess-security.mjs add --run-dir run --file additions.json --brief brief.md',
+    example: 'assess-security.mjs add --run-dir run --file additions.json',
   },
   baseline: {
     purpose: 'Run the scanners over the exported tree and save their results',
@@ -99,11 +105,12 @@ export const COMMAND_SPECS = {
     purpose: "Create a run directory and, for a run in a knowledge base, the ticket's pointer to it",
     flags: [
       RUN_DIR,
+      { name: 'brief', required: true },
       { name: 'ticket-dir', description: 'The ticket directory that gets the run pointer; needs --kb and --kb-path' },
       { name: 'kb' },
       { name: 'kb-path' },
     ],
-    example: 'assess-security.mjs init-run --run-dir run',
+    example: 'assess-security.mjs init-run --run-dir run --brief brief.md',
   },
   journal: {
     purpose: "Append one of the agent's own actions to the journal",
@@ -126,12 +133,8 @@ export const COMMAND_SPECS = {
   },
   match: {
     purpose: "Record the match agent's links and carried findings in a retest",
-    flags: [
-      RUN_DIR,
-      { name: 'file', required: true, description: "The match agent's file" },
-      { name: 'brief', required: true },
-    ],
-    example: 'assess-security.mjs match --run-dir run --file run/match.json --brief brief.md',
+    flags: [RUN_DIR, { name: 'file', required: true, description: "The match agent's file" }, RUN_BRIEF],
+    example: 'assess-security.mjs match --run-dir run --file run/match.json',
   },
   'match-input': {
     purpose: "Write the match agent's input in a retest",
@@ -140,8 +143,8 @@ export const COMMAND_SPECS = {
   },
   merge: {
     purpose: 'Compute coverage, then merge the lens findings into items',
-    flags: [RUN_DIR, { name: 'brief' }, { name: 'join' }, { name: 'keep-apart' }, { name: 'skip-trace' }],
-    example: 'assess-security.mjs merge --run-dir run --brief brief.md',
+    flags: [RUN_DIR, RUN_BRIEF, { name: 'join' }, { name: 'keep-apart' }, { name: 'skip-trace' }],
+    example: 'assess-security.mjs merge --run-dir run',
   },
   'pii-scan': {
     purpose: 'Scan the exported text files for personal data',
@@ -155,8 +158,8 @@ export const COMMAND_SPECS = {
   },
   queue: {
     purpose: 'Build the review queue and its pages for the reviewer',
-    flags: [RUN_DIR, { name: 'brief', required: true }, { name: 'sensitive' }, { name: 'unread-reason' }],
-    example: 'assess-security.mjs queue --run-dir run --brief brief.md --sensitive src/auth',
+    flags: [RUN_DIR, RUN_BRIEF, { name: 'sensitive' }, { name: 'unread-reason' }],
+    example: 'assess-security.mjs queue --run-dir run --sensitive src/auth',
   },
   'reading-depth': {
     purpose: "Record the reviewer's reading depth",
@@ -189,10 +192,10 @@ export const COMMAND_SPECS = {
     flags: [
       RUN_DIR,
       { name: 'template', required: true },
-      { name: 'brief', required: true },
+      RUN_BRIEF,
       { name: 'out', description: 'Where to write the report' },
     ],
-    example: 'assess-security.mjs report --run-dir run --template template.md --brief brief.md',
+    example: 'assess-security.mjs report --run-dir run --template template.md',
   },
   rule: {
     purpose: "Append the observation ruling that each finding row's disposition states",

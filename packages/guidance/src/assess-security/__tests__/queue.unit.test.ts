@@ -15,12 +15,20 @@ import { buildRecommendedRun, writeRecommendations } from '../test-utils/build-r
 import { buildReviewedRun, REFUTATION } from '../test-utils/build-reviewed-run.ts';
 import { BRIEF_FILE } from '../test-utils/library-content.ts';
 import { readQueue } from '../test-utils/read-run-file.ts';
+import { recordBrief } from '../test-utils/record-brief.ts';
 
 const CONTEXT = buildContext('/nowhere');
 
 const REHEARSAL_FLAGS = ['--sensitive', 'app/auth/', '--unread-reason', 'scripts=Build scripts were out of time.'];
 
 describe('queue', () => {
+  it('reads the lens files beside the brief that the run record records', () => {
+    const runDir = buildReviewedRun();
+    recordBrief(runDir);
+
+    expect(runCli(['queue', '--run-dir', runDir, ...REHEARSAL_FLAGS], CONTEXT)).toMatchObject({ ok: true });
+  });
+
   it('puts a row in the queue for every trigger and records the queue in the run record', () => {
     const runDir = buildReviewedRun();
 

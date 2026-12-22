@@ -13,10 +13,11 @@ describe('assess-security run resolution', () => {
     expect(resume).toContain('when `writable` is false');
   });
 
-  it('creates the run directory with init-run, leaving a pointer for a run in a KB', async () => {
+  it('creates the run directory with init-run, recording the brief and leaving a pointer for a run in a KB', async () => {
     const output = await findLine('4. **Output location.**');
 
-    expect(output).toContain('`init-run --run-dir {run dir}`');
+    expect(output).toContain('`init-run --run-dir {run dir} --brief {absolute path of the brief}`');
+    expect(output).toContain('a run whose `run.json` does not record `brief`');
     expect(output).toContain('`--ticket-dir {ticket_dir} --kb {name} --kb-path {kb.path}`');
     expect(output).toContain('On `run-dir-not-writable`, take the [grant step](#grant-step)');
   });

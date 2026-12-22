@@ -6,7 +6,6 @@
  * run directory. Every command prints one JSON result.
  */
 import os from 'node:os';
-import path from 'node:path';
 import process from 'node:process';
 
 import { describeError } from '@williamthorsen/toolbelt.errors';
@@ -14,6 +13,7 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { runAdd } from './add.ts';
 import {
+  resolveOptionalPath,
   resolveOut,
   resolveRequiredPath,
   resolveRunDir,
@@ -34,7 +34,7 @@ import { CommandError } from './command-error.ts';
 import { COMMAND_SPECS, type CommandName, type CommandSpec, isCommandName } from './command-specs.ts';
 import { runCoverage, runMerge, runReadingDepth, runRefuterInput, runTraceInput } from './data-commands.ts';
 import { type ExportDependencies, realExportDependencies } from './export-tree.ts';
-import { type ParsedFlags, parseFlags, readSingle } from './flags.ts';
+import { type ParsedFlags, parseFlags } from './flags.ts';
 import { resolveHelp } from './help.ts';
 import { runJournalCommand, runJournaled } from './journal-command.ts';
 import { runMatch } from './match.ts';
@@ -71,7 +71,7 @@ const COMMAND_HANDLERS: Readonly<Record<CommandName, (flags: ParsedFlags, contex
     add: (flags, context) =>
       runAdd(resolveRunDir(flags, context), {
         file: resolveRequiredPath(flags, 'file', context),
-        brief: resolveRequiredPath(flags, 'brief', context),
+        brief: resolveOptionalPath(flags, 'brief', context),
         now: context.now(),
       }),
     baseline: runBaselineCommand,
@@ -87,21 +87,19 @@ const COMMAND_HANDLERS: Readonly<Record<CommandName, (flags: ParsedFlags, contex
     match: (flags, context) =>
       runMatch(resolveRunDir(flags, context), {
         file: resolveRequiredPath(flags, 'file', context),
-        brief: resolveRequiredPath(flags, 'brief', context),
+        brief: resolveOptionalPath(flags, 'brief', context),
         now: context.now(),
       }),
     'match-input': (flags, context) => runMatchInput(resolveRunDir(flags, context)),
-    merge: (flags, context) => {
-      const brief = readSingle(flags, 'brief');
-      return runMerge(resolveRunDir(flags, context), flags, {
-        brief: brief === undefined ? undefined : path.resolve(context.root, brief),
+    merge: (flags, context) =>
+      runMerge(resolveRunDir(flags, context), flags, {
+        brief: resolveOptionalPath(flags, 'brief', context),
         now: context.now(),
-      });
-    },
+      }),
     'pii-scan': (flags, context) => runPiiScan(resolveRunDir(flags, context), flags.get('class') ?? []),
     preflight: runPreflightCommand,
     queue: (flags, context) =>
-      runQueue(resolveRunDir(flags, context), flags, resolveRequiredPath(flags, 'brief', context)),
+      runQueue(resolveRunDir(flags, context), flags, resolveOptionalPath(flags, 'brief', context)),
     'reading-depth': (flags, context) => runReadingDepth(resolveRunDir(flags, context), flags),
     'reading-guide-input': (flags, context) => runReadingGuideInput(resolveRunDir(flags, context)),
     record: runRecord,
@@ -110,7 +108,7 @@ const COMMAND_HANDLERS: Readonly<Record<CommandName, (flags: ParsedFlags, contex
       runReport(resolveRunDir(flags, context), {
         out: resolveOut(flags, context),
         template: resolveRequiredPath(flags, 'template', context),
-        brief: resolveRequiredPath(flags, 'brief', context),
+        brief: resolveOptionalPath(flags, 'brief', context),
       }),
     rule: runRule,
     schema: (flags) => runSchema(flags),

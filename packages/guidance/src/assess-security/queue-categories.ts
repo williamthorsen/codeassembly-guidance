@@ -2,7 +2,6 @@
  * The categories of the stage 5 queue: the details that the lens files state for each category that a merged item's
  * label names.
  */
-import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from './command-error.ts';
@@ -63,14 +62,13 @@ export function listCategoryLenses(merged: MergedFile, reports: readonly NamedLe
 
 /**
  * Reads the lens files that the queue's categories need, per `listCategoryLenses`, resolving a relative lens path
- * against the directory of `brief`. A brief that does not exist is `invalid-input`.
+ * against the directory of `brief`.
  */
 export function readCategoryLenses(
   merged: MergedFile,
   reports: readonly NamedLensReport[],
   brief: string,
 ): Map<string, LensFile> {
-  if (!existsSync(brief)) throw new CommandError('invalid-input', `the brief ${brief} does not exist`);
   return readLensFiles(listCategoryLenses(merged, reports), path.dirname(brief));
 }
 

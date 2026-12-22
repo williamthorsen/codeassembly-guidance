@@ -166,6 +166,7 @@ export function runInitRun(flags: ParsedFlags, context: CommandContext): Command
   const result = initRun(
     {
       runDir: resolveRunDir(flags, context),
+      brief: resolveRequiredPath(flags, 'brief', context),
       ...(ticketDir !== undefined && { ticketDir: path.resolve(context.root, ticketDir) }),
       ...(kb !== undefined && { kb }),
       ...(kbPath !== undefined && { kbPath: path.resolve(context.root, kbPath) }),
@@ -251,6 +252,13 @@ export function runValidate(flags: ParsedFlags, context: CommandContext): Comman
   }
   readInput(file, FILE_KINDS[kind]);
   return { ok: true, kind, file };
+}
+
+/** Resolves an optional path flag against the context's root, refusing an empty value as `invalid-args`. */
+export function resolveOptionalPath(flags: ParsedFlags, name: FlagName, context: CommandContext): string | undefined {
+  const value = readSingle(flags, name);
+  if (value === '') throw new CommandError('invalid-args', `--${name} may not be empty`);
+  return value === undefined ? undefined : path.resolve(context.root, value);
 }
 
 /** Resolves the optional `--out` against the context's root. */

@@ -6,21 +6,59 @@ import { describe, expect, it } from 'vitest';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
 import { realRunFiles, type RunFiles } from '../run-location.ts';
-import { updateRunRecord } from '../run-record.ts';
+import { readRunRecord, updateRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
+import { BRIEF_FILE } from '../test-utils/library-content.ts';
 
 const OLDER_RUN = '20261201-000000Z_api';
 const NEWER_RUN = '20261202-000000Z_api';
 
 describe('init-run', () => {
-  it('creates a local run directory with its subdirectories and no pointer', () => {
+  it('creates a local run directory with its subdirectories, its run record, and no pointer', () => {
     const root = makeScratchDir('security-init-');
     const runDir = path.join(root, 'tickets', '7', 'security', NEWER_RUN);
 
-    const result = runCli(['init-run', '--run-dir', runDir], buildContext(root));
+    const result = runCli(['init-run', '--run-dir', runDir, '--brief', BRIEF_FILE], buildContext(root));
 
-    expect(result).toEqual({ ok: true, runDir, pointer: null });
+    expect(result).toEqual({ ok: true, runDir, brief: BRIEF_FILE, pointer: null });
     for (const name of ['batches', 'lenses', 'map']) expect(existsSync(path.join(runDir, name))).toBe(true);
+    expect(readRunRecord(runDir)).toMatchObject({ brief: BRIEF_FILE, stages: {} });
+  });
+
+  it('records the brief as an absolute path', () => {
+    const root = makeScratchDir('security-init-');
+    writeFileSync(path.join(root, 'brief.md'), '# Brief\n');
+
+    runCli(['init-run', '--run-dir', 'r', '--brief', 'brief.md'], buildContext(root));
+
+    expect(readRunRecord(path.join(root, 'r')).brief).toBe(path.join(root, 'brief.md'));
+  });
+
+  it('refuses a brief that does not exist before creating the run directory', () => {
+    const root = makeScratchDir('security-init-');
+
+    const result = runCli(['init-run', '--run-dir', 'r', '--brief', 'missing.md'], buildContext(root));
+
+    expect(result).toMatchObject({ ok: false, error: 'missing-brief', path: path.join(root, 'missing.md') });
+    expect(existsSync(path.join(root, 'r'))).toBe(false);
+  });
+
+  it('refuses a run without --brief', () => {
+    const root = makeScratchDir('security-init-');
+
+    expect(runCli(['init-run', '--run-dir', 'r'], buildContext(root))).toMatchObject({
+      ok: false,
+      error: 'invalid-args',
+    });
+  });
+
+  it('reports a refused write of the run record as run-dir-not-writable', () => {
+    const root = makeScratchDir('security-init-');
+    const files: RunFiles = { ...realRunFiles, writeFile: () => throwCode('EPERM') };
+
+    const result = runCli(['init-run', '--run-dir', 'r', '--brief', BRIEF_FILE], buildContext(root, { files }));
+
+    expect(result).toMatchObject({ ok: false, error: 'run-dir-not-writable', runDir: path.join(root, 'r') });
   });
 
   it('writes the ticket pointer for a run in a knowledge base', () => {
@@ -30,7 +68,7 @@ describe('init-run', () => {
     const result = runCli(initKbArgs(runDir, ticketDir, kbPath), buildContext(root));
 
     const pointer = path.join(ticketDir, 'security', `${NEWER_RUN}.json`);
-    expect(result).toEqual({ ok: true, runDir, pointer });
+    expect(result).toEqual({ ok: true, runDir, brief: BRIEF_FILE, pointer });
     expect(JSON.parse(readFileSync(pointer, 'utf8'))).toEqual({ kb: 'acme-engagement', kbPath, runDir });
   });
 
@@ -50,7 +88,7 @@ describe('init-run', () => {
     const runDir = path.join(root, 'missing', 'security', NEWER_RUN);
     const files: RunFiles = { ...realRunFiles, mkdir: () => throwCode('EACCES') };
 
-    const result = runCli(['init-run', '--run-dir', runDir], buildContext(root, { files }));
+    const result = runCli(['init-run', '--run-dir', runDir, '--brief', BRIEF_FILE], buildContext(root, { files }));
 
     expect(result).toMatchObject({ ok: false, error: 'run-dir-not-writable', grant: root });
   });
@@ -61,7 +99,7 @@ describe('init-run', () => {
   ])('refuses %s', (_label, flags) => {
     const root = makeScratchDir('security-init-');
 
-    const result = runCli(['init-run', '--run-dir', 'r', ...flags], buildContext(root));
+    const result = runCli(['init-run', '--run-dir', 'r', '--brief', BRIEF_FILE, ...flags], buildContext(root));
 
     expect(result).toMatchObject({ ok: false, error: 'invalid-args' });
   });
@@ -70,7 +108,7 @@ describe('init-run', () => {
     const root = makeScratchDir('security-init-');
     mkdirSync(path.join(root, 'r'));
 
-    expect(runCli(['init-run', '--run-dir', 'r'], buildContext(root))).toMatchObject({
+    expect(runCli(['init-run', '--run-dir', 'r', '--brief', BRIEF_FILE], buildContext(root))).toMatchObject({
       ok: false,
       error: 'invalid-args',
     });
@@ -148,7 +186,7 @@ describe('locate-run', () => {
 
     expect(refused).toMatchObject({ ok: true, writable: false, grant: kbPath });
     expect(allowed).toMatchObject({ ok: true, writable: true, grant: kbPath });
-    expect(readdirSync(runDir).toSorted()).toEqual(['batches', 'lenses', 'map']);
+    expect(readdirSync(runDir).toSorted()).toEqual(['batches', 'lenses', 'map', 'run.json']);
   });
 
   it('refuses a pointer that does not match the pointer shape', () => {
@@ -207,7 +245,19 @@ function buildKbLayout(root: string, runId: string): { kbPath: string; runDir: s
 
 /** Returns the `init-run` arguments for a run in the engagement KB. */
 function initKbArgs(runDir: string, ticketDir: string, kbPath: string): string[] {
-  return ['init-run', '--run-dir', runDir, '--ticket-dir', ticketDir, '--kb', 'acme-engagement', '--kb-path', kbPath];
+  return [
+    'init-run',
+    '--run-dir',
+    runDir,
+    '--brief',
+    BRIEF_FILE,
+    '--ticket-dir',
+    ticketDir,
+    '--kb',
+    'acme-engagement',
+    '--kb-path',
+    kbPath,
+  ];
 }
 
 /** Throws a filesystem error with the given code. */
