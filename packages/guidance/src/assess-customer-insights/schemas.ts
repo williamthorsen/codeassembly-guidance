@@ -97,7 +97,13 @@ const ContextItemSchema = z
     error: 'an item settled by the ticket, the developer, or the brief has a value',
   });
 
-/** The YAML block of `inputs.md`: the required context, each item with its source, and the run's settings. */
+/** A feature area of the product, with the dump tables that record its use, which the developer confirms. */
+const FeatureAreaSchema = z.strictObject({ id: SLUG, name: TEXT, tables: z.array(TEXT).default([]) });
+
+/**
+ * The YAML block of `inputs.md`: the required context, each item with its source, the run's settings, and the feature
+ * areas.
+ */
 export const InputsSchema = z.strictObject({
   ticket: TEXT,
   lenses: z.array(TEXT).min(1),
@@ -128,7 +134,15 @@ export const InputsSchema = z.strictObject({
     'protected-fields': ContextItemSchema,
     'metric-definitions': ContextItemSchema,
   }),
+  featureAreas: z
+    .array(FeatureAreaSchema)
+    .default([])
+    .refine((areas) => new Set(areas.map((area) => area.id)).size === areas.length, {
+      error: 'two feature areas share an ID',
+    }),
 });
+
+export type FeatureArea = z.infer<typeof FeatureAreaSchema>;
 
 export type Inputs = z.infer<typeof InputsSchema>;
 
@@ -180,7 +194,10 @@ export const AnswersSchema = z.strictObject({
   ),
 });
 
-/** The routing of each lens entry to the run's sources, which `coverage` writes. */
+/**
+ * The routing of each lens entry to the run's sources, which `coverage` writes: the relay sources that a plan asks, the
+ * file sources that the run reads, and the file sources whose format the helper cannot read.
+ */
 export const CoverageSchema = z.strictObject({
   entries: z.array(
     z.strictObject({
@@ -190,6 +207,7 @@ export const CoverageSchema = z.strictObject({
       domains: z.array(z.enum(SOURCE_DOMAINS)).min(1),
       relay: z.array(SLUG),
       file: z.array(SLUG),
+      setAside: z.array(SLUG),
     }),
   ),
 });
@@ -270,15 +288,19 @@ export const RefutationSchema = z.strictObject({
 const ChangeFields = {
   strength: z.enum(STRENGTHS).optional(),
   impact: z.enum(IMPACT_LEVELS).optional(),
+  claim: TEXT.optional(),
 };
 
-/** Requires a changed disposition to change the evidence strength or the impact. */
+/** Requires a changed disposition to change the evidence strength, the impact, or the claim. */
 function hasChange(entry: {
   disposition: string;
   strength?: string | undefined;
   impact?: string | undefined;
+  claim?: string | undefined;
 }): boolean {
-  return entry.disposition !== 'changed' || entry.strength !== undefined || entry.impact !== undefined;
+  return (
+    entry.disposition !== 'changed' || [entry.strength, entry.impact, entry.claim].some((value) => value !== undefined)
+  );
 }
 
 /** The run's recommended disposition of each finding. */
@@ -286,7 +308,7 @@ export const RecommendationsSchema = z.strictObject({
   recommendations: z.array(
     z
       .strictObject({ finding: FINDING_ID, disposition: z.enum(DISPOSITIONS), reason: TEXT, ...ChangeFields })
-      .refine(hasChange, { error: 'a changed disposition sets strength or impact' }),
+      .refine(hasChange, { error: 'a changed disposition sets strength, impact, or claim' }),
   ),
 });
 
@@ -302,7 +324,7 @@ export const DispositionsSchema = z.strictObject({
         asRecommended: z.boolean(),
         ...ChangeFields,
       })
-      .refine(hasChange, { error: 'a changed disposition sets strength or impact' }),
+      .refine(hasChange, { error: 'a changed disposition sets strength, impact, or claim' }),
   ),
 });
 

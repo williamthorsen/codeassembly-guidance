@@ -63,7 +63,7 @@ describe('AggregatePlanSchema', () => {
     ],
     ['an aggregate without a measure', buildAggregatePlan([buildAggregate({ measures: [] })])],
     ['a plan without an aggregate', buildAggregatePlan([])],
-    ['an empty area', buildAggregatePlan([buildAggregate({ area: ' ' })])],
+    ['an area that is not a slug', buildAggregatePlan([buildAggregate({ area: 'Onboarding' })])],
     [
       'an amount without a currency',
       {

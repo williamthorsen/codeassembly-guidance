@@ -34,6 +34,7 @@ export interface ReviewedFinding {
 /** A disposed finding's final evidence strength, impact, and priority. */
 export interface RankedFinding extends ReviewedFinding {
   disposition: Disposition;
+  claim: string;
   strength: MergedFinding['strength'];
   impact: MergedFinding['impact']['level'];
   priority: number;
@@ -71,7 +72,8 @@ export function readReview(runDir: string): ReviewedFinding[] {
 
 /**
  * Ranks the findings that the developer confirmed or changed, refusing a finding without a disposition with
- * `undisposed-finding`. Priority is strength (strong 3, moderate 2, weak 1) times impact (high 3, medium 2, low 1);
+ * `undisposed-finding`, and a changed disposition that keeps the lens's strength, impact, and claim with
+ * `unchanged-finding`. Priority is strength (strong 3, moderate 2, weak 1) times impact (high 3, medium 2, low 1);
  * a tie goes to the higher impact, then to the lower ID.
  */
 export function rankFindings(review: readonly ReviewedFinding[]): {
@@ -85,7 +87,9 @@ export function rankFindings(review: readonly ReviewedFinding[]): {
     }
     const strength = disposition.strength ?? entry.finding.strength;
     const impact = disposition.impact ?? entry.finding.impact.level;
-    return { ...entry, disposition, strength, impact, priority: scoreStrength(strength) * scoreImpact(impact) };
+    const claim = disposition.claim ?? entry.finding.claim;
+    requireChange(entry.finding, disposition, 'disposition');
+    return { ...entry, disposition, claim, strength, impact, priority: scoreStrength(strength) * scoreImpact(impact) };
   });
   const ranked = all
     .filter((entry) => entry.disposition.disposition !== 'rejected')
@@ -96,6 +100,28 @@ export function rankFindings(review: readonly ReviewedFinding[]): {
         a.finding.id.localeCompare(b.finding.id),
     );
   return { ranked, rejected: all.filter((entry) => entry.disposition.disposition === 'rejected') };
+}
+
+/**
+ * Refuses, with `unchanged-finding`, a changed recommendation or disposition that keeps the lens's strength, impact,
+ * and claim.
+ */
+export function requireChange(
+  finding: MergedFinding,
+  change: Recommendation | Disposition,
+  kind: 'recommendation' | 'disposition',
+): void {
+  if (
+    change.disposition === 'changed' &&
+    (change.strength ?? finding.strength) === finding.strength &&
+    (change.impact ?? finding.impact.level) === finding.impact.level &&
+    (change.claim ?? finding.claim) === finding.claim
+  ) {
+    throw new CommandError(
+      'unchanged-finding',
+      `the changed ${kind} of ${finding.id} keeps the lens's strength, impact, and claim`,
+    );
+  }
 }
 
 // region | Helpers

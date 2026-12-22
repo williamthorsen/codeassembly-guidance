@@ -1,9 +1,11 @@
 /**
- * Resolves an aggregate plan against a dump source's confirmed classification and profile, refusing every spec that
- * would read a field in a way that its class forbids, before any row of the dump is read.
+ * Resolves an aggregate plan against a dump source's confirmed classification and profile, the run's coverage, and its
+ * feature areas, refusing every spec that would read a field in a way that its class forbids, answer an entry that the
+ * coverage does not route to the source, or name the wrong feature area, before any row of the dump is read.
  */
 import { CommandError } from '../assess-security/command-error.ts';
 import { getBaseType, isDateType } from './classify.ts';
+import { type CoverageEntry, findMisrouting } from './coverage.ts';
 import type {
   Aggregate,
   AggregatePlan,
@@ -15,6 +17,8 @@ import type {
   Measure,
   Profile,
 } from './dump-schemas.ts';
+import { checkArea, checkFeatureAreas } from './feature-areas.ts';
+import type { FeatureArea } from './schemas.ts';
 
 /** The join keys of a classification. */
 export type KeyKind = 'user' | 'account';
@@ -62,6 +66,8 @@ export function resolveAggregates(input: {
   source: string;
   classification: Classification;
   profile: Profile;
+  coverage: readonly CoverageEntry[];
+  featureAreas: readonly FeatureArea[];
 }): ResolvedQuery[] {
   if (input.plan.source !== input.source) {
     throw new CommandError(
@@ -69,8 +75,23 @@ export function resolveAggregates(input: {
       `the plan names the source "${input.plan.source}", not "${input.source}"`,
     );
   }
+  checkFeatureAreas(input.plan, input.featureAreas, input.profile);
   const catalog = buildCatalog(input.classification, input.profile);
-  return input.plan.aggregates.map((aggregate) => new AggregateResolver(aggregate, catalog).resolve());
+  const entries = new Map(input.coverage.map((entry) => [entry.id, entry]));
+  return input.plan.aggregates.map((aggregate) => {
+    if (aggregate.entry !== null) {
+      const reason = findMisrouting({
+        id: aggregate.id,
+        entry: entries.get(aggregate.entry),
+        source: input.source,
+        routed: (entry) => entry.file,
+      });
+      if (reason !== null) throw new CommandError('misrouted-entry', `${aggregate.id}: ${aggregate.entry}: ${reason}`);
+    }
+    const query = new AggregateResolver(aggregate, catalog).resolve();
+    checkArea(aggregate, input.featureAreas);
+    return query;
+  });
 }
 
 // region | Helpers

@@ -19,7 +19,7 @@ describe(runCli, () => {
 
     expect(await runCli(['init-run', '--run-dir', 'run', '--brief', BRIEF], context)).toMatchObject({
       ok: true,
-      briefVersion: 1,
+      briefVersion: 2,
     });
     expect(await runCli(['clock', '--run-dir', 'run', '--stage', '0', '--event', 'start'], context)).toEqual({
       ok: true,
@@ -129,6 +129,32 @@ describe(runCli, () => {
     ).toMatchObject({
       ok: true,
     });
+  });
+
+  it('reads feature areas, each with its tables defaulting to none', () => {
+    const text = buildInputs('billing').replace(
+      '\n```\n',
+      '\nfeatureAreas: [{ id: messaging, name: Messaging, tables: [public.messages] }, { id: export, name: Export }]\n```\n',
+    );
+
+    expect(parseInputsMarkdown(text, 'inputs.md').featureAreas).toEqual([
+      { id: 'messaging', name: 'Messaging', tables: ['public.messages'] },
+      { id: 'export', name: 'Export', tables: [] },
+    ]);
+  });
+
+  it('refuses two feature areas that share an ID', async () => {
+    const root = makeScratchDir('customer-insights-cli-');
+    const text = buildInputs('billing').replace(
+      '\n```\n',
+      '\nfeatureAreas: [{ id: messaging, name: Messaging }, { id: messaging, name: Chat }]\n```\n',
+    );
+    writeFileSync(path.join(root, 'inputs.md'), text);
+
+    const result = await runCli(['validate', '--kind', 'inputs', '--file', 'inputs.md'], { root, now: () => NOW });
+
+    expect(result).toMatchObject({ ok: false, error: 'invalid-input' });
+    expect(result['message']).toContain('featureAreas: two feature areas share an ID');
   });
 
   it('reads a file source without a format as other', async () => {

@@ -7,7 +7,8 @@ import { mergeFindings, writeRefuterInput } from '../merge.ts';
 import { writeQueue } from '../queue.ts';
 import { renderReport } from '../report.ts';
 import { writeJsonFile } from '../run-files.ts';
-import type { Finding } from '../schemas.ts';
+import type { Answers, Finding } from '../schemas.ts';
+import { buildAggregate, buildAggregatePlan } from '../test-utils/aggregate-plan.ts';
 import {
   buildAnswer,
   buildFinding,
@@ -23,6 +24,9 @@ const TEMPLATE = path.join(
   '../../../content/skills/_data/customer-insights/report-templates/default.md',
 );
 const NOW = new Date('2026-12-18T12:00:00.000Z');
+const APP_DUMP =
+  '{ id: app-dump, kind: file, domain: application, name: App database dump, access: ~/dumps/app.pgsql, format: postgres-plain }';
+const AGGREGATE_EVIDENCE = [{ source: 'app-dump', question: 'AC-1-01', figure: 'signed-up' }];
 
 describe(mergeFindings, () => {
   it('joins a named group under its lowest ID and keeps every source ID', () => {
@@ -47,6 +51,22 @@ describe(mergeFindings, () => {
 
     expect(() => mergeFindings({ runDir, joins: [] })).toThrow(
       expect.objectContaining({ code: 'unanswered-evidence' }),
+    );
+  });
+
+  it('accepts a finding that cites an answered aggregate', () => {
+    const runDir = makeAnsweredRun([buildFinding({ evidence: AGGREGATE_EVIDENCE })]);
+    writeAggregates(runDir, 'answered');
+
+    expect(mergeFindings({ runDir, joins: [] }).map((finding) => finding.id)).toEqual(['RC01']);
+  });
+
+  it('refuses a finding that cites a declined aggregate', () => {
+    const runDir = makeAnsweredRun([buildFinding({ evidence: AGGREGATE_EVIDENCE })]);
+    writeAggregates(runDir, 'declined');
+
+    expect(() => mergeFindings({ runDir, joins: [] })).toThrow(
+      expect.objectContaining({ code: 'unanswered-evidence', message: expect.stringContaining('app-dump AC-1-01') }),
     );
   });
 
@@ -90,6 +110,18 @@ describe(writeQueue, () => {
     expect(queue).toContain('### RC01: Monthly plans churn faster than annual plans.');
     expect(queue).toContain('- **Evidence strength**: lens moderate, refuter weak');
   });
+
+  it("refuses a changed recommendation that keeps the lens's strength, impact, and claim", () => {
+    const runDir = makeReviewedRun();
+    writeJsonFile(path.join(runDir, 'recommendations.json'), {
+      recommendations: [
+        { finding: 'RC01', disposition: 'confirmed', reason: 'Plausible.' },
+        { finding: 'MP01', disposition: 'changed', strength: 'moderate', reason: 'Restates the lens.' },
+      ],
+    });
+
+    expect(() => writeQueue(runDir)).toThrow(expect.objectContaining({ code: 'unchanged-finding' }));
+  });
 });
 
 describe(renderReport, () => {
@@ -104,6 +136,28 @@ describe(renderReport, () => {
 
     expect(() => renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW })).toThrow(
       expect.objectContaining({ code: 'undisposed-finding' }),
+    );
+  });
+
+  it("refuses a changed disposition that keeps the lens's strength, impact, and claim", () => {
+    const runDir = makeReviewedRun();
+    writeJsonFile(path.join(runDir, 'dispositions.json'), {
+      reviewer: 'Reviewer',
+      dispositions: [
+        {
+          finding: 'MP01',
+          disposition: 'changed',
+          strength: 'moderate',
+          impact: 'medium',
+          reason: 'Restates the lens.',
+          asRecommended: true,
+        },
+        { finding: 'RC01', disposition: 'confirmed', reason: 'Matches the billing export.', asRecommended: true },
+      ],
+    });
+
+    expect(() => renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW })).toThrow(
+      expect.objectContaining({ code: 'unchanged-finding' }),
     );
   });
 
@@ -137,7 +191,33 @@ describe(renderReport, () => {
     expect(report).toContain('**Customer**: the paying account.');
   });
 
-  it('lists a file source among the limitations as set aside', () => {
+  it("shows a changed disposition's restated claim in the summary and the heading, with the lens's claim beneath", () => {
+    const runDir = makeReviewedRun();
+    writeJsonFile(path.join(runDir, 'dispositions.json'), {
+      reviewer: 'Reviewer',
+      dispositions: [
+        {
+          finding: 'MP01',
+          disposition: 'changed',
+          claim: 'Annual plans have a higher list price.',
+          reason: 'The figures compare prices, not revenue.',
+          asRecommended: true,
+        },
+        { finding: 'RC01', disposition: 'confirmed', reason: 'Matches the billing export.', asRecommended: true },
+      ],
+    });
+
+    const report = readFileSync(
+      renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW }).path,
+      'utf8',
+    );
+
+    expect(report).toContain('| MP01 | Annual plans have a higher list price. |');
+    expect(report).toContain("### MP01: Annual plans have a higher list price.\n\n- **Lens's claim**: ");
+    expect(report).not.toContain("### RC01: Monthly plans churn faster than annual plans.\n\n- **Lens's claim**");
+  });
+
+  it('lists a file source without a readable format among the limitations as set aside', () => {
     const runDir = makeReviewedRun();
     writeInputs(runDir, [
       '{ id: app-dump, kind: file, domain: application, name: App database dump, access: ~/dumps/app.pgsql }',
@@ -149,11 +229,30 @@ describe(renderReport, () => {
       'utf8',
     );
 
-    expect(report).toContain('- App database dump (file, ~/dumps/app.pgsql): this brief version does not read it.');
+    expect(report).toContain('- App database dump (file, ~/dumps/app.pgsql): the helper cannot read its format.');
     expect(report).toContain('**Sources**: Billing agent (billing, relay), App database dump (application, file)');
   });
 
-  it('lists among the limitations each lens entry that the run could not ask a source about', () => {
+  it("lists a readable dump's aggregates in the question log, and does not set the dump aside", () => {
+    const runDir = makeReviewedRun();
+    writeInputs(runDir, [APP_DUMP]);
+    writeAggregates(runDir, 'answered', [
+      buildAggregate(),
+      buildAggregate({ id: 'AC-1-02', text: 'How many users signed up per month?' }),
+    ]);
+    confirmEveryFinding(runDir);
+
+    const report = readFileSync(
+      renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW }).path,
+      'utf8',
+    );
+
+    expect(report).toContain('| app-dump | - | AC-1-01 | How many users signed up? | answered | none |');
+    expect(report).toContain('| app-dump | - | AC-1-02 | How many users signed up per month? | not computed | none |');
+    expect(report).toContain('### Sources set aside\n\nNone.');
+  });
+
+  it('lists among the limitations each lens entry that the run could not ask or read a source about', () => {
     const runDir = makeReviewedRun();
     const inputsPath = path.join(runDir, 'inputs.md');
     writeFileSync(
@@ -169,6 +268,29 @@ describe(renderReport, () => {
 
     expect(report).toContain(
       '- FA01 (Feature adoption: Use per feature area), which the domain application can answer.',
+    );
+  });
+
+  it('lists among the limitations each lens of the inputs without a findings file, and not a lens that reported', () => {
+    const runDir = makeReviewedRun();
+    const inputsPath = path.join(runDir, 'inputs.md');
+    writeFileSync(
+      inputsPath,
+      readFileSync(inputsPath, 'utf8').replace(
+        'lenses: [lenses/retention-and-churn.md]',
+        'lenses: [lenses/retention-and-churn.md, lenses/segments.md]',
+      ),
+    );
+    confirmEveryFinding(runDir);
+
+    const report = readFileSync(
+      renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW }).path,
+      'utf8',
+    );
+    const [, unreported] = /### Lenses that did not report\n\n(.*?)\n\n###/s.exec(report) ?? [];
+
+    expect(unreported).toBe(
+      '- Segments: the run did not read the answers through this lens, so the report does not contain its findings.',
     );
   });
 
@@ -213,12 +335,34 @@ function confirmEveryFinding(runDir: string): void {
   });
 }
 
+/**
+ * Writes the plan of the file source `app-dump` with the given aggregates, and an answer of the given status to its
+ * first aggregate.
+ */
+function writeAggregates(
+  runDir: string,
+  status: Answers['answers'][number]['status'],
+  aggregates = [buildAggregate()],
+): void {
+  const dir = path.join(runDir, 'file', 'app-dump');
+  writeJsonFile(path.join(dir, 'plan.json'), buildAggregatePlan(aggregates));
+  const answer: Answers['answers'][number] = {
+    id: 'AC-1-01',
+    status,
+    window: { from: '2026-01-01', to: '2026-06-30' },
+    definitions: 'Distinct users.',
+    filters: 'None.',
+    figures: status === 'answered' ? [{ name: 'signed-up', value: 12, counts: 'users' }] : [],
+  };
+  writeJsonFile(path.join(dir, 'answers.json'), { answers: [answer] });
+}
+
 /** Writes a run with one clean relay round and one lens file containing the given findings. */
 function makeAnsweredRun(findings: Finding[]): string {
   const runDir = makeRunDir();
   const question = buildQuestion();
   writeRound({ runDir, questions: [question], answers: [buildAnswer(question)] });
-  writeJsonFile(path.join(runDir, 'lenses', 'findings.json'), { lens: 'Retention and churn', findings });
+  writeJsonFile(path.join(runDir, 'lenses', 'retention-and-churn.json'), { lens: 'Retention and churn', findings });
   return runDir;
 }
 

@@ -20,7 +20,7 @@ const LENS_DIR = path.join(INSIGHTS_DIR, 'lenses');
 const REQUIRED_STRING_KEYS = ['lens', 'label', 'prefix'] as const;
 const DOMAIN_DIR = path.join(INSIGHTS_DIR, 'domains');
 
-const ENTRY_FIELDS = ['**Look for:**', '**Ask a relay source:**', '**Counts:**', '**Domains:**'] as const;
+const ENTRY_FIELDS = ['**Look for:**', '**Ask a source:**', '**Counts:**', '**Domains:**'] as const;
 const COUNTS_PATTERN = /^\*\*Counts:\*\* (customers|users)$/m;
 const DOMAINS_PATTERN = /^\*\*Domains:\*\* (.+)$/m;
 
@@ -82,7 +82,7 @@ describe(findLensViolations, () => {
     '',
     '**Look for:** A pattern.',
     '',
-    '**Ask a relay source:** A topic.',
+    '**Ask a source:** A topic.',
     '',
     '**Counts:** customers',
     '',
@@ -108,13 +108,13 @@ describe(findLensViolations, () => {
 
   it('reports a duplicate ID', () => {
     const entry =
-      '## EX01: Second\n\n**Look for:** A.\n\n**Ask a relay source:** B.\n\n**Counts:** users\n\n**Domains:** billing\n';
+      '## EX01: Second\n\n**Look for:** A.\n\n**Ask a source:** B.\n\n**Counts:** users\n\n**Domains:** billing\n';
     expect(findLensViolations(`${VALID}\n${entry}`)).toEqual(['entry ID `EX01` appears more than once']);
   });
 
   it('reports an entry without a required field', () => {
-    expect(findLensViolations(VALID.replace('**Ask a relay source:** A topic.', ''))).toEqual([
-      'entry `EX01` lacks `**Ask a relay source:**`',
+    expect(findLensViolations(VALID.replace('**Ask a source:** A topic.', ''))).toEqual([
+      'entry `EX01` lacks `**Ask a source:**`',
     ]);
   });
 

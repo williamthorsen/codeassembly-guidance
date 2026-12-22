@@ -4,16 +4,22 @@ import path from 'node:path';
 
 import { listOpenFlags, type OpenFlag } from './check-answers.ts';
 import { describeMetricUnit } from './metric-unit.ts';
-import { readReview, type ReviewedFinding } from './review.ts';
+import { readReview, requireChange, type ReviewedFinding } from './review.ts';
 
-/** Writes `queue.md` and returns the counts that it contains. */
+/**
+ * Writes `queue.md` and returns the counts that it contains, refusing a changed recommendation that keeps the lens's
+ * strength, impact, and claim with `unchanged-finding`.
+ */
 export function writeQueue(runDir: string): { findings: number; openFlags: number; withoutRecommendation: number } {
   const review = readReview(runDir);
+  for (const { finding, recommendation } of review) {
+    if (recommendation !== undefined) requireChange(finding, recommendation, 'recommendation');
+  }
   const openFlags = listOpenFlags(runDir);
   const lines = [
     '# Review queue',
     '',
-    'Dispose of each finding: `confirmed`, `rejected`, or `changed` (a new evidence strength or impact), with a reason. "As recommended" accepts every recommendation that the reply does not override.',
+    'Dispose of each finding: `confirmed`, `rejected`, or `changed` (a new evidence strength, impact, or claim), with a reason. "As recommended" accepts every recommendation that the reply does not override.',
     '',
     '## Findings',
     '',
@@ -42,6 +48,7 @@ function renderFinding(entry: ReviewedFinding): string[] {
           recommendation.disposition,
           recommendation.strength === undefined ? '' : `strength ${recommendation.strength}`,
           recommendation.impact === undefined ? '' : `impact ${recommendation.impact}`,
+          recommendation.claim === undefined ? '' : `claim "${recommendation.claim}"`,
         ]
           .filter((part) => part !== '')
           .join(', ') + `: ${recommendation.reason}`;
@@ -50,7 +57,7 @@ function renderFinding(entry: ReviewedFinding): string[] {
     '',
     `- **Metric**: ${finding.metric.name} (${describeMetricUnit(finding.metric)}), ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
     `- **Evidence strength**: lens ${finding.strength}, refuter ${refutation.strength}`,
-    `- **Impact**: ${finding.impact.level}, for ${finding.impact.question}`,
+    `- **Impact**: ${finding.impact.level}; **research question**: ${finding.impact.question}`,
     `- **Refutation**: ${refutation.verdict}; ${refutation.argument}`,
     `- **Recommendation**: ${recommended}`,
     `- **Joins**: ${finding.sources.join(', ')}`,

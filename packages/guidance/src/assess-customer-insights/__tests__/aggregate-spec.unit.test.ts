@@ -2,10 +2,21 @@ import { describe, expect, it } from 'vitest';
 
 import { resolveAggregates } from '../aggregate-spec.ts';
 import type { Aggregate, Classification } from '../dump-schemas.ts';
+import type { FeatureArea } from '../schemas.ts';
 import { buildCatalogClassification, buildCatalogProfile } from '../test-utils/aggregate-catalog.ts';
-import { buildAggregate, buildAggregatePlan } from '../test-utils/aggregate-plan.ts';
+import {
+  buildAggregate,
+  buildAggregateCoverage,
+  buildAggregatePlan,
+  FEATURE_AREAS,
+} from '../test-utils/aggregate-plan.ts';
 
 const USERS_CREATED = { table: 'public.users', column: 'created_at' };
+const MESSAGES = {
+  table: 'public.messages',
+  window: { field: { table: 'public.messages', column: 'sent_at' }, from: '2026-01-01', to: '2026-06-30' },
+  keys: { user: { table: 'public.messages', column: 'sender_id' } },
+} satisfies Partial<Aggregate>;
 const PAYMENTS_TO_USERS: Aggregate['joins'][number] = {
   key: 'user',
   from: { table: 'public.payments', column: 'user_id' },
@@ -77,6 +88,7 @@ describe(resolveAggregates, () => {
   it('resolves a table with two references to one key when keys names the column', () => {
     const [query] = resolve(
       buildAggregate({
+        area: 'messaging',
         table: 'public.messages',
         window: { field: { table: 'public.messages', column: 'sent_at' }, from: '2026-01-01', to: '2026-06-30' },
         keys: { user: { table: 'public.messages', column: 'sender_id' } },
@@ -206,7 +218,7 @@ describe(resolveAggregates, () => {
   });
 
   it('refuses a protected key column that only the count uses', () => {
-    expect(() => resolve(buildAggregate(), withProtectedColumn('public.users', 'id'))).toThrow(
+    expect(() => resolve(buildAggregate(), { classification: withProtectedColumn('public.users', 'id') })).toThrow(
       expect.objectContaining({ code: 'protected-field' }),
     );
   });
@@ -216,7 +228,9 @@ describe(resolveAggregates, () => {
       keys: { user: null, account: { table: 'public.accounts', column: 'id' }, references: [] },
     });
 
-    expect(() => resolve(buildAggregate(), classification)).toThrow(expect.objectContaining({ code: 'missing-key' }));
+    expect(() => resolve(buildAggregate(), { classification })).toThrow(
+      expect.objectContaining({ code: 'missing-key' }),
+    );
   });
 
   it('refuses a plan of another source', () => {
@@ -226,8 +240,92 @@ describe(resolveAggregates, () => {
         source: 'other',
         classification: buildCatalogClassification(),
         profile: buildCatalogProfile(),
+        coverage: buildAggregateCoverage(),
+        featureAreas: FEATURE_AREAS,
       }),
     ).toThrow(expect.objectContaining({ code: 'source-mismatch' }));
+  });
+
+  it('resolves an aggregate with a null area that reads only tables outside every area', () => {
+    expect(resolve(buildAggregate({ area: null }))).toHaveLength(1);
+  });
+
+  it('resolves an aggregate that names the area of a table that it joins', () => {
+    const joinsMessages = buildAggregate({
+      area: 'messaging',
+      joins: [{ key: 'user', from: field('id'), to: { table: 'public.messages', column: 'sender_id' } }],
+    });
+
+    expect(resolve(joinsMessages)).toHaveLength(1);
+  });
+
+  it('resolves an aggregate that does not answer a lens entry without consulting the coverage', () => {
+    expect(resolve(buildAggregate({ id: 'SRC-1-01', entry: null }), { coverage: [] })).toHaveLength(1);
+  });
+
+  it.each<[string, Aggregate, string]>([
+    [
+      'a null area on an aggregate that reads a table of an area',
+      buildAggregate({ ...MESSAGES, area: null }),
+      'it reads a table of the feature area messaging, but its area is null',
+    ],
+    [
+      'an area whose tables the aggregate does not read',
+      buildAggregate({ area: 'messaging' }),
+      'it names the area messaging, but reads none of its tables',
+    ],
+  ])('refuses %s as area-mismatch', (_label, aggregate, message) => {
+    expect(() => resolve(aggregate)).toThrow(
+      expect.objectContaining({ code: 'area-mismatch', message: `AC-1-01: ${message}` }),
+    );
+  });
+
+  it('refuses an area that is not a feature area', () => {
+    expect(() => resolve(buildAggregate({ area: 'billing' }))).toThrow(
+      expect.objectContaining({ code: 'unknown-area', message: expect.stringMatching(/^AC-1-01: /) }),
+    );
+  });
+
+  it.each<[string, FeatureArea[]]>([
+    ['no feature area', []],
+    ['feature areas without a table', [{ id: 'messaging', name: 'Messaging', tables: [] }]],
+  ])('refuses every plan when the inputs list %s', (_label, featureAreas) => {
+    expect(() => resolve(buildAggregate(), { featureAreas })).toThrow(
+      expect.objectContaining({ code: 'missing-feature-areas', message: expect.stringMatching(/^AC-1-01: /) }),
+    );
+  });
+
+  it('refuses a feature area that lists a table which the profile does not contain', () => {
+    const featureAreas = [...FEATURE_AREAS, { id: 'billing', name: 'Billing', tables: ['public.invoices'] }];
+
+    expect(() => resolve(buildAggregate(), { featureAreas })).toThrow(
+      expect.objectContaining({ code: 'unknown-area-table', message: expect.stringContaining('public.invoices') }),
+    );
+  });
+
+  it.each<[string, Aggregate, ReturnType<typeof buildAggregateCoverage>, string]>([
+    [
+      'an entry that the coverage does not contain',
+      buildAggregate({ id: 'FA-1-01', entry: 'FA01' }),
+      buildAggregateCoverage(),
+      "the run's lenses do not contain the entry",
+    ],
+    [
+      "an ID that does not start with the entry's prefix",
+      buildAggregate({ id: 'RC-1-01' }),
+      buildAggregateCoverage(),
+      "the question's ID does not start with the entry's prefix AC",
+    ],
+    [
+      'an entry that the coverage does not route to the source',
+      buildAggregate(),
+      buildAggregateCoverage({ relay: ['app-dump'], file: [] }),
+      "the entry's domains (application) do not include the domain of app-dump",
+    ],
+  ])('refuses %s as misrouted-entry', (_label, aggregate, coverage, reason) => {
+    expect(() => resolve(aggregate, { coverage })).toThrow(
+      expect.objectContaining({ code: 'misrouted-entry', message: `${aggregate.id}: ${aggregate.entry}: ${reason}` }),
+    );
   });
 
   it('names the aggregate in a refusal', () => {
@@ -244,13 +342,21 @@ function field(column: string): { table: string; column: string } {
   return column === 'created_at' ? USERS_CREATED : { table: 'public.users', column };
 }
 
-/** Resolves one aggregate against the test catalog. */
-function resolve(aggregate: Aggregate, classification = buildCatalogClassification()) {
+/** Resolves one aggregate against the test catalog, its feature areas, and a coverage that routes `AC01` to it. */
+function resolve(
+  aggregate: Aggregate,
+  overrides: Partial<
+    Pick<Parameters<typeof resolveAggregates>[0], 'classification' | 'coverage' | 'featureAreas'>
+  > = {},
+) {
   return resolveAggregates({
     plan: buildAggregatePlan([aggregate]),
     source: 'app-dump',
-    classification,
+    classification: buildCatalogClassification(),
     profile: buildCatalogProfile(),
+    coverage: buildAggregateCoverage(),
+    featureAreas: FEATURE_AREAS,
+    ...overrides,
   });
 }
 

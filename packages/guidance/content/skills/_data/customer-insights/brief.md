@@ -1,5 +1,5 @@
 ---
-version: 1
+version: 2
 ---
 
 # Customer-insights procedure
@@ -20,7 +20,8 @@ A figure in an answer and a metric in a finding state which one they count, as `
 - **Ticket**: the issue ticket that states the research. The run reads the required context from its body and its comments.
 - **Required context**: the checklist below. Each item that the run uses records its value and its source.
 - **Lenses**: a list of lens files, each named by its path relative to this brief, by default every lens that the library provides.
-- **Sample threshold**: the count of customers or users below which a compared group is small, 30 by default.
+- **Sample threshold**: the count of customers or users below which a compared group is small, 30 by default. The group is the population over which a share or a rate is computed, not the members who show the behavior: A small share of a group that meets the threshold is not a small sample.
+- **Feature areas**: the product's feature areas, each with an ID, a name, and, for a database dump, the tables that record its use, which the developer confirms at stage 0.
 
 ### Required-context checklist
 
@@ -65,19 +66,27 @@ A source is any system that records evidence about the customers. Each source ha
 
 A source answers only the lens entries that name its domain (stage 0). A source that records more than one domain is listed once per domain, each with its own ID.
 
-A domain profile, a file in `domains/` beside this brief that is named for its domain, states what a source of the domain records and does not record, the definitions that its figures depend on, and the population that its figures leave out. The run reads the profile of each source's domain before it composes a question for the source or reads its answers. A domain without a profile is routed by the lens entries alone. The library provides one profile:
+A domain profile, a file in `domains/` beside this brief that is named for its domain, states what a source of the domain records and does not record, the definitions that its figures depend on, and the population that its figures leave out. The run reads the profile of each source's domain before it composes a question for the source or reads its answers. A domain without a profile is routed by the lens entries alone. The library provides two profiles:
 
+- [Application](domains/application.md)
 - [Billing](domains/billing.md)
 
 ### Kinds
-
-A new kind adds a subsection here and does not change the stages.
 
 The kind follows from how the run can access the source, not from what the source is: A production database is a file source when its dump is on the machine that runs the skill, and a relay source when only the developer can query it. Take the kind from the ticket, and ask the developer when the ticket does not state how the source is accessed; never assume it.
 
 #### File
 
-A file source is one that the run can read itself, such as a database dump or an export on the machine. This version of the procedure does not read a file source: The run records it in its inputs with its path, does not write a question plan for it, and lists it in the report's limitations as set aside.
+A file source is one that the run can read itself, such as a database dump or an export on the machine. Its entry in the inputs names its path and its format. The helper reads a PostgreSQL dump, plain or archive; the run sets aside a file source of any other format, does not route any entry to it, and lists it in the report's limitations.
+
+An agent never reads a row of a dump, because a dump contains the personal data of the product's customers. The helper reads it, and the agents read only what the helper writes:
+
+- **Profile**: per table, its row count and, per column, its type, its null rate, and its date range, without any value of a text field.
+- **Classification**: each field's class, which decides how an aggregate may read it (by value, only whether it has a value, or not at all), and the user and account keys. The developer confirms it before the helper computes any aggregate.
+- **Aggregate plan**: one per file source, which states each aggregate as a spec rather than as SQL: its entry, its feature area, its window, its tables, its filters, its groups, and its measures. The helper refuses a spec that breaks a rule of the classification, of the coverage, or of the feature areas before it reads the dump.
+- **Computed answers**: each aggregate's figures, with the definitions, the filters, and the window that it used. The helper suppresses a group below its minimum cell size, which each answer's definitions state, and an aggregate whose every group is suppressed is declined. A suppressed group is below the sample threshold.
+
+A computed answer always states its window, its definitions, its filters, and its `counts`, so a file source does not have flags or rounds: The run revises its plan and computes it again.
 
 #### Relay
 
@@ -91,33 +100,39 @@ A relay source is one that only the developer can query, such as a billing provi
 
 ### 0. Reconcile the inputs
 
-- **Input**: the ticket, and the developer's answers.
-- **Output**: the required context, each item with its value and its source, and the coverage.
-- **Run record**: the inputs, each conflict with the side that won, and the coverage.
+- **Input**: the ticket, the developer's answers, and the profile of each file source that the helper reads.
+- **Output**: the required context, each item with its value and its source, the confirmed classification of each such file source, the feature areas, and the coverage.
+- **Run record**: the inputs, each conflict with the side that won, each profile and classification, and the coverage.
 
 Read each checklist item from the ticket. Ask the developer once, in one batch, for each item that the ticket lacks, and only for those. Record each item that neither settles as an `open-question`.
 
-The coverage routes each entry of each lens to the sources whose domain the entry names: the relay sources that a plan asks about it, and the file sources that could answer it. The developer sees the coverage before the first question plan. The run does not ask any source about an entry without a relay source in one of its domains, and the report lists that entry in its limitations.
+Then profile each file source that the helper reads, and propose its classification and the feature areas, each with the tables that record its use. The developer corrects both; the classification counts as confirmed only on the developer's word.
+
+The coverage routes each entry of each lens to the sources whose domain the entry names: the relay sources that a plan asks about it, the file sources that the run reads for it, and the file sources set aside. An entry with a source of either of the first two kinds is covered. The developer sees the coverage, the classifications, and the feature areas together, before the first plan. The report lists each entry that is not covered in its limitations.
 
 ### 1. Question plans
 
-- **Input**: the required context, the coverage, and the lenses.
-- **Output**: per relay source, a question plan for round 1.
+- **Input**: the required context, the coverage, the lenses, and each file source's profile and confirmed classification.
+- **Output**: per relay source, a question plan for round 1, and per file source that the run reads, an aggregate plan.
 - **Run record**: each plan.
 
 A plan asks its source only about the entries that the coverage routes to it, and each of its questions names its entry. A plan never asks a source about an entry outside the source's domain, even when a research question concerns that entry: Such an entry waits for a source that records it.
 
 The first question of round 1 asks the source what it records: the kinds of record, the period that they cover, and which of the plan's topics it cannot answer. Its ID has the prefix `SRC`, and its answer is a description, not a figure. When the answer shows that the source does not record what a question of the plan needs, the run records that question as declined and does not ask it again.
 
-Each lens entry's `**Ask a relay source:**` field states the topics of its questions. Compose each question from those topics, the profile of the source's domain, and the required context: its window, the fields that its answer must not contain, the figures that it expects with their `counts`, and the request to state the definitions and the filters used. Each `open-question` item becomes a question of round 1 for the source that it names. A plan also declares its reconciliation relations: each total, the parts that must sum to it, and the absolute tolerance within which they agree.
+Each lens entry's `**Ask a source:**` field states the topics of its questions and its aggregates. Compose each question from those topics, the profile of the source's domain, and the required context: its window, the fields that its answer must not contain, the figures that it expects with their `counts`, and the request to state the definitions and the filters used. Each `open-question` item becomes a question of round 1 for the source that it names. A plan also declares its reconciliation relations: each total, the parts that must sum to it, and the absolute tolerance within which they agree.
+
+An aggregate plan likewise contains aggregates only for the entries that the coverage routes to its source, each naming its entry. Compose each aggregate from the entry's topics, the profile of the application domain, the dump's profile and classification, the feature areas, and the required context. An aggregate that reads a table of a feature area names an area whose tables include one that it reads; any other aggregate does not name an area. A figure about an absence, such as the users without a payment, is the difference of two aggregates.
 
 ### 2. Collection
 
-- **Input**: the question plans, and the answers that the developer saves.
-- **Output**: per round, the transcribed answers, their flags, and the follow-up questions.
-- **Run record**: each round's plan, the personal-data scan, the answers, and the flags.
+- **Input**: the question plans, the answers that the developer saves, and the aggregate plans.
+- **Output**: per round, the transcribed answers, their flags, and the follow-up questions; per file source, the computed answers.
+- **Run record**: each round's plan, the personal-data scan, the answers, and the flags; each aggregate plan and its computed answers.
 
-For each round, the developer relays the plan and saves the answers. The run scans them for personal data, transcribes them, and flags each answer, other than a described answer to an `SRC` question, that is:
+The helper computes each aggregate plan from its dump. When it refuses an aggregate, the run corrects that aggregate and computes the plan again; when it declines one, the developer decides whether the run revises the plan.
+
+For each round of a relay source, the developer relays the plan and saves the answers. The run scans them for personal data, transcribes them, and flags each answer, other than a described answer to an `SRC` question, that is:
 
 - unanswered, or lacks a figure that its question expects;
 - without a stated window, or with a window that differs from the one asked;
@@ -131,11 +146,11 @@ Each flag becomes a follow-up question in the next round's plan, which names the
 
 ### 3. Lens passes
 
-- **Input**: the required context, every transcribed answer and its flags, and one lens.
+- **Input**: the required context, every transcribed answer and its flags, every computed aggregate, and one lens.
 - **Output**: one findings file per lens, then the merged findings.
 - **Run record**: each lens's findings, and the merge.
 
-Dispatch one read-only reader per lens. Each reads every answer of every round, not only its own lens's, against its lens, entry by entry. A lens does not see another lens's findings. A finding cites only answered questions. Before stage 4, the run joins the findings that report one insight into one, which keeps every source finding's ID.
+Dispatch one read-only reader per lens. Each reads every answer of every round and every computed aggregate, not only its own lens's, against its lens, entry by entry. A lens does not see another lens's findings, and never reads a dump. A finding cites only answered questions and answered aggregates. Before stage 4, the run joins the findings that report one insight into one, which keeps every source finding's ID.
 
 ### 4. Refutation
 
@@ -157,7 +172,7 @@ Refutation never removes a finding: A disputed finding goes to the review queue 
 ### 5. Human review
 
 - **Input**: the review queue.
-- **Output**: the developer's disposition of each finding: confirmed, rejected, or changed in evidence strength or impact, with a reason.
+- **Output**: the developer's disposition of each finding: confirmed, rejected, or changed in evidence strength, impact, or claim, with a reason. The report states a changed claim in place of the lens's claim, and the lens's claim beneath it.
 - **Run record**: each recommendation, each disposition, and whether the developer accepted the recommendation.
 
 A person disposes of every finding. A finding is not final before that person confirms or changes it. The run may recommend a disposition for each finding, so that the developer can accept a batch as recommended.
@@ -178,7 +193,7 @@ The report follows a template, a Markdown file of headings, fixed prose, and blo
 | Lens              | The lens that raised it                                                                       |
 | Claim             | The insight in one sentence                                                                   |
 | Metric            | Its name, its `counts` (with `currency` and `of` for an amount), its window, and its value    |
-| Evidence          | Each answered question that it cites, with the figure that it uses                            |
+| Evidence          | Each answered question or aggregate that it cites, with the figure that it uses               |
 | Evidence strength | `strong`, `moderate`, or `weak`, per the scale below                                          |
 | Impact            | The research question that it answers, and `high`, `medium`, or `low`, per the scale below    |
 | Tests considered  | The refutation tests that the lens itself weighed, each with its result                       |
@@ -214,4 +229,4 @@ A lens file is data: Adding a lens adds a file and does not change this brief. A
 - Frontmatter with `lens`, its name; `label`, the text that a finding's lens field shows; and `prefix`, the letters of its entry IDs and its finding IDs. A prefix is never `SRC`, which stage 1 reserves.
 - A `#` title and introductory prose. The file uses `##` headings only for its entries.
 - One entry per pattern, headed `## {prefix}{NN}: {name}`, such as `## RC01: Cohort retention`. An entry ID never changes within a version of this brief.
-- In each entry, `**Look for:**`, the pattern in the figures; `**Ask a relay source:**`, the topics of the questions that a plan draws from it; `**Counts:**`, `customers` or `users`, the unit that the entry counts by default; and `**Domains:**`, the domains whose sources can answer the entry, separated by commas.
+- In each entry, `**Look for:**`, the pattern in the figures; `**Ask a source:**`, the topics of the questions and the aggregates that a plan draws from it; `**Counts:**`, `customers` or `users`, the unit that the entry counts by default; and `**Domains:**`, the domains whose sources can answer the entry, separated by commas.

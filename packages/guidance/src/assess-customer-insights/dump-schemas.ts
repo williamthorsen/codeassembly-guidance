@@ -40,7 +40,7 @@ const AggregateSchema = z
     id: QUESTION_ID,
     lens: TEXT,
     entry: ENTRY_ID.nullable(),
-    area: TEXT,
+    area: SLUG.nullable(),
     text: TEXT,
     window: z.strictObject({ field: FIELD_REFERENCE, from: ISO_DATE.nullable(), to: ISO_DATE }),
     table: TEXT,

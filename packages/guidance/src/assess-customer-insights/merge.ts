@@ -3,13 +3,21 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
-import { getRoundDir, listRounds, listSources, readJsonFile, writeJsonFile } from './run-files.ts';
+import {
+  getFileSourceDir,
+  getRoundDir,
+  listFileSources,
+  listRounds,
+  listSources,
+  readJsonFile,
+  writeJsonFile,
+} from './run-files.ts';
 import { AnswersSchema, type Finding, FindingsSchema, LensFindingsSchema, type MergedFinding } from './schemas.ts';
 
 /**
- * Collects every `lenses/*.json` into `findings.json`. Refuses a finding whose evidence names a question without an
- * answer, an ID that two lenses use, and a join that names an unknown ID or an ID already joined. A joined group takes
- * the fields of its lowest ID and lists every ID of the group under `sources`.
+ * Collects every `lenses/*.json` into `findings.json`. Refuses a finding whose evidence names a question or an
+ * aggregate without an answer, an ID that two lenses use, and a join that names an unknown ID or an ID already joined.
+ * A joined group takes the fields of its lowest ID and lists every ID of the group under `sources`.
  */
 export function mergeFindings(input: { runDir: string; joins: ReadonlyArray<readonly string[]> }): MergedFinding[] {
   const lensDir = path.join(input.runDir, 'lenses');
@@ -64,16 +72,25 @@ export function writeRefuterInput(runDir: string): number {
 
 // region | Helpers
 
-/** Refuses a finding that cites a question which no round of its source answered. */
+/** Refuses a finding that cites a question which no round of its source answered, or an aggregate not answered. */
 function checkEvidence(runDir: string, findings: readonly Finding[]): void {
   const answered = new Set<string>();
-  for (const source of listSources(runDir)) {
-    for (const round of listRounds(runDir, source)) {
-      const file = path.join(getRoundDir(runDir, source, round), 'answers.json');
-      if (!existsSync(file)) continue;
-      for (const answer of readJsonFile(file, AnswersSchema, 'missing-transcription').answers) {
-        if (answer.status === 'answered') answered.add(`${source}:${answer.id}`);
-      }
+  const answerFiles = [
+    ...listSources(runDir).flatMap((source) =>
+      listRounds(runDir, source).map((round) => ({
+        source,
+        file: path.join(getRoundDir(runDir, source, round), 'answers.json'),
+      })),
+    ),
+    ...listFileSources(runDir).map((source) => ({
+      source,
+      file: path.join(getFileSourceDir(runDir, source), 'answers.json'),
+    })),
+  ];
+  for (const { source, file } of answerFiles) {
+    if (!existsSync(file)) continue;
+    for (const answer of readJsonFile(file, AnswersSchema, 'missing-transcription').answers) {
+      if (answer.status === 'answered') answered.add(`${source}:${answer.id}`);
     }
   }
   for (const finding of findings) {
