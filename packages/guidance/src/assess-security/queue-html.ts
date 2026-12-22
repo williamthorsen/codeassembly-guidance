@@ -331,7 +331,7 @@ function renderPlain(text: string, rowIdPattern: RegExp | null): string {
       SCORED_SEVERITY_PATTERN,
       (_match, severity: string, likelihood: string, impact: string) =>
         `<span class="severity severity-${severity}">${severity}</span> ` +
-        `<code title="likelihood ${likelihood} × impact ${impact}">L${likelihood}×I${impact}</code>`,
+        `<code class="score" title="likelihood ${likelihood} × impact ${impact}">L${likelihood}×I${impact}</code>`,
     );
 }
 
