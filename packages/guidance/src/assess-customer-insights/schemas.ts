@@ -2,7 +2,13 @@
 import { z } from 'zod';
 
 import { PreparationSchema } from './conversation-schemas.ts';
-import { AggregatePlanSchema, ClassificationSchema, ProfileSchema, TestAccountMarkerSchema } from './dump-schemas.ts';
+import {
+  AggregatePlanSchema,
+  ClassificationSchema,
+  ProfileSchema,
+  TestAccountMarkerSchema,
+  TestAccountsSchema,
+} from './dump-schemas.ts';
 import { CURRENCY, ENTRY_ID, FIGURE_NAME, ISO_DATE, QUESTION_ID, SLUG, TEXT } from './schema-patterns.ts';
 
 export const COUNTS = ['customers', 'users'] as const;
@@ -372,6 +378,7 @@ export const FILE_KINDS = {
   recommendations: RecommendationsSchema,
   refutation: RefutationSchema,
   'report-notes': ReportNotesSchema,
+  'test-accounts': TestAccountsSchema,
 } as const;
 
 export type FileKind = keyof typeof FILE_KINDS;

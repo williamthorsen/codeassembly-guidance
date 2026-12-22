@@ -5,13 +5,7 @@
 import { CommandError } from '../assess-security/command-error.ts';
 import { listKeyColumns } from './classification.ts';
 import type { DumpEvent } from './dump-reader.ts';
-import type { Classification, Profile, TestAccountMarker } from './dump-schemas.ts';
-
-/** A marker bound to the account key column of its field's table. */
-export interface BoundMarker {
-  marker: TestAccountMarker;
-  accountColumn: string;
-}
+import type { Classification, Profile, TestAccountMarker, TestAccounts } from './dump-schemas.ts';
 
 /**
  * Binds each marker to the account key column of its field's table, refusing, with the marker named, a field that the
@@ -41,13 +35,33 @@ export function bindMarkers(input: {
   });
 }
 
+/** A marker bound to the account key column of its field's table. */
+export interface BoundMarker {
+  marker: TestAccountMarker;
+  accountColumn: string;
+}
+
+/** Returns the count of accounts that each marker matched, the distinct accounts across them, and the unmatched IDs. */
+export function summarizeMatches(collector: TestAccountCollector): Omit<TestAccounts, 'source'> {
+  const markers = collector.bound.map(({ marker }) => ({
+    id: marker.id,
+    field: marker.field,
+    accounts: collector.matches.get(marker.id)?.size ?? 0,
+  }));
+  return {
+    markers,
+    excluded: collector.listExcluded().size,
+    unmatched: markers.filter((marker) => marker.accounts === 0).map((marker) => marker.id),
+  };
+}
+
 /** Collects, from a dump's events, the accounts that each bound marker matches. */
 export class TestAccountCollector {
   private readonly definitions = new Map<string, string[]>();
   private readonly matched = new Map<string, Set<string>>();
   private active: ActiveMarker[] = [];
 
-  constructor(private readonly bound: readonly BoundMarker[]) {
+  constructor(readonly bound: readonly BoundMarker[]) {
     for (const { marker } of bound) this.matched.set(marker.id, new Set());
   }
 

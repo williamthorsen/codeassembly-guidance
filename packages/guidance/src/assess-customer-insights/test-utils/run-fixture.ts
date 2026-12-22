@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import type { TestAccountMarker } from '../dump-schemas.ts';
 import { getRoundDir, writeJsonFile } from '../run-files.ts';
 import type { Answers, FeatureArea, Finding, QuestionPlan } from '../schemas.ts';
 
@@ -66,13 +67,14 @@ export function makeRunDir(): string {
 
 /**
  * Writes an `inputs.md` that settles every context item and lists the relay source `billing` and any extra sources,
- * with a `protected-fields` value and feature areas that a test may replace.
+ * with a `protected-fields` value, feature areas, and test-account markers that a test may replace.
  */
 export function writeInputs(
   runDir: string,
   extraSources: readonly string[] = [],
   protectedFields = 'Emails and names',
   featureAreas: readonly FeatureArea[] = [],
+  testAccounts: readonly TestAccountMarker[] = [],
 ): void {
   writeFileSync(
     path.join(runDir, 'inputs.md'),
@@ -95,6 +97,7 @@ export function writeInputs(
       `  protected-fields: { value: "${protectedFields}", source: developer }`,
       '  metric-definitions: { value: null, source: open-question, openQuestion: { source: billing, question: RC-1-01 } }',
       `featureAreas: ${JSON.stringify(featureAreas)}`,
+      `testAccounts: ${JSON.stringify(testAccounts)}`,
       '```',
       '',
     ].join('\n'),

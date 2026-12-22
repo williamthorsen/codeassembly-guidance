@@ -6,7 +6,8 @@ SET statement_timeout = 0;
 
 CREATE TABLE public.accounts (
     id bigint NOT NULL,
-    tier text
+    tier text,
+    subscription jsonb
 );
 
 CREATE TABLE public.users (
@@ -36,33 +37,52 @@ CREATE TABLE public.messages (
     sent_at timestamp with time zone NOT NULL
 );
 
-COPY public.accounts (id, tier) FROM stdin;
-101	gold
-102	gold
-103	gold
-104	gold
-105	gold
-106	gold
-107	gold
-108	gold
-109	gold
-110	gold
-111	gold
-112	gold
-113	gold
-114	gold
-115	gold
-116	gold
-117	gold
-118	gold
-119	gold
-120	gold
-121	gold
-122	gold
-123	gold
-124	gold
-125	gold
-200	silver
+CREATE TABLE public.account_contacts (
+    account_id bigint NOT NULL,
+    login_alias text
+);
+
+CREATE TABLE public.events (
+    id bigint NOT NULL,
+    user_id bigint NOT NULL,
+    occurred_at timestamp with time zone NOT NULL
+);
+
+CREATE TABLE public.invoices (
+    id bigint NOT NULL,
+    account_id bigint,
+    amount numeric(12,2),
+    issued_at timestamp with time zone NOT NULL
+);
+
+COPY public.accounts (id, tier, subscription) FROM stdin;
+101	gold	\N
+102	gold	\N
+103	gold	\N
+104	gold	\N
+105	gold	\N
+106	gold	\N
+107	gold	\N
+108	gold	\N
+109	gold	\N
+110	gold	\N
+111	gold	\N
+112	gold	\N
+113	gold	\N
+114	gold	\N
+115	gold	\N
+116	gold	\N
+117	gold	\N
+118	gold	\N
+119	gold	\N
+120	gold	\N
+121	gold	\N
+122	gold	\N
+123	gold	\N
+124	gold	\N
+125	gold	\N
+200	silver	\N
+300	gold	{"id": "sub_1", "discounts": [{"coupon": {"id": "TESTCOUPON-QA"}}]}
 \.
 
 COPY public.users (id, plan, bio, email, created_at) FROM stdin;
@@ -95,6 +115,11 @@ COPY public.users (id, plan, bio, email, created_at) FROM stdin;
 25	tiny	\N	person25@example.com	2026-05-01 10:00:00+00
 26	edge	\N	person26@example.com	2026-06-30 23:59:59+00
 27	edge	\N	person27@example.com	2026-07-01 00:00:00+00
+30	qa	\N	qa30@example.com	2026-08-01 10:00:00+00
+31	qa	\N	qa31@example.com	2026-08-01 10:00:00+00
+32	qa	\N	qa32@example.com	2026-08-01 10:00:00+00
+33	qa	\N	qa33@example.com	2026-08-01 10:00:00+00
+34	qa	\N	qa34@example.com	2026-08-01 10:00:00+00
 \.
 
 COPY public.memberships (user_id, account_id) FROM stdin;
@@ -124,6 +149,11 @@ COPY public.memberships (user_id, account_id) FROM stdin;
 24	124
 25	125
 1	200
+30	300
+31	300
+32	300
+33	300
+34	300
 \.
 
 COPY public.payments (id, user_id, amount, paid_at) FROM stdin;
@@ -144,6 +174,42 @@ COPY public.messages (id, sender_id, recipient_id, sent_at) FROM stdin;
 4	4	9	2026-04-02 12:00:00+00
 5	5	9	2026-04-02 12:00:00+00
 6	1	2	2026-04-03 12:00:00+00
+\.
+
+COPY public.account_contacts (account_id, login_alias) FROM stdin;
+101	owner101@example.com
+102	owner102@example.com
+103	owner103@example.com
+110	qa-staff@example.com
+\.
+
+COPY public.events (id, user_id, occurred_at) FROM stdin;
+1	1	2026-03-01 12:00:00+00
+2	2	2026-03-01 12:00:00+00
+3	3	2026-03-01 12:00:00+00
+4	4	2026-03-01 12:00:00+00
+5	5	2026-03-01 12:00:00+00
+6	6	2026-03-01 12:00:00+00
+7	7	2026-03-01 12:00:00+00
+8	8	2026-03-01 12:00:00+00
+9	9	2026-03-01 12:00:00+00
+10	10	2026-03-01 12:00:00+00
+11	30	2026-03-01 12:00:00+00
+12	31	2026-03-01 12:00:00+00
+13	32	2026-03-01 12:00:00+00
+14	33	2026-03-01 12:00:00+00
+15	34	2026-03-01 12:00:00+00
+\.
+
+COPY public.invoices (id, account_id, amount, issued_at) FROM stdin;
+1	101	10.00	2026-03-01 12:00:00+00
+2	102	10.00	2026-03-01 12:00:00+00
+3	103	10.00	2026-03-01 12:00:00+00
+4	104	10.00	2026-03-01 12:00:00+00
+5	105	10.00	2026-03-01 12:00:00+00
+6	110	10.00	2026-03-01 12:00:00+00
+7	300	500.00	2026-03-01 12:00:00+00
+8	\N	1.00	2026-03-01 12:00:00+00
 \.
 
 ALTER TABLE ONLY public.accounts
@@ -172,3 +238,18 @@ ALTER TABLE ONLY public.messages
 
 ALTER TABLE ONLY public.messages
     ADD CONSTRAINT messages_recipient_id_fkey FOREIGN KEY (recipient_id) REFERENCES public.users(id);
+
+ALTER TABLE ONLY public.events
+    ADD CONSTRAINT events_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.invoices
+    ADD CONSTRAINT invoices_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.account_contacts
+    ADD CONSTRAINT account_contacts_account_id_fkey FOREIGN KEY (account_id) REFERENCES public.accounts(id);
+
+ALTER TABLE ONLY public.events
+    ADD CONSTRAINT events_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+ALTER TABLE ONLY public.invoices
+    ADD CONSTRAINT invoices_account_id_fkey FOREIGN KEY (account_id) REFERENCES public.accounts(id);

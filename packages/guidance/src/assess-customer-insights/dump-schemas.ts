@@ -128,6 +128,17 @@ export const ClassificationSchema = z.strictObject({
   }),
 });
 
+/**
+ * How many accounts each test-account marker of a dump source matched, which `match-test-accounts` writes for the
+ * classification checkpoint. It contains counts and marker IDs only.
+ */
+export const TestAccountsSchema = z.strictObject({
+  source: TEXT,
+  markers: z.array(z.strictObject({ id: SLUG, field: FIELD_REFERENCE, accounts: COUNT })),
+  excluded: COUNT,
+  unmatched: z.array(SLUG),
+});
+
 export type Aggregate = AggregatePlan['aggregates'][number];
 
 export type AggregatePlan = z.infer<typeof AggregatePlanSchema>;
@@ -151,3 +162,5 @@ export type Measure = z.infer<typeof MeasureSchema>;
 export type Profile = z.infer<typeof ProfileSchema>;
 
 export type TestAccountMarker = z.infer<typeof TestAccountMarkerSchema>;
+
+export type TestAccounts = z.infer<typeof TestAccountsSchema>;
