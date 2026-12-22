@@ -1,5 +1,5 @@
 ---
-version: 2
+version: 3
 ---
 
 # Customer-insights procedure
@@ -22,6 +22,7 @@ A figure in an answer and a metric in a finding state which one they count, as `
 - **Lenses**: a list of lens files, each named by its path relative to this brief, by default every lens that the library provides.
 - **Sample threshold**: the count of customers or users below which a compared group is small, 30 by default. The group is the population over which a share or a rate is computed, not the members who show the behavior: A small share of a group that meets the threshold is not a small sample.
 - **Feature areas**: the product's feature areas, each with an ID, a name, and, for a database dump, the tables that record its use, which the developer confirms at stage 0.
+- **Test accounts**: the markers that identify the product's own test accounts in a database dump, each a field and the values that mark an account, such as a billing coupon reserved for test accounts or a staff login alias. A marker may name a field of any class, because only the helper reads it. A dump source without markers excludes no account.
 
 ### Required-context checklist
 
@@ -84,7 +85,7 @@ An agent never reads a row of a dump, because a dump contains the personal data 
 - **Profile**: per table, its row count and, per column, its type, its null rate, and its date range, without any value of a text field.
 - **Classification**: each field's class, which decides how an aggregate may read it (by value, only whether it has a value, or not at all), and the user and account keys. The developer confirms it before the helper computes any aggregate.
 - **Aggregate plan**: one per file source, which states each aggregate as a spec rather than as SQL: its entry, its feature area, its window, its tables, its filters, its groups, and its measures. The helper refuses a spec that breaks a rule of the classification, of the coverage, or of the feature areas before it reads the dump.
-- **Computed answers**: each aggregate's figures, with the definitions, the filters, and the window that it used. The helper suppresses a group below its minimum cell size, which each answer's definitions state, and an aggregate whose every group is suppressed is declined. A suppressed group is below the sample threshold.
+- **Computed answers**: each aggregate's figures, with the definitions, the filters, and the window that it used. The helper suppresses a group below its minimum cell size, which each answer's definitions state, and an aggregate whose every group is suppressed is declined. A suppressed group is below the sample threshold. Every aggregate excludes the accounts that the source's test-account markers match, and the users who belong to one, and each answer's definitions state how many accounts each marker excluded.
 
 A computed answer always states its window, its definitions, its filters, and its `counts`, so a file source does not have flags or rounds: The run revises its plan and computes it again.
 
@@ -101,14 +102,14 @@ A relay source is one that only the developer can query, such as a billing provi
 ### 0. Reconcile the inputs
 
 - **Input**: the ticket, the developer's answers, and the profile of each file source that the helper reads.
-- **Output**: the required context, each item with its value and its source, the confirmed classification of each such file source, the feature areas, and the coverage.
-- **Run record**: the inputs, each conflict with the side that won, each profile and classification, and the coverage.
+- **Output**: the required context, each item with its value and its source, the confirmed classification of each such file source, the feature areas, the test-account markers with the count of accounts that each matched, and the coverage.
+- **Run record**: the inputs, each conflict with the side that won, each profile and classification, each count of test accounts, and the coverage.
 
-Read each checklist item from the ticket. Ask the developer once, in one batch, for each item that the ticket lacks, and only for those. Record each item that neither settles as an `open-question`.
+Read each checklist item, and the test-account markers of each database dump, from the ticket. Ask the developer once, in one batch, for each item and each marker set that the ticket lacks, and only for those. Record each item that neither settles as an `open-question`.
 
-Then profile each file source that the helper reads, and propose its classification and the feature areas, each with the tables that record its use. The developer corrects both; the classification counts as confirmed only on the developer's word.
+Then profile each file source that the helper reads, and propose its classification and the feature areas, each with the tables that record its use. The developer corrects both; the classification counts as confirmed only on the developer's word. Bind each test-account marker to a field of the profile, and have the helper count the accounts that each marker matches; the developer checks each count, because a marker that matches too broadly or not at all misstates every figure.
 
-The coverage routes each entry of each lens to the sources whose domain the entry names: the relay sources that a plan asks about it, the file sources that the run reads for it, and the file sources set aside. An entry with a source of either of the first two kinds is covered. The developer sees the coverage, the classifications, and the feature areas together, before the first plan. The report lists each entry that is not covered in its limitations.
+The coverage routes each entry of each lens to the sources whose domain the entry names: the relay sources that a plan asks about it, the file sources that the run reads for it, and the file sources set aside. An entry with a source of either of the first two kinds is covered. The developer sees the coverage, the classifications, the feature areas, and the test-account counts together, before the first plan. The report lists each entry that is not covered in its limitations.
 
 ### 1. Question plans
 
