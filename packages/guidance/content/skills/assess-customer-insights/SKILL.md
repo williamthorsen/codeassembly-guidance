@@ -141,7 +141,7 @@ Take the developer's dispositions from the reply: "as recommended" accepts every
 
 `clock` the start, then:
 
-1. Write `report-notes.json`, per `schema --kind report-notes`: the executive summary in plain language, the recommendations, and one open question per `open-question` item that collection did not answer, per research question that an entry without a source leaves unanswered, and per unknown on which a finding depends, each listing the findings that depend on it.
+1. Write `report-notes.json`, per `schema --kind report-notes`: the executive summary in plain language, the recommendations, and one open question per `open-question` item that collection did not answer, per research question that an entry without a source leaves unanswered, per definition of `metric-definitions` that a plan could not apply, such as a filter on a field that the classification makes presence-only, and per unknown on which a finding depends, each listing the findings that depend on it.
 2. Run `validate --kind report-notes`.
 3. Run `report --run-dir {run dir} --template {absolute path of report-templates/default.md beside the brief} --brief {absolute path of the brief}`.
 
