@@ -65,7 +65,7 @@ Skill names for each option:
 
 ### Recommendation rules
 
-Before checking the rules, read the ticket's open blockers when a ticket governs the plan, per [Open blockers](../_data/ticket-source-resolution.md#open-blockers), even when the resolve step already read them: A split earlier in the session can have created one. Also count as open each blocker of this ticket that the same turn's split records outside the tracker, which is each `--edge` that the split passes to the [implementation-order list](#implementation-order-list); the split knows its edges before either the menu or the list renders. When the ticket has an open blocker, option 4 renders whichever rule is selected. When the read fails, the menu is preceded by the line that [Open blockers](../_data/ticket-source-resolution.md#open-blockers) states for a failed read. When a ticket does not govern the plan, or it resolved from a source that [Open blockers](../_data/ticket-source-resolution.md#open-blockers) does not check, the read does not run.
+Before checking the rules, read the ticket's open blockers when a ticket governs the plan, per [Open blockers](../_data/ticket-source-resolution.md#open-blockers), even when the resolve step already read them: A split earlier in the session can have created one. Also count as open each blocker of this ticket that the same turn's split records outside the tracker, which is each `--edge` that the split passes to the [implementation-order list](#implementation-order-list), and each `--unrecorded-edge` into this ticket that the same turn's list passes, whether or not the developer records it as a native blocker; the split and the list's judgment know their edges before either the menu or the list renders. When the ticket has an open blocker, option 4 renders whichever rule is selected. When the read fails, the menu is preceded by the line that [Open blockers](../_data/ticket-source-resolution.md#open-blockers) states for a failed read. When a ticket does not govern the plan, or it resolved from a source that [Open blockers](../_data/ticket-source-resolution.md#open-blockers) does not check, the read does not run.
 
 Select the recommended option by checking these rules in order and stopping at the first match.
 
@@ -95,7 +95,7 @@ Select the recommended option by checking these rules in order and stopping at t
 
    When rule 2 matches, the rendered option must name the size and the pieces on a `➕` line. Being unable to write the line means rule 2 did not match.
 
-3. **Start the blocker**: When the blocker read before these rules finds an open blocker, select Start the blocker, and Implement (or Investigate) does not take the strongest marker. The menu then agrees with an implementation-order list printed in the same turn, which puts the blocker first.
+3. **Start the blocker**: When the blocker read before these rules finds an open blocker, select Start the blocker, and Implement (or Investigate) does not take the strongest marker. The menu then agrees with an implementation-order list printed for the same tickets, which puts the blocker first.
 
    Read which tasks are independent of a blocker from the plan's `## Dependencies` alone, never by inference from the task list; a plan whose section does not name independent tasks, or that does not have one, has none. When it names some, Implement takes ■□□ and the mandatory `➕` line naming those tasks and the task before which the work must stop. Otherwise Implement takes □□□, with a `➖` naming the blocker.
 
