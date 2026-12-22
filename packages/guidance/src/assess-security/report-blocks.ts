@@ -22,6 +22,7 @@ import {
   renderTableOrNone,
   toLocated,
 } from './report-format.ts';
+import { formatLimitOrigin, renderLimits } from './report-limitations.ts';
 import type { ReportBlock } from './report-template.ts';
 
 /** What a block renders from: the report, and the brief's likelihood and impact definitions. */
@@ -56,26 +57,6 @@ export function renderBlock(block: ReportBlock, condensed: boolean, context: Blo
 }
 
 // region | Helpers
-
-/** Renders limits as a table of subject, reason, and engagement term; condensed, as one line each. */
-function renderLimits(
-  limits: ReadonlyArray<{ subject: string; reason: string; term: string | null }>,
-  header: string,
-  condensed: boolean,
-): string {
-  if (!condensed) {
-    return renderTableOrNone(
-      [header, 'Reason', 'Engagement term'],
-      limits.map(({ subject, reason, term }) => [subject, reason, term ?? '—']),
-    );
-  }
-  return renderList(
-    limits.map(({ subject, reason, term }) => {
-      const cited = term === null ? '' : ` Engagement term: ${endSentence(term)}`;
-      return `${subject}: ${endSentence(reason)}${cited}`;
-    }),
-  );
-}
 
 /** The coverage result, and the disposition of each group of unread files. */
 function renderCoverageGroups({ report }: BlockContext): string {
@@ -161,8 +142,9 @@ function renderHeader({ report }: BlockContext): string {
 }
 
 /**
- * Each tool not run, then each test not run or other limit, with its reason and engagement term; then each open
- * question once, with its findings and its effect; then the rating rule. The condensed form puts each limit on a line.
+ * Each tool not run, then each test not run or other limit, with its reason, engagement term, and, once the reviewer
+ * recorded a limit, its origin; then each open question once, with its findings and its effect; then the rating rule;
+ * then each question for the client. The condensed form puts each limit on a line.
  */
 function renderLimitations({ report }: BlockContext, condensed: boolean): string {
   const tools = report.limitations.tools.map(({ name, status, reason, term }) => ({
@@ -170,7 +152,14 @@ function renderLimitations({ report }: BlockContext, condensed: boolean): string
     reason: reason ?? 'not recorded',
     term,
   }));
-  const { other } = report.limitations;
+  const fromReviewer = report.limitations.other.some(({ origin }) => origin.kind === 'reviewer');
+  const other = report.limitations.other.map(({ id, subject, reason, term, origin }) => ({
+    subject: id === null ? subject : `${id}: ${subject}`,
+    reason,
+    term,
+    ...(fromReviewer && { origin: formatLimitOrigin(origin) }),
+  }));
+  const { clientQuestions } = report.limitations;
   const questions =
     report.questions.length === 0
       ? NONE
@@ -188,6 +177,12 @@ function renderLimitations({ report }: BlockContext, condensed: boolean): string
     '**Open questions**:',
     questions,
     ...(report.ratingRule === null ? [] : [`**Rating rule**: ${report.ratingRule}`]),
+    ...(clientQuestions.length === 0
+      ? []
+      : [
+          '**Questions for the client**:',
+          renderList(clientQuestions.map(({ limit, subject, question }) => `**${limit}** (${subject}): ${question}`)),
+        ]),
   ].join('\n\n');
 }
 
@@ -208,7 +203,7 @@ function renderOtherRows({ report }: BlockContext): string {
     '**Findings rejected in review**:',
     renderTableOrNone(['Row', 'Subject', 'Disposition', 'Reason', 'Reviewer'], rejected),
     '**Sensitive code, as read**:',
-    renderTableOrNone(['Row', 'Path', 'Read by the reviewer', 'Not yet reviewed by a person'], sensitive),
+    renderTableOrNone(['Row', 'Path', 'Reviewed by a person', 'Not yet reviewed by a person'], sensitive),
   ].join('\n\n');
 }
 

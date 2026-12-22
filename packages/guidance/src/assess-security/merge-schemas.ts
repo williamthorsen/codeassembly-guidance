@@ -204,25 +204,58 @@ const AddedFindingSchema = z
     error: 'starts at a location other than the primary one',
   });
 
-/** The file that the reviewer writes for `add --file`: the findings of one round, with the reviewer who raised them. */
-export const AdditionsFileSchema = z.strictObject({
-  reviewer: z.string().trim().min(1).describe('The name of the reviewer who raised the findings.'),
-  findings: z.array(AddedFindingSchema).min(1),
+/** One limit of the review that the reviewer records at stage 5, with an optional question for the client. */
+const AddedLimitSchema = z.strictObject({
+  subject: z.string().trim().min(1).describe('What the review could not check.'),
+  reason: z.string().trim().min(1).describe('Why the review could not check it.'),
+  row: z.string().min(1).optional().describe('The queue row whose reading raised the limit.'),
+  question: z.string().trim().min(1).optional().describe('The question for the client that would settle the limit.'),
 });
 
-/** The file that `add` writes, `added.json` in the run directory: every item that the reviewer added, in order. */
-export const AddedFileSchema = z.strictObject({ items: z.array(MergedItemSchema) });
+/**
+ * The file that the reviewer writes for `add --file`: the findings and the limits of one round, with the reviewer who
+ * raised them. A round has at least one of either.
+ */
+export const AdditionsFileSchema = z
+  .strictObject({
+    reviewer: z.string().trim().min(1).describe('The name of the reviewer who raised the findings and the limits.'),
+    findings: z.array(AddedFindingSchema).optional(),
+    limits: z.array(AddedLimitSchema).optional(),
+  })
+  .refine(({ findings = [], limits = [] }) => findings.length > 0 || limits.length > 0, {
+    path: ['findings'],
+    error: 'a round needs at least one entry in findings or limits',
+  });
 
-/** The run record's additions section: the added items' file, and each round's input, refuter input, and refutation. */
+/** A limit that `add` recorded, with its ID, the reviewer who raised it, and its round. */
+export const RecordedLimitSchema = AddedLimitSchema.extend({
+  id: z.string().regex(/^L\d{2,}$/, 'expected L followed by two or more digits'),
+  reviewer: z.string().trim().min(1),
+  round: z.number().int().positive(),
+});
+
+/**
+ * The file that `add` writes, `added.json` in the run directory: every item and every limit that the reviewer added,
+ * in order.
+ */
+export const AddedFileSchema = z.strictObject({
+  items: z.array(MergedItemSchema),
+  limits: z.array(RecordedLimitSchema).default([]),
+});
+
+/**
+ * The run record's additions section: the added items' file, and each round's input, refuter input, and refutation; a
+ * round without findings has neither of the last two.
+ */
 export const AdditionsRecordSchema = z.strictObject({
   output: z.string().min(1),
   rounds: z.array(
     z.strictObject({
       round: z.number().int().positive(),
       input: z.string().min(1),
-      refuterInput: z.string().min(1),
-      refutation: z.string().min(1),
-      counts: z.strictObject({ findings: CountSchema }),
+      refuterInput: z.string().min(1).nullable(),
+      refutation: z.string().min(1).nullable(),
+      counts: z.strictObject({ findings: CountSchema, limits: CountSchema.default(0) }),
     }),
   ),
 });
@@ -262,5 +295,7 @@ export type MergedFile = z.infer<typeof MergedFileSchema>;
 export type MergedItem = z.infer<typeof MergedItemSchema>;
 
 export type MergeRecord = z.infer<typeof MergeRecordSchema>;
+
+export type RecordedLimit = z.infer<typeof RecordedLimitSchema>;
 
 export type UntracedFlow = z.infer<typeof UntracedFlowSchema>;

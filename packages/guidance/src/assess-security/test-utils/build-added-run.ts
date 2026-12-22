@@ -27,6 +27,14 @@ export const ADDED_FINDING = {
   reason: 'Found while reading the sensitive export code.',
 };
 
+/** A limit that the reviewer records while reading the sensitive-code row C01, with a question for the client. */
+export const ADDED_LIMIT = {
+  subject: 'The session lifetime that production sets',
+  reason: 'The value is set in infrastructure code outside the scope.',
+  row: 'C01',
+  question: 'What session lifetime does production configure?',
+};
+
 /** The upheld refutation of one added item. */
 export function buildAddedRefutation(item: string): Record<string, unknown> {
   return {

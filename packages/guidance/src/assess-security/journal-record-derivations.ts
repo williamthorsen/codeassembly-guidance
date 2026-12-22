@@ -1,21 +1,26 @@
 /** The journal entries of the records that `add`, `match`, `record`, `rule`, and `seal` append. */
+import { readAddedItems } from './add.ts';
 import { buildDraft, type CommandAction, type Draft, findStage, type RunSnapshot } from './journal-drafts.ts';
 import { MATCH_FILE } from './match.ts';
 import { readRunRecords, RECORDS_FILE } from './records-file.ts';
 import type { StoredRecord } from './records-schemas.ts';
 
-/** Derives each finding that `add` appended as the reviewer's observation. */
+/** Derives each finding that `add` appended as the reviewer's observation, then each limit of the round. */
 export function deriveAdd(before: RunSnapshot, action: CommandAction, after: RunSnapshot): Draft[] {
   const round = after.record.additions?.rounds.at(-1);
   if (round === undefined) return [];
   const data = { stage: findStage(after), round: round.round, reasonFile: round.input };
-  return readRunRecords(action.runDir)
+  const findings = readRunRecords(action.runDir)
     .slice(before.recordCount)
     .flatMap((record): Draft[] =>
       record.type === 'observation' && record.addedBy !== undefined
         ? [buildDraft('finding-added', [`M${record.observation.slice(1)}`], data)]
         : [],
     );
+  const limits = readAddedItems(action.runDir, after.record)
+    .limits.filter((limit) => limit.round === round.round)
+    .map(({ id }) => buildDraft('limit-added', [id], data));
+  return [...findings, ...limits];
 }
 
 /** Derives each link, carried finding, and finding outside the export that `match` appended. */

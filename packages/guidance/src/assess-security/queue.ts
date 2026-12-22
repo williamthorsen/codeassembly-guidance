@@ -6,7 +6,7 @@ import { buildFollowUpRows } from './follow-up-rows.ts';
 import { type Refutation, type Severity, severityOf } from './input-schemas.ts';
 import type { NamedLensReport } from './lens-reports.ts';
 import { listLocations } from './locations.ts';
-import type { MergedFile, MergedItem } from './merge-schemas.ts';
+import type { MergedFile, MergedItem, RecordedLimit } from './merge-schemas.ts';
 import type { ChallengeItem, Guide, QueueEntry, ReadingNote, Recommendations } from './queue-input-schemas.ts';
 import type { QueueFile, QueueRow, RulingReason } from './queue-schemas.ts';
 import { listSealGaps } from './records-seal.ts';
@@ -45,6 +45,8 @@ export interface QueueInputs {
   matches: ReadonlyMap<string, EarlierMatch[]>;
   /** The chain whose head is the run, in a run that writes records, and undefined in one that does not. */
   chain: readonly ChainRun[] | undefined;
+  /** Each limit of the review that the reviewer recorded through `add`. */
+  limits: readonly RecordedLimit[];
 }
 
 /** An earlier finding that `match` linked to a finding row's item or carried into it. */
@@ -55,7 +57,8 @@ export type EarlierMatch = Extract<QueueRow, { type: 'finding' }>['earlier'][num
  * findings, in a retest each earlier finding that the reviewer follows up, every dismissed scanner result, every
  * untraced flow, each `--sensitive` path with each of its files' reading guide, and, in a run that queues unread
  * files, each group of them, with the run's recommendation for each row, or its reading note for a sensitive-code
- * row. Once the run's records contain a ruling or a follow-up, it lists what the run lacks before its seal.
+ * row, and each limit that the reviewer recorded. Once the run's records contain a ruling or a follow-up, it lists what
+ * the run lacks before its seal.
  */
 export function buildQueue(inputs: QueueInputs): QueueFile {
   const findingRows = buildFindingRows(inputs.merged, inputs.refutation, inputs.matches);
@@ -111,6 +114,7 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
       const challenge = challengeOf?.get(row.id) ?? null;
       return { ...row, recommendation, challenge, ruling: decideRuling(row.item, recommendation, challenge) };
     }),
+    ...(inputs.limits.length > 0 && { limits: [...inputs.limits] }),
     ...(inputs.chain !== undefined && { gaps: listDraftGaps(inputs.chain, inputs.briefVersion) }),
   };
 }

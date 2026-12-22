@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 import { runCli } from '../cli.ts';
 import { readJournal } from '../journal.ts';
-import { AddedFileSchema, MergedItemSchema } from '../merge-schemas.ts';
+import { AddedFileSchema, AdditionsRecordSchema, MergedItemSchema } from '../merge-schemas.ts';
 import { readRunRecords, RECORDS_FILE } from '../records-file.ts';
 import { readRunRecord, updateRunRecord } from '../run-record.ts';
-import { ADDED_FINDING, ADDING_REVIEWER, buildAddedRun, runAdd } from '../test-utils/build-added-run.ts';
+import { ADDED_FINDING, ADDED_LIMIT, ADDING_REVIEWER, buildAddedRun, runAdd } from '../test-utils/build-added-run.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildQueuedRetest } from '../test-utils/build-match-retest.ts';
@@ -33,10 +33,11 @@ describe('add', () => {
       output: 'added.json',
       round: 1,
       items: ['M04'],
+      limits: [],
       input: 'additions/round-01.json',
       refuterInput: 'additions/refuter-input-01.json',
       refutation: 'additions/refutation-01.json',
-      counts: { findings: 1 },
+      counts: { findings: 1, limits: 0 },
     });
     expect(readFileSync(path.join(runDir, 'merged.json'), 'utf8')).toBe(merged);
     expect(readAllFiles(path.join(runDir, 'lenses'))).toEqual(reports);
@@ -75,7 +76,7 @@ describe('add', () => {
           input: 'additions/round-01.json',
           refuterInput: 'additions/refuter-input-01.json',
           refutation: 'additions/refutation-01.json',
-          counts: { findings: 1 },
+          counts: { findings: 1, limits: 0 },
         },
       ],
     });
@@ -143,7 +144,95 @@ describe('add', () => {
   it('prints its schema as the `additions` kind', () => {
     const result = runCli(['schema', '--kind', 'additions'], buildContext('/'));
 
-    expect(result).toMatchObject({ ok: true, kind: 'additions', schema: { required: ['reviewer', 'findings'] } });
+    expect(result).toMatchObject({
+      ok: true,
+      kind: 'additions',
+      schema: { required: ['reviewer'], properties: { limits: expect.any(Object) } },
+    });
+  });
+});
+
+describe('add with limits', () => {
+  it('records a limits-only round without observations or a refuter input, and journals each limit', () => {
+    const runDir = buildCompleteQueueRun();
+    const records = readFileSync(path.join(runDir, RECORDS_FILE), 'utf8');
+
+    const result = runAdd(runDir, { reviewer: ADDING_REVIEWER, limits: [ADDED_LIMIT] });
+
+    expect(result).toEqual({
+      ok: true,
+      output: 'added.json',
+      round: 1,
+      items: [],
+      limits: ['L01'],
+      input: 'additions/round-01.json',
+      refuterInput: null,
+      refutation: null,
+      counts: { findings: 0, limits: 1 },
+    });
+    expect(readAdded(runDir)).toEqual({
+      items: [],
+      limits: [{ id: 'L01', ...ADDED_LIMIT, reviewer: ADDING_REVIEWER, round: 1 }],
+    });
+    expect(readFileSync(path.join(runDir, RECORDS_FILE), 'utf8')).toBe(records);
+    expect(existsSync(path.join(runDir, 'additions', 'refuter-input-01.json'))).toBe(false);
+    expect(readJournal(runDir).filter(({ type }) => type === 'limit-added')).toMatchObject([
+      { subjects: ['L01'], data: { round: 1, reasonFile: 'additions/round-01.json' } },
+    ]);
+  });
+
+  it('numbers limits across rounds, beside the findings of a mixed round', () => {
+    const runDir = buildCompleteQueueRun();
+    runAdd(runDir, { reviewer: ADDING_REVIEWER, limits: [ADDED_LIMIT] });
+
+    const result = runAdd(runDir, {
+      reviewer: 'Bo',
+      findings: [ADDED_FINDING],
+      limits: [{ subject: 'The CDN headers', reason: 'Set outside the repository.' }],
+    });
+
+    expect(result).toMatchObject({ ok: true, round: 2, items: ['M04'], limits: ['L02'] });
+    expect(readAdded(runDir).limits.map(({ id, reviewer, round }) => [id, reviewer, round])).toEqual([
+      ['L01', ADDING_REVIEWER, 1],
+      ['L02', 'Bo', 2],
+    ]);
+  });
+
+  it('refuses limits before brief 26, a row that the queue lacks, and a round without entries', () => {
+    const early = buildCompleteQueueRun();
+    updateRunRecord(early, (record) => ({ ...record, briefVersion: 25 }));
+    const runDir = buildCompleteQueueRun();
+
+    expect(runAdd(early, { reviewer: ADDING_REVIEWER, limits: [ADDED_LIMIT] })).toMatchObject({
+      ok: false,
+      error: 'invalid-args',
+      message: expect.stringContaining('from brief 26'),
+    });
+    expect(runAdd(early, ADDITIONS)).toMatchObject({ ok: true });
+    expect(runAdd(runDir, { reviewer: ADDING_REVIEWER, limits: [{ ...ADDED_LIMIT, row: 'C99' }] })).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining('C99'),
+    });
+    expect(runAdd(runDir, { reviewer: ADDING_REVIEWER })).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: expect.stringContaining('findings or limits'),
+    });
+    expect(existsSync(path.join(runDir, 'added.json'))).toBe(false);
+  });
+
+  it('reads an added file and a run record written before limits', () => {
+    const runDir = buildAddedRun();
+    const legacy = { items: readAdded(runDir).items };
+
+    expect(AddedFileSchema.parse(legacy).limits).toEqual([]);
+    expect(
+      AdditionsRecordSchema.parse({
+        output: 'added.json',
+        rounds: [{ round: 1, input: 'a', refuterInput: 'b', refutation: 'c', counts: { findings: 1 } }],
+      }).rounds[0]?.counts,
+    ).toEqual({ findings: 1, limits: 0 });
   });
 });
 

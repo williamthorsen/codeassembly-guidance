@@ -8,12 +8,13 @@ import type { Score, Severity } from './input-schemas.ts';
 import type { LensEntries } from './lens-entries.ts';
 import type { NamedLensReport } from './lens-reports.ts';
 import { formatLocation, formatPrimaryLocation } from './markdown.ts';
-import type { MergedItem } from './merge-schemas.ts';
+import type { MergedItem, RecordedLimit } from './merge-schemas.ts';
 import type { QueueFile, QueueRow, QueueRowType } from './queue-schemas.ts';
 import type { StoredRecordOf } from './records-schemas.ts';
 import { checkNotes, checkTexts } from './report-checks.ts';
 import { buildFinding, type ReportFinding } from './report-finding.ts';
 import type { ReportNotes } from './report-input-schemas.ts';
+import { buildLimitations, type ReportLimitations } from './report-limitations.ts';
 import { applyFindingText, buildRetestFindings, type ResolvedFinding, toReportText } from './report-retest.ts';
 import {
   listTemplateBlocks,
@@ -44,6 +45,8 @@ export interface ReportInputs {
    * chain of two or more runs makes the report a retest's, whose head must be sealed.
    */
   chain: readonly ChainRun[] | undefined;
+  /** Each limit of the review that the reviewer recorded through `add`. */
+  limits: readonly RecordedLimit[];
 }
 
 /** The report as `report` prints it, from which a skill can check what the rendered template contains. */
@@ -65,10 +68,7 @@ export interface ReportResult {
   resolved: ResolvedFinding[];
   questions: ReportNotes['questions'];
   ratingRule: string | null;
-  limitations: {
-    tools: Array<{ name: string; status: ToolStatus; reason: string | null; term: string | null }>;
-    other: ReportNotes['limitations']['other'];
-  };
+  limitations: ReportLimitations;
   scope: {
     scope: string[];
     exclude: string[];
@@ -220,7 +220,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
     resolved: retest?.resolved ?? [],
     questions: notes.questions.toSorted((a, b) => compare(a.id, b.id)),
     ratingRule: notes.ratingRule,
-    limitations: { tools: buildToolLimitations(inputs.tools, notes), other: notes.limitations.other },
+    limitations: buildLimitations(inputs.tools, notes, inputs.limits),
     scope: {
       scope: inputs.exported.scope,
       exclude: inputs.exported.exclude,
@@ -257,17 +257,6 @@ function buildMatrix(findings: readonly ReportFinding[]): Record<MatrixCell, str
   };
   for (const finding of findings) matrix[`${finding.likelihood}x${finding.impact}`].push(finding.id);
   return matrix;
-}
-
-/** Lists each baseline tool that did not run, with the notes' reason when it sets one, and the term. */
-function buildToolLimitations(tools: readonly ToolRecord[], notes: ReportNotes): ReportResult['limitations']['tools'] {
-  const noteOf = new Map(notes.limitations.tools.map((note) => [note.name, note]));
-  return tools
-    .filter(({ status }) => status !== 'ran')
-    .map(({ name, status, reason }) => {
-      const note = noteOf.get(name);
-      return { name, status, reason: note?.reason ?? reason, term: note?.term ?? null };
-    });
 }
 
 /** Compares two strings by JavaScript's default string order. */

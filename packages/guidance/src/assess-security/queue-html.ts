@@ -1,6 +1,7 @@
 /** The reviewer's page of the stage 5 queue, `queue.html`: a static document without scripts, styled inline. */
 import { escapeHtml } from '../lib/escape-html.ts';
 import type { Severity } from './input-schemas.ts';
+import type { RecordedLimit } from './merge-schemas.ts';
 import { listSeverities } from './queue.ts';
 import { formatDepth, formatRange, formatReaders, listFindingFields, listFollowUpFields } from './queue-format.ts';
 import { FAVICON, STYLES } from './queue-html-styles.ts';
@@ -15,9 +16,11 @@ import {
   FOLLOW_UP_GUIDE,
   FOLLOW_UP_REPLY_GUIDE,
   formatClassSummary,
+  formatLimit,
   formatOtherFindingsLead,
   GAP_GUIDE,
   type GapEntry,
+  LIMITS_GUIDE,
   listFindingRows,
   listRowFiles,
   NEEDS_OUTCOME_TAG,
@@ -95,7 +98,7 @@ ${renderFollowUps(view.followUps, inline)}<section aria-labelledby="sensitive">
 <p class="guide">${inline(SENSITIVE_GUIDE)}</p>
 ${sensitive}
 </section>
-<section aria-labelledby="others">
+${renderLimits(view.limits, inline)}<section aria-labelledby="others">
 <h2 id="others">Other rows</h2>
 ${classes}
 </section>
@@ -293,6 +296,18 @@ function renderGuide(guide: Guide, inline: InlineRenderer): string {
   const list = [...decisions, ...reliedOn];
   const listHtml = list.length === 0 ? '' : `<ul class="guide-list">${list.join('')}</ul>`;
   return `<p>${inline(guide.purpose)}</p>${listHtml}`;
+}
+
+/** Renders the limits that the reviewer recorded as a section, or nothing when there are none. */
+function renderLimits(limits: readonly RecordedLimit[], inline: InlineRenderer): string {
+  if (limits.length === 0) return '';
+  const items = limits.map((limit) => `<li>${inline(formatLimit(limit))}</li>`).join('');
+  return `<section aria-labelledby="limits">
+<h2 id="limits">Limits and questions raised in review (${limits.length})</h2>
+<p class="guide">${inline(LIMITS_GUIDE)}</p>
+<div class="card"><ul class="gap-list">${items}</ul></div>
+</section>
+`;
 }
 
 /** Renders the line that links the other findings' class, after a space, or nothing when there are none. */

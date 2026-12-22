@@ -3,8 +3,10 @@
  * and the sensitive files that the skill's halt names.
  */
 import { formatEntry, formatLocation, formatPrimaryLocation } from './markdown.ts';
+import type { RecordedLimit } from './merge-schemas.ts';
 import { decideRuling, queuesUnreadFiles } from './queue.ts';
 import type { FindingRow, FollowUpRow, QueueFile, QueueRow, RulingReason, SensitiveRow } from './queue-schemas.ts';
+import { endSentence } from './report-format.ts';
 
 /** The row types that the view collapses into one line each: the findings without a ruling and the bookkeeping. */
 export type ClassType = 'finding' | 'dismissed-lead' | 'untraced-flow' | 'coverage';
@@ -39,6 +41,10 @@ export const RULING_GUIDE =
 /** The line under the sensitive code. */
 export const SENSITIVE_GUIDE =
   'These files handle sign-in, sessions, permissions, cryptography, or secrets, so a conclusion that nothing serious was found rests on a person reading them. Read each file below, starting with its reading guide, then name each file or row read in the reply, one per line, such as `read C01` or `read app/auth/session.ts`. A reply of "as recommended" does not cover these files, and the report lists every file that the reply does not name as not yet reviewed by a person.';
+
+/** The line under the limits and the questions that the reviewer recorded. */
+export const LIMITS_GUIDE =
+  'Limits of the review that the reviewer recorded through `add`, each with the row whose reading raised it and any question for the client. The report lists each one under its limitations.';
 
 /** How the reviewer replies, stated once under the header. */
 export const REPLY_GUIDE =
@@ -86,6 +92,8 @@ export interface QueueView {
   gaps: GapEntry[];
   /** The collapsed classes, in the order other findings, dismissed leads, untraced flows, unread files. */
   classes: QueueClass[];
+  /** The limits of the review that the reviewer recorded, in ID order. */
+  limits: RecordedLimit[];
 }
 
 /** One entry of the gaps before the seal: the row that it names and what that row lacks. */
@@ -192,6 +200,7 @@ export function buildQueueView(queue: QueueFile): QueueView {
     sensitive: queue.rows.filter((row) => row.type === 'sensitive-code'),
     followUps: orderFollowUps(queue.rows.filter((row) => row.type === 'follow-up')),
     gaps: listGapEntries(queue.gaps),
+    limits: queue.limits ?? [],
     classes: classTypes.map((type) =>
       buildClass(
         type,
@@ -207,6 +216,16 @@ export function buildQueueView(queue: QueueFile): QueueView {
 export function formatClassSummary(queueClass: QueueClass): string {
   const exceptions = queueClass.exceptions.map((row) => `${row.id} (${readTallyKey(row)})`).join(', ');
   return exceptions === '' ? formatTally(queueClass) : `${formatTally(queueClass)}. Exceptions: ${exceptions}`;
+}
+
+/**
+ * Formats a limit as `{id}: {subject}. {reason} Raised by {reviewer}[ while reading {row}].`, followed by its
+ * question for the client when it has one.
+ */
+export function formatLimit({ id, subject, reason, reviewer, row, question }: RecordedLimit): string {
+  const origin = row === undefined ? `Raised by ${reviewer}.` : `Raised by ${reviewer} while reading ${row}.`;
+  const asked = question === undefined ? '' : ` Question for the client: ${question}`;
+  return `${id}: ${endSentence(subject)} ${endSentence(reason)} ${origin}${asked}`;
 }
 
 /**
