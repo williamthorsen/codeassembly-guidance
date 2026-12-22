@@ -30,3 +30,9 @@ export const CHALLENGES_DIR = 'challenges';
 
 /** The directory, inside the run directory, that holds the reading-guide agents' inputs and outputs. */
 export const READING_GUIDES_DIR = 'reading-guides';
+
+/** The file, inside the run directory, in which `add` keeps every finding that the reviewer added. */
+export const ADDED_FILE = 'added.json';
+
+/** The directory, inside the run directory, that holds each round of additions with its refuter's input and output. */
+export const ADDITIONS_DIR = 'additions';

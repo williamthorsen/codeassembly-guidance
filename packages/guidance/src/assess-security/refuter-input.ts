@@ -16,7 +16,7 @@ export interface RefuterItem {
 }
 
 /** Projects the merged items onto the refuter's input: label, severities, locations, and the flaw in one sentence. */
-export function buildRefuterInput(merged: MergedFile): RefuterItem[] {
+export function buildRefuterInput(merged: Pick<MergedFile, 'items'>): RefuterItem[] {
   return merged.items.map((item) => {
     const { id, label, severities, file, startLine, endLine, flaw } = item;
     const locations = listLocations(item).map((location) => ({

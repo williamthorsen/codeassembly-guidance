@@ -23,6 +23,15 @@ const KINDS = Object.keys(FILE_KINDS).join(', ');
 
 /** Every command of the helper, by name. */
 export const COMMAND_SPECS = {
+  add: {
+    purpose: "Add the reviewer's own findings to the queue at stage 5, and write the round's refuter input",
+    flags: [
+      RUN_DIR,
+      { name: 'file', required: true, description: "The reviewer's additions file" },
+      { name: 'brief', required: true },
+    ],
+    example: 'assess-security.mjs add --run-dir run --file additions.json --brief brief.md',
+  },
   baseline: {
     purpose: 'Run the scanners over the exported tree and save their results',
     flags: [

@@ -12,6 +12,7 @@ import process from 'node:process';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { isEntryPoint } from '../lib/is-entry-point.ts';
+import { runAdd } from './add.ts';
 import {
   resolveOut,
   resolveRequiredPath,
@@ -67,6 +68,12 @@ export type CommandResult =
 /** Each command's handler, which reads its flags and its context. */
 const COMMAND_HANDLERS: Readonly<Record<CommandName, (flags: ParsedFlags, context: CommandContext) => CommandResult>> =
   {
+    add: (flags, context) =>
+      runAdd(resolveRunDir(flags, context), {
+        file: resolveRequiredPath(flags, 'file', context),
+        brief: resolveRequiredPath(flags, 'brief', context),
+        now: context.now(),
+      }),
     baseline: runBaselineCommand,
     'challenge-input': (flags, context) => runChallengeInput(resolveRunDir(flags, context)),
     clock: runClock,
