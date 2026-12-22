@@ -139,14 +139,14 @@ export function readAddedItems(runDir: string, record: RunRecord): AddedFile {
 }
 
 /**
- * Returns every added item and each round's refutation of its items, refusing a round whose refutation does not exist,
- * or none before the first round; a round without findings does not have a refutation.
+ * Returns every added item and limit, and each round's refutation of its items, refusing a round whose refutation does
+ * not exist, or none before the first round; a round without findings does not have a refutation.
  */
 export function readAdditions(
   runDir: string,
   record: RunRecord,
-): { items: AddedFile['items']; refutation: Refutation } {
-  const { items } = readAddedItems(runDir, record);
+): { items: AddedFile['items']; limits: AddedFile['limits']; refutation: Refutation } {
+  const { items, limits } = readAddedItems(runDir, record);
   const refutations = (record.additions?.rounds ?? []).flatMap(({ refutation }) => {
     if (refutation === null) return [];
     const file = path.join(runDir, refutation);
@@ -155,7 +155,7 @@ export function readAdditions(
     }
     return readInput(file, RefutationSchema).items;
   });
-  return { items, refutation: { items: refutations } };
+  return { items, limits, refutation: { items: refutations } };
 }
 
 // region | Helpers

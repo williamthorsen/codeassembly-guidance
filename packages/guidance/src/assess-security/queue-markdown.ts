@@ -11,8 +11,10 @@ import {
   FOLLOW_UP_GUIDE,
   FOLLOW_UP_REPLY_GUIDE,
   formatClassSummary,
+  formatLimit,
   formatOtherFindingsLead,
   GAP_GUIDE,
+  LIMITS_GUIDE,
   listFindingRows,
   listRowFiles,
   NEEDS_OUTCOME_TAG,
@@ -36,6 +38,7 @@ export function renderQueue(queue: QueueFile): string {
     view.sensitive.length === 0 ? 'None.' : view.sensitive.map((row) => renderSensitiveRow(row)).join('\n\n');
   const gaps = view.gaps.map(({ row, text }) => `- ${row}: ${text}`).join('\n');
   const followUps = view.followUps.map((row) => renderFollowUp(row)).join('\n\n');
+  const limits = view.limits.map((limit) => `- ${foldLines(formatLimit(limit))}`).join('\n');
   const collapsed = view.classes.map((queueClass) => renderClassLine(queueClass)).join('\n');
   const appendix = view.classes
     .filter(({ rows }) => rows.length > 0)
@@ -52,6 +55,7 @@ export function renderQueue(queue: QueueFile): string {
     '## Sensitive code to read',
     SENSITIVE_GUIDE,
     sensitive,
+    ...(limits === '' ? [] : ['## Limits and questions raised in review', LIMITS_GUIDE, limits]),
     '## Other rows',
     collapsed,
     ...(appendix.length === 0 ? [] : ['## All other rows', ...appendix]),

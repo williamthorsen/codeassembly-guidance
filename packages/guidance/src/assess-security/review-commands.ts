@@ -138,6 +138,7 @@ export function runQueue(runDir: string, flags: ParsedFlags): CommandSuccess {
     guides: guides === undefined ? undefined : new Map(guides.map(({ file, ...guide }) => [file, guide])),
     matches: readEarlierMatches(runDir, record, merged),
     chain: record.briefVersion < RECORDS_BRIEF_VERSION ? undefined : readChain(runDir),
+    limits: additions.limits,
   });
   if (guides !== undefined) {
     checkGuideCoverage(guides, listGuidedFiles(queue.rows, excludedFiles(record)), `${READING_GUIDES_DIR}/`);

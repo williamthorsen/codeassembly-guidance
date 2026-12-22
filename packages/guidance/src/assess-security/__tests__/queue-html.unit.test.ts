@@ -8,7 +8,7 @@ import { renderQueueHtml } from '../queue-html.ts';
 import { renderQueue } from '../queue-markdown.ts';
 import { type QueueFile, QueueFileSchema } from '../queue-schemas.ts';
 import { appendRecords } from '../records.ts';
-import { ADDING_REVIEWER, buildAddedRun } from '../test-utils/build-added-run.ts';
+import { ADDED_LIMIT, ADDING_REVIEWER, buildAddedRun, runAdd, runQueue } from '../test-utils/build-added-run.ts';
 import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts';
 import { buildQueuedRetest, requeue } from '../test-utils/build-match-retest.ts';
 import { buildRecommendedRun } from '../test-utils/build-recommended-run.ts';
@@ -176,6 +176,34 @@ describe('an added finding on the page', () => {
     expect(card?.textContent).toContain(`Origin${origin}`);
     expect(renderQueue(queue)).toContain(`- Origin: ${origin}`);
     expect(parsePage(renderQueueHtml(probeStrings(queue))).querySelectorAll('[data-probe]')).toHaveLength(0);
+  });
+});
+
+describe("the reviewer's limits on the page", () => {
+  it('lists each limit with its origin and question, links its row, and escapes its values', () => {
+    const runDir = buildCompleteQueueRun();
+    expect(runAdd(runDir, { reviewer: ADDING_REVIEWER, limits: [ADDED_LIMIT] })).toMatchObject({ ok: true });
+    expect(runQueue(runDir)).toMatchObject({ ok: true });
+    const queue = readQueue(runDir);
+    const text = `L01: ${ADDED_LIMIT.subject}. ${ADDED_LIMIT.reason} Raised by ${ADDING_REVIEWER} while reading C01. Question for the client: ${ADDED_LIMIT.question}`;
+
+    const document = parsePage(renderQueueHtml(queue));
+
+    const section = document.querySelector('section[aria-labelledby="limits"]');
+    expect(section?.querySelector(':scope h2')?.textContent).toBe('Limits and questions raised in review (1)');
+    expect(section?.querySelector(':scope li')?.textContent).toBe(text);
+    expect(section?.querySelector(':scope li a')?.getAttribute('href')).toBe('#C01');
+    expectEveryLinkToResolve(document);
+    expect(renderQueue(queue)).toContain(`## Limits and questions raised in review\n\n`);
+    expect(renderQueue(queue)).toContain(`- ${text}`);
+    expect(parsePage(renderQueueHtml(probeStrings(queue))).querySelectorAll('[data-probe]')).toHaveLength(0);
+  });
+
+  it('leaves the section out of a queue without limits', () => {
+    const queue = readQueue(buildCompleteQueueRun());
+
+    expect(parsePage(renderQueueHtml(queue)).querySelector('section[aria-labelledby="limits"]')).toBeNull();
+    expect(renderQueue(queue)).not.toContain('Limits and questions');
   });
 });
 

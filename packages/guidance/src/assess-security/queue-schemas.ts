@@ -2,7 +2,7 @@
 import { z } from 'zod';
 
 import { ScoreSchema, SEVERITIES } from './input-schemas.ts';
-import { MergedItemSchema, UntracedFlowSchema } from './merge-schemas.ts';
+import { MergedItemSchema, RecordedLimitSchema, UntracedFlowSchema } from './merge-schemas.ts';
 import { ObservationEvidenceSchema } from './observation-evidence.ts';
 import { ChallengeItemSchema, GuideSchema, QueueEntrySchema, RowIdSchema } from './queue-input-schemas.ts';
 import { FindingIdSchema, ObservationIdSchema } from './record-ids.ts';
@@ -196,6 +196,10 @@ export const QueueFileSchema = z.strictObject({
   purpose: z.enum(PURPOSES),
   readingDepth: ReadingDepthRecordSchema.omit({ reviewer: true }).optional(),
   rows: z.array(QueueRowSchema),
+  limits: z
+    .array(RecordedLimitSchema)
+    .optional()
+    .describe('Each limit of the review that the reviewer recorded through `add`; absent when the run has none.'),
   gaps: z
     .strictObject({
       unruled: z.array(ObservationIdSchema),
