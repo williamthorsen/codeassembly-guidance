@@ -3,10 +3,10 @@
 /**
  * The page's styles. Each text token meets 4.5:1 against every surface on which it is set, in both themes, and the
  * focus ring, the outline or bar of the row that a fragment reaches, the border of each collapsible class, the edge
- * of each category panel, and the edge of a table's scroll shadow meet 3:1 against their surfaces. The page spans the viewport: Each run of cards flows
- * into a grid that adds a column as the width allows, and each block of running text and each table cell's content
- * keeps its own line-length cap. Below 600px each table row stacks into lines that its cells' `data-label` attributes
- * label.
+ * of each category panel, and the edge of a table's scroll shadow meet 3:1 against their surfaces. The page spans the
+ * viewport: Each run of cards flows into a grid that adds a column as the width allows, and each block of running text
+ * and each table cell's content keeps its own line-length cap. Below 600px each table row stacks into lines that its
+ * cells' `data-label` attributes label.
  */
 export const STYLES = `
 :root {

@@ -76,7 +76,9 @@ export function parseLensFile(content: string): LensFile {
  */
 export type LensSource = { report: string } | { finding: string } | { added: string };
 
-/** Describes what names a lens file, as `the lens report app`, `the carried finding M02`, or `the added finding M05`. */
+/**
+ * Describes what names a lens file, as `the lens report app`, `the carried finding M02`, or `the added finding M05`.
+ */
 export function describeLensSource(source: LensSource): string {
   if ('report' in source) return `the lens report ${source.report}`;
   return 'finding' in source ? `the carried finding ${source.finding}` : `the added finding ${source.added}`;
