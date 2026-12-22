@@ -3,62 +3,85 @@ import { describe, expect, it } from 'vitest';
 import { type Edge, orderTickets } from '../order.ts';
 
 describe(orderTickets, () => {
-  it('nests each ticket of a chain under its blocker, whatever the input order', () => {
-    const { cycle, placed } = orderTickets(['c', 'a', 'b'], [edge('a', 'b'), edge('b', 'c')]);
+  it('moves each ticket of a chain below its blocker, whatever the input order', () => {
+    const { cycle, ordered } = orderTickets(['c', 'a', 'b'], [edge('a', 'b'), edge('b', 'c')]);
 
-    expect(placed).toEqual([
-      { depth: 0, id: 'a', parent: undefined },
-      { depth: 1, id: 'b', parent: 'a' },
-      { depth: 2, id: 'c', parent: 'b' },
+    expect(ordered).toEqual([
+      { id: 'a', stage: 1 },
+      { id: 'b', stage: 2 },
+      { id: 'c', stage: 3 },
     ]);
     expect(cycle).toEqual([]);
   });
 
-  it('keeps the input order of tickets that the edges do not order', () => {
-    const { placed } = orderTickets(['b', 'c', 'a'], []);
+  it('keeps the input order of tickets that the edges do not order, and gives them one stage', () => {
+    const { ordered } = orderTickets(['b', 'c', 'a'], []);
 
-    expect(placed.map(({ id }) => id)).toEqual(['b', 'c', 'a']);
+    expect(ordered).toEqual([
+      { id: 'b', stage: 1 },
+      { id: 'c', stage: 1 },
+      { id: 'a', stage: 1 },
+    ]);
   });
 
-  it('lists the children of one blocker in input order', () => {
-    const { placed } = orderTickets(['root', 'y', 'x'], [edge('root', 'x'), edge('root', 'y')]);
+  it('keeps a recommended order in which a ticket without a blocker follows a blocked one', () => {
+    const { ordered } = orderTickets(['one', 'three', 'two'], [edge('one', 'three')]);
 
-    expect(placed.map(({ id }) => id)).toEqual(['root', 'y', 'x']);
+    expect(ordered).toEqual([
+      { id: 'one', stage: 1 },
+      { id: 'three', stage: 2 },
+      { id: 'two', stage: 1 },
+    ]);
   });
 
-  it('places a ticket with two blockers in separate chains below both of them', () => {
-    const edges = [edge('r1', 'p'), edge('r2', 'b'), edge('b', 't'), edge('p', 't')];
+  it('moves only the ticket whose blocker follows it, and keeps the rest in input order', () => {
+    const { ordered } = orderTickets(['x', 'blocked', 'y', 'blocker', 'z'], [edge('blocker', 'blocked')]);
 
-    const { placed } = orderTickets(['r1', 'r2', 'b', 'p', 't'], edges);
+    expect(ordered.map(({ id }) => id)).toEqual(['x', 'y', 'blocker', 'blocked', 'z']);
+  });
 
-    const ids = placed.map(({ id }) => id);
-    expect(ids.indexOf('t')).toBeGreaterThan(ids.indexOf('b'));
-    expect(ids.indexOf('t')).toBeGreaterThan(ids.indexOf('p'));
-    expect(placed.find(({ id }) => id === 't')).toEqual({ depth: 2, id: 't', parent: 'b' });
+  it('gives a ticket the stage after the greatest stage among its blockers', () => {
+    const edges = [edge('r1', 'p'), edge('r2', 'b'), edge('b', 't'), edge('p', 't'), edge('r1', 't')];
+
+    const { ordered } = orderTickets(['r1', 'r2', 'b', 'p', 't'], edges);
+
+    expect(ordered).toEqual([
+      { id: 'r1', stage: 1 },
+      { id: 'r2', stage: 1 },
+      { id: 'b', stage: 2 },
+      { id: 'p', stage: 2 },
+      { id: 't', stage: 3 },
+    ]);
   });
 
   it('ignores an edge whose blocker is not among the tickets', () => {
-    const { placed } = orderTickets(['a'], [edge('elsewhere', 'a')]);
+    const { ordered } = orderTickets(['a'], [edge('elsewhere', 'a')]);
 
-    expect(placed).toEqual([{ depth: 0, id: 'a', parent: undefined }]);
+    expect(ordered).toEqual([{ id: 'a', stage: 1 }]);
   });
 
-  it('reports the tickets that block each other, and still places every ticket', () => {
+  it('reports the tickets that block each other, and still orders and stages every ticket', () => {
     const edges = [edge('a', 'b'), edge('b', 'a'), edge('b', 'after')];
 
-    const { cycle, placed } = orderTickets(['before', 'a', 'b', 'after'], edges);
+    const { cycle, ordered } = orderTickets(['before', 'a', 'b', 'after'], edges);
 
     expect(cycle).toEqual(['a', 'b']);
-    expect(placed.map(({ id }) => id)).toEqual(['before', 'a', 'b', 'after']);
+    expect(ordered).toEqual([
+      { id: 'before', stage: 1 },
+      { id: 'a', stage: 1 },
+      { id: 'b', stage: 2 },
+      { id: 'after', stage: 3 },
+    ]);
   });
 
   it('places a ticket that waits on a cycle below the cycle, although it comes first in the input', () => {
     const edges = [edge('a', 'b'), edge('b', 'a'), edge('a', 'down')];
 
-    const { cycle, placed } = orderTickets(['down', 'a', 'b'], edges);
+    const { cycle, ordered } = orderTickets(['down', 'a', 'b'], edges);
 
     expect(cycle).toEqual(['a', 'b']);
-    expect(placed.find(({ id }) => id === 'down')).toEqual({ depth: 1, id: 'down', parent: 'a' });
+    expect(ordered.map(({ id }) => id)).toEqual(['a', 'down', 'b']);
+    expect(ordered.find(({ id }) => id === 'down')?.stage).toBe(2);
   });
 });
 
