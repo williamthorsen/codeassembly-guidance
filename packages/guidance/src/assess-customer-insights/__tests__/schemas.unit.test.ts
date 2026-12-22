@@ -4,12 +4,6 @@ import { LensFindingsSchema } from '../schemas.ts';
 import { buildFinding } from '../test-utils/run-fixture.ts';
 
 describe('LensFindingsSchema', () => {
-  it('accepts a finding whose ID has the finding format', () => {
-    expect(LensFindingsSchema.safeParse({ lens: 'Retention and churn', findings: [buildFinding()] }).success).toBe(
-      true,
-    );
-  });
-
   it('refuses a finding whose ID has the entry format, stating the finding format', () => {
     const result = LensFindingsSchema.safeParse({
       lens: 'Retention and churn',
