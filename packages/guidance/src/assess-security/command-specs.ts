@@ -44,7 +44,7 @@ export const COMMAND_SPECS = {
     example: 'assess-security.mjs baseline --run-dir run --semgrep-config ~/.semgrep/owasp',
   },
   'challenge-input': {
-    purpose: "Split the queue's finding rows into the challengers' batches",
+    purpose: "Split the queue's finding rows that no recorded batch contains into the challengers' batches",
     flags: [RUN_DIR],
     example: 'assess-security.mjs challenge-input --run-dir run',
   },
