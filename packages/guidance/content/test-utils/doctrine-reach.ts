@@ -230,6 +230,8 @@ export const DOCTRINE_REACH: Readonly<Record<string, DoctrineReach>> = {
       'Whom a change affects decides its type',
       'Never infer a type from how earlier changes were typed',
       '`fix` requires a defect that a consumer meets',
+      "The defect must be in the repository's own content",
+      'Ticket labels do not type a change',
       'Repo-agnostic guidance is source code',
       'Guidance on working in one repository is `ai`',
       'Guidance to agents is never `docs`',
