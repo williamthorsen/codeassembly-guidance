@@ -216,7 +216,13 @@ export function buildReport(inputs: ReportInputs): ReportResult {
   }
   findings.sort(compareFindings);
   checkTexts(findings, queue.briefVersion);
-  checkNotes(notes, findings, inputs.tools, template, queue.briefVersion);
+  checkNotes(notes, {
+    findings,
+    tools: inputs.tools,
+    limits: inputs.limits,
+    template,
+    briefVersion: queue.briefVersion,
+  });
   const blocks = new Set(listTemplateBlocks(template));
   const sectionOf = new Map(notes.sections.map((section) => [section.key, section]));
   return {

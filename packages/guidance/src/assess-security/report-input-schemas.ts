@@ -151,6 +151,18 @@ export const DispositionsSchema = z
 
 export const OVERALL_RISKS = ['critical', 'high', 'medium', 'low', 'none'] as const;
 
+/** The fields with which the report states a limit for the client, each required from brief 27. */
+const ClientLimitShape = {
+  area: z.string().trim().min(1).optional().describe('The part of the system that the limit concerns.'),
+  findings: z.array(RowIdSchema).optional().describe('Each final finding whose verdict depends on the limit.'),
+  answeredBy: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe('Who can answer the limit: a person or a role at the client, or another party.'),
+};
+
 /** A kebab-case key, which names a report-notes section and the template directive that places it. */
 const SectionKeySchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a kebab-case key');
 
@@ -197,9 +209,28 @@ export const ReportNotesSchema = z
             subject: z.string().trim().min(1),
             reason: z.string().trim().min(1),
             term: z.string().trim().min(1).nullable(),
+            ...ClientLimitShape,
           }),
         )
-        .describe('A test not run, or another limit on the review.'),
+        .describe('A test not run, or another limit on the review; from brief 27, each with its client-facing fields.'),
+      recorded: z
+        .array(
+          z.strictObject({
+            limit: z
+              .string()
+              .regex(/^L\d{2,}$/, 'expected L followed by two or more digits')
+              .describe('A limit that the reviewer recorded through `add`, by its ID.'),
+            reason: z
+              .string()
+              .trim()
+              .min(1)
+              .optional()
+              .describe("Replaces the recorded reason, in the client's terms."),
+            ...ClientLimitShape,
+          }),
+        )
+        .optional()
+        .describe('The client-facing fields of each limit that the reviewer recorded; one per limit, from brief 27.'),
     }),
     themes: z
       .array(
@@ -235,6 +266,7 @@ export const ReportNotesSchema = z
       ids.add(question.id);
     }
     checkThemes(notes.themes ?? [], context);
+    checkRecordedLimits(notes.limitations.recorded ?? [], context);
     if (notes.questions.length > 0 && notes.ratingRule === null) {
       context.addIssue({ code: 'custom', path: ['ratingRule'], message: 'open questions need a rating rule' });
     }
@@ -275,6 +307,24 @@ function checkAcceptanceEntries(entries: readonly AcceptanceEntry[], context: z.
     if (decision === 'withdrawn' && severity !== undefined) {
       context.addIssue({ code: 'custom', path: ['acceptances', index, 'severity'], message: '`withdrawn` takes none' });
     }
+  }
+}
+
+/** Refuses a recorded limit named twice. */
+function checkRecordedLimits(
+  entries: NonNullable<ReportNotes['limitations']['recorded']>,
+  context: z.RefinementCtx,
+): void {
+  const seen = new Set<string>();
+  for (const [index, { limit }] of entries.entries()) {
+    if (seen.has(limit)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['limitations', 'recorded', index, 'limit'],
+        message: `duplicate ${limit}`,
+      });
+    }
+    seen.add(limit);
   }
 }
 

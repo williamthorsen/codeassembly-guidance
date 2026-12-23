@@ -22,7 +22,7 @@ import {
   renderTableOrNone,
   toLocated,
 } from './report-format.ts';
-import { formatLimitOrigin, renderLimits } from './report-limitations.ts';
+import { formatLimitOrigin, type RenderedLimit, renderLimits } from './report-limitations.ts';
 import type { ReportBlock } from './report-template.ts';
 
 /** What a block renders from: the report, and the brief's likelihood and impact definitions. */
@@ -154,11 +154,13 @@ function renderLimitations({ report }: BlockContext, condensed: boolean): string
     term,
   }));
   const fromReviewer = report.limitations.other.some(({ origin }) => origin.kind === 'reviewer');
-  const other = report.limitations.other.map(({ id, subject, reason, term, origin }) => ({
-    subject: id === null ? subject : `${id}: ${subject}`,
-    reason,
-    term,
-    ...(fromReviewer && { origin: formatLimitOrigin(origin) }),
+  const other = report.limitations.other.map(({ id, subject, origin, area, ...rest }) => ({
+    area,
+    limit: {
+      ...rest,
+      subject: id === null ? subject : `${id}: ${subject}`,
+      ...(fromReviewer && { origin: formatLimitOrigin(origin) }),
+    },
   }));
   const { clientQuestions } = report.limitations;
   const questions =
@@ -174,7 +176,7 @@ function renderLimitations({ report }: BlockContext, condensed: boolean): string
     '**Tools not run**:',
     renderLimits(tools, 'Tool', condensed),
     '**Tests not run and other limits**:',
-    renderLimits(other, 'Test or limit', condensed),
+    ...renderGroupedLimits(other, condensed),
     '**Open questions**:',
     questions,
     ...(report.ratingRule === null ? [] : [`**Rating rule**: ${report.ratingRule}`]),
@@ -185,6 +187,37 @@ function renderLimitations({ report }: BlockContext, condensed: boolean): string
           renderList(clientQuestions.map(({ limit, subject, question }) => `**${limit}** (${subject}): ${question}`)),
         ]),
   ].join('\n\n');
+}
+
+/**
+ * Renders the limits as one block, or, once a limit states its area, one block per area, under the area's name, in
+ * order of first appearance.
+ */
+function renderGroupedLimits(
+  limits: ReadonlyArray<{ area: string | undefined; limit: RenderedLimit }>,
+  condensed: boolean,
+): string[] {
+  if (limits.every(({ area }) => area === undefined)) {
+    return [
+      renderLimits(
+        limits.map(({ limit }) => limit),
+        'Test or limit',
+        condensed,
+      ),
+    ];
+  }
+  const groups = Map.groupBy(limits, ({ area }) => area ?? 'Other');
+  return groups
+    .entries()
+    .flatMap(([area, members]) => [
+      `*${area}*:`,
+      renderLimits(
+        members.map(({ limit }) => limit),
+        'Limit',
+        condensed,
+      ),
+    ])
+    .toArray();
 }
 
 /**
