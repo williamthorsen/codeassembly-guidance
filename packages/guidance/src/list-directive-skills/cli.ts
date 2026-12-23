@@ -1,6 +1,7 @@
 /* eslint n/no-process-exit: off -- CLI entry point: The process must exit with the helper's resolved exit code, and `main` runs only behind the `isEntryPoint()` guard, never on import as a library. */
 /* eslint unicorn/no-process-exit: off -- same as above. */
-// CLI entry point for the list-directive-skills helper: prints the deployed skills to which a ticket's directive routes.
+// CLI entry point for the list-directive-skills helper: prints the deployed skills to which a ticket's directive
+// routes.
 
 import { homedir } from 'node:os';
 import process from 'node:process';
