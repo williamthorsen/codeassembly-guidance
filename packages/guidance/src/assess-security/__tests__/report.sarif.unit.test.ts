@@ -9,7 +9,7 @@ import { realExportDependencies } from '../export-tree.ts';
 import { readRunRecord } from '../run-record.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildSealedRetest } from '../test-utils/build-match-retest.ts';
-import { buildCoveringThemes, buildReportNotes } from '../test-utils/build-report-notes.ts';
+import { buildCoveringThemes, buildDocumentFacts, buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
 import { DISPOSITIONS, queueRun, writeDispositions } from '../test-utils/report-fixtures.ts';
 import { isValidSarif } from '../test-utils/validate-sarif.ts';
@@ -61,7 +61,7 @@ describe('report with a SARIF log', () => {
       .map(({ finding }) => finding);
     writeFileSync(
       path.join(runDir, 'report-notes.json'),
-      JSON.stringify(buildReportNotes({ themes: buildCoveringThemes(current) })),
+      JSON.stringify(buildReportNotes({ themes: buildCoveringThemes(current), document: buildDocumentFacts() })),
     );
 
     const result = runReport(runDir, ORIGIN);

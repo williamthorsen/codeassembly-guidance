@@ -41,7 +41,7 @@ export const DISPOSITIONS = [
  */
 export function queueRun(
   options: {
-    briefVersion?: 10 | 23 | 24 | 26 | 27;
+    briefVersion?: 10 | 23 | 24 | 26 | 27 | 28;
     notes?: ReportNotes | null;
     recommendations?: ReadonlyArray<Record<string, unknown>>;
     reading?: ReadonlyArray<Record<string, unknown>>;
@@ -80,6 +80,27 @@ export function report(
 ): ReturnType<typeof runCli> {
   const { template = resolveReportTemplate('default'), brief = BRIEF_FILE, extra = [] } = options;
   return runCli(['report', '--run-dir', runDir, '--template', template, '--brief', brief, ...extra], CONTEXT);
+}
+
+/**
+ * Queues a run begun under the brief version, disposes of it with `DISPOSITIONS`, rules on a text with a weakness for
+ * each final finding, and writes report notes with the fields given.
+ */
+export function ruleRun(briefVersion: 26 | 27 | 28, notes: Partial<ReportNotes>): string {
+  const runDir = queueRun({ briefVersion, notes: buildReportNotes(notes) });
+  writeDispositions(runDir, DISPOSITIONS);
+  const texts = ['M01', 'M03'].map((row) => ({
+    row,
+    title: `${row} for the client`,
+    description: `${row}: any user can read another user's account.`,
+    attackPath: `${row}: request the account by its ID.`,
+    fix: `${row}: check the owner of the account.`,
+    weakness: { cwe: 'CWE-639', name: 'Authorization Bypass Through User-Controlled Key' },
+  }));
+  writeFileSync(path.join(runDir, 'finding-texts.json'), JSON.stringify({ reviewer: 'Ada', texts }));
+  const ruled = runCli(['rule', '--run-dir', runDir], CONTEXT);
+  if (!ruled.ok) throw new Error(`rule failed: ${ruled.message}`);
+  return runDir;
 }
 
 /** Writes `dispositions.json` with the entries and attestations, by the reviewer Ada unless an entry names another. */

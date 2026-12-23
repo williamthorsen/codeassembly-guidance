@@ -13,7 +13,7 @@ import type { QueueFile, QueueRow, QueueRowType } from './queue-schemas.ts';
 import type { StoredRecordOf } from './records-schemas.ts';
 import { checkNotes, checkTexts } from './report-checks.ts';
 import { buildFinding, type ReportFinding } from './report-finding.ts';
-import type { ReportNotes } from './report-input-schemas.ts';
+import type { DocumentFacts, ReportNotes } from './report-input-schemas.ts';
 import { buildLimitations, type ReportLimitations } from './report-limitations.ts';
 import { applyFindingText, buildRetestFindings, type ResolvedFinding, toReportText } from './report-retest.ts';
 import {
@@ -60,6 +60,8 @@ export interface ReportResult {
   readingDepth: { depth: ReadingDepth; reason: string | null };
   template: { file: string; variant: TemplateVariant };
   summary: ReportNotes['summary'];
+  /** The facts of the deliverable's cover, or null when the notes of a run begun before brief 28 lack them. */
+  document: DocumentFacts | null;
   /**
    * The final findings, by severity, then likelihood, both highest first, then ID. In a retest, the findings of the
    * chain that count as current risk: the open ones and those not retested.
@@ -225,6 +227,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
     readingDepth: queue.readingDepth ?? { depth: 'full', reason: null },
     template: { file: template.file, variant: template.variant },
     summary: notes.summary,
+    document: notes.document ?? null,
     findings,
     resolved: retest?.resolved ?? [],
     questions: notes.questions.toSorted((a, b) => compare(a.id, b.id)),

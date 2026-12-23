@@ -1,24 +1,10 @@
-import { writeFileSync } from 'node:fs';
-import path from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
-import { runCli } from '../cli.ts';
 import type { ReportNotes } from '../report-input-schemas.ts';
 import { ADDED_LIMIT, ADDING_REVIEWER } from '../test-utils/build-added-run.ts';
-import { buildContext } from '../test-utils/build-context.ts';
-import { buildReportNotes } from '../test-utils/build-report-notes.ts';
+import { buildDocumentFacts } from '../test-utils/build-report-notes.ts';
 import { readReport } from '../test-utils/read-run-file.ts';
-import {
-  DISPOSITIONS,
-  queueRun,
-  report,
-  writeDispositions,
-  writeLimits,
-  writeTemplate,
-} from '../test-utils/report-fixtures.ts';
-
-const CONTEXT = buildContext('/nowhere');
+import { report, ruleRun, writeLimits, writeTemplate } from '../test-utils/report-fixtures.ts';
 
 /** The theme of M01, a high finding that `DISPOSITIONS` leaves. */
 const TOKEN_THEME = {
@@ -123,6 +109,43 @@ describe('report with themes', () => {
 
     expect(report(runDir)).toMatchObject({ ok: true, themes: [] });
     expect(readSection(readReport(runDir), '## Themes')).toBe('None.');
+  });
+});
+
+describe('report with the document of the cover', () => {
+  it('returns the document of a run begun under brief 28', () => {
+    const document = buildDocumentFacts();
+    const runDir = ruleRun(28, { themes: THEMES, document });
+
+    expect(report(runDir)).toMatchObject({ ok: true, document });
+  });
+
+  it('refuses notes without a document in a run begun under brief 28', () => {
+    const runDir = ruleRun(28, { themes: THEMES });
+
+    expect(report(runDir)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: "the report notes have no document, which states the deliverable's cover",
+    });
+  });
+
+  it('returns a null document for a run begun under brief 27 whose notes lack one', () => {
+    const runDir = ruleRun(27, { themes: THEMES });
+
+    expect(report(runDir)).toMatchObject({ ok: true, document: null });
+  });
+
+  it.each([
+    ['a date that is not an ISO date', { date: '3 March 2026' }, 'document.date'],
+    ['an empty document-control table', { history: [] }, 'document.history'],
+  ])('refuses %s', (_label, fields, field) => {
+    const runDir = ruleRun(28, { themes: THEMES, document: buildDocumentFacts(fields) });
+
+    const result = report(runDir);
+
+    expect(result).toMatchObject({ ok: false, error: 'invalid-input' });
+    expect(result.ok ? '' : result.message).toContain(field);
   });
 });
 
@@ -243,27 +266,6 @@ function readSection(markdown: string, heading: string): string {
 function ruleLimitsRun(limitations: Partial<ReportNotes['limitations']>): string {
   const runDir = ruleRun(27, { themes: THEMES, limitations: { tools: [], other: [], ...limitations } });
   writeLimits(runDir, [RECORDED_LIMIT]);
-  return runDir;
-}
-
-/**
- * Queues a run begun under the brief version, disposes of it with `DISPOSITIONS`, rules on a text with a weakness for
- * each final finding, and writes report notes with the fields given.
- */
-function ruleRun(briefVersion: 26 | 27, notes: Partial<ReportNotes>): string {
-  const runDir = queueRun({ briefVersion, notes: buildReportNotes(notes) });
-  writeDispositions(runDir, DISPOSITIONS);
-  const texts = ['M01', 'M03'].map((row) => ({
-    row,
-    title: `${row} for the client`,
-    description: `${row}: any user can read another user's account.`,
-    attackPath: `${row}: request the account by its ID.`,
-    fix: `${row}: check the owner of the account.`,
-    weakness: { cwe: 'CWE-639', name: 'Authorization Bypass Through User-Controlled Key' },
-  }));
-  writeFileSync(path.join(runDir, 'finding-texts.json'), JSON.stringify({ reviewer: 'Ada', texts }));
-  const ruled = runCli(['rule', '--run-dir', runDir], CONTEXT);
-  if (!ruled.ok) throw new Error(`rule failed: ${ruled.message}`);
   return runDir;
 }
 

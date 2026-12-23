@@ -4,7 +4,12 @@ import type { RecordedLimit } from './merge-schemas.ts';
 import type { ReportFinding } from './report-finding.ts';
 import type { ReportNotes } from './report-input-schemas.ts';
 import { listTemplateBlocks, listTemplateSections, type ReportBlock, type ReportTemplate } from './report-template.ts';
-import { CLIENT_RECORDS_BRIEF_VERSION, FINDING_TEXT_BRIEF_VERSION, type ToolRecord } from './schemas.ts';
+import {
+  CLIENT_RECORDS_BRIEF_VERSION,
+  DELIVERABLE_BRIEF_VERSION,
+  FINDING_TEXT_BRIEF_VERSION,
+  type ToolRecord,
+} from './schemas.ts';
 
 /** The blocks that cite open questions by ID, which `limitations` states. */
 const QUESTION_CITING_BLOCKS: readonly ReportBlock[] = ['summary-of-findings', 'detailed-findings'];
@@ -20,8 +25,8 @@ export interface NotesContext {
 
 /**
  * Refuses notes that do not match the run's findings, tools, and limits or the template's sections, naming what
- * differs, and, from the brief that requires them, notes whose themes do not cover every final finding or whose limits
- * lack their client-facing fields.
+ * differs, and, from the brief that requires them, notes whose themes do not cover every final finding, whose limits
+ * lack their client-facing fields, or that lack the `document` of the deliverable's cover.
  */
 export function checkNotes(notes: ReportNotes, run: NotesContext): void {
   const { findings, tools, template, briefVersion } = run;
@@ -43,6 +48,9 @@ export function checkNotes(notes: ReportNotes, run: NotesContext): void {
   }
   checkThemes(notes, finalIds, briefVersion);
   checkLimits(notes, finalIds, run);
+  if (briefVersion >= DELIVERABLE_BRIEF_VERSION && notes.document === undefined) {
+    throw new CommandError('invalid-input', "the report notes have no document, which states the deliverable's cover");
+  }
   const toolNames = new Set(tools.map(({ name }) => name));
   const unknownTools = notes.limitations.tools.map(({ name }) => name).filter((name) => !toolNames.has(name));
   if (unknownTools.length > 0) {
