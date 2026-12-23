@@ -120,7 +120,7 @@ Window: 90 days
 Exclusions: generated helper bundles
 ```
 
-A note's name is one of the skill's inputs or a field of the brief that the skill proposes at its checkpoint, and each assessment skill's inputs name the notes that it reads. A note presets that value: The skill still halts at its checkpoint, shows each preset value as taken from the ticket, and proposes or asks only for the values that the ticket lacks. The skill lists a note whose name matches neither at the same checkpoint, as unread.
+Each assessment skill's inputs name the notes that it reads, each one of its inputs or a value of the brief that it proposes at its checkpoint. A note presets that value: The skill still halts at its checkpoint, shows each preset value as taken from the ticket, and proposes or asks only for the values that the ticket lacks. The skill lists a note that its inputs do not name at the same checkpoint, as unread.
 
 ## Findings batches
 
