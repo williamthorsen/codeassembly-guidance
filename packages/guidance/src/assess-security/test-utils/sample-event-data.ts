@@ -12,6 +12,7 @@ export const SAMPLE_EVENT_DATA: { [K in keyof JournalEvents]: JournalEvents[K] }
     counts: { reports: 2, readableFiles: 10, filesRead: 9 },
     complete: false,
   },
+  'deliverable-checked': { stage: '6', passed: false, counts: { problems: 2, skippedBlocks: 1 } },
   'disposition-recorded': {
     stage: '5',
     rowType: 'finding',

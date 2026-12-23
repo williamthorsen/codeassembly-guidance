@@ -5,7 +5,7 @@
 import { z } from 'zod';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 28;
+export const BRIEF_VERSION = 29;
 
 /** The first brief version whose runs record their manifest and observations in `records.jsonl`. */
 export const RECORDS_BRIEF_VERSION = 15;
@@ -57,6 +57,7 @@ export const BriefVersionSchema = z.union([
   z.literal(25),
   z.literal(26),
   z.literal(27),
+  z.literal(28),
   z.literal(BRIEF_VERSION),
 ]);
 

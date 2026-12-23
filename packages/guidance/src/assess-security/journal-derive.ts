@@ -27,6 +27,7 @@ import { MergedFileSchema } from './merge-schemas.ts';
 import { QueueFileSchema, type QueueRow } from './queue-schemas.ts';
 import { readInput } from './read-input.ts';
 import { RECORDS_FILE } from './records-file.ts';
+import { DELIVERABLE_CHECK_FILE } from './run-files.ts';
 import { readRunRecord } from './run-record.ts';
 import { STAGE_NUMBERS } from './schemas.ts';
 
@@ -39,6 +40,11 @@ export const JOURNALED_COMMANDS: Readonly<Record<string, CommandDerivation>> = {
     const rowCount = batches.reduce((total, batch) => total + batch.counts.rows, 0);
     const counts = { batches: batches.length, rows: rowCount };
     return [buildDraft('challenges-batched', [], { stage: findStage(after), counts })];
+  },
+  'check-deliverable': (_before, action, after) => {
+    const check = readInput(path.join(action.runDir, DELIVERABLE_CHECK_FILE), DeliverableCheckCountsSchema);
+    const counts = { problems: check.problems.length, skippedBlocks: check.skipped.length };
+    return [buildDraft('deliverable-checked', [], { stage: findStage(after), passed: check.passed, counts })];
   },
   clock: (_before, action) => {
     const stage = STAGE_NUMBERS.find((value) => value === action.flags.get('stage')?.[0]);
@@ -119,6 +125,13 @@ export function takeSnapshot(runDir: string): RunSnapshot {
 }
 
 // region | Helpers
+
+/** The parts of the deliverable check that its journal entry counts. */
+const DeliverableCheckCountsSchema = z.looseObject({
+  passed: z.boolean(),
+  problems: z.array(z.unknown()),
+  skipped: z.array(z.unknown()),
+});
 
 /** The parts of `match-input.json` that its journal entry counts. */
 const MatchInputCountsSchema = z.looseObject({ items: z.array(z.unknown()), findings: z.array(z.unknown()) });

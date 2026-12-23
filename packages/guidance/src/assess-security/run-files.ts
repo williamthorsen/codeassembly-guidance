@@ -26,6 +26,13 @@ export const DELIVERABLE_HTML_FILE = 'deliverable.html';
 
 export const DELIVERABLE_PDF_FILE = 'deliverable.pdf';
 
+/** The directory in the run directory into which `check-deliverable` writes its result and the deliverable's text. */
+export const DELIVERABLE_REVIEW_DIR = 'deliverable-review';
+
+export const DELIVERABLE_CHECK_FILE = `${DELIVERABLE_REVIEW_DIR}/check.json`;
+
+export const DELIVERABLE_TEXT_FILE = `${DELIVERABLE_REVIEW_DIR}/text.md`;
+
 /** The files, inside the run directory, into which `queue` writes the queue. */
 export const QUEUE_FILE = 'queue.json';
 

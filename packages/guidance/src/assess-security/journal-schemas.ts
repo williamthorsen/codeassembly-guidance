@@ -53,6 +53,11 @@ const HELPER_EVENT_DATA = {
     counts: z.strictObject({ reports: CountSchema, readableFiles: CountSchema, filesRead: CountSchema }),
     complete: z.boolean(),
   }),
+  'deliverable-checked': z.strictObject({
+    stage: StageSchema,
+    passed: z.boolean(),
+    counts: z.strictObject({ problems: CountSchema, skippedBlocks: CountSchema }),
+  }),
   'disposition-recorded': z.strictObject({
     stage: StageSchema,
     rowType: z.enum(QUEUE_ROW_TYPES),
@@ -230,6 +235,7 @@ export const JournalEntrySchema = z.discriminatedUnion('type', [
   buildEntrySchema('client-notified'),
   buildEntrySchema('correction'),
   buildEntrySchema('coverage-computed'),
+  buildEntrySchema('deliverable-checked'),
   buildEntrySchema('disposition-recorded'),
   buildEntrySchema('finding-added'),
   buildEntrySchema('finding-carried'),
