@@ -293,9 +293,12 @@ export function stringifyRecord(record: ProseRecord): string {
 
 // region | Helpers
 
-/** Joins the parts of a key on a delimiter that cannot appear in any rule, path, or phrase. */
+/** Separates the parts of a key; it cannot appear in any rule, path, or phrase. */
+const KEY_DELIMITER = '\u{0}';
+
+/** Joins the parts of a key on `KEY_DELIMITER`. */
 function composeKey(...parts: readonly string[]): string {
-  return parts.join('\u{0}');
+  return parts.join(KEY_DELIMITER);
 }
 
 /**

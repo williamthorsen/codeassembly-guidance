@@ -16,9 +16,11 @@ import { makeScratchDir } from '../../src/test-utils/make-scratch-dir.ts';
  */
 const BUNDLE = new URL('../skills/revise-prose/revise-prose.mjs', import.meta.url).pathname;
 
+const EM_DASH = '\u{2014}';
+
 const FIXTURE_FILES: Readonly<Record<string, string>> = {
   'docs/guide.md': 'The helper reports the source it names.\n',
-  'src/notes.md': 'The cache is cold\u{2014}so the transport reconnects.\n',
+  'src/notes.md': `The cache is cold${EM_DASH}so the transport reconnects.\n`,
 };
 
 describe('the deployed bundle', () => {

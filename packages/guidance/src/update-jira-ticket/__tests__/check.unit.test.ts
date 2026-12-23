@@ -26,6 +26,8 @@ function expectClean(html: string): void {
   throw new Error(`Expected ok: true; got findings: [${seen}]`);
 }
 
+const NO_BREAK_SPACE = '\u{A0}';
+
 describe(check, () => {
   describe('clean payloads', () => {
     it('accepts a simple paragraph', () => {
@@ -53,7 +55,7 @@ describe(check, () => {
     });
 
     it('accepts literal Unicode characters in text', () => {
-      expectClean('<p>An em-dash — here, an ellipsis … there, a nbsp\u{A0}gap.</p>');
+      expectClean(`<p>An em-dash — here, an ellipsis … there, a nbsp${NO_BREAK_SPACE}gap.</p>`);
     });
   });
 

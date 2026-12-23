@@ -25,6 +25,9 @@ export const realGit: StreamlineGit = {
 
 // region | Helpers
 
+/** Separates the entries of a `-z` listing. */
+const ENTRY_SEPARATOR = '\u{0}';
+
 /** Separates one commit's fields in the log format. */
 const FIELD_SEPARATOR = '\u{1F}';
 
@@ -80,7 +83,7 @@ function listChangedFiles(root: string, files: readonly string[]): Set<string> {
   const stdout = runGit(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...files]);
 
   const changed = new Set<string>();
-  const entries = stdout.split('\u{0}');
+  const entries = stdout.split(ENTRY_SEPARATOR);
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index] ?? '';
     if (entry.length < 4) continue;
@@ -113,7 +116,7 @@ function runGit(cwd: string, args: readonly string[]): string {
 /** Runs one `git ls-files` form in the repository, returning repository-relative paths. */
 function runLsFiles(root: string, options: readonly string[], pathspecs: readonly string[]): string[] {
   return runGit(root, ['ls-files', '-z', ...options, '--', ...pathspecs])
-    .split('\u{0}')
+    .split(ENTRY_SEPARATOR)
     .filter((file) => file !== '');
 }
 

@@ -4,6 +4,8 @@ import { detectDroppedApostrophes } from '../detect-apostrophes.ts';
 import type { ApostrophesCandidate, ProseSpan } from '../types.ts';
 
 /** The rejection grounds whose possessives an agent dropped from a sweep record, as they were committed. */
+const RIGHT_SINGLE_QUOTE = '\u{2019}';
+
 const STRIPPED_GROUNDS: ReadonlyArray<string> = [
   'a marked exhibit: the before half of case 2 own before/after pair',
   'a marked exhibit: the rule own example of the all-purpose verb it forbids',
@@ -39,7 +41,7 @@ describe(detectDroppedApostrophes, () => {
     'Teams own their services.',
     'It stands on its own.',
     "It is the rule's own example.",
-    'It is the rule\u{2019}s own example.',
+    `It is the rule${RIGHT_SINGLE_QUOTE}s own example.`,
     "The users' own settings stay.",
     'Each lane has a home of its own.',
     'They own it.',
@@ -85,7 +87,7 @@ describe(detectDroppedApostrophes, () => {
     },
   );
 
-  it.each(["don't", 'don\u{2019}t', 'dontcare', 'undont'])(
+  it.each(["don't", `don${RIGHT_SINGLE_QUOTE}t`, 'dontcare', 'undont'])(
     'passes over %s, which is not a dropped contraction',
     (word) => {
       expect(detect(`The check says ${word} matter.`)).toStrictEqual([]);

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { detectSecondPersonPronouns } from '../detect-second-person.ts';
 import type { ProseSpan, SecondPersonCandidate } from '../types.ts';
 
+const RIGHT_SINGLE_QUOTE = '\u{2019}';
+
 describe(detectSecondPersonPronouns, () => {
   it('reports a sentence containing a pronoun, with the sentence as the phrase', () => {
     expect(detect('Pass your config to the flag.')).toStrictEqual([
@@ -16,7 +18,7 @@ describe(detectSecondPersonPronouns, () => {
     ]);
   });
 
-  it.each(['you', 'You', 'your', 'yours', 'yourself', 'yourselves', "you're", 'you\u{2019}ll'])(
+  it.each(['you', 'You', 'your', 'yours', 'yourself', 'yourselves', "you're", `you${RIGHT_SINGLE_QUOTE}ll`])(
     'reports %s',
     (pronoun) => {
       expect(detect(`The choice is ${pronoun} to make.`)).toHaveLength(1);

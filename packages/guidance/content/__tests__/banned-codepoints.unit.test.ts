@@ -7,6 +7,8 @@ import { CONTENT_ROOT } from '../test-utils/content-root.ts';
 
 // Fixture data is authored to contain the defects that other suites assert on, so a ban would report a fixture as an
 // offender.
+const EM_DASH = '\u{2014}';
+
 const EXCLUDED_PREFIX = '__tests__/fixtures/';
 
 // The build writes these rather than the corpus authoring them: esbuild bundles of the skill helpers.
@@ -45,7 +47,7 @@ const BANS: ReadonlyArray<Ban> = [
       { path: 'skills/brainstorming/SKILL.md' },
       { line: '`&mdash;`', path: 'skills/update-jira-ticket/SKILL.md' },
     ],
-    codepoint: '\u{2014}',
+    codepoint: EM_DASH,
     name: 'an em-dash (U+2014)',
     remedy:
       'Because the corpus is the prose read and imitated by an agent, it follows the em-dash rule that it states. ' +
