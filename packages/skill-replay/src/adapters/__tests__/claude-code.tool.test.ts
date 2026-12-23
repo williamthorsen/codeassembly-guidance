@@ -1,4 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { createTempTree } from '@williamthorsen/toolbelt.testing/candidate';
@@ -9,6 +10,7 @@ import { AgentNotFoundError, type TrialContext } from '../adapter.ts';
 import { ClaudeCodeAdapter } from '../claude-code.ts';
 
 const FAKE_CLAUDE = path.join(import.meta.dirname, 'fixtures', 'fake-claude.mjs');
+const FILLER_LINES = 500;
 
 describe(ClaudeCodeAdapter, () => {
   let savedMode: string | undefined;
@@ -34,6 +36,7 @@ describe(ClaudeCodeAdapter, () => {
 
   it('routes commands through the trial shell and reports the outcome', async () => {
     process.env['FAKE_CLAUDE_MODE'] = 'complete';
+    vi.stubEnv('FAKE_CLAUDE_FILLER_LINES', String(FILLER_LINES));
     const trial = makeTrial();
 
     const outcome = await makeFakeAdapter().run(trial, { maxTurns: 5, timeoutSeconds: 20 });
@@ -47,7 +50,23 @@ describe(ClaudeCodeAdapter, () => {
     });
     expect(outcome.finalText).toContain(`prefix=${trial.shellPath} shell=${trial.bashPath}`);
     expect(outcome.finalText).toContain('--setting-sources project');
-    expect(readFileSync(path.join(trial.trialDir, 'stream.jsonl'), 'utf8')).toContain('"type":"result"');
+    const streamLines = readFileSync(path.join(trial.trialDir, 'stream.jsonl'), 'utf8').trimEnd().split('\n');
+    // The init line, the filler, the final assistant message, and the result.
+    expect(streamLines).toHaveLength(FILLER_LINES + 3);
+    expect(streamLines.at(-1)).toContain('"type":"result"');
+    const stderrLines = readFileSync(path.join(trial.trialDir, 'stderr.txt'), 'utf8').trimEnd().split('\n');
+    expect(stderrLines).toHaveLength(FILLER_LINES);
+    expect(stderrLines.at(-1)).toBe(`stderr line ${FILLER_LINES - 1}`);
+  });
+
+  it('reports a run that fails to spawn once its trial files exist', async () => {
+    const trial = { ...makeTrial(), repoDir: path.join(tmpdir(), 'skill-replay-no-such-repo') };
+
+    const outcome = await makeFakeAdapter().run(trial, { maxTurns: 3, timeoutSeconds: 5 });
+
+    expect(outcome.endReason).toBe('harness-error');
+    expect(existsSync(path.join(trial.trialDir, 'stream.jsonl'))).toBe(true);
+    expect(existsSync(path.join(trial.trialDir, 'stderr.txt'))).toBe(true);
   });
 
   it("runs the real binary past a terminal's shim and without the terminal's variables", async () => {
