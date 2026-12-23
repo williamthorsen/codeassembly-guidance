@@ -15,14 +15,12 @@ import type {
   FieldReference,
   Filter,
   GroupMode,
+  KeyKind,
   Measure,
   Profile,
 } from './dump-schemas.ts';
 import { checkArea, checkFeatureAreas } from './feature-areas.ts';
 import type { FeatureArea } from './schemas.ts';
-
-/** The join keys of a classification. */
-export type KeyKind = 'user' | 'account';
 
 /**
  * How the loader stores a column: its value as text, as a number, or as normalized ISO date text, its length, or its

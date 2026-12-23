@@ -155,6 +155,9 @@ export type Filter = z.infer<typeof FilterSchema>;
 
 export type GroupMode = (typeof GROUP_MODES)[number];
 
+/** The join keys of a classification. */
+export type KeyKind = 'user' | 'account';
+
 export type LengthBucket = (typeof LENGTH_BUCKETS)[number];
 
 export type Measure = z.infer<typeof MeasureSchema>;

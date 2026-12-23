@@ -2,8 +2,7 @@
 import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
-import type { KeyKind } from './aggregate-spec.ts';
-import { type Classification, ClassificationSchema, type FieldReference } from './dump-schemas.ts';
+import { type Classification, ClassificationSchema, type FieldReference, type KeyKind } from './dump-schemas.ts';
 import { getFileSourceDir, readJsonFile, writeJsonFile } from './run-files.ts';
 
 /**

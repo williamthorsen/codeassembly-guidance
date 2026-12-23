@@ -1,6 +1,6 @@
 /** Composes the text of an aggregate's answer: its definitions, its filters, and the figure-name slug of each group. */
-import type { KeyKind, ResolvedExclusion, ResolvedQuery } from './aggregate-spec.ts';
-import type { FieldReference } from './dump-schemas.ts';
+import type { ResolvedExclusion, ResolvedQuery } from './aggregate-spec.ts';
+import type { FieldReference, KeyKind } from './dump-schemas.ts';
 
 /** The SQL operator of each filter that compares a value or a length. */
 export const OPERATORS: Readonly<
