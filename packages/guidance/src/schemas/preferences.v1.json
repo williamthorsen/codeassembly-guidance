@@ -320,6 +320,22 @@
       "description": "Source-code-management host. Supported values are `github` and `bitbucket`; new hosts can be added additively.",
       "enum": ["github", "bitbucket"]
     },
+    "start_ticket": {
+      "type": "object",
+      "description": "Settings of the `start-ticket` skill, read from the repository's preferences file only.",
+      "properties": {
+        "directive_skills": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": [],
+          "description": "The skills, besides route 8's assessment set, to which a ticket's directive (``Run `{skill}` on {unit}.``) routes without asking. Each entry is a skill's name as the harness lists it, and declaring it vouches that the skill does not merge, push, or open a pull request."
+        }
+      },
+      "additionalProperties": false
+    },
     "ticket": {
       "type": "object",
       "description": "Ticket (issue) configuration: title rendering, the base URL used to resolve bare ticket references, and the `pull-from-backlog` settings.",

@@ -22,6 +22,19 @@ describe(validatePreferences, () => {
     ).toEqual(['triage_feedback.defer_days']);
   });
 
+  it('accepts a list of directive skills and reports a scalar, an empty entry, or an unknown key', () => {
+    expect(
+      validatePreferences({ start_ticket: { directive_skills: ['review-skill-run'] } }, preferencesSchema),
+    ).toEqual([]);
+    expect(
+      [
+        { start_ticket: { directive_skills: 'review-skill-run' } },
+        { start_ticket: { directive_skills: [''] } },
+        { start_ticket: { directive_skill: ['review-skill-run'] } },
+      ].flatMap((document) => validatePreferences(document, preferencesSchema).map((finding) => finding.path)),
+    ).toEqual(['start_ticket.directive_skills', 'start_ticket.directive_skills[0]', 'start_ticket.directive_skill']);
+  });
+
   it('accepts an email feed and reports a feed with an unsupported channel or a missing field', () => {
     const feed = { name: 'client', channel: 'email', query: 'from:(@example.com)', kb: 'client' };
     expect(validatePreferences({ correspondence: { feeds: [feed] } }, preferencesSchema)).toEqual([]);

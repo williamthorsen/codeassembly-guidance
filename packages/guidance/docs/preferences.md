@@ -212,6 +212,16 @@ Settings of the `pull-from-backlog` skill, read from the project preferences fil
 | `ticket.pull.staleGroomDays`       | integer  | `14`                                   | Days since the last groom at which the skill offers `/groom-backlog`.                                                                                                                                               |
 | `ticket.pull.staleGroomNewTickets` | integer  | `10`                                   | Open tickets created since the last groom at which the skill offers `/groom-backlog`.                                                                                                                               |
 
+### `start_ticket`
+
+Settings of the `start-ticket` skill, read from the repository's preferences alone, because a declaration vouches for one repository's skills.
+
+| Key                             | Type     | Default | Description                                                                                                                                                                                                   |
+| ------------------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start_ticket.directive_skills` | string[] | `[]`    | Skills to which a ticket's directive routes without asking, besides the assessment skills that route 8 of `content/skills/_data/entry-points.md` names. Each entry is a skill's name as the harness lists it. |
+
+Declaring a skill vouches that it does not merge, push, or open a pull request. `derive-session-context` reports the list as `directive_skills`, and route 8 states how `start-ticket` uses it.
+
 ### `triage_feedback`
 
 Settings of the `triage-feedback` skill. See the [feedback triage helpers](triage-feedback-helper.md).
