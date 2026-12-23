@@ -2,6 +2,7 @@
 name: assess-code-health
 description: Survey one package or subtree of a codebase for code and tests that would be written differently today, through five lenses, one read-only subagent per lens, and merge their evidence-checked proposals into a ranked findings artifact that a triage pass can dispose of. Use when asked to find refactoring opportunities, convention drift, duplication, extraction candidates, or tests below the current bar in an existing codebase.
 user-invocable: true
+publishes-branch: false
 supported-harnesses: [claude]
 ---
 

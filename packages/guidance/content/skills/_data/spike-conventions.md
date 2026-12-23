@@ -109,7 +109,7 @@ Before writing, read the ticket's comments and its state, and decide each write 
 
 ## Assessment tickets
 
-A ticket that schedules one run of an assessment skill, one of route 8's set in [entry points](entry-points.md#routes) other than `triage-spike-findings`, opens its body with the line ``Run `{skill}` on {unit}.``, naming the skill and the unit that it assesses, so that `start-ticket` routes the ticket to that skill. Each assessment skill's inputs state what its unit names.
+A ticket that schedules one run of an assessment skill, one that route 8 of [entry points](entry-points.md#routes) names, other than `triage-spike-findings`, opens its body with the line ``Run `{skill}` on {unit}.``, naming the skill and the unit that it assesses, so that `start-ticket` routes the ticket to that skill. Each assessment skill's inputs state what its unit names.
 
 The lines after it may give scope notes, one per line, each in the form `{Name}: {value}`:
 

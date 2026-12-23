@@ -2,7 +2,7 @@
 slug: codeassembly-repo-conventions
 description: Conventions for authoring content in the CodeAssembly guidance repository itself -- the library's own tests, collection dispositions, sweep doctrine, skill-local reinforcement, model declarations, and artifact naming.
 delivery: skill
-version: '4'
+version: '5'
 ---
 
 # CodeAssembly guidance repository conventions
@@ -17,6 +17,7 @@ Some rules in the specification read as conventions there, because nothing check
 
 - **Version bumps**, including the rise of a rulebook's `version` with every sweep-version rise: `rulebook-version-pins.unit.test.ts`, which pins each rulebook's deployed body and each rule's section against its version.
 - **Rule ids and sweep versions**: `prose-sweep-vocabulary.unit.test.ts`, which requires a version on every rule marker and each id to be declared only once across the library.
+- **`publishes-branch` declarations**: `publishes-branch.unit.test.ts`, which fails when a declaring skill's own source contains a publishing command or names a publishing skill, and when a skill other than the assessment skills declares the key.
 
 ## Collection dispositions
 

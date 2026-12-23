@@ -91,7 +91,6 @@ export function composeManifest(input: {
     merge_approval: resolveMergeApproval(preferences),
     merge_deletion_strategy: resolveMergeDeletionStrategy(preferences),
     merge_strategy: resolveMergeStrategy(preferences),
-    directive_skills: preferences.directive_skills ?? [],
   };
 }
 

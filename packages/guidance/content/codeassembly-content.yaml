@@ -73,6 +73,8 @@ helpers:
     out: skills/lesson-clusters/lesson-clusters.mjs
   - entry: ../src/implementation-order/cli.ts
     out: skills/implementation-order/implementation-order.mjs
+  - entry: ../src/list-directive-skills/cli.ts
+    out: skills/start-ticket/list-directive-skills.mjs
   - entry: ../src/triage-feedback/cli.ts
     out: skills/triage-feedback/triage-feedback.mjs
   - entry: ../src/triage-spike-findings/cli.ts

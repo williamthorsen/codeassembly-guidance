@@ -2,6 +2,7 @@
 name: triage-spike-findings
 description: Dispose of the findings that a spike, a usability assessment, a code-health assessment, or a performance analysis left without a ticket. Inventories every undisposed item, grades each one's confidence and value, has a subagent without session context challenge every grade, and then creates the graded tickets under an umbrella, and records every disposition on the triage ticket. Use when a findings artifact has proposals or ideas that the existing tickets have not absorbed.
 user-invocable: true
+publishes-branch: false
 ---
 
 # Triage spike findings
