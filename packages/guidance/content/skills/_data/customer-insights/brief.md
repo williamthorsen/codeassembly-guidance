@@ -1,5 +1,5 @@
 ---
-version: 4
+version: 5
 ---
 
 # Customer-insights procedure
@@ -12,8 +12,9 @@ A run records the version of this brief that it followed, from the frontmatter a
 
 - **Customer**: the paying account. A team account with ten seats is one customer.
 - **User**: a person who uses the product, such as one seat of a team account.
+- **Conversation**: a customer conversation of a support source, as [the coding guide](coding.md#customer-conversations) defines it. One customer may have several.
 
-A figure in an answer and a metric in a finding state which one they count, as `counts: customers` or `counts: users`, or `counts: amount` for a sum of money, with its currency as an ISO 4217 code such as `CAD`. A metric that is an amount also names whose money it is, as `of: customers` or `of: users`. A figure whose source does not state its unit or its currency keeps it unstated; the run never infers either.
+A figure in an answer and a metric in a finding state which one they count, as `counts: customers`, `counts: users`, or `counts: conversations`, or `counts: amount` for a sum of money, with its currency as an ISO 4217 code such as `CAD`. A metric that is an amount also names whose money it is, as `of: customers` or `of: users`. A figure whose source does not state its unit or its currency keeps it unstated; the run never infers either.
 
 ## Inputs
 
@@ -45,13 +46,14 @@ Each recorded item names its source:
 
 When the developer's answer and the ticket disagree, the developer's answer wins, and the run records the conflict. Both win over this brief's defaults.
 
-The library provides five lenses:
+The library provides six lenses:
 
 - [Acquisition and activation](lenses/acquisition-and-activation.md)
 - [Feature adoption](lenses/feature-adoption.md)
 - [Retention and churn](lenses/retention-and-churn.md)
 - [Monetization and pricing](lenses/monetization-and-pricing.md)
 - [Segments](lenses/segments.md)
+- [Problems and needs](lenses/problems-and-needs.md)
 
 ## Sources
 
@@ -67,10 +69,11 @@ A source is any system that records evidence about the customers. Each source ha
 
 A source answers only the lens entries that name its domain (stage 0). A source that records more than one domain is listed once per domain, each with its own ID.
 
-A domain profile, a file in `domains/` beside this brief that is named for its domain, states what a source of the domain records and does not record, the definitions that its figures depend on, and the population that its figures leave out. The run reads the profile of each source's domain before it composes a question for the source or reads its answers. A domain without a profile is routed by the lens entries alone. The library provides two profiles:
+A domain profile, a file in `domains/` beside this brief that is named for its domain, states what a source of the domain records and does not record, the definitions that its figures depend on, and the population that its figures leave out. The run reads the profile of each source's domain before it composes a question for the source or reads its answers. A domain without a profile is routed by the lens entries alone. The library provides three profiles:
 
 - [Application](domains/application.md)
 - [Billing](domains/billing.md)
+- [Support](domains/support.md)
 
 ### Kinds
 
@@ -88,6 +91,8 @@ An agent never reads a row of a dump, because a dump contains the personal data 
 - **Computed answers**: each aggregate's figures, with the definitions, the filters, and the window that it used. The helper suppresses a group below its minimum cell size, which each answer's definitions state, and an aggregate whose every group is suppressed is declined. A suppressed group is below the sample threshold. Every aggregate excludes the accounts that the source's test-account markers match, and the users who belong to one, and each answer's definitions state how many accounts each marker excluded.
 
 A computed answer always states its window, its definitions, its filters, and its `counts`, so a file source does not have flags or rounds: The run revises its plan and computes it again.
+
+A support-conversation export is a file source that the run reads only as its theme file. The helper prepares a redacted sample of the export, and coders code it into themes, per [the coding guide](coding.md). The theme file states, per theme, the conversations coded with it against the customer conversations, a few checked excerpts of the customers' messages, and how far two independent coding passes agree. The stages below read the theme file and the codebook, and never a conversation.
 
 #### Relay
 
@@ -151,7 +156,7 @@ Each flag becomes a follow-up question in the next round's plan, which names the
 - **Output**: one findings file per lens, then the merged findings.
 - **Run record**: each lens's findings, and the merge.
 
-Dispatch one read-only reader per lens. Each reads every answer of every round and every computed aggregate, not only its own lens's, against its lens, entry by entry. A lens does not see another lens's findings, and never reads a dump. A finding cites only answered questions and answered aggregates. Before stage 4, the run joins the findings that report one insight into one, which keeps every source finding's ID.
+Dispatch one read-only reader per lens. Each reads every answer of every round, every computed aggregate, and every theme file, not only its own lens's, against its lens, entry by entry. A lens does not see another lens's findings, and never reads a dump or a conversation. A finding cites only answered questions, answered aggregates, and themes of a theme file. A finding that cites a theme quotes at least one of that theme's excerpts from the theme file, and never another part of a conversation. Before stage 4, the run joins the findings that report one insight into one, which keeps every source finding's ID.
 
 ### 4. Refutation
 
@@ -167,16 +172,19 @@ An agent that did not write the findings argues against each one from the answer
 - **Seasonality**: a window too short, or placed in a season, to separate a trend from the calendar.
 - **Customers and users**: a metric that counts one while the claim needs the other, or that mixes the two.
 - **Source coverage**: a claim about a population wider than the one that the cited source records, such as a claim about every user that rests on a billing source, which records only the customers who paid.
+- **Coding reliability**: a count of a theme that rests on a codebook which the two coding passes apply differently. The test fails when a kappa that [Evidence strength](#evidence-strength) reads for the theme is below 0.4, and passes when each is at least 0.6; between the two, the refuter argues the case from the theme's agreement cells. It does not apply to a finding that does not cite a theme.
 
 Refutation never removes a finding: A disputed finding goes to the review queue with both arguments.
 
 ### 5. Human review
 
 - **Input**: the review queue.
-- **Output**: the developer's disposition of each finding: confirmed, rejected, or changed in evidence strength, impact, or claim, with a reason. The report states a changed claim in place of the lens's claim, and the lens's claim beneath it.
-- **Run record**: each recommendation, each disposition, and whether the developer accepted the recommendation.
+- **Output**: the developer's disposition of each finding: confirmed, rejected, or changed in evidence strength, impact, or claim, with a reason. The report states a changed claim in place of the lens's claim, and the lens's claim beneath it. When a finding quotes an excerpt, also the developer's review of every quoted excerpt, with the excerpts that the developer removed.
+- **Run record**: each recommendation, each disposition, whether the developer accepted the recommendation, and the excerpt review.
 
 A person disposes of every finding. A finding is not final before that person confirms or changes it. The run may recommend a disposition for each finding, so that the developer can accept a batch as recommended.
+
+The redaction of a support export misses names, such as those of a customer's own clients, and a script cannot tell a name from another word. The developer therefore reads every excerpt that a finding quotes for a person's name before the report quotes it, and removes each one that contains a name. The run reads them first and recommends the removals. The run records the review only on the developer's word that the developer read the excerpts.
 
 ### 6. Report
 
@@ -184,27 +192,35 @@ A person disposes of every finding. A finding is not final before that person co
 - **Output**: the report notes, and the report.
 - **Run record**: the report's path, its template, and its notes.
 
-The report follows a template, a Markdown file of headings, fixed prose, and blocks that the helper fills from the run's data. The library provides one, the [default](report-templates/default.md). The report includes only confirmed and changed findings, ranked per [Ranking](#ranking), and lists the rejected findings in an appendix, as disposed. The run records its judgments in the report notes before it renders the report, as client-facing text: the executive summary; the direct answer to each research question; a caveat on each confirmed or changed finding; the terms on which the figures depend; the limitations of the whole study; the recommendations; and each open question, such as an `open-question` item that collection did not answer, with its addressee, the product owner or a source. The notes name findings only through ID lists, never in their text: each answer's supporting findings, each term's, each recommendation's, and each open question's.
+The report follows a template, a Markdown file of headings, fixed prose, and blocks that the helper fills from the run's data. The library provides one, the [default](report-templates/default.md). The report includes only confirmed and changed findings, ranked per [Ranking](#ranking), and lists the rejected findings in an appendix, as disposed. It quotes only the excerpts that the developer's review kept, states each theme's count against the customer conversations of its theme file rather than against the sample's size, and states in an appendix how each support source was sampled and coded. The run records its judgments in the report notes before it renders the report, as client-facing text: the executive summary; the direct answer to each research question; a caveat on each confirmed or changed finding; the terms on which the figures depend; the limitations of the whole study; the recommendations; and each open question, such as an `open-question` item that collection did not answer, with its addressee, the product owner or a source. The notes name findings only through ID lists, never in their text: each answer's supporting findings, each term's, each recommendation's, and each open question's.
 
 ## Finding schema
 
-| Field             | Content                                                                                       |
-| ----------------- | --------------------------------------------------------------------------------------------- |
-| ID                | `{prefix}-F{NN}`, the lens's prefix and a number, such as `RC-F03`                            |
-| Lens              | The lens that raised it                                                                       |
-| Claim             | The insight in one sentence                                                                   |
-| Metric            | Its name, its `counts` (with `currency` and `of` for an amount), its window, and its value    |
-| Evidence          | Each answered question or aggregate that it cites, with the figure that it uses               |
-| Evidence strength | `strong`, `moderate`, or `weak`, per the scale below                                          |
-| Impact            | The research question that it answers, and `high`, `medium`, or `low`, per the scale below    |
-| Tests considered  | The refutation tests that the lens itself weighed, each with its result                       |
-| Next step         | An action that the finding supports, or a further question that would strengthen or settle it |
+| Field             | Content                                                                                                                                                         |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ID                | `{prefix}-F{NN}`, the lens's prefix and a number, such as `RC-F03`                                                                                              |
+| Lens              | The lens that raised it                                                                                                                                         |
+| Claim             | The insight in one sentence                                                                                                                                     |
+| Metric            | Its name, its `counts` (with `currency` and `of` for an amount), its window, and its value                                                                      |
+| Evidence          | Each answered question or aggregate that it cites, with the figure that it uses, and each theme of a theme file that it cites, with the excerpts that it quotes |
+| Evidence strength | `strong`, `moderate`, or `weak`, per the scale below                                                                                                            |
+| Impact            | The research question that it answers, and `high`, `medium`, or `low`, per the scale below                                                                      |
+| Tests considered  | The refutation tests that the lens itself weighed, each with its result                                                                                         |
+| Next step         | An action that the finding supports, or a further question that would strengthen or settle it                                                                   |
 
 ## Evidence strength
 
 - **Strong**: Every cited answer states its definitions, its filters, and its window, matches the window asked, reconciles, and states its `counts`, and every compared group meets the sample threshold.
 - **Moderate**: One caveat remains, such as a short or seasonal window, or a compared group near the threshold.
 - **Weak**: The finding rests on an answer with an open flag, or on a group below the threshold.
+
+A finding that cites a theme is graded by the base of the theme's count, the customer conversations of its theme file, and by three kappas of that file's agreement: of the customer-conversation judgment, of the themes overall, and of the cited theme.
+
+- **Strong**: The base meets the sample threshold, and each of the three kappas is at least 0.6.
+- **Moderate**: One caveat remains: One of the kappas is from 0.4 to 0.6 or cannot be computed, or the shared subset contains conversations that shaped a revision of the codebook.
+- **Weak**: The base is below the threshold, or one of the kappas is below 0.4.
+
+A finding that cites both a figure and a theme takes the lower of the two grades.
 
 ## Impact
 
@@ -221,6 +237,7 @@ A finding's priority is its evidence strength (strong 3, moderate 2, weak 1) mul
 The run adds each of these to the review queue:
 
 - Every finding.
+- Every excerpt that a finding quotes, for the review of stage 5.
 - Every flag still open when collection ends, as one grouped item.
 
 ## Lens files
@@ -230,4 +247,4 @@ A lens file is data: Adding a lens adds a file and does not change this brief. A
 - Frontmatter with `lens`, its name; `label`, the text that a finding's lens field shows; and `prefix`, the letters of its entry IDs, `{prefix}{NN}`, and of its finding IDs, `{prefix}-F{NN}`. The two formats differ so that a reader can tell an entry from a finding. A prefix is never `SRC`, which stage 1 reserves.
 - A `#` title and introductory prose. The file uses `##` headings only for its entries.
 - One entry per pattern, headed `## {prefix}{NN}: {name}`, such as `## RC01: Cohort retention`. An entry ID never changes within a version of this brief.
-- In each entry, `**Look for:**`, the pattern in the figures; `**Ask a source:**`, the topics of the questions and the aggregates that a plan draws from it; `**Counts:**`, `customers` or `users`, the unit that the entry counts by default; and `**Domains:**`, the domains whose sources can answer the entry, separated by commas.
+- In each entry, `**Look for:**`, the pattern in the figures; `**Ask a source:**`, the topics of the questions and the aggregates that a plan draws from it; `**Counts:**`, `customers`, `users`, or `conversations`, the unit that the entry counts by default; and `**Domains:**`, the domains whose sources can answer the entry, separated by commas.
