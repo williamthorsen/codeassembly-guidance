@@ -116,7 +116,7 @@ output: {run dir}/lenses/{lens slug}.json
 
 **A reply that lacks its `Phase:` line is a subagent stopped by its turn limit.** Resume it once, asking only for its output; on Claude Code, send it a message with `SendMessage`, addressed by the agent ID that its dispatch returned. When it still does not return, dispatch it again once, and otherwise report the lens as not reported and continue without it.
 
-Run `merge --run-dir {run dir}`, adding `--join {ID},{ID}`, such as `--join RC-F01,FA-F02`, for each group of findings that report one insight, which you decide by the claim and the metric. `clock` the end.
+Run `merge --run-dir {run dir}`, adding `--join {ID},{ID}`, such as `--join RC-F01,FA-F02`, for each group of findings that report one insight, which you decide by the claim and the metric. When `merge` refuses a finding's theme evidence or one of its texts, correct that finding in its lens file as the refusal names, taking an excerpt only from the source's theme file, validate the file, and run `merge` again. `clock` the end.
 
 ### Stage 4: Refutation
 
@@ -135,9 +135,17 @@ Handle a reply without its `Phase:` line as at stage 3; when it still does not r
 
 ### Stage 5: Human review
 
-`clock` the start. Write `recommendations.json`, per `schema --kind recommendations`, with a recommended disposition and its reason for each finding. Weigh the refuter's verdict and evidence strength against the lens's: Recommend `changed` with the lower strength when a refutation test fails, with a restated `claim` when the evidence supports a narrower claim than the lens's, and `rejected` when the claim does not survive it. Never recommend `changed` without a strength, an impact, or a claim that differs from the lens's. Run `validate --kind recommendations`, then `queue --run-dir {run dir}`, give the developer the absolute path of `queue.md`, and halt.
+`clock` the start. Write `recommendations.json`, per `schema --kind recommendations`, with a recommended disposition and its reason for each finding. Weigh the refuter's verdict and evidence strength against the lens's: Recommend `changed` with the lower strength when a refutation test fails, with a restated `claim` when the evidence supports a narrower claim than the lens's, and `rejected` when the claim does not survive it. Never recommend `changed` without a strength, an impact, or a claim that differs from the lens's. Run `validate --kind recommendations`, then `queue --run-dir {run dir}`.
 
-Take the developer's dispositions from the reply: "as recommended" accepts every recommendation that the reply does not override. Write `dispositions.json`, per `schema --kind dispositions`, with `reviewer` from `git config user.name` and `asRecommended` on each entry, run `validate --kind dispositions`, and `clock` the end.
+When `queue` reports `excerpts` above 0, the findings quote customers' messages, which the brief's stage 5 has the developer review for a person's name. Read each excerpt in `queue.md` first, and list under `removeExcerpts` of `recommendations.json` each one that contains a person's name, or a word that may be one, by its finding, source, theme, and conversation. Then run `validate` and `queue` again.
+
+Give the developer the absolute path of `queue.md`, and halt.
+
+Take the developer's dispositions from the reply: "as recommended" accepts every recommendation that the reply does not override. Write `dispositions.json`, per `schema --kind dispositions`, with `reviewer` from `git config user.name` and `asRecommended` on each entry.
+
+Write its `excerptReview` only when the reply states that the developer read the excerpts, with each excerpt that the reply removes under `removed`. Never write it on your own judgment, on "as recommended" alone, or because you read the excerpts yourself: It records the developer's review, and `report` quotes the excerpts on its strength. When the queue lists excerpts and the reply does not state the review, write the dispositions without it, ask once for the review, and halt.
+
+Run `validate --kind dispositions`, and `clock` the end.
 
 ### Stage 6: Report
 
@@ -148,11 +156,13 @@ Take the developer's dispositions from the reply: "as recommended" accepts every
    - **Research questions**: one entry per question of the `research-questions` item, each with the question in plain words, its direct answer in a sentence or two, drawn from the confirmed and changed findings, and the findings that support the answer. When none supports an answer, keep the entry, say in the answer that the data could not answer the question, and leave the list empty. A finding may support more than one question, or none.
    - **Caveats**: one entry per confirmed or changed finding, with the limitation that weakens it, drawn from the refutation's argument and the disposition's reason and restated for a client, or null when none does.
    - **Terms**: each definition on which a figure depends, from `metric-definitions` and the answers' `definitions`, as one plain sentence with the findings whose figures depend on it.
-   - **Study limitations**: what the data could not show over the window, and what the report's limitations block lists (sources set aside, lenses that did not report, uncovered entries, open flags, and unsettled context), each in plain words.
+   - **Study limitations**: what the data could not show over the window, and what the report's limitations block lists (sources set aside, lenses that did not report, uncovered entries, open flags, and unsettled context), each in plain words. For each support source with a theme file, state in plain words that its figures count the conversations of a sample of the customers who contacted support, against the customer conversations of that sample, and that models, not people, coded them.
    - **Recommendations**: each with the findings that it rests on, or none for a recommendation that rests on a limitation.
    - **Open questions**: one per `open-question` item that collection did not answer, per research question that an entry without a source leaves unanswered, per definition of `metric-definitions` that a plan could not apply, such as a filter on a field that the classification makes presence-only, and per unknown on which a finding depends, each listing the findings that depend on it. Give each an addressee: `source` when a source's data could answer it, and `product-owner` when the answer is a decision, a definition, or a business fact. An unanswered `open-question` item is `source`, because the item names the source that can answer it; a research question that an entry without a source leaves unanswered is `product-owner`, because only the product owner can supply a source; a definition that a plan could not apply is `product-owner`; decide an unknown on which a finding depends by the rule.
 2. Run `validate --kind report-notes`.
 3. Run `report --run-dir {run dir} --template {absolute path of report-templates/default.md beside the brief} --brief {absolute path of the brief}`.
+
+On `personal-data`, rewrite the text that the refusal names without the matched item, and run the step again. On `excerpts-unreviewed`, return to stage 5 for the developer's review of the excerpts.
 
 `clock` the end. Give the developer the run directory, the report's path, and one line of counts: findings confirmed or changed, findings rejected, and answer flags left open.
 
