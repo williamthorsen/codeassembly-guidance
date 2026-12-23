@@ -2,6 +2,7 @@
 name: analyze-performance
 description: Measure a site's web performance as field data and lab data for mobile and desktop, diagnose the pages that fail a Core Web Vitals threshold from Lighthouse's insights and the repository, and write a findings artifact of improvements ranked by expected effect, each with its evidence, the metric that it moves, and its effort. Use when asked how well a site performs, why it is slow, or what would make it faster.
 user-invocable: true
+publishes-branch: false
 ---
 
 # Analyze performance

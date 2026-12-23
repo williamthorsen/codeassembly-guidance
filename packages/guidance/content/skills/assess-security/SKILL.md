@@ -2,6 +2,7 @@
 name: assess-security
 description: Run a security review of one scope of a codebase at one commit through every stage of the security-review brief -- reconcile the inputs, run local scanners, map the attack surface, read every file against the named lenses, refute the findings, put every item before a person, and render the report -- notifying the reviewer of each of the brief's notification triggers and continuing. Use when asked for a security review, a security audit, or an OWASP review of code.
 user-invocable: true
+publishes-branch: false
 supported-harnesses: [claude]
 dependencies:
   skills:

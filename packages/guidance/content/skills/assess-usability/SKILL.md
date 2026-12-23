@@ -2,6 +2,7 @@
 name: assess-usability
 description: Assess a product's usability through three to five lenses, one subagent per lens walking its use cases in a browser or a shell, and merge their reports into a usability report file, rendered as a ranked findings page, that a triage pass can dispose of. Use when asked to evaluate a site's, an app's, or a CLI's usability, or to find the bugs, flaws, and obvious gaps that a user would meet.
 user-invocable: true
+publishes-branch: false
 supported-harnesses: [claude]
 ---
 

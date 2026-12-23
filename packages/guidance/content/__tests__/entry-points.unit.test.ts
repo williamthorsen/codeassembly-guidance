@@ -114,7 +114,7 @@ describe('entry points', () => {
     expect(countOccurrences(content, sentence)).toBe(2);
   });
 
-  it('routes an assessment ticket by its artifacts or by a directive to one skill of a closed set', async () => {
+  it('routes an assessment ticket by its artifacts or by a directive to a directive skill', async () => {
     const content = await readContentFile(ENTRY_POINTS);
     const route = content.split('\n').find((line) => line.startsWith('8. **Assessment.**'));
     for (const kind of [
@@ -137,26 +137,31 @@ describe('entry points', () => {
     ]) {
       expect(route).toMatch(new RegExp(String.raw`(?<![\w-])${skill}(?![\w-])`));
     }
-    expect(route).toContain('The set is closed');
+    expect(route).toContain('or the ticket body directs a directive skill as its work, per the directive input');
     expect(content).toContain(
       '   - Otherwise: the directed skill, or without a directive the skill that saved the brief',
     );
   });
 
-  it('widens the directive set only by the skills that the repository declares', async () => {
+  it('closes the directive set by the declaration that the deployed skills make', async () => {
     const content = await readContentFile(ENTRY_POINTS);
     const lines = content.split('\n');
+    const input = lines.find((line) => line.startsWith('- **The directive skills**'));
     const route = lines.find((line) => line.startsWith('8. **Assessment.**'));
-    const branchIndex = lines.findIndex((line) => line.startsWith('   - A directive to a declared skill'));
+    const branchIndex = lines.findIndex((line) =>
+      line.startsWith('   - A directive to a directive skill that this route does not name'),
+    );
     const otherwiseIndex = lines.findIndex((line) => line.startsWith('   - Otherwise: the directed skill'));
 
-    expect(content).toContain('- **The declared skills**: `directive_skills` from the session-context manifest');
-    expect(route).toContain('a deployed declared skill');
-    expect(route).toContain('A repository widens it only with the skills that its `start_ticket.directive_skills`');
+    expect(input).toContain('/skills/start-ticket/list-directive-skills.mjs --harness-dir ');
+    expect(input).toContain('the deployed skills whose frontmatter declares `publishes-branch: false`');
+    expect(input).toContain('never pushes the branch, opens a pull request for it, or merges it');
+    expect(route).toContain('The declaration closes the set of directive skills');
     expect(lines[branchIndex]).toContain("that skill with the directive's unit and the ticket ref");
     expect(branchIndex).toBeGreaterThan(-1);
     expect(branchIndex).toBeLessThan(otherwiseIndex);
-    expect(content).toContain("neither in route 8's set nor a declared skill");
+    expect(content).toContain('directs a skill that is not a directive skill');
+    expect(content).not.toContain('directive_skills');
   });
 
   it('routes a customer-insights run through locate-run', async () => {
@@ -271,8 +276,7 @@ describe('entry points', () => {
 
   it('has start-ticket gather the route inputs and never merge, push, or open a pull request', async () => {
     const content = await readContentFile('skills/start-ticket/SKILL.md');
-    expect(content).toContain('`pr_url`, `diff_base`, `ticket_dir`, and `directive_skills`');
-    expect(content).toContain('reading an absent `directive_skills` as `[]`');
+    expect(content).toContain('`pr_url`, `diff_base`, and `ticket_dir` from the manifest JSON');
     expect(content).toContain('Gather the inputs that [entry points](../_data/entry-points.md#inputs) lists');
     expect(content).toContain('`start-ticket` never merges, pushes, or opens a pull request');
   });

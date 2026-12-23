@@ -2,6 +2,7 @@
 name: assess-customer-insights
 description: Study a product's customers through every stage of the customer-insights brief -- take the required context from a ticket and ask only for what it lacks, route each lens entry to the sources whose domain can answer it, profile each database dump and confirm its classification, write question plans for each relay source and an aggregate plan for each dump, check the answers that the developer relays, compute the aggregates of each dump, read them through independent lenses, refute the findings, put every finding before the developer, and render the report. Use when asked for customer research, customer insights, or an analysis of churn, retention, activation, feature adoption, pricing, or segments from billing, application, or support data.
 user-invocable: true
+publishes-branch: false
 supported-harnesses: [claude]
 dependencies:
   skills:
