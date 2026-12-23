@@ -25,6 +25,7 @@ import {
   writeRunRecord,
 } from './run-files.ts';
 import {
+  type ADDRESSEES,
   type Answers,
   AnswersSchema,
   CONTEXT_ITEMS,
@@ -38,6 +39,7 @@ import {
 export const REPORT_BLOCKS = [
   'header',
   'executive-summary',
+  'research-questions',
   'context',
   'terms',
   'summary-of-findings',
@@ -118,11 +120,18 @@ export function renderReport(input: { runDir: string; templatePath: string; brie
 const BLOCK_RENDERERS: Readonly<Record<ReportBlock, (data: ReportData) => string>> = {
   header: renderHeader,
   'executive-summary': (data) => data.notes.executiveSummary,
+  'research-questions': renderResearchQuestions,
   context: renderContext,
-  terms: (data) => readBriefSection(data, 'Terms'),
+  terms: renderTerms,
   'summary-of-findings': renderSummary,
   'detailed-findings': renderDetails,
-  recommendations: (data) => renderList(data.notes.recommendations.map((entry) => entry.recommendation)),
+  recommendations: (data) =>
+    renderList(
+      data.notes.recommendations.map(
+        (entry) =>
+          `${entry.recommendation}${entry.findings.length === 0 ? '' : ` (rests on ${entry.findings.join(', ')})`}`,
+      ),
+    ),
   'limitations-and-open-questions': renderLimitations,
   'evidence-scale': (data) =>
     ['Evidence strength', 'Impact', 'Ranking']
@@ -135,6 +144,13 @@ const BLOCK_RENDERERS: Readonly<Record<ReportBlock, (data: ReportData) => string
 /** Escapes the pipes of a table cell and folds its line breaks. */
 function cell(text: string): string {
   return text.replaceAll('|', String.raw`\|`).replaceAll('\n', ' ');
+}
+
+/** Lists the notes' open questions for one addressee, each with the findings that it affects. */
+function listOpenQuestions(notes: ReportNotes, addressee: (typeof ADDRESSEES)[number]): string[] {
+  return notes.openQuestions
+    .filter((entry) => entry.addressee === addressee)
+    .map((entry) => `${entry.question}${entry.findings.length === 0 ? '' : ` (affects ${entry.findings.join(', ')})`}`);
 }
 
 /** Reads a `##` section of the brief, so that the report states the brief's own definitions. */
@@ -157,7 +173,7 @@ function renderContext(data: ReportData): string {
   return ['| Item | Value | Source |', '| --- | --- | --- |', ...rows].join('\n');
 }
 
-/** Renders each ranked finding in full. */
+/** Renders each ranked finding in full, with the caveat that the report notes give it. */
 function renderDetails(data: ReportData): string {
   if (data.ranked.length === 0) return 'The review did not confirm any finding.';
   return data.ranked
@@ -172,6 +188,7 @@ function renderDetails(data: ReportData): string {
         `- **Refutation**: ${refutation.verdict}. ${refutation.argument}`,
         ...refutation.tests.map((test) => `  - ${test.test}: ${test.result}. ${test.argument}`),
         `- **Disposition**: ${disposition.disposition}. ${disposition.reason}`,
+        `- **Caveat**: ${data.notes.caveats.find((entry) => entry.finding === finding.id)?.caveat ?? 'none'}`,
         `- **Next step**: ${finding.nextStep}`,
       ].join('\n'),
     )
@@ -190,16 +207,16 @@ function renderHeader(data: ReportData): string {
   ]);
 }
 
-/** Renders the open flags, the unsettled checklist items, and the notes' open questions. */
+/**
+ * Renders the notes' study limitations, the sources set aside, the lenses and entries that the run did not cover, the
+ * open flags, the unsettled checklist items, and the notes' open questions by addressee.
+ */
 function renderLimitations(data: ReportData): string {
   const flags = listOpenFlags(data.runDir).map(
     (flag) => `${flag.source} ${flag.question}: ${flag.kind} (${flag.detail})`,
   );
   const unsettled = CONTEXT_ITEMS.filter((item) => data.inputs.context[item].value === null).map(
     (item) => `\`${item}\` was not settled by the ticket, the developer, or a source.`,
-  );
-  const questions = data.notes.openQuestions.map(
-    (entry) => `${entry.question}${entry.findings.length === 0 ? '' : ` (affects ${entry.findings.join(', ')})`}`,
   );
   const setAside = data.inputs.sources
     .filter((source) => source.kind === 'file' && getSourceFormat(source) === 'other')
@@ -219,12 +236,14 @@ function renderLimitations(data: ReportData): string {
     (entry) => `${entry.id} (${entry.lens}: ${entry.name}), which the domain ${entry.domains.join(' or ')} can answer.`,
   );
   const sections = [
+    ['Study limitations', data.notes.studyLimitations],
     ['Sources set aside', setAside],
     ['Lenses that did not report', unreported],
     ['Lens entries that the run could not ask or read any source about', uncovered],
     ['Open answer flags', flags],
     ['Unsettled context', unsettled],
-    ['Open questions', questions],
+    ['Open questions for the product owner', listOpenQuestions(data.notes, 'product-owner')],
+    ['Open questions for a source', listOpenQuestions(data.notes, 'source')],
   ] as const;
   return sections
     .map(([heading, items]) => `### ${heading}\n\n${items.length === 0 ? 'None.' : renderList(items)}`)
@@ -294,6 +313,27 @@ function renderRejected(data: ReportData): string {
   );
 }
 
+/**
+ * Renders each research question with its answer and the claims of the findings that support it, under a `###`
+ * heading.
+ */
+function renderResearchQuestions(data: ReportData): string {
+  const claims = new Map(data.ranked.map((entry) => [entry.finding.id, entry.claim]));
+  return data.notes.researchQuestions
+    .map(({ question, answer, findings }) =>
+      [
+        `### ${question}`,
+        '',
+        answer,
+        '',
+        findings.length === 0
+          ? 'No finding supports this answer.'
+          : renderList(findings.map((id) => `${id}: ${claims.get(id) ?? ''}`)),
+      ].join('\n'),
+    )
+    .join('\n\n');
+}
+
 /** Renders the ranked findings as a table. */
 function renderSummary(data: ReportData): string {
   if (data.ranked.length === 0) return 'The review did not confirm any finding.';
@@ -306,6 +346,15 @@ function renderSummary(data: ReportData): string {
     '| --- | --- | --- | --- | --- | --- |',
     ...rows,
   ].join('\n');
+}
+
+/** Renders the study's terms from the report notes, then the brief's own terms. */
+function renderTerms(data: ReportData): string {
+  const terms = data.notes.terms.map(
+    ({ term, definition, findings }) =>
+      `**${term}**: ${definition}${findings.length === 0 ? '' : ` (${findings.join(', ')})`}`,
+  );
+  return `### Terms of this study\n\n${renderList(terms)}\n\n### Terms of the procedure\n\n${readBriefSection(data, 'Terms')}`;
 }
 
 // endregion | Helpers
