@@ -107,13 +107,28 @@ Before writing, read the ticket's comments and its state, and decide each write 
 - Close a GitHub ticket with `gh issue close {number} --reason completed` only while its state is `OPEN`.
 - Make both writes on a Jira ticket with `node {harness_home_dir}/scripts/manage-jira-ticket.mjs close --key {key} --post {body file}`, which makes both checks and transitions the ticket only while its status category is not `done`. The repository's `integrations.jira.done_status` preference names the status to which it transitions. When `acli` is unavailable or signed in to another site, make the same two checks through the Jira client that {skill?:update-jira-ticket} names.
 
+## Assessment tickets
+
+A ticket that schedules one run of an assessment skill, one of route 8's set in [entry points](entry-points.md#routes) other than `triage-spike-findings`, opens its body with the line ``Run `{skill}` on {unit}.``, naming the skill and the unit that it assesses, so that `start-ticket` routes the ticket to that skill. Each assessment skill's inputs state what its unit names.
+
+The lines after it may give scope notes, one per line, each in the form `{Name}: {value}`:
+
+```markdown
+Run `assess-code-health` on `packages/guidance`.
+
+Window: 90 days
+Exclusions: generated helper bundles
+```
+
+A note's name is one of the skill's inputs or a field of the brief that the skill proposes at its checkpoint, and each assessment skill's inputs name the notes that it reads. A note presets that value: The skill still halts at its checkpoint, shows each preset value as taken from the ticket, and proposes or asks only for the values that the ticket lacks. The skill lists a note whose name matches neither at the same checkpoint, as unread.
+
 ## Findings batches
 
 A batch is the set of items that one triage round inventories: the proposals, findings, and ideas of a findings artifact, with a grouping counted as one item. A batch holds at most 10 items, so that the developer can review it in one sitting.
 
 Each batch has a ticket of its own, which covers the assessment that produced the batch and the triage round that disposes of it, so the ticket's [closing post](#closing-post) follows the triage round. An assessment that spans more than one unit is an umbrella with one child per unit, each child covering that unit's assessment and triage round and blocked by the child before it, so that each round runs after the earlier rounds have posted their dispositions and can read them. A findings artifact that holds more than 10 items is triaged in several batches, each on its own ticket, as `triage-spike-findings` states.
 
-A batch's ticket opens its body with the line ``Run `{skill}` on {unit}.``, naming the assessment skill and the unit that it assesses, so that `start-ticket` routes the ticket to that skill, per [entry points](entry-points.md).
+Each batch's ticket, including each child of a multi-unit umbrella, takes the form that [assessment tickets](#assessment-tickets) states.
 
 ## Triage platforms
 

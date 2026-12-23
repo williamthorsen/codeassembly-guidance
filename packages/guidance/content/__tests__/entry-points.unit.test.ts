@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { extractSection } from '../../src/lib/markdown-sections.ts';
 import { countOccurrences } from '../test-utils/count-occurrences.ts';
 import { readContentFile } from '../test-utils/read-content-file.ts';
 
@@ -184,7 +185,11 @@ describe('entry points', () => {
 
   it('opens the tickets that the library writes for an assessment or a triage batch with the directive line', async () => {
     const conventions = await readContentFile('skills/_data/spike-conventions.md');
-    expect(conventions).toContain("A batch's ticket opens its body with the line ``Run `{skill}` on {unit}.``");
+    const assessmentTickets = extractSection({ text: conventions, heading: 'Assessment tickets' });
+    expect(assessmentTickets).toContain('opens its body with the line ``Run `{skill}` on {unit}.``');
+    const findingsBatches = extractSection({ text: conventions, heading: 'Findings batches' });
+    expect(findingsBatches).toContain('(#assessment-tickets)');
+    expect(findingsBatches).not.toContain('Run `{skill}` on {unit}.');
     const triage = await readContentFile('skills/triage-spike-findings/SKILL.md');
     expect(triage).toContain(
       'whose body opens with the line ``Run `triage-spike-findings` on batch {n} of {findings link}.``',
