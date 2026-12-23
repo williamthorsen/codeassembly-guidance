@@ -4,7 +4,7 @@
 
 ## Commands
 
-Every command except `parent-status` takes `--run <id>`, and every command prints one JSON result to stdout. A result has `ok: true`, or `ok: false` with an `error` code and a `message`; either exits 0. An `error` is `invalid-args`, `invalid-reply`, `invalid-record`, `missing-reply`, `missing-draft`, `frozen-section`, or `command-failed` (a `gh` or `git` call failed).
+Every command except `parent-status` takes `--run <id>`, and every command prints one JSON result to stdout. A result has `ok: true`, or `ok: false` with an `error` code and a `message`; either exits 0. An `error` is `invalid-args`, `invalid-reply`, `invalid-record`, `missing-reply`, `missing-draft`, `frozen-section`, `not-an-issue` (a ticket number or URL names a pull request), or `command-failed` (a `gh` or `git` call failed).
 
 ```bash
 groom-backlog.mjs collect --run <id> --out <dir> [--scope <name>]... [--exclude-label <label>]... [--older-than <N>d|<N>w] [--limit <N>]
