@@ -89,8 +89,8 @@ if (isEntryPoint(import.meta.url, 'revise-prose')) {
 
 /**
  * Runs a sweep end to end: parses args, collects prose, detects every named rule's candidates, applies the record,
- * plans the batches left to adjudicate with the versioned rules that each one's files still need, and narrows the
- * candidates and rejections to what those batches apply. A run that does not version any rule reports every batch.
+ * decides the versioned rules that each file still needs, plans the batches left to adjudicate so that a batch's files
+ * need the same rules, and narrows the candidates and rejections to what those batches apply. A run that does not version any rule reports every batch.
  * Invalid args, a root outside a git working tree, and a malformed record all become structured `{ ok: false, ... }`
  * results; anything else propagates to `main`'s try/catch.
  *
@@ -141,16 +141,21 @@ export async function runDetect(
     const detected = detectRules(spans, rules);
     const applied = args.units.size === 0 ? detected : applyRejections(detected, record, ruleVersions);
 
-    // Plan from every candidate: A recurring sentence links its files before coverage decides which rules they need.
-    const planned = planBatches({ files: scannedFiles, candidates: applied, budget: args.budget });
-    const batches: Batch[] = planned
-      .map((batch) => ({
-        ...batch,
-        unswept: args.resweep
+    const unswept = new Map(
+      scannedFiles.map(({ file }) => [
+        file,
+        args.resweep
           ? ruleVersions.keys().toArray().toSorted()
-          : listBatchUnsweptRules(record, ruleVersions, batch.files, hashes),
-      }))
-      .filter((batch) => ruleVersions.size === 0 || batch.unswept.length > 0);
+          : listUnsweptRules(record, ruleVersions, isRuleId, file, hashes.get(file)).toSorted(),
+      ]),
+    );
+
+    // Link files only through a site that the run adjudicates: A copy of a sentence in a file that the record covers
+    // under its rule keeps its settled verdict, so it does not need the same adjudicator as the copies swept now.
+    const isAdjudicated = buildFileScope(unswept, ruleVersions);
+    const linking = applied.filter((candidate) => isAdjudicated(candidate));
+    const planned = planBatches({ files: scannedFiles, candidates: linking, budget: args.budget, unswept });
+    const batches = planned.filter((batch) => ruleVersions.size === 0 || batch.unswept.length > 0);
 
     const isInScope = buildBatchScope(batches, ruleVersions);
     const candidates = applied.filter((candidate) => isInScope(candidate));
@@ -252,6 +257,21 @@ function buildBatchScope(
   };
 }
 
+/**
+ * Builds the predicate that decides whether a site is adjudicated in its own file: The file still needs a versioned
+ * rule, or the run does not version any, and the site's rule is either unswept there or not versioned by the run.
+ */
+function buildFileScope(
+  unswept: ReadonlyMap<string, readonly string[]>,
+  ruleVersions: ReadonlyMap<string, string>,
+): (site: { file: string; rule: string }) => boolean {
+  return (site) => {
+    const rules = unswept.get(site.file) ?? [];
+    const isPlanned = ruleVersions.size === 0 || rules.length > 0;
+    return isPlanned && (rules.includes(site.rule) || !ruleVersions.has(site.rule));
+  };
+}
+
 /** Builds the versions that a fold contains. */
 function buildFoldVersions(fold: RunFold): SweepVersions {
   return { units: new Map(Object.entries(fold.units)), rules: new Map(Object.entries(fold.rules)) };
@@ -283,19 +303,6 @@ async function hashProseUnder(
     ...(input.home !== undefined && { home: input.home }),
   });
   return hashFileProse(spans, scannedFiles);
-}
-
-/** Lists, sorted, the versioned rules for which the record does not cover at least one of `files` at its hash. */
-function listBatchUnsweptRules(
-  record: ProseRecord,
-  ruleVersions: ReadonlyMap<string, string>,
-  files: readonly string[],
-  hashes: ReadonlyMap<string, string>,
-): string[] {
-  const unswept = new Set(
-    files.flatMap((file) => listUnsweptRules(record, ruleVersions, isRuleId, file, hashes.get(file))),
-  );
-  return [...unswept].toSorted();
 }
 
 /** Reads the repository's record, treating an absent file as the empty record and converting a legacy one. */
