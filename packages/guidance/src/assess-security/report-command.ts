@@ -167,7 +167,7 @@ function writeDeliverable(
   const html = path.join(runDir, DELIVERABLE_HTML_FILE);
   const pdf = path.join(runDir, DELIVERABLE_PDF_FILE);
   rmSync(pdf, { force: true });
-  if (report.document === null) {
+  if (report.document === undefined) {
     rmSync(html, { force: true });
     return { reason: 'the report notes have no document, which a run begun before brief 28 does not require' };
   }

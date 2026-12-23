@@ -60,8 +60,8 @@ export interface ReportResult {
   readingDepth: { depth: ReadingDepth; reason: string | null };
   template: { file: string; variant: TemplateVariant };
   summary: ReportNotes['summary'];
-  /** The facts of the deliverable's cover, or null when the notes of a run begun before brief 28 lack them. */
-  document: DocumentFacts | null;
+  /** The facts of the deliverable's cover, which the notes of a run begun before brief 28 may lack. */
+  document: DocumentFacts | undefined;
   /**
    * The final findings, by severity, then likelihood, both highest first, then ID. In a retest, the findings of the
    * chain that count as current risk: the open ones and those not retested.
@@ -227,7 +227,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
     readingDepth: queue.readingDepth ?? { depth: 'full', reason: null },
     template: { file: template.file, variant: template.variant },
     summary: notes.summary,
-    document: notes.document ?? null,
+    document: notes.document,
     findings,
     resolved: retest?.resolved ?? [],
     questions: notes.questions.toSorted((a, b) => compare(a.id, b.id)),

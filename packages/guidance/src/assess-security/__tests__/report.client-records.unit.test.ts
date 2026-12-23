@@ -130,10 +130,13 @@ describe('report with the document of the cover', () => {
     });
   });
 
-  it('returns a null document for a run begun under brief 27 whose notes lack one', () => {
+  it('returns a report without a document for a run begun under brief 27 whose notes lack one', () => {
     const runDir = ruleRun(27, { themes: THEMES });
 
-    expect(report(runDir)).toMatchObject({ ok: true, document: null });
+    const result = report(runDir);
+
+    expect(result.ok).toBe(true);
+    expect(result['document']).toBeUndefined();
   });
 
   it.each([
