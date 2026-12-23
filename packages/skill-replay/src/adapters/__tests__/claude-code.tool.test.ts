@@ -1,5 +1,4 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { createTempTree } from '@williamthorsen/toolbelt.testing/candidate';
@@ -60,11 +59,13 @@ describe(ClaudeCodeAdapter, () => {
   });
 
   it('reports a run that fails to spawn once its trial files exist', async () => {
-    const trial = { ...makeTrial(), repoDir: path.join(tmpdir(), 'skill-replay-no-such-repo') };
+    const baseTrial = makeTrial();
+    const trial = { ...baseTrial, repoDir: path.join(baseTrial.trialDir, 'missing-repo') };
 
     const outcome = await makeFakeAdapter().run(trial, { maxTurns: 3, timeoutSeconds: 5 });
 
     expect(outcome.endReason).toBe('harness-error');
+    expect(outcome.error).toContain('ENOENT');
     expect(existsSync(path.join(trial.trialDir, 'stream.jsonl'))).toBe(true);
     expect(existsSync(path.join(trial.trialDir, 'stderr.txt'))).toBe(true);
   });
