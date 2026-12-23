@@ -21,7 +21,8 @@ const FLAGS = [
 const HELP = `usage: list-directive-skills --harness-dir <path>
 
 Prints, as JSON, the deployed skills whose frontmatter declares \`publishes-branch: false\`. start-ticket routes a
-ticket's directive only to one of them.
+ticket's directive only to one of them. A skill that is deployed in more than one scope is listed only when every
+copy declares it, because the harness decides which copy runs.
 
 options:
   --harness-dir <path>  A harness directory that contains \`skills/\`, such as ~/.claude. The directory of the same
@@ -30,7 +31,7 @@ options:
 
 output:
   skills      The declaring skills, each with its name and the path of its SKILL.md.
-  searched    The skills directories that were searched, in precedence order.
+  searched    The skills directories that were searched.
   unreadable  Each SKILL.md whose frontmatter could not be read.
 
 example:

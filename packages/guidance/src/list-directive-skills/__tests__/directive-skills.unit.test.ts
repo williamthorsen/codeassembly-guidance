@@ -61,7 +61,7 @@ describe(listDirectiveSkills, () => {
     expect(result.skills.map((skill) => skill.name)).toEqual(['unnamed']);
   });
 
-  it('searches the project scope, then the given directory, then the home scope, each once', () => {
+  it('searches the project scope, the given directory, and the home scope, each once', () => {
     const result = listDirectiveSkills({ harnessDir: path.join(home, '.claude'), home, projectRoot });
 
     expect(result.searched).toEqual([
@@ -80,15 +80,40 @@ describe(listDirectiveSkills, () => {
     expect(result.skills.map((skill) => skill.name)).toEqual(['home-skill', 'project-skill']);
   });
 
-  it('lets the project scope decide for a name that both scopes contain', () => {
-    deploySkill(home, 'shared', 'name: shared\npublishes-branch: false');
-    deploySkill(projectRoot, 'shared', 'name: shared');
-    deploySkill(home, 'other', 'name: other');
-    const projectOther = deploySkill(projectRoot, 'other', 'name: other\npublishes-branch: false');
+  it.each([
+    ['the home scope', 'home'],
+    ['the project scope', 'project'],
+  ])('does not list a name whose copy in %s does not declare the key', (_label, undeclaring) => {
+    deploySkill(home, 'shared', undeclaring === 'home' ? 'name: shared' : 'name: shared\npublishes-branch: false');
+    deploySkill(
+      projectRoot,
+      'shared',
+      undeclaring === 'project' ? 'name: shared' : 'name: shared\npublishes-branch: false',
+    );
 
     const result = listDirectiveSkills({ harnessDir: path.join(home, '.claude'), home, projectRoot });
 
-    expect(result.skills).toEqual([{ name: 'other', path: projectOther }]);
+    expect(result.skills).toEqual([]);
+  });
+
+  it('lists a name once, by its first searched copy, when every copy declares the key', () => {
+    deploySkill(home, 'shared', 'name: shared\npublishes-branch: false');
+    const projectCopy = deploySkill(projectRoot, 'shared', 'name: shared\npublishes-branch: false');
+
+    const result = listDirectiveSkills({ harnessDir: path.join(home, '.claude'), home, projectRoot });
+
+    expect(result.skills).toEqual([{ name: 'shared', path: projectCopy }]);
+  });
+
+  it('does not list a name that an unreadable or differently named copy could run under', () => {
+    deploySkill(home, 'shared', 'name: shared\npublishes-branch: false');
+    deploySkill(projectRoot, 'shared', 'name: [unclosed');
+    deploySkill(home, 'renamed', 'name: renamed\npublishes-branch: false');
+    deploySkill(projectRoot, 'renamed', 'name: other-name');
+
+    const result = listDirectiveSkills({ harnessDir: path.join(home, '.claude'), home, projectRoot });
+
+    expect(result.skills).toEqual([]);
   });
 
   it('skips the support directories beside the skills', () => {

@@ -13,7 +13,7 @@ export const DECLARATION_KEY = 'publishes-branch';
 export interface DirectiveSkill {
   /** The name under which the harness lists the skill. */
   name: string;
-  /** The absolute path of the deployed `SKILL.md`. */
+  /** The absolute path of the deployed `SKILL.md`, in the first searched scope that contains the skill. */
   path: string;
 }
 
@@ -21,7 +21,7 @@ export interface DirectiveSkill {
 export interface DirectiveSkills {
   /** The declaring skills, ordered by name. */
   skills: DirectiveSkill[];
-  /** Every skills directory in which the scan looked, in precedence order, whether or not it exists. */
+  /** Every skills directory in which the scan looked, whether or not it exists. */
   searched: string[];
   /** Each `SKILL.md` whose frontmatter is absent or is not a YAML mapping. */
   unreadable: string[];
@@ -29,8 +29,11 @@ export interface DirectiveSkills {
 
 /**
  * Lists the skills, across the harness's deploy scopes, whose frontmatter sets `publishes-branch` to the boolean
- * `false`. The scopes are the project's harness directory, `harnessDir` itself, and the home harness directory, in
- * that order, and the first scope that contains a skill's name decides for that name.
+ * `false`. The scopes are the project's harness directory, `harnessDir` itself, and the home harness directory.
+ *
+ * A harness that finds one name in two scopes runs one copy, and which one depends on the harness. A name is therefore
+ * listed only when every copy that could run under it declares the key: A copy that does not declare it, or whose
+ * frontmatter cannot be read, excludes both its frontmatter name and its directory name.
  */
 export function listDirectiveSkills(input: {
   harnessDir: string;
@@ -47,27 +50,31 @@ export function listDirectiveSkills(input: {
   ];
   const searched = [...new Set(scopes.map((scope) => path.join(scope, 'skills')))];
 
-  const declarations = new Map<string, DirectiveSkill | null>();
+  const declaring = new Map<string, DirectiveSkill>();
+  const excluded = new Set<string>();
   const unreadable: string[] = [];
   for (const skillsDir of searched) {
     for (const skillPath of listSkillFiles(skillsDir)) {
+      const directoryName = path.basename(path.dirname(skillPath));
       const frontmatter = readFrontmatter(skillPath);
       if (frontmatter === undefined) {
         unreadable.push(skillPath);
+        excluded.add(directoryName);
         continue;
       }
       const declaredName = frontmatter['name'];
-      const name =
-        typeof declaredName === 'string' && declaredName !== '' ? declaredName : path.basename(path.dirname(skillPath));
-      if (!declarations.has(name)) {
-        declarations.set(name, frontmatter[DECLARATION_KEY] === false ? { name, path: skillPath } : null);
+      const name = typeof declaredName === 'string' && declaredName !== '' ? declaredName : directoryName;
+      if (frontmatter[DECLARATION_KEY] !== false) {
+        excluded.add(name).add(directoryName);
+      } else if (!declaring.has(name)) {
+        declaring.set(name, { name, path: skillPath });
       }
     }
   }
 
-  const skills = declarations
+  const skills = declaring
     .values()
-    .filter((skill) => skill !== null)
+    .filter((skill) => !excluded.has(skill.name))
     .toArray()
     .toSorted((left, right) => left.name.localeCompare(right.name));
   return { skills, searched, unreadable };
