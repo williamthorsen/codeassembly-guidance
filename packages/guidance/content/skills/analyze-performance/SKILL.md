@@ -14,7 +14,7 @@ The skill does not write anything remote: It does not create a ticket, comment o
 
 - **The targets**: one or more URLs, or the current repository, as the developer names them.
 - **The private URLs**, optional: URLs that PSI must not be sent, such as a staging site.
-- **The ticket**, optional. Without one in session, {skill:save-artifact} saves the artifacts under the ticket ID that it generates.
+- **The ticket**, optional. Without one in session, {skill:save-artifact} saves the artifacts under the ticket ID that it generates. A ticket that schedules this skill takes the form that [assessment tickets](../_data/spike-conventions.md#assessment-tickets) states: Its unit is the targets, and its scope note is `Private URLs`.
 
 The Lighthouse CLI needs Node 22.19 or later, `pnpm`, and a local Chrome. Every helper command prints one JSON result. When a result has `ok: false`, stop and report its `error` and `message`. Invoke the helper as:
 

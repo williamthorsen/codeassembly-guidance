@@ -197,6 +197,18 @@ describe('entry points', () => {
     expect(triage).not.toContain('`triage-spike-findings` as its next step');
   });
 
+  it.each([
+    'analyze-performance',
+    'assess-code-health',
+    'assess-customer-insights',
+    'assess-security',
+    'assess-usability',
+  ])('states the ticket form that schedules %s by linking to its definition', async (skill) => {
+    const content = await readContentFile(`skills/${skill}/SKILL.md`);
+    const ticketInput = content.split('\n').find((line) => line.startsWith('- **The ticket**'));
+    expect(ticketInput).toContain('(../_data/spike-conventions.md#assessment-tickets)');
+  });
+
   it('passes the spike signal on to the feature routes', async () => {
     const content = await readContentFile(ENTRY_POINTS);
     expect(content).toContain('with `as a spike` after the ticket ref');
