@@ -1,10 +1,14 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { listCatalog, readArtifact } from 'codeassembly/api';
 import { describe, expect, it } from 'vitest';
 
+import { listDirectiveSkills } from '../../src/list-directive-skills/directive-skills.ts';
+import { makeScratchDir } from '../../src/test-utils/make-scratch-dir.ts';
 import { CONTENT_ROOT } from '../test-utils/content-root.ts';
+import { renderLibrary } from '../test-utils/rendered-library.ts';
 
 // A skill that declares `publishes-branch: false` is one to which `start-ticket` routes a ticket's directive without
 // asking, on its author's word. The declaration is checked here against the skill's own source. References are not
@@ -33,6 +37,22 @@ describe('the publishes-branch declaration', () => {
     const declaring = await listDeclaringSkills();
 
     expect(declaring.map((skill) => skill.slug)).toEqual(ASSESSMENT_SKILLS);
+  });
+
+  it('reaches the deployed skills, where the helper of `start-ticket` reads it', async () => {
+    const harnessDir = path.join(makeScratchDir('publishes-branch-'), '.claude');
+    const deployedSkills = Object.entries(await renderLibrary('claude')).filter(([deployedPath]) =>
+      /^skills\/[^/]+\/SKILL\.md$/.test(deployedPath),
+    );
+    for (const [deployedPath, entry] of deployedSkills) {
+      mkdirSync(path.dirname(path.join(harnessDir, deployedPath)), { recursive: true });
+      writeFileSync(path.join(harnessDir, deployedPath), entry.content);
+    }
+
+    const result = listDirectiveSkills({ harnessDir, home: path.dirname(harnessDir), projectRoot: undefined });
+
+    expect(result.skills.map((skill) => skill.name)).toEqual(ASSESSMENT_SKILLS);
+    expect(result.unreadable).toEqual([]);
   });
 
   it('is made only by a skill whose own body does not publish the branch', async () => {
