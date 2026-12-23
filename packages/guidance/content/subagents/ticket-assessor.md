@@ -25,7 +25,7 @@ The ticket file contains:
 - `crossReferences`: each candidate reference to the ticket that a mechanical pass found, with its `ref` (`#123` for a pull request, a short SHA for a commit), its `kind` (`closing-pr`, `pr-mention`, or `commit-mention`), its `title`, and its `date`.
 - `inProgress`: a signal that someone is working on the ticket, or `null`.
 - `assignees`, `milestone`, `state`, and `closedAt`: the ticket's assignees, its milestone's `title` and `dueOn`, and its state.
-- `parent`, `blockedBy`, and `subIssues`: the number of the ticket's parent or `null`, the numbers of the tickets that block it, and the `total` and `completed` counts of its children.
+- `parent`, `blockedBy`, and `subIssues`: the ticket's parent, which can be in another repository, as its `number` and `url`, or `null`; the numbers of the tickets that block it; and the `total` and `completed` counts of its children.
 
 ## Assess the ticket
 
@@ -61,7 +61,7 @@ Choose one `recommendation`:
 
 **Dependencies.** When the right disposition depends on the outcome of another open ticket, name it in `dependsOn`. Name one ticket, the one whose outcome decides this ticket's.
 
-**The parent.** When `parent` is not `null`, read the parent with `gh issue view {parent} --json title,body,comments`, and apply the parent test of "Recording relationships" in the ticketing preferences: When the parent's outcome is met without this ticket, as for a ticket that extends or refines the feature that the parent delivers, report it in `misplacedParent`, with the parent's number and one sentence that states why. Otherwise `misplacedParent` is `null`. A misplaced parent does not change the recommendation: Moving the ticket is the user's decision, which the digest presents.
+**The parent.** When `parent` is not `null`, read the parent by its URL, with `gh issue view {parent.url} --json title,body,comments`, and apply the parent test of "Recording relationships" in the ticketing preferences: When the parent's outcome is met without this ticket, as for a ticket that extends or refines the feature that the parent delivers, report it in `misplacedParent`, with the parent's number and one sentence that states why. Otherwise `misplacedParent` is `null`. A misplaced parent does not change the recommendation: Moving the ticket is the user's decision, which the digest presents.
 
 **Overlaps.** When another open ticket covers the same work, in whole or in part, report it in `overlaps`, with the ticket that should survive and why. List every ticket of the group in `tickets`, this one included.
 
