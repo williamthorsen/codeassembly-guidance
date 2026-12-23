@@ -4,6 +4,9 @@
  * A batch is whole files rather than prose spans, because a subagent reads a file whole. It covers the scanned set
  * rather than the candidate-bearing subset, because a unit may not have any detector at all, and its violations are
  * then in files not nominated by any detector.
+ *
+ * A batch applies one rule set to every file in it, so files that still need different rules never share an ordinary
+ * batch.
  */
 import type { Batch, Candidate, ScannedFile } from './types.ts';
 
@@ -16,10 +19,14 @@ export const DEFAULT_BATCH_BUDGET = 96 * 1024;
 /**
  * Partitions `files` into batches under `budget`, deterministically and in the order the sweep resolved them.
  *
+ * Partitions the files by the rules that `unswept` lists for each, a file absent from it needing none, and packs each
+ * partition apart, in the order of its first file. Every file shares one partition when `unswept` is omitted.
+ *
  * Puts the recurring batches first. Groups files linked by a shared sentence into a component that a batch boundary
  * never crosses, so that one subagent adjudicates every copy of a sentence and two subagents never edit the same file.
- * Packs components under the budget like any other batch, and makes a single component that exceeds it into one
- * oversized batch, because the grouping exists to prevent splitting a component.
+ * A component's partition is the union of its files' rules. Packs components under the budget like any other batch,
+ * and makes a single component that exceeds it into one oversized batch, because the grouping exists to prevent
+ * splitting a component.
  *
  * Packs the remaining files by whole directory. A batch boundary falls on a directory boundary except when one
  * directory alone exceeds the budget.
@@ -30,6 +37,7 @@ export function planBatches(input: {
   files: readonly ScannedFile[];
   candidates: readonly Candidate[];
   budget?: number;
+  unswept?: ReadonlyMap<string, readonly string[]>;
 }): Batch[] {
   const budget = input.budget ?? DEFAULT_BATCH_BUDGET;
   if (!Number.isSafeInteger(budget) || budget <= 0) {
@@ -41,16 +49,23 @@ export function planBatches(input: {
   const recurring = new Set(components.flatMap((component) => component.map((file) => file.file)));
   const batches: Batch[] = [];
 
-  for (const run of packGroups(components, budget)) {
-    batches.push(composeBatch(batches.length, run, true));
+  const recurringPartitions = partitionBy(components, (component) => listUnswept(input.unswept, component));
+  for (const [unswept, partition] of recurringPartitions) {
+    const runs = packGroups(partition, budget);
+    for (const run of runs) {
+      batches.push(composeBatch({ index: batches.length, files: run, recurring: true, unswept }));
+    }
   }
 
   // A directory need not stay whole, so one that exceeds the budget is split before packing; only a component must
   // stay whole, which is why the two are prepared differently.
   const ordinary = input.files.filter((file) => !recurring.has(file.file));
-  const directories = packGroups(splitOversized(groupByDirectory(ordinary), budget), budget);
-  for (const run of directories) {
-    batches.push(composeBatch(batches.length, run, false));
+  const ordinaryPartitions = partitionBy(ordinary, (file) => listUnswept(input.unswept, [file]));
+  for (const [unswept, partition] of ordinaryPartitions) {
+    const runs = packGroups(splitOversized(groupByDirectory(partition), budget), budget);
+    for (const run of runs) {
+      batches.push(composeBatch({ index: batches.length, files: run, recurring: false, unswept }));
+    }
   }
 
   return batches;
@@ -59,12 +74,18 @@ export function planBatches(input: {
 // region | Helpers
 
 /** Builds one batch from the files that it covers, summing their bytes. */
-function composeBatch(index: number, files: readonly ScannedFile[], recurring: boolean): Batch {
+function composeBatch(input: {
+  index: number;
+  files: readonly ScannedFile[];
+  recurring: boolean;
+  unswept: readonly string[];
+}): Batch {
   return {
-    index,
-    files: files.map((file) => file.file),
-    bytes: files.reduce((total, file) => total + file.bytes, 0),
-    recurring,
+    index: input.index,
+    files: input.files.map((file) => file.file),
+    bytes: input.files.reduce((total, file) => total + file.bytes, 0),
+    recurring: input.recurring,
+    unswept: input.unswept,
   };
 }
 
@@ -124,6 +145,30 @@ function findRecurringComponents(
   }
 
   return components.values().toArray();
+}
+
+/** Lists, sorted and each once, the rules that `unswept` names for any of `files`. */
+function listUnswept(
+  unswept: ReadonlyMap<string, readonly string[]> | undefined,
+  files: readonly ScannedFile[],
+): string[] {
+  return [...new Set(files.flatMap((file) => unswept?.get(file.file) ?? []))].toSorted();
+}
+
+/**
+ * Groups items by the sorted rule list that `rulesOf` returns for each, in the order of each group's first item, and
+ * returns each group with its rule list.
+ */
+function partitionBy<T>(items: readonly T[], rulesOf: (item: T) => string[]): Array<[string[], T[]]> {
+  const partitions = new Map<string, [string[], T[]]>();
+  for (const item of items) {
+    const rules = rulesOf(item);
+    const key = rules.join(',');
+    const partition = partitions.get(key) ?? [rules, []];
+    partition[1].push(item);
+    partitions.set(key, partition);
+  }
+  return partitions.values().toArray();
 }
 
 /**

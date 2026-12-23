@@ -353,11 +353,14 @@ describe(runDetect, () => {
     });
 
     it("reads a rejection at the unit's current version as current for its rule", async () => {
-      // Coverage of `src` alone leaves both rules unswept in the batch containing `docs/guide.md`.
+      // Coverage of `src` alone leaves both rules unswept in `docs/guide.md`.
       await writeLegacyRecord(scratch, legacyRecordFor(await rejectedPhrase(scratch), ['src']));
-      const { candidates } = expectSuccess(await sweep(scratch, bothRules()));
+      const { batches, candidates } = expectSuccess(await sweep(scratch, bothRules()));
 
-      expect(candidates.map((candidate) => candidate.rule)).toStrictEqual(['em-dash']);
+      expect(batches.map((batch) => [batch.files, batch.unswept])).toStrictEqual([
+        [['docs/guide.md'], ['em-dash', 'reduced-object-relative']],
+      ]);
+      expect(candidates).toStrictEqual([]);
     });
 
     it('reads coverage at an older unit version as unswept, with its rejections stale', async () => {
