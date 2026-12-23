@@ -184,7 +184,7 @@ A person disposes of every finding. A finding is not final before that person co
 - **Output**: the report notes, and the report.
 - **Run record**: the report's path, its template, and its notes.
 
-The report follows a template, a Markdown file of headings, fixed prose, and blocks that the helper fills from the run's data. The library provides one, the [default](report-templates/default.md). The report includes only confirmed and changed findings, ranked per [Ranking](#ranking), and lists the rejected findings in an appendix, as disposed. The run records its judgments in the report notes before it renders the report: the executive summary, the recommendations, and each open question, such as an `open-question` item that collection did not answer.
+The report follows a template, a Markdown file of headings, fixed prose, and blocks that the helper fills from the run's data. The library provides one, the [default](report-templates/default.md). The report includes only confirmed and changed findings, ranked per [Ranking](#ranking), and lists the rejected findings in an appendix, as disposed. The run records its judgments in the report notes before it renders the report, as client-facing text: the executive summary; the direct answer to each research question; a caveat on each confirmed or changed finding; the terms on which the figures depend; the limitations of the whole study; the recommendations; and each open question, such as an `open-question` item that collection did not answer, with its addressee, the product owner or a source. The notes name findings only through ID lists, never in their text: each answer's supporting findings, each term's, each recommendation's, and each open question's.
 
 ## Finding schema
 

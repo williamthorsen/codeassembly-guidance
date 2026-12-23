@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -9,6 +9,7 @@ import { renderReport } from '../report.ts';
 import { writeJsonFile } from '../run-files.ts';
 import type { Answers, Finding } from '../schemas.ts';
 import { buildAggregate, buildAggregatePlan } from '../test-utils/aggregate-plan.ts';
+import { buildReportNotes } from '../test-utils/report-notes.ts';
 import {
   buildAnswer,
   buildFinding,
@@ -161,6 +162,22 @@ describe(renderReport, () => {
     );
   });
 
+  it('refuses report notes that cite a rejected finding, without writing the report', () => {
+    const runDir = makeReviewedRun();
+    writeJsonFile(path.join(runDir, 'dispositions.json'), {
+      reviewer: 'Reviewer',
+      dispositions: [
+        { finding: 'MP-F01', disposition: 'confirmed', reason: 'Checked.', asRecommended: true },
+        { finding: 'RC-F01', disposition: 'rejected', reason: 'The window is one season.', asRecommended: true },
+      ],
+    });
+
+    expect(() => renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW })).toThrow(
+      expect.objectContaining({ code: 'unknown-finding' }),
+    );
+    expect(existsSync(path.join(runDir, 'report.md'))).toBe(false);
+  });
+
   it('ranks the confirmed and changed findings, and lists the rejected ones apart', () => {
     const runDir = makeReviewedRun();
     writeJsonFile(path.join(runDir, 'dispositions.json'), {
@@ -176,6 +193,7 @@ describe(renderReport, () => {
         { finding: 'RC-F01', disposition: 'rejected', reason: 'The window is one season.', asRecommended: true },
       ],
     });
+    writeReportNotes(runDir, ['MP-F01']);
 
     const result = renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW });
 
@@ -215,6 +233,55 @@ describe(renderReport, () => {
     expect(report).toContain('| MP-F01 | Annual plans have a higher list price. |');
     expect(report).toContain("### MP-F01: Annual plans have a higher list price.\n\n- **Lens's claim**: ");
     expect(report).not.toContain("### RC-F01: Monthly plans churn faster than annual plans.\n\n- **Lens's claim**");
+  });
+
+  it("shows the notes' client texts, each in its section", () => {
+    const runDir = makeReviewedRun();
+    confirmEveryFinding(runDir);
+
+    const report = readFileSync(
+      renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW }).path,
+      'utf8',
+    );
+
+    expect(readSection(report, 'Answers to the research questions')).toContain(
+      '### Why do customers leave?\n\nMonthly customers leave sooner.\n\n- RC-F01: Monthly plans churn faster than annual plans.',
+    );
+    expect(readSection(report, 'Answers to the research questions')).toContain(
+      'The data could not answer this.\n\nNo finding supports this answer.',
+    );
+    expect(readSection(report, 'Detailed findings')).toContain('- **Caveat**: The window covers one season.');
+    expect(readSection(report, 'Detailed findings')).toContain('- **Caveat**: none');
+    expect(readSection(report, 'Terms')).toContain(
+      '### Terms of this study\n\n- **live customers**: Accounts with an active subscription. (RC-F01)\n\n### Terms of the procedure',
+    );
+    expect(readSection(report, 'Recommendations')).toBe(
+      '- Offer an annual plan at signup. (rests on RC-F01)\n- Ask for 12 months of data.',
+    );
+    const limitations = readSection(report, 'Limitations and open questions');
+    expect(limitations).toContain('### Study limitations\n\n- The data covers six months.');
+    expect(limitations).toContain('### Open questions for the product owner\n\n- Does a trial count as a customer?');
+    expect(limitations).toContain(
+      '### Open questions for a source\n\n- Which price did churned customers pay? (affects RC-F01)',
+    );
+  });
+
+  it('renders a template that does not place the research questions', () => {
+    const runDir = makeReviewedRun();
+    confirmEveryFinding(runDir);
+    const templatePath = path.join(runDir, 'template.md');
+    writeFileSync(
+      templatePath,
+      readFileSync(TEMPLATE, 'utf8').replace(
+        '## Answers to the research questions\n\n<!-- report:research-questions -->\n\n',
+        '',
+      ),
+    );
+
+    const report = readFileSync(renderReport({ runDir, templatePath, briefPath: BRIEF, now: NOW }).path, 'utf8');
+
+    expect(report).not.toContain('Why do customers leave?');
+    expect(report).toContain('## Executive summary\n\nAnnual plans retain better.\n\n## Context');
   });
 
   it('lists a file source without a readable format among the limitations as set aside', () => {
@@ -391,12 +458,25 @@ function makeReviewedRun(
       reason: 'Plausible.',
     })),
   });
-  writeJsonFile(path.join(runDir, 'report-notes.json'), {
-    executiveSummary: 'Annual plans retain better.',
-    recommendations: ['Ask for 12 months of data.'],
-    openQuestions: [],
-  });
+  writeReportNotes(
+    runDir,
+    findings.map((finding) => finding.id),
+  );
   return runDir;
+}
+
+/** Returns the body of a `##` section of a rendered report. */
+function readSection(report: string, heading: string): string {
+  const start = report.indexOf(`\n## ${heading}\n\n`);
+  if (start === -1) throw new Error(`the report does not contain a "${heading}" section`);
+  const body = report.slice(start + heading.length + 6);
+  const end = body.indexOf('\n## ');
+  return (end === -1 ? body : body.slice(0, end)).trim();
+}
+
+/** Writes report notes that give each of `findings` a caveat and cite the first of them. */
+function writeReportNotes(runDir: string, findings: readonly string[]): void {
+  writeJsonFile(path.join(runDir, 'report-notes.json'), buildReportNotes(findings));
 }
 
 // endregion | Helpers

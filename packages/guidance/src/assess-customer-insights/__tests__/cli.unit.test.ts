@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
+import type { ReportNotes } from '../report-notes-schemas.ts';
 import { getSourceFormat, parseInputsMarkdown, writeJsonFile } from '../run-files.ts';
+import { buildReportNotes } from '../test-utils/report-notes.ts';
 import { buildFinding, makeRunDir, writeInputs } from '../test-utils/run-fixture.ts';
 
 const BRIEF = path.join(import.meta.dirname, '../../../content/skills/_data/customer-insights/brief.md');
@@ -15,6 +17,31 @@ const APP_DUMP_SOURCE =
 const COUPON_MARKER =
   '{ id: test-coupon, source: app-dump, field: { table: public.accounts, column: subscription }, match: contains, values: [TESTCOUPON] }';
 const DUMP_SOURCE = `{ id: app-dump, kind: file, domain: application, name: App dump, access: "${path.join(import.meta.dirname, 'fixtures/app-dump.sql')}", format: postgres-plain }`;
+
+/** Report notes that `validate` refuses, each as a label and a change to complete notes. */
+const MALFORMED_REPORT_NOTES: Array<[string, (notes: ReportNotes) => unknown]> = [
+  ['no research question', (notes) => ({ ...notes, researchQuestions: [] })],
+  [
+    'an addressee outside the two values',
+    (notes) => ({ ...notes, openQuestions: [{ question: 'Who?', addressee: 'client', findings: [] }] }),
+  ],
+  ['a recommendation given as a string', (notes) => ({ ...notes, recommendations: ['Ask for more data.'] })],
+  [
+    'a finding ID repeated in one list',
+    (notes) => ({ ...notes, terms: [{ term: 'churn', definition: 'Leaving.', findings: ['RC-F01', 'RC-F01'] }] }),
+  ],
+  [
+    'two caveat entries for one finding',
+    (notes) => ({
+      ...notes,
+      caveats: [
+        { finding: 'RC-F01', caveat: null },
+        { finding: 'RC-F01', caveat: 'Again.' },
+      ],
+    }),
+  ],
+  ['a lens entry ID in place of a finding ID', (notes) => ({ ...notes, caveats: [{ finding: 'RC01', caveat: null }] })],
+];
 
 describe(runCli, () => {
   it('creates a run that records the brief version, and stamps its stages', async () => {
@@ -287,6 +314,35 @@ describe(runCli, () => {
     expect(JSON.stringify(result)).toContain('stratified-by-month');
   });
 
+  it('prints the client-text fields of the report notes', async () => {
+    const result = await runCli(['schema', '--kind', 'report-notes'], { root: '/', now: () => NOW });
+
+    const text = JSON.stringify(result);
+    for (const field of ['researchQuestions', 'caveats', 'terms', 'studyLimitations', 'addressee', 'product-owner']) {
+      expect(text).toContain(field);
+    }
+  });
+
+  it('accepts complete report notes', async () => {
+    expect(await validateReportNotes(buildReportNotes(['RC-F01', 'MP-F01']))).toMatchObject({ ok: true });
+  });
+
+  it.each(['researchQuestions', 'caveats', 'terms', 'studyLimitations', 'recommendations', 'openQuestions'])(
+    'refuses report notes without %s',
+    async (field) => {
+      const notes = Object.fromEntries(Object.entries(buildReportNotes(['RC-F01'])).filter(([key]) => key !== field));
+
+      expect(await validateReportNotes(notes)).toMatchObject({ ok: false, error: 'invalid-input' });
+    },
+  );
+
+  it.each(MALFORMED_REPORT_NOTES)('refuses report notes with %s', async (_label, mutate) => {
+    expect(await validateReportNotes(mutate(buildReportNotes(['RC-F01'])))).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+    });
+  });
+
   it('names the commands when the command is unknown', async () => {
     const result = await runCli(['frobnicate'], { root: '/', now: () => NOW });
 
@@ -324,6 +380,13 @@ function buildInputs(openQuestionSource: string, extraSources: readonly string[]
     '```',
     '',
   ].join('\n');
+}
+
+/** Writes report notes to a scratch directory and validates them through the CLI. */
+async function validateReportNotes(notes: unknown): Promise<Record<string, unknown>> {
+  const root = makeScratchDir('customer-insights-cli-');
+  writeJsonFile(path.join(root, 'report-notes.json'), notes);
+  return runCli(['validate', '--kind', 'report-notes', '--file', 'report-notes.json'], { root, now: () => NOW });
 }
 
 // endregion | Helpers

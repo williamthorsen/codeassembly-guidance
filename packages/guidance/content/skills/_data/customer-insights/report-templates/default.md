@@ -10,6 +10,10 @@ variant: default
 
 <!-- report:executive-summary -->
 
+## Answers to the research questions
+
+<!-- report:research-questions -->
+
 ## Context
 
 <!-- report:context -->

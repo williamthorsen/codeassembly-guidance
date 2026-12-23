@@ -7,36 +7,26 @@ import { extractSection } from '../lib/markdown-sections.ts';
 import { readReportTemplate, renderTemplate, type TemplateSpec } from '../lib/report-template.ts';
 import { listOpenFlags } from './check-answers.ts';
 import { buildCoverage, listUncovered } from './coverage.ts';
-import { AggregatePlanSchema } from './dump-schemas.ts';
 import { describeMetricUnit } from './metric-unit.ts';
+import { renderQuestionLog } from './question-log.ts';
+import { checkReportNotes } from './report-notes.ts';
+import { type ADDRESSEES, type ReportNotes, ReportNotesSchema } from './report-notes-schemas.ts';
 import { type RankedFinding, rankFindings, readReview } from './review.ts';
 import {
-  getFileSourceDir,
-  getRoundDir,
   getSourceFormat,
-  listFileSources,
-  listRounds,
-  listSources,
   readBriefVersion,
   readInputs,
   readJsonFile,
   readRunRecord,
   writeRunRecord,
 } from './run-files.ts';
-import {
-  type Answers,
-  AnswersSchema,
-  CONTEXT_ITEMS,
-  FlagsSchema,
-  type Inputs,
-  QuestionPlanSchema,
-  type ReportNotes,
-  ReportNotesSchema,
-} from './schemas.ts';
+import { CONTEXT_ITEMS, type Inputs } from './schemas.ts';
+import { escapeTableCell } from './table-cell.ts';
 
 export const REPORT_BLOCKS = [
   'header',
   'executive-summary',
+  'research-questions',
   'context',
   'terms',
   'summary-of-findings',
@@ -72,8 +62,8 @@ interface ReportData {
 }
 
 /**
- * Writes `report.md` and records it in the run record. Refuses a finding without a refutation or a disposition, and
- * a template section that the report notes do not fill.
+ * Writes `report.md` and records it in the run record. Refuses a finding without a refutation or a disposition, report
+ * notes that `checkReportNotes` refuses, and a template section that the report notes do not fill.
  */
 export function renderReport(input: { runDir: string; templatePath: string; briefPath: string; now: Date }): {
   path: string;
@@ -93,6 +83,7 @@ export function renderReport(input: { runDir: string; templatePath: string; brie
     rejected,
     now: input.now,
   };
+  checkReportNotes(data.notes, { ranked, rejected });
   const report = renderTemplate(template, (part) => {
     if (part.kind === 'block') return BLOCK_RENDERERS[part.block](data);
     const text = data.notes.sections[part.key];
@@ -116,23 +107,32 @@ export function renderReport(input: { runDir: string; templatePath: string; brie
 const BLOCK_RENDERERS: Readonly<Record<ReportBlock, (data: ReportData) => string>> = {
   header: renderHeader,
   'executive-summary': (data) => data.notes.executiveSummary,
+  'research-questions': renderResearchQuestions,
   context: renderContext,
-  terms: (data) => readBriefSection(data, 'Terms'),
+  terms: renderTerms,
   'summary-of-findings': renderSummary,
   'detailed-findings': renderDetails,
-  recommendations: (data) => renderList(data.notes.recommendations),
+  recommendations: (data) =>
+    renderList(
+      data.notes.recommendations.map(
+        (entry) =>
+          `${entry.recommendation}${entry.findings.length === 0 ? '' : ` (rests on ${entry.findings.join(', ')})`}`,
+      ),
+    ),
   'limitations-and-open-questions': renderLimitations,
   'evidence-scale': (data) =>
     ['Evidence strength', 'Impact', 'Ranking']
       .map((heading) => `#### ${heading}\n\n${readBriefSection(data, heading)}`)
       .join('\n\n'),
   'other-findings': renderRejected,
-  'question-log': renderQuestionLog,
+  'question-log': (data) => renderQuestionLog(data.runDir),
 };
 
-/** Escapes the pipes of a table cell and folds its line breaks. */
-function cell(text: string): string {
-  return text.replaceAll('|', String.raw`\|`).replaceAll('\n', ' ');
+/** Lists the notes' open questions for one addressee, each with the findings that it affects. */
+function listOpenQuestions(notes: ReportNotes, addressee: (typeof ADDRESSEES)[number]): string[] {
+  return notes.openQuestions
+    .filter((entry) => entry.addressee === addressee)
+    .map((entry) => `${entry.question}${entry.findings.length === 0 ? '' : ` (affects ${entry.findings.join(', ')})`}`);
 }
 
 /** Reads a `##` section of the brief, so that the report states the brief's own definitions. */
@@ -150,12 +150,12 @@ function renderContext(data: ReportData): string {
       entry.openQuestion === null
         ? entry.source
         : `open question to ${entry.openQuestion.source} (${entry.openQuestion.question})`;
-    return `| \`${item}\` | ${cell(entry.value ?? 'not settled')} | ${cell(source)} |`;
+    return `| \`${item}\` | ${escapeTableCell(entry.value ?? 'not settled')} | ${escapeTableCell(source)} |`;
   });
   return ['| Item | Value | Source |', '| --- | --- | --- |', ...rows].join('\n');
 }
 
-/** Renders each ranked finding in full. */
+/** Renders each ranked finding in full, with the caveat that the report notes give it. */
 function renderDetails(data: ReportData): string {
   if (data.ranked.length === 0) return 'The review did not confirm any finding.';
   return data.ranked
@@ -170,6 +170,7 @@ function renderDetails(data: ReportData): string {
         `- **Refutation**: ${refutation.verdict}. ${refutation.argument}`,
         ...refutation.tests.map((test) => `  - ${test.test}: ${test.result}. ${test.argument}`),
         `- **Disposition**: ${disposition.disposition}. ${disposition.reason}`,
+        `- **Caveat**: ${data.notes.caveats.find((entry) => entry.finding === finding.id)?.caveat ?? 'none'}`,
         `- **Next step**: ${finding.nextStep}`,
       ].join('\n'),
     )
@@ -188,16 +189,16 @@ function renderHeader(data: ReportData): string {
   ]);
 }
 
-/** Renders the open flags, the unsettled checklist items, and the notes' open questions. */
+/**
+ * Renders the notes' study limitations, the sources set aside, the lenses and entries that the run did not cover, the
+ * open flags, the unsettled checklist items, and the notes' open questions by addressee.
+ */
 function renderLimitations(data: ReportData): string {
   const flags = listOpenFlags(data.runDir).map(
     (flag) => `${flag.source} ${flag.question}: ${flag.kind} (${flag.detail})`,
   );
   const unsettled = CONTEXT_ITEMS.filter((item) => data.inputs.context[item].value === null).map(
     (item) => `\`${item}\` was not settled by the ticket, the developer, or a source.`,
-  );
-  const questions = data.notes.openQuestions.map(
-    (entry) => `${entry.question}${entry.findings.length === 0 ? '' : ` (affects ${entry.findings.join(', ')})`}`,
   );
   const setAside = data.inputs.sources
     .filter((source) => source.kind === 'file' && getSourceFormat(source) === 'other')
@@ -217,12 +218,14 @@ function renderLimitations(data: ReportData): string {
     (entry) => `${entry.id} (${entry.lens}: ${entry.name}), which the domain ${entry.domains.join(' or ')} can answer.`,
   );
   const sections = [
+    ['Study limitations', data.notes.studyLimitations],
     ['Sources set aside', setAside],
     ['Lenses that did not report', unreported],
     ['Lens entries that the run could not ask or read any source about', uncovered],
     ['Open answer flags', flags],
     ['Unsettled context', unsettled],
-    ['Open questions', questions],
+    ['Open questions for the product owner', listOpenQuestions(data.notes, 'product-owner')],
+    ['Open questions for a source', listOpenQuestions(data.notes, 'source')],
   ] as const;
   return sections
     .map(([heading, items]) => `### ${heading}\n\n${items.length === 0 ? 'None.' : renderList(items)}`)
@@ -234,57 +237,6 @@ function renderList(items: readonly string[]): string {
   return items.length === 0 ? 'None.' : items.map((item) => `- ${item}`).join('\n');
 }
 
-/**
- * Renders each relay source's questions with their status and their open flags, then each file source's aggregates
- * with their status.
- */
-function renderQuestionLog(data: ReportData): string {
-  const rows: string[] = [];
-  for (const source of listSources(data.runDir)) {
-    for (const round of listRounds(data.runDir, source)) {
-      const roundDir = getRoundDir(data.runDir, source, round);
-      const planPath = path.join(roundDir, 'plan.json');
-      if (!existsSync(planPath)) continue;
-      const plan = readJsonFile(planPath, QuestionPlanSchema, 'missing-plan');
-      const answersPath = path.join(roundDir, 'answers.json');
-      const answers = existsSync(answersPath)
-        ? readJsonFile(answersPath, AnswersSchema, 'missing-transcription').answers
-        : [];
-      const flagsPath = path.join(roundDir, 'flags.json');
-      const flags = existsSync(flagsPath) ? readJsonFile(flagsPath, FlagsSchema, 'missing-flags').flags : [];
-      for (const question of plan.questions) {
-        const status = answers.find((answer) => answer.id === question.id)?.status ?? 'not transcribed';
-        const open = flags
-          .filter((flag) => flag.question === question.id && flag.closedBy === null)
-          .map((flag) => flag.kind);
-        rows.push(
-          `| ${source} | ${round} | ${question.id} | ${cell(question.text)} | ${status} | ${open.length === 0 ? 'none' : open.join(', ')} |`,
-        );
-      }
-    }
-  }
-  for (const source of listFileSources(data.runDir)) {
-    const dir = getFileSourceDir(data.runDir, source);
-    const planPath = path.join(dir, 'plan.json');
-    if (!existsSync(planPath)) continue;
-    const plan = readJsonFile(planPath, AggregatePlanSchema, 'missing-plan');
-    const answersPath = path.join(dir, 'answers.json');
-    const answers: Answers['answers'] = existsSync(answersPath)
-      ? readJsonFile(answersPath, AnswersSchema, 'missing-answers').answers
-      : [];
-    for (const aggregate of plan.aggregates) {
-      const status = answers.find((answer) => answer.id === aggregate.id)?.status ?? 'not computed';
-      rows.push(`| ${source} | - | ${aggregate.id} | ${cell(aggregate.text)} | ${status} | none |`);
-    }
-  }
-  if (rows.length === 0) return 'The run did not ask any question.';
-  return [
-    '| Source | Round | ID | Question | Status | Open flags |',
-    '| --- | --- | --- | --- | --- | --- |',
-    ...rows,
-  ].join('\n');
-}
-
 /** Renders the rejected findings with the developer's reasons. */
 function renderRejected(data: ReportData): string {
   return renderList(
@@ -292,18 +244,48 @@ function renderRejected(data: ReportData): string {
   );
 }
 
+/**
+ * Renders each research question with its answer and the claims of the findings that support it, under a `###`
+ * heading.
+ */
+function renderResearchQuestions(data: ReportData): string {
+  const claims = new Map(data.ranked.map((entry) => [entry.finding.id, entry.claim]));
+  return data.notes.researchQuestions
+    .map(({ question, answer, findings }) =>
+      [
+        `### ${question}`,
+        '',
+        answer,
+        '',
+        findings.length === 0
+          ? 'No finding supports this answer.'
+          : renderList(findings.map((id) => `${id}: ${claims.get(id) ?? ''}`)),
+      ].join('\n'),
+    )
+    .join('\n\n');
+}
+
 /** Renders the ranked findings as a table. */
 function renderSummary(data: ReportData): string {
   if (data.ranked.length === 0) return 'The review did not confirm any finding.';
   const rows = data.ranked.map(
     ({ finding, claim, strength, impact, priority }) =>
-      `| ${finding.id} | ${cell(claim)} | ${describeMetricUnit(finding.metric)} | ${strength} | ${impact} | ${priority} |`,
+      `| ${finding.id} | ${escapeTableCell(claim)} | ${describeMetricUnit(finding.metric)} | ${strength} | ${impact} | ${priority} |`,
   );
   return [
     '| ID | Claim | Counts | Evidence strength | Impact | Priority |',
     '| --- | --- | --- | --- | --- | --- |',
     ...rows,
   ].join('\n');
+}
+
+/** Renders the study's terms from the report notes, then the brief's own terms. */
+function renderTerms(data: ReportData): string {
+  const terms = data.notes.terms.map(
+    ({ term, definition, findings }) =>
+      `**${term}**: ${definition}${findings.length === 0 ? '' : ` (${findings.join(', ')})`}`,
+  );
+  return `### Terms of this study\n\n${renderList(terms)}\n\n### Terms of the procedure\n\n${readBriefSection(data, 'Terms')}`;
 }
 
 // endregion | Helpers

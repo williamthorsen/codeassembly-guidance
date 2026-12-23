@@ -9,6 +9,7 @@ import {
   TestAccountMarkerSchema,
   TestAccountsSchema,
 } from './dump-schemas.ts';
+import { ReportNotesSchema } from './report-notes-schemas.ts';
 import { CURRENCY, ENTRY_ID, FIGURE_NAME, FINDING_ID, ISO_DATE, QUESTION_ID, SLUG, TEXT } from './schema-patterns.ts';
 
 export const COUNTS = ['customers', 'users'] as const;
@@ -339,14 +340,6 @@ export const DispositionsSchema = z.strictObject({
   ),
 });
 
-/** The run's judgments that the report states: the summary, the recommendations, and the open questions. */
-export const ReportNotesSchema = z.strictObject({
-  executiveSummary: TEXT,
-  recommendations: z.array(TEXT),
-  openQuestions: z.array(z.strictObject({ question: TEXT, findings: z.array(FINDING_ID) })),
-  sections: z.record(SLUG, TEXT).default({}),
-});
-
 /** The run record: the brief's version, the stage clock, each ingestion, and the report. */
 export const RunRecordSchema = z.strictObject({
   briefVersion: z.int().positive(),
@@ -399,5 +392,3 @@ export type SourceFormat = (typeof SOURCE_FORMATS)[number];
 export type Recommendations = z.infer<typeof RecommendationsSchema>;
 
 export type Refutation = z.infer<typeof RefutationSchema>['refutations'][number];
-
-export type ReportNotes = z.infer<typeof ReportNotesSchema>;
