@@ -56,13 +56,19 @@ export const M03_APPROVED = {
 export const CARRYING_MATCH = { links: [LINK_M01], carried: [CARRIED_M02], outside: [OUTSIDE_M03] };
 
 /** Builds the entry of `finding-texts.json` that `buildSealedRetest` approves for a finding row. */
-export function buildFindingTextEntry(row: string): Record<string, string> {
+export function buildFindingTextEntry(row: string): Record<
+  'attackPath' | 'description' | 'fix' | 'row' | 'title',
+  string
+> & {
+  weakness: Weakness;
+} {
   return {
     row,
     title: `${row} for the client`,
     description: `${row}: an attacker can reach data that belongs to another user.`,
     attackPath: `${row}: send the crafted request that the finding describes.`,
     fix: `${row}: apply the fix that the finding describes.`,
+    weakness: { cwe: 'CWE-89', name: 'SQL Injection' },
   };
 }
 
@@ -78,7 +84,7 @@ export function buildMatchRetest(
   options: {
     earlierTexts?: boolean;
     m03Locations?: Location[];
-    approved?: Partial<Record<string, { locations?: Position[]; weakness?: Weakness }>>;
+    approved?: Partial<Record<string, { locations?: Position[]; weakness?: Weakness | undefined }>>;
   } = {},
 ): string {
   const { earlierTexts = true } = options;

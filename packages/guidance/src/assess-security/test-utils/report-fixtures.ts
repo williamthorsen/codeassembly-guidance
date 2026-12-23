@@ -40,7 +40,7 @@ export const DISPOSITIONS = [
  */
 export function queueRun(
   options: {
-    briefVersion?: 10 | 23 | 24;
+    briefVersion?: 10 | 23 | 24 | 26 | 27;
     notes?: ReportNotes | null;
     recommendations?: ReadonlyArray<Record<string, unknown>>;
     reading?: ReadonlyArray<Record<string, unknown>>;

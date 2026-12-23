@@ -159,10 +159,12 @@ export function buildRetestFindings(inputs: RetestInputs): RetestFindings {
 }
 
 /** Returns the client-facing fields of a finding's text in force, or null. */
-export function toReportText(text: ReportText | null): ReportText | null {
+export function toReportText(
+  text: (Omit<ReportText, 'weakness'> & { weakness?: ReportText['weakness'] | undefined }) | null,
+): ReportText | null {
   if (text === null) return null;
-  const { title, description, attackPath, fix } = text;
-  return { title, description, attackPath, fix };
+  const { title, description, attackPath, fix, weakness } = text;
+  return { title, description, attackPath, fix, ...(weakness !== undefined && { weakness }) };
 }
 
 // region | Helpers

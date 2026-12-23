@@ -3,7 +3,7 @@ import { CommandError } from './command-error.ts';
 import type { ReportFinding } from './report-finding.ts';
 import type { ReportNotes } from './report-input-schemas.ts';
 import { listTemplateBlocks, listTemplateSections, type ReportBlock, type ReportTemplate } from './report-template.ts';
-import { FINDING_TEXT_BRIEF_VERSION, type ToolRecord } from './schemas.ts';
+import { CLIENT_RECORDS_BRIEF_VERSION, FINDING_TEXT_BRIEF_VERSION, type ToolRecord } from './schemas.ts';
 
 /** The blocks that cite open questions by ID, which `limitations` states. */
 const QUESTION_CITING_BLOCKS: readonly ReportBlock[] = ['summary-of-findings', 'detailed-findings'];
@@ -59,13 +59,13 @@ export function checkNotes(
 /**
  * Refuses, in a run begun under the brief that introduced finding texts, a final finding without the reviewer's
  * approved text, as the seal does. A finding not retested keeps the text of an earlier run, which a run begun under an
- * earlier brief did not record, so it shows its lens wording without one.
+ * earlier brief did not record, so it shows its lens wording without one. From the brief that requires it, each such
+ * text also needs a weakness, which is `invalid-input`.
  */
 export function checkTexts(findings: readonly ReportFinding[], briefVersion: number): void {
   if (briefVersion < FINDING_TEXT_BRIEF_VERSION) return;
-  const untexted = findings
-    .filter(({ text, followUp }) => text === null && followUp?.status !== 'not-retested')
-    .map(({ id }) => id);
+  const checked = findings.filter(({ followUp }) => followUp?.status !== 'not-retested');
+  const untexted = checked.filter(({ text }) => text === null).map(({ id }) => id);
   if (untexted.length > 0) {
     throw new CommandError(
       'missing-finding-texts',
@@ -74,5 +74,10 @@ export function checkTexts(findings: readonly ReportFinding[], briefVersion: num
         findings: untexted,
       },
     );
+  }
+  if (briefVersion < CLIENT_RECORDS_BRIEF_VERSION) return;
+  const unclassified = checked.filter(({ text }) => text !== null && text.weakness === undefined).map(({ id }) => id);
+  if (unclassified.length > 0) {
+    throw new CommandError('invalid-input', `finding texts without a weakness: ${unclassified.join(', ')}`);
   }
 }

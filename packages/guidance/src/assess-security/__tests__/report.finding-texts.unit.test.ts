@@ -105,6 +105,35 @@ describe('report with finding texts', () => {
     expect(report(runDir)).toMatchObject({ ok: false, error: 'missing-finding-texts', findings: ['M03'] });
     expect(existsSync(path.join(runDir, 'report.md'))).toBe(false);
   });
+
+  it('refuses a final finding whose text lacks a weakness in a run begun under brief 27', () => {
+    const runDir = queueRun({ briefVersion: 27 });
+    writeDispositions(runDir, DISPOSITIONS);
+    const weakness = { cwe: 'CWE-639', name: 'Authorization Bypass Through User-Controlled Key' };
+    writeFindingTexts(runDir, ['M01'], { M01: { weakness } });
+    expect(runCli(['rule', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true });
+    // `rule` refuses a text without a weakness, so `record` appends M03's.
+    const text = { type: 'finding-text', by: { kind: 'person', name: 'Ada' }, observation: 'O03', supersedes: null };
+    const file = path.join(runDir, 'text-record.json');
+    writeFileSync(file, JSON.stringify({ ...text, title: 'M03', description: 'D.', attackPath: 'A.', fix: 'F.' }));
+    expect(runCli(['record', '--run-dir', runDir, '--file', file], CONTEXT)).toMatchObject({ ok: true });
+
+    expect(report(runDir)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: 'finding texts without a weakness: M03',
+    });
+    expect(existsSync(path.join(runDir, 'report.md'))).toBe(false);
+  });
+
+  it('renders texts without a weakness in a run begun under brief 26', () => {
+    const runDir = queueRun({ briefVersion: 26 });
+    writeDispositions(runDir, DISPOSITIONS);
+    writeFindingTexts(runDir, ['M01', 'M03']);
+    expect(runCli(['rule', '--run-dir', runDir], CONTEXT)).toMatchObject({ ok: true });
+
+    expect(report(runDir)).toMatchObject({ ok: true });
+  });
 });
 
 // region | Helpers

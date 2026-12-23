@@ -372,13 +372,14 @@ function buildFinishedRun(edit: (record: RawRunRecord) => unknown = () => undefi
 }
 
 /** Builds an entry of `finding-texts.json` for the row. */
-function buildTextEntry(row: string): Record<string, string> {
+function buildTextEntry(row: string): Record<string, unknown> {
   return {
     row,
     title: `${row} for the client`,
     description: `${row}: an attacker on the network can take over a signed-in session.`,
     attackPath: `${row}: read the cookie from an unencrypted request, then replay it.`,
     fix: `${row}: mark the session cookie Secure.`,
+    weakness: { cwe: 'CWE-614', name: 'Sensitive Cookie in HTTPS Session Without Secure Attribute' },
   };
 }
 

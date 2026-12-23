@@ -84,8 +84,8 @@ describe('report in a retest', () => {
     });
     const rendered = readFileSync(path.join(runDir, 'report.md'), 'utf8');
     const { attackPath, fix } = buildFindingTextEntry('M08');
-    expect(rendered).toContain(`**Attack path**:\n\n${attackPath ?? ''}`);
-    expect(rendered).toContain(`**Fix**:\n\n${fix ?? ''}`);
+    expect(rendered).toContain(`**Attack path**:\n\n${attackPath}`);
+    expect(rendered).toContain(`**Fix**:\n\n${fix}`);
     expect(rendered).not.toContain(CARRIED_M02.attackPath);
   });
 
@@ -103,6 +103,18 @@ describe('report in a retest', () => {
           sources: [expect.objectContaining({ reference: 'M03' })],
           followUp: expect.objectContaining({ reason: 'app/gone.ts was deleted.', observedByLens: false }),
         }),
+      ]),
+    });
+  });
+
+  it("renders a finding that was not retested under an earlier run's text without a weakness", () => {
+    const approved = { M02: { weakness: undefined }, M03: { weakness: undefined } };
+    const result = report(buildSealedRetest(OPEN_RULINGS, { approved }));
+
+    expect(result).toMatchObject({
+      ok: true,
+      findings: expect.arrayContaining([
+        expect.objectContaining({ id: 'M03', text: expect.not.objectContaining({ weakness: expect.anything() }) }),
       ]),
     });
   });
@@ -196,10 +208,10 @@ describe('report in a retest', () => {
       '**Not retested**: app/gone.ts was deleted. The description, the attack path, and the fix are those that the reviewer last approved.',
     );
     const { title, description, attackPath, fix } = buildFindingTextEntry('M03');
-    expect(entry.startsWith(`${title ?? ''}\n`)).toBe(true);
-    expect(entry).toContain(`**Description**: ${description ?? ''}`);
-    expect(entry).toContain(`**Attack path**:\n\n${attackPath ?? ''}`);
-    expect(entry).toContain(`**Fix**:\n\n${fix ?? ''}`);
+    expect(entry.startsWith(`${title}\n`)).toBe(true);
+    expect(entry).toContain(`**Description**: ${description}`);
+    expect(entry).toContain(`**Attack path**:\n\n${attackPath}`);
+    expect(entry).toContain(`**Fix**:\n\n${fix}`);
     expect(entry).not.toContain('A user submits a crafted search term.');
   });
 
