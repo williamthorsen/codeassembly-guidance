@@ -1,27 +1,18 @@
 /**
- * Tallies a support source's codings into `themes.json`: the first coder's count of conversations per theme with a
- * sample of excerpts, and the second coder's agreement on the shared subset. The result reports the path and counts,
- * never an excerpt.
+ * Tallies a support source's codings into `themes.json`: the first coder's count of customer conversations per theme
+ * with a sample of excerpts, and the second coder's agreement on the shared subset. The result reports the path and
+ * counts, never an excerpt.
  */
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { CommandError } from '../assess-security/command-error.ts';
-import { checkCodingsFile } from './check-codings.ts';
+import { checkImpliedCodings } from './check-codings.ts';
 import { readCodebook } from './codebook.ts';
 import { type Coder, CODERS, type Codings, type Themes, ThemesSchema } from './coding-schemas.ts';
 import { PreparationSchema } from './conversation-schemas.ts';
 import { requireConversationSource } from './prepare-conversations.ts';
 import { readAssignments } from './read-assignments.ts';
-import {
-  getCodingDir,
-  getCodingsPath,
-  getFileSourceDir,
-  listCoderFiles,
-  readJsonFile,
-  writeJsonFile,
-} from './run-files.ts';
+import { getFileSourceDir, readJsonFile, writeJsonFile } from './run-files.ts';
 import { compareConversationIds } from './schema-patterns.ts';
 
 /** The most excerpts that the theme file keeps per theme; the codings files keep the rest. */
@@ -31,12 +22,21 @@ export const MAX_EXCERPTS_PER_THEME = 10;
 export interface TallyThemesResult {
   path: string;
   coded: number;
+  notCustomer: number;
+  customerConversations: number;
   withoutTheme: number;
   themes: number;
   sharedSize: number;
+  themeBase: number;
 }
 
-/** The decisions of two coders on one theme over the shared subset. */
+/** One coder's judgment of one conversation: whether it is a customer conversation, and the themes applied. */
+interface Judgment {
+  customer: boolean;
+  themes: ReadonlySet<string>;
+}
+
+/** The decisions of two coders on one binary judgment over a set of shared conversations. */
 interface Cells {
   both: number;
   firstOnly: number;
@@ -54,60 +54,23 @@ export function tallyThemes(input: { runDir: string; source: string; now: Date }
   const assignments = readAssignments(input.runDir, input.source);
   const codebook = readCodebook(input.runDir, input.source);
 
-  const implied = CODERS.flatMap((coder) =>
-    assignments[coder].map((batch) => ({
-      coder,
-      batch: batch.batch,
-      file: getCodingsPath(input.runDir, input.source, coder, batch.batch),
-    })),
-  );
-  const impliedFiles = new Set(implied.map((entry) => entry.file));
-  const unknown = listCoderFiles(getCodingDir(input.runDir, input.source), /\.codings\.json$/).filter(
-    (file) => !impliedFiles.has(file),
-  );
-  if (unknown.length > 0) {
-    throw new CommandError('unknown-codings-file', `${unknown.join(', ')}: the assignments do not imply these files`, {
-      files: unknown,
-    });
-  }
-  const uncoded = implied.filter((entry) => !existsSync(entry.file)).map(({ coder, batch }) => ({ coder, batch }));
-  if (uncoded.length > 0) {
-    throw new CommandError(
-      'uncoded-batch',
-      `${uncoded.length} batches are not coded: ${uncoded.map((entry) => `${entry.coder} ${entry.batch}`).join(', ')}`,
-      { batches: uncoded },
-    );
-  }
-  const checked = implied.map((entry) => ({
-    ...entry,
-    ...checkCodingsFile({ ...input, file: entry.file, assignments, codebook }),
-  }));
-  const refused = checked
-    .filter((entry) => entry.refusals.length > 0)
-    .map((entry) => ({ file: entry.file, refusals: entry.refusals.length }));
-  if (refused.length > 0) {
-    throw new CommandError(
-      'codings-refused',
-      `${refused.length} codings files fail check-codings; run it on each and repair the refusals`,
-      { files: refused },
-    );
-  }
-
+  const checked = checkImpliedCodings({ ...input, assignments, codebook, coders: CODERS });
   const preparation = readJsonFile(
     path.join(getFileSourceDir(input.runDir, input.source), 'preparation.json'),
     PreparationSchema,
     'missing-conversations',
   );
-  const first = collectThemeSets(checked, 'first');
-  const second = collectThemeSets(checked, 'second');
+  const first = collectJudgments(checked, 'first');
+  const second = collectJudgments(checked, 'second');
   const firstCodings = checked
     .filter((entry) => entry.coder === 'first')
     .flatMap((entry) => entry.codings.conversations);
   const shared = assignments.second.flatMap((batch) => batch.conversations);
+  const themeBase = shared.filter((id) => first.get(id)?.customer === true && second.get(id)?.customer === true);
 
   const perTheme = codebook.themes.map((theme) => ({
     id: theme.id,
-    ...measureAgreement(countCells(shared, first, second, theme.id)),
+    ...measureAgreement(countCells(themeBase, (id, judgments) => judgments.get(id)?.themes.has(theme.id) === true)),
   }));
   const overallCells = perTheme.reduce<Cells>(
     (sum, cells) => ({
@@ -118,54 +81,78 @@ export function tallyThemes(input: { runDir: string; source: string; now: Date }
     }),
     { both: 0, firstOnly: 0, secondOnly: 0, neither: 0 },
   );
+  const judgments = first.values().toArray();
+  const customerConversations = judgments.filter((judgment) => judgment.customer).length;
 
   const themes: Themes = ThemesSchema.parse({
     source: input.source,
     codebookVersion: codebook.version,
     population: preparation.population,
     sample: { size: preparation.sample.size, method: preparation.sample.method },
-    coded: first.size,
-    withoutTheme: first
-      .values()
-      .filter((set) => set.size === 0)
-      .toArray().length,
-    themes: codebook.themes.map((theme) => ({
-      id: theme.id,
-      name: theme.name,
-      kind: theme.kind,
-      area: theme.area,
-      conversations: first
-        .values()
-        .filter((set) => set.has(theme.id))
-        .toArray().length,
-      excerpts: selectExcerpts(firstCodings, theme.id, assignments.seed),
-    })),
+    coded: judgments.length,
+    notCustomer: judgments.length - customerConversations,
+    customerConversations,
+    withoutTheme: judgments.filter((judgment) => judgment.customer && judgment.themes.size === 0).length,
+    themes: codebook.themes.map((theme) => {
+      const conversations = judgments.filter((judgment) => judgment.themes.has(theme.id)).length;
+      return {
+        id: theme.id,
+        name: theme.name,
+        kind: theme.kind,
+        area: theme.area,
+        conversations,
+        percentOfCustomer: customerConversations === 0 ? 0 : round((conversations / customerConversations) * 100, 1),
+        excerpts: selectExcerpts(firstCodings, theme.id, assignments.seed),
+      };
+    }),
     agreement: {
       sharedSize: shared.length,
       sharedExcludesPilot: assignments.sharedExcludesPilot,
+      customerConversation: measureAgreement(countCells(shared, (id, judged) => judged.get(id)?.customer === true)),
+      themeBase: themeBase.length,
       overall: measureAgreement(overallCells),
       themes: perTheme,
     },
     talliedAt: input.now.toISOString(),
   });
+
+  function countCells(
+    ids: readonly string[],
+    decides: (id: string, judged: ReadonlyMap<string, Judgment>) => boolean,
+  ): Cells {
+    const cells: Cells = { both: 0, firstOnly: 0, secondOnly: 0, neither: 0 };
+    for (const id of ids) {
+      const byFirst = decides(id, first);
+      const bySecond = decides(id, second);
+      if (byFirst && bySecond) cells.both += 1;
+      else if (byFirst) cells.firstOnly += 1;
+      else if (bySecond) cells.secondOnly += 1;
+      else cells.neither += 1;
+    }
+    return cells;
+  }
   const themesPath = path.join(getFileSourceDir(input.runDir, input.source), 'themes.json');
   writeJsonFile(themesPath, themes);
   return {
     path: themesPath,
     coded: themes.coded,
+    notCustomer: themes.notCustomer,
+    customerConversations: themes.customerConversations,
     withoutTheme: themes.withoutTheme,
     themes: themes.themes.length,
     sharedSize: shared.length,
+    themeBase: themeBase.length,
   };
 }
 
 /**
- * Returns Cohen's kappa of two coders' decisions on one theme, null when chance agreement is 1 and kappa is
- * undefined, and the observed agreement as a percentage.
+ * Returns Cohen's kappa of two coders' decisions, null when chance agreement is 1 and kappa is undefined, and the
+ * observed agreement as a percentage; both are null over no decisions.
  */
-export function computeKappa(cells: Cells): { percentAgreement: number; kappa: number | null } {
+export function computeKappa(cells: Cells): { percentAgreement: number | null; kappa: number | null } {
   const { both: a, firstOnly: b, secondOnly: c, neither: d } = cells;
   const n = a + b + c + d;
+  if (n === 0) return { percentAgreement: null, kappa: null };
   const observed = (a + d) / n;
   const expected = ((a + b) * (a + c) + (c + d) * (b + d)) / (n * n);
   return {
@@ -176,42 +163,26 @@ export function computeKappa(cells: Cells): { percentAgreement: number; kappa: n
 
 // region | Helpers
 
-/** Returns each conversation of a coder's codings with the set of themes applied to it. */
-function collectThemeSets(
+/** Returns each conversation of a coder's codings with its customer judgment and the set of themes applied to it. */
+function collectJudgments(
   checked: ReadonlyArray<{ coder: Coder; codings: Codings }>,
   coder: Coder,
-): Map<string, Set<string>> {
-  const sets = new Map<string, Set<string>>();
+): Map<string, Judgment> {
+  const judgments = new Map<string, Judgment>();
   for (const entry of checked) {
     if (entry.coder !== coder) continue;
     for (const conversation of entry.codings.conversations) {
-      sets.set(conversation.id, new Set(conversation.themes.map((coding) => coding.theme)));
+      judgments.set(conversation.id, {
+        customer: conversation.customerConversation,
+        themes: new Set(conversation.themes.map((coding) => coding.theme)),
+      });
     }
   }
-  return sets;
-}
-
-/** Counts both coders' decisions on one theme over the shared conversations. */
-function countCells(
-  shared: readonly string[],
-  first: ReadonlyMap<string, ReadonlySet<string>>,
-  second: ReadonlyMap<string, ReadonlySet<string>>,
-  theme: string,
-): Cells {
-  const cells: Cells = { both: 0, firstOnly: 0, secondOnly: 0, neither: 0 };
-  for (const id of shared) {
-    const byFirst = first.get(id)?.has(theme) === true;
-    const bySecond = second.get(id)?.has(theme) === true;
-    if (byFirst && bySecond) cells.both += 1;
-    else if (byFirst) cells.firstOnly += 1;
-    else if (bySecond) cells.secondOnly += 1;
-    else cells.neither += 1;
-  }
-  return cells;
+  return judgments;
 }
 
 /** Returns the cells with their percent agreement and kappa. */
-function measureAgreement(cells: Cells): Cells & { percentAgreement: number; kappa: number | null } {
+function measureAgreement(cells: Cells): Cells & { percentAgreement: number | null; kappa: number | null } {
   return { ...cells, ...computeKappa(cells) };
 }
 

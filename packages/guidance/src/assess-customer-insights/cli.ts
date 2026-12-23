@@ -14,6 +14,7 @@ import { checkAnswers } from './check-answers.ts';
 import { checkCodings } from './check-codings.ts';
 import { confirmClassification } from './classification.ts';
 import { checkCodebook } from './codebook.ts';
+import { collectUnthemed } from './collect-unthemed.ts';
 import { checkPlan, writeCoverage } from './coverage.ts';
 import { ingestAnswers } from './ingest.ts';
 import { matchTestAccounts } from './match-test-accounts.ts';
@@ -115,6 +116,10 @@ const COMMAND_HANDLERS: Readonly<
     }),
   }),
   clock: runClock,
+  'collect-unthemed': (flags, context) => ({
+    ok: true,
+    ...collectUnthemed({ runDir: resolveRunDir(flags, context), source: readRequired(flags, 'source') }),
+  }),
   'confirm-classification': (flags, context) => ({
     ok: true,
     ...confirmClassification({

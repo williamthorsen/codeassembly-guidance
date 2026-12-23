@@ -17,45 +17,67 @@ const INVOICE = { theme: 'T01', excerpt: INVOICE_EXCERPT };
 const EXPORT = { theme: 'T02', excerpt: EXPORT_EXCERPT };
 
 describe('tally-themes', () => {
-  it('counts the first coder’s conversations per theme beside the sample, and states the agreement', async () => {
-    const runDir = await makeCodingRun(buildConversationLines(4));
+  it('counts the first coder’s customer conversations per theme beside the sample, and states the agreement', async () => {
+    const runDir = await makeCodingRun(buildConversationLines(5));
     writeCodings(runDir, 'first', 1, [
       { id: 'C0001', themes: [INVOICE, EXPORT] },
       { id: 'C0002', themes: [INVOICE] },
       { id: 'C0003', themes: [] },
       { id: 'C0004', themes: [EXPORT] },
+      { id: 'C0005', customerConversation: false, themes: [] },
     ]);
     writeCodings(runDir, 'second', 1, [
       { id: 'C0001', themes: [INVOICE] },
       { id: 'C0002', themes: [INVOICE] },
       { id: 'C0003', themes: [EXPORT] },
       { id: 'C0004', themes: [EXPORT] },
+      { id: 'C0005', themes: [] },
     ]);
 
     const result = await run(runDir);
 
     const themesPath = path.join(getFileSourceDir(runDir, SOURCE_ID), 'themes.json');
-    expect(result).toEqual({ ok: true, path: themesPath, coded: 4, withoutTheme: 1, themes: 3, sharedSize: 4 });
+    expect(result).toEqual({
+      ok: true,
+      path: themesPath,
+      coded: 5,
+      notCustomer: 1,
+      customerConversations: 4,
+      withoutTheme: 1,
+      themes: 3,
+      sharedSize: 5,
+      themeBase: 4,
+    });
     expect(JSON.stringify(result)).not.toContain(INVOICE_EXCERPT);
     const themes = ThemesSchema.parse(JSON.parse(readFileSync(themesPath, 'utf8')));
     expect(themes).toMatchObject({
       source: SOURCE_ID,
       codebookVersion: 1,
-      population: 4,
-      sample: { size: 4, method: 'whole' },
-      coded: 4,
-      withoutTheme: 1,
+      population: 5,
+      sample: { size: 5, method: 'whole' },
       talliedAt: NOW.toISOString(),
     });
-    expect(themes.themes.map((theme) => [theme.id, theme.kind, theme.area, theme.conversations])).toEqual([
-      ['T01', 'problem', 'billing', 2],
-      ['T02', 'task', 'reports', 2],
-      ['T03', 'request', null, 0],
+    expect(
+      themes.themes.map((theme) => [theme.id, theme.kind, theme.area, theme.conversations, theme.percentOfCustomer]),
+    ).toEqual([
+      ['T01', 'problem', 'billing', 2, 50],
+      ['T02', 'task', 'reports', 2, 50],
+      ['T03', 'request', null, 0, 0],
     ]);
     expect(themes.themes[0]?.excerpts).toEqual([
       { conversation: 'C0001', text: INVOICE_EXCERPT },
       { conversation: 'C0002', text: INVOICE_EXCERPT },
     ]);
+    // Only the first coder judges C0005 not a customer conversation: observed 0.8, expected (4·5 + 1·0)/25, kappa 0.
+    expect(themes.agreement.customerConversation).toEqual({
+      both: 4,
+      firstOnly: 0,
+      secondOnly: 1,
+      neither: 0,
+      percentAgreement: 80,
+      kappa: 0,
+    });
+    // The themes are measured over C0001 to C0004, which both coders judge customer conversations.
     // T01 agrees on all 4; T02 has both on C0004, first only on C0001, second only on C0003, neither on C0002.
     expect(themes.agreement.themes).toEqual([
       { id: 'T01', both: 2, firstOnly: 0, secondOnly: 0, neither: 2, percentAgreement: 100, kappa: 1 },
@@ -64,8 +86,9 @@ describe('tally-themes', () => {
     ]);
     // Overall n = 12, observed = 10/12, expected = (4·4 + 8·8)/144, kappa = 0.625.
     expect(themes.agreement).toMatchObject({
-      sharedSize: 4,
+      sharedSize: 5,
       sharedExcludesPilot: false,
+      themeBase: 4,
       overall: { both: 3, firstOnly: 1, secondOnly: 1, neither: 7, percentAgreement: 83.3, kappa: 0.625 },
     });
   });
@@ -151,6 +174,13 @@ describe(computeKappa, () => {
     expect(computeKappa({ both: 20, firstOnly: 5, secondOnly: 10, neither: 15 })).toEqual({
       percentAgreement: 70,
       kappa: 0.4,
+    });
+  });
+
+  it('returns null agreement over no decisions', () => {
+    expect(computeKappa({ both: 0, firstOnly: 0, secondOnly: 0, neither: 0 })).toEqual({
+      percentAgreement: null,
+      kappa: null,
     });
   });
 

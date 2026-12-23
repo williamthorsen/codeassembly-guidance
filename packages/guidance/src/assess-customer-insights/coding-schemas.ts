@@ -25,6 +25,7 @@ const VERSION = z.int().positive();
 const SHA256 = z.string().regex(/^[\da-f]{64}$/, 'expected a hex SHA-256 digest');
 const PERCENT = z.number().min(0).max(100);
 const KAPPA = z.number().min(-1).max(1).nullable();
+const AGREEMENT = PERCENT.nullable();
 
 const BatchSchema = z.strictObject({ batch: BATCH_NUMBER, conversations: z.array(CONVERSATION_ID).min(1) });
 
@@ -69,7 +70,10 @@ export const CodebookSchema = z.strictObject({
 
 export type Codebook = z.infer<typeof CodebookSchema>;
 
-/** One coder's codings of one batch: per conversation, each theme that applies with one excerpt, or none. */
+/**
+ * One coder's codings of one batch: per conversation, whether it is a customer conversation, and each theme that
+ * applies with one excerpt, or none.
+ */
 export const CodingsSchema = z.strictObject({
   coder: z.enum(CODERS),
   batch: BATCH_NUMBER,
@@ -77,6 +81,7 @@ export const CodingsSchema = z.strictObject({
   conversations: z.array(
     z.strictObject({
       id: CONVERSATION_ID,
+      customerConversation: z.boolean(),
       themes: z.array(z.strictObject({ theme: THEME_ID, excerpt: TEXT })),
     }),
   ),
@@ -87,8 +92,8 @@ export type Codings = z.infer<typeof CodingsSchema>;
 const CellsSchema = z.strictObject({ both: COUNT, firstOnly: COUNT, secondOnly: COUNT, neither: COUNT });
 
 /**
- * The theme file: the conversations that the first coder coded with each theme, beside the sample and the population,
- * and the second coder's agreement on the shared subset.
+ * The theme file: the conversations that the first coder coded with each theme, read against the customer
+ * conversations, beside the sample and the population, and the second coder's agreement on the shared subset.
  */
 export const ThemesSchema = z.strictObject({
   source: SLUG,
@@ -96,6 +101,8 @@ export const ThemesSchema = z.strictObject({
   population: COUNT,
   sample: z.strictObject({ size: COUNT, method: z.enum(SAMPLE_METHODS) }),
   coded: COUNT,
+  notCustomer: COUNT,
+  customerConversations: COUNT,
   withoutTheme: COUNT,
   themes: z.array(
     z.strictObject({
@@ -104,14 +111,17 @@ export const ThemesSchema = z.strictObject({
       kind: z.enum(THEME_KINDS),
       area: SLUG.nullable(),
       conversations: COUNT,
+      percentOfCustomer: PERCENT,
       excerpts: z.array(z.strictObject({ conversation: CONVERSATION_ID, text: TEXT })),
     }),
   ),
   agreement: z.strictObject({
     sharedSize: COUNT,
     sharedExcludesPilot: z.boolean(),
-    overall: z.strictObject({ ...CellsSchema.shape, percentAgreement: PERCENT, kappa: KAPPA }),
-    themes: z.array(z.strictObject({ id: THEME_ID, ...CellsSchema.shape, percentAgreement: PERCENT, kappa: KAPPA })),
+    customerConversation: z.strictObject({ ...CellsSchema.shape, percentAgreement: AGREEMENT, kappa: KAPPA }),
+    themeBase: COUNT,
+    overall: z.strictObject({ ...CellsSchema.shape, percentAgreement: AGREEMENT, kappa: KAPPA }),
+    themes: z.array(z.strictObject({ id: THEME_ID, ...CellsSchema.shape, percentAgreement: AGREEMENT, kappa: KAPPA })),
   }),
   talliedAt: z.iso.datetime(),
 });

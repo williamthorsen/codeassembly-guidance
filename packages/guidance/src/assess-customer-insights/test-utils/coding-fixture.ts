@@ -7,6 +7,8 @@ import type { ConversationLine } from '../conversation-schemas.ts';
 import { getCodingDir, getCodingsPath, writeJsonFile } from '../run-files.ts';
 import { makePreparedRun, SOURCE_ID } from './prepared-source.ts';
 
+type CodedConversation = Codings['conversations'][number];
+
 /** An excerpt of the first customer message of every built conversation line, which is verbatim for any number. */
 export const INVOICE_EXCERPT = 'shows the wrong total';
 
@@ -60,15 +62,23 @@ export async function makeCodingRun(lines: readonly ConversationLine[], ...flags
   return runDir;
 }
 
-/** Writes a coder's codings of a batch, with codebook version 1 unless overridden, and returns the file's path. */
+/**
+ * Writes a coder's codings of a batch, each conversation a customer conversation unless it states otherwise, with
+ * codebook version 1 unless overridden, and returns the file's path.
+ */
 export function writeCodings(
   runDir: string,
   coder: Coder,
   batch: number,
-  conversations: Codings['conversations'],
+  conversations: ReadonlyArray<Omit<CodedConversation, 'customerConversation'> & { customerConversation?: boolean }>,
   codebookVersion = 1,
 ): string {
   const file = getCodingsPath(runDir, SOURCE_ID, coder, batch);
-  writeJsonFile(file, { coder, batch, codebookVersion, conversations });
+  writeJsonFile(file, {
+    coder,
+    batch,
+    codebookVersion,
+    conversations: conversations.map((conversation) => ({ customerConversation: true, ...conversation })),
+  });
   return file;
 }

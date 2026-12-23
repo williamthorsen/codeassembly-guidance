@@ -2,16 +2,31 @@
  * Checks one coder's codings of one batch against the codebook and the batch's conversations. A refusal names its
  * conversation, its theme, and its reason, never the excerpt or any message text.
  */
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { findClasses, PERSONAL_DATA_CLASSES, type PersonalDataClass } from '../assess-security/personal-data.ts';
 import { readCodebook } from './codebook.ts';
-import { type Codebook, type CodingAssignments, type Codings, CodingsSchema } from './coding-schemas.ts';
+import {
+  type Codebook,
+  type Coder,
+  CODERS,
+  type CodingAssignments,
+  type Codings,
+  CodingsSchema,
+} from './coding-schemas.ts';
 import { type ConversationLine, ConversationLineSchema } from './conversation-schemas.ts';
 import { requireConversationSource } from './prepare-conversations.ts';
 import { readAssignments } from './read-assignments.ts';
-import { getBatchPath, getCodingsPath, readJsonFile, readJsonLines } from './run-files.ts';
+import {
+  getBatchPath,
+  getCodingDir,
+  getCodingsPath,
+  listCoderFiles,
+  readJsonFile,
+  readJsonLines,
+} from './run-files.ts';
 
 /** The fewest characters of an excerpt, after its whitespace runs collapse to one space. */
 export const MIN_EXCERPT_CHARS = 15;
@@ -28,6 +43,7 @@ export const REFUSAL_REASONS = [
   'missing-conversation',
   'not-verbatim',
   'personal-data',
+  'theme-on-non-customer',
   'unknown-conversation',
   'unknown-theme',
 ] as const;
@@ -101,6 +117,57 @@ export function checkCodingsFile(input: {
   return { codings, refusals: findRefusals(codings, batch, input.codebook) };
 }
 
+/**
+ * Checks the codings file of every batch that the assignments imply for the coders given, and returns each with its
+ * codings. Refuses with `unknown-codings-file` for a codings file under any coder's directory that the assignments do
+ * not imply, with `uncoded-batch` while an implied file is absent, and with `codings-refused` while one fails.
+ */
+export function checkImpliedCodings(input: {
+  runDir: string;
+  source: string;
+  assignments: CodingAssignments;
+  codebook: Codebook;
+  coders: readonly Coder[];
+}): Array<{ coder: Coder; batch: number; file: string; codings: Codings }> {
+  const implied = CODERS.flatMap((coder) =>
+    input.assignments[coder].map((batch) => ({
+      coder,
+      batch: batch.batch,
+      file: getCodingsPath(input.runDir, input.source, coder, batch.batch),
+    })),
+  );
+  const impliedFiles = new Set(implied.map((entry) => entry.file));
+  const unknown = listCoderFiles(getCodingDir(input.runDir, input.source), /\.codings\.json$/).filter(
+    (file) => !impliedFiles.has(file),
+  );
+  if (unknown.length > 0) {
+    throw new CommandError('unknown-codings-file', `${unknown.join(', ')}: the assignments do not imply these files`, {
+      files: unknown,
+    });
+  }
+  const wanted = implied.filter((entry) => input.coders.includes(entry.coder));
+  const uncoded = wanted.filter((entry) => !existsSync(entry.file)).map(({ coder, batch }) => ({ coder, batch }));
+  if (uncoded.length > 0) {
+    throw new CommandError(
+      'uncoded-batch',
+      `${uncoded.length} batches are not coded: ${uncoded.map((entry) => `${entry.coder} ${entry.batch}`).join(', ')}`,
+      { batches: uncoded },
+    );
+  }
+  const checked = wanted.map((entry) => ({ ...entry, ...checkCodingsFile({ ...input, file: entry.file }) }));
+  const refused = checked
+    .filter((entry) => entry.refusals.length > 0)
+    .map((entry) => ({ file: entry.file, refusals: entry.refusals.length }));
+  if (refused.length > 0) {
+    throw new CommandError(
+      'codings-refused',
+      `${refused.length} codings files fail check-codings; run it on each and repair the refusals`,
+      { files: refused },
+    );
+  }
+  return checked.map(({ coder, batch, file, codings }) => ({ coder, batch, file, codings }));
+}
+
 // region | Helpers
 
 /** Returns a text with each whitespace run collapsed to one space, trimmed. */
@@ -138,6 +205,9 @@ function findRefusals(codings: Codings, batch: readonly ConversationLine[], code
     }
     if (seen.has(entry.id)) refusals.push({ reason: 'duplicate-conversation', conversation: entry.id, theme: null });
     seen.add(entry.id);
+    if (!entry.customerConversation && entry.themes.length > 0) {
+      refusals.push({ reason: 'theme-on-non-customer', conversation: entry.id, theme: null });
+    }
     const applied = new Set<string>();
     for (const { theme, excerpt } of entry.themes) {
       const at = { conversation: entry.id, theme };

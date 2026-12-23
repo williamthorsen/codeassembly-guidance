@@ -117,6 +117,19 @@ describe('check-codings', () => {
     ]);
   });
 
+  it('refuses a theme on a conversation that is not a customer conversation', async () => {
+    const runDir = await makeCodingRun(buildConversationLines(3));
+    const file = writeCodings(runDir, 'first', 1, [
+      { id: 'C0001', customerConversation: false, themes: [{ theme: 'T01', excerpt: INVOICE_EXCERPT }] },
+      { id: 'C0002', customerConversation: false, themes: [] },
+      ...codeRest(['C0003']),
+    ]);
+
+    expect((await run(runDir, file))['refusals']).toEqual([
+      { reason: 'theme-on-non-customer', conversation: 'C0001', theme: null },
+    ]);
+  });
+
   it('checks an excerpt against the batch file, which is the only text that the coder read', async () => {
     const runDir = await makeCodingRun(buildConversationLines(3));
     const batchPath = getBatchPath(runDir, SOURCE_ID, 'first', 1);
