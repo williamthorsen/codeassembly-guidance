@@ -114,10 +114,7 @@ export function buildQueue(inputs: QueueInputs): QueueFile {
     scope: inputs.exported.scope,
     categories: buildCategories(inputs.merged, inputs.reports, inputs.lenses),
     rows: rows.map((row): QueueRow => {
-      if (row.type === 'sensitive-code') {
-        const byFile = row.byFile?.map((entry) => ({ ...entry, guide: inputs.guides?.get(entry.file) ?? null }));
-        return { ...row, byFile, reading: noteOf.get(row.id) ?? null };
-      }
+      if (row.type === 'sensitive-code') return { ...row, reading: noteOf.get(row.id) ?? null };
       if (row.type === 'follow-up') return row;
       const recommendation = recommendationOf.get(row.id) ?? null;
       if (row.type !== 'finding') return { ...row, recommendation };
@@ -260,6 +257,8 @@ function buildFindingRows(
         severity: { likelihood, impact, severity: severityOf(likelihood, impact), condition },
       },
       recommendation: null,
+      challenge: null,
+      ruling: decideRuling(item, null, null),
       earlier: matches.get(item.id) ?? [],
     };
     return [row];
@@ -286,6 +285,7 @@ function buildSensitiveRow(sensitivePath: string, index: number, inputs: QueueIn
       readers: inputs.reports
         .filter(({ report }) => report.filesRead.includes(file))
         .map(({ name, report }) => ({ label: report.lens.label, batch: splitReportName(name).batch })),
+      guide: inputs.guides?.get(file) ?? null,
     })),
     reading: null,
     recommendation: null,

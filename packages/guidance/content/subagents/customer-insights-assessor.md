@@ -46,7 +46,7 @@ Take the schema from the helper, and follow it exactly:
 node {harness_home_dir}/skills/assess-customer-insights/assess-customer-insights.mjs schema --kind lens-findings
 ```
 
-Number your findings with your lens's `prefix` from 01, such as `RC01`, and set `lens` to the lens file's `label`. Save the file as `output` with a quoted shell heredoc (`<<'EOF'`), then validate it, and fix and save again until it passes:
+Number your findings with your lens's `prefix` from `-F01`, such as `RC-F01`, and set `lens` to the lens file's `label`. Save the file as `output` with a quoted shell heredoc (`<<'EOF'`), then validate it, and fix and save again until it passes:
 
 ```bash
 node {harness_home_dir}/skills/assess-customer-insights/assess-customer-insights.mjs validate --kind lens-findings --file {output}

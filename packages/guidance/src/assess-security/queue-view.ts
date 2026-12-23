@@ -5,7 +5,7 @@
 import { SEVERITIES } from './input-schemas.ts';
 import { formatEntry, formatLocation, formatPrimaryLocation } from './markdown.ts';
 import type { RecordedLimit } from './merge-schemas.ts';
-import { decideRuling, queuesUnreadFiles } from './queue.ts';
+import { queuesUnreadFiles } from './queue.ts';
 import { readTopSeverity } from './queue-format.ts';
 import type {
   FindingRow,
@@ -173,12 +173,11 @@ export function buildClassTable({ type, rows }: { type: TableClassType; rows: re
 
 /**
  * Builds the reviewer's view of a queue: the gaps before the seal, the findings that need a ruling, the follow-ups on
- * earlier findings, then the sensitive code, then one class per remaining kind of row. A queue written before rulings
- * were recorded takes each finding's ruling from `decideRuling`.
+ * earlier findings, then the sensitive code, then one class per remaining kind of row.
  */
 export function buildQueueView(queue: QueueFile): QueueView {
   const findings = queue.rows.filter((row) => row.type === 'finding');
-  const withReasons = findings.map((row) => ({ row, ...readRuling(row) }));
+  const withReasons = findings.map((row) => ({ row, ...row.ruling }));
   const classTypes: ClassType[] = ['finding', 'dismissed-lead', 'untraced-flow'];
   if (queuesUnreadFiles(queue.purpose, queue.readingDepth?.depth)) classTypes.push('coverage');
   return {
@@ -272,8 +271,8 @@ export function listFindingRows(rows: readonly QueueRow[]): FindingRow[] {
 }
 
 /** Returns a sensitive-code row's files with their items, reports, and guides, those without findings first. */
-export function listRowFiles(row: SensitiveRow): NonNullable<SensitiveRow['byFile']> {
-  return orderWithoutFindingsFirst(readByFile(row));
+export function listRowFiles(row: SensitiveRow): SensitiveRow['byFile'] {
+  return orderWithoutFindingsFirst(row.byFile);
 }
 
 /**
@@ -284,7 +283,7 @@ export function listSensitiveFiles(rows: readonly QueueRow[]): SensitiveFile[] {
   const byPath = new Map<string, SensitiveFile>();
   for (const row of rows) {
     if (row.type !== 'sensitive-code') continue;
-    for (const { file, items } of readByFile(row)) {
+    for (const { file, items } of row.byFile) {
       const listed = byPath.get(file);
       if (listed === undefined) byPath.set(file, { file, rows: [row.id], items: [...items] });
       else listed.rows.push(row.id);
@@ -387,16 +386,6 @@ function listRowsOfType(rows: readonly QueueRow[], type: QueueRowType): QueueRow
 /** Orders files without findings ahead of those with findings, keeping the order within each group. */
 function orderWithoutFindingsFirst<T extends { items: readonly string[] }>(files: readonly T[]): T[] {
   return [...files.filter(({ items }) => items.length === 0), ...files.filter(({ items }) => items.length > 0)];
-}
-
-/** Returns a sensitive-code row's files with their items and reports; a queue from an earlier helper lacks them. */
-function readByFile(row: SensitiveRow): NonNullable<SensitiveRow['byFile']> {
-  return row.byFile ?? row.files.map((file) => ({ file, items: [], reports: [] }));
-}
-
-/** Returns a finding's recorded ruling, or decides it for a queue written before rulings were recorded. */
-function readRuling(row: FindingRow): { needed: boolean; reasons: RulingReason[] } {
-  return row.ruling ?? decideRuling(row.item, row.recommendation, row.challenge ?? null);
 }
 
 /** Returns the disposition that a row's recommendation sets, or `none`. */

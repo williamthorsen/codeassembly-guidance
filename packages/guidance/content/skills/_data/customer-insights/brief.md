@@ -190,7 +190,7 @@ The report follows a template, a Markdown file of headings, fixed prose, and blo
 
 | Field             | Content                                                                                       |
 | ----------------- | --------------------------------------------------------------------------------------------- |
-| ID                | The lens's prefix and a number, such as `RC03`                                                |
+| ID                | `{prefix}-F{NN}`, the lens's prefix and a number, such as `RC-F03`                            |
 | Lens              | The lens that raised it                                                                       |
 | Claim             | The insight in one sentence                                                                   |
 | Metric            | Its name, its `counts` (with `currency` and `of` for an amount), its window, and its value    |
@@ -227,7 +227,7 @@ The run adds each of these to the review queue:
 
 A lens file is data: Adding a lens adds a file and does not change this brief. A lens file contains:
 
-- Frontmatter with `lens`, its name; `label`, the text that a finding's lens field shows; and `prefix`, the letters of its entry IDs and its finding IDs. A prefix is never `SRC`, which stage 1 reserves.
+- Frontmatter with `lens`, its name; `label`, the text that a finding's lens field shows; and `prefix`, the letters of its entry IDs, `{prefix}{NN}`, and of its finding IDs, `{prefix}-F{NN}`. The two formats differ so that a reader can tell an entry from a finding. A prefix is never `SRC`, which stage 1 reserves.
 - A `#` title and introductory prose. The file uses `##` headings only for its entries.
 - One entry per pattern, headed `## {prefix}{NN}: {name}`, such as `## RC01: Cohort retention`. An entry ID never changes within a version of this brief.
 - In each entry, `**Look for:**`, the pattern in the figures; `**Ask a source:**`, the topics of the questions and the aggregates that a plan draws from it; `**Counts:**`, `customers` or `users`, the unit that the entry counts by default; and `**Domains:**`, the domains whose sources can answer the entry, separated by commas.

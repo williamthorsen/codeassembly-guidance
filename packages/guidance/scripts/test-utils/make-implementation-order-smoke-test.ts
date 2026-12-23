@@ -9,7 +9,7 @@ import type { SmokeTestInvocation } from './smoke-test-invocation.ts';
 /**
  * Puts a `gh` stand-in first on `PATH`, then returns an invocation that lists `acme/widgets#2` and its blocker in
  * another repository, `acme/core-lib#1`. The stand-in answers `issue view` for both, so the run exercises a fetch, a
- * cross-repository blocker, and the tree without contacting GitHub.
+ * cross-repository blocker, and the flat order without contacting GitHub.
  */
 export function makeImplementationOrderSmokeTest(): SmokeTestInvocation {
   const binDir = makeSmokeScratchDir('implementation-order-bin-');
@@ -28,20 +28,20 @@ export function makeImplementationOrderSmokeTest(): SmokeTestInvocation {
   return {
     args: ['--ticket', 'acme/widgets#2', '--ticket', 'acme/core-lib#1'],
     env: { ...process.env, PATH: `${binDir}${path.delimiter}${process.env['PATH'] ?? ''}` },
-    assertResult: assertBlockedTicketNested,
+    assertResult: assertBlockerListedFirst,
   };
 }
 
 // region | Helpers
 
-/** Asserts that the parsed result lists the blocker first and the blocked ticket one level under it. */
-function assertBlockedTicketNested(result: unknown): void {
+/** Asserts that the parsed result lists the blocker first and the blocked ticket after it, naming its blocker. */
+function assertBlockerListedFirst(result: unknown): void {
   const tickets = isRecord(result) && Array.isArray(result['tickets']) ? result['tickets'] : [];
   const summary = tickets.map((ticket: unknown) =>
-    isRecord(ticket) ? `${String(ticket['label'])}@${String(ticket['depth'])}` : '',
+    isRecord(ticket) ? `${String(ticket['label'])}: ${String(ticket['blockerLine'])}` : '',
   );
-  if (summary.join(' ') !== 'cl.1@0 wi.2@1') {
-    throw new Error(`expected cl.1 at depth 0 and wi.2 at depth 1, got ${JSON.stringify(result)}`);
+  if (summary.join(' | ') !== 'cl.1: null | wi.2:   ⛔ after cl.1') {
+    throw new Error(`expected cl.1, then wi.2 after cl.1, got ${JSON.stringify(result)}`);
   }
 }
 

@@ -70,8 +70,9 @@ h2 { font-size: 20px; line-height: 1.3; margin: 40px 0 4px; }
 h3 { font-size: 16px; line-height: 1.4; margin: 0 0 8px; }
 h4 { font-size: 15px; margin: 16px 0 4px; }
 p { margin: 0 0 8px; }
-code { font: 13px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; background: var(--code-surface); padding: 1px 4px; border-radius: 4px; overflow-wrap: break-word; }
+code { font: 14px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; background: var(--code-surface); padding: 1px 4px; border-radius: 4px; overflow-wrap: break-word; }
 h4 code { font-size: 15px; font-weight: 600; padding: 2px 6px; }
+code.score { font-size: 13px; }
 .file-facts { margin: 0 0 8px; }
 .file-facts > p { margin: 0; }
 .secondary { color: var(--text-secondary); font-size: 13px; }

@@ -182,7 +182,7 @@ const SPLIT_LAUNCH_PROMPTS: Spec = {
     // piece, or an umbrella gets a prompt for work that it does not own.
     'With two pieces, the originating ticket gets one; an umbrella does not get one',
     // Work order. Without it the developer has to work out which prompts can run before which.
-    'A ticket comes after every ticket that blocks it',
+    'Order the prompts as the printed list orders the tickets',
     // The prompt's contents. Each kind of split names them in its own report, so the partial must point there.
     'which the **Report** paragraph above names',
   ],
@@ -205,8 +205,11 @@ const NEXT_STEPS_AFTER_PLAN: Spec = {
     'When the ticket has an open blocker, option 4 renders whichever rule is selected',
     'When the blocker read before these rules finds an open blocker, select Start the blocker, and Implement (or Investigate) does not take the strongest marker',
     // A dependency that the tracker does not record. Without it a split outside GitHub creates a blocker that the menu
-    // does not see, and the menu contradicts the implementation-order list printed in the same turn.
+    // does not see, and the menu contradicts the implementation-order list printed for the same tickets.
     'each `--edge` that the split passes to the [implementation-order list]',
+    // A dependency that the list judged. Without it the menu misses a blocker that the list puts first, whether or not
+    // the developer recorded it.
+    "each `--unrecorded-edge` into this ticket that the same turn's list passes, whether or not the developer records it",
     // The work that can start despite the blocker. Without it the Implement option hides where the work must stop.
     "Read which tasks are independent of a blocker from the plan's `## Dependencies` alone",
     'Implement must include a `➕` line naming those tasks and the task before which the work must stop',

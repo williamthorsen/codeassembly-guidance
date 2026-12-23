@@ -135,17 +135,9 @@ describe('queue with challenges', () => {
     expect(result).toMatchObject({ ok: false, error: 'invalid-input', message: expect.stringContaining('M03') });
   });
 
-  it('reads and renders a queue written before challenges, rulings, scope, and categories', () => {
+  it('reads and renders a queue written before scope and categories', () => {
     const runDir = buildRecommendedRun();
-    const { scope: _scope, repository: _repository, categories: _categories, ...queue } = readQueue(runDir);
-    const earlier = {
-      ...queue,
-      rows: queue.rows.map((row) => {
-        if (row.type !== 'finding') return row;
-        const { challenge: _challenge, ruling: _ruling, ...rest } = row;
-        return rest;
-      }),
-    };
+    const { scope: _scope, repository: _repository, categories: _categories, ...earlier } = readQueue(runDir);
 
     const parsed = QueueFileSchema.parse(earlier);
 
@@ -257,13 +249,13 @@ describe('queue with reading guides', () => {
     });
   });
 
-  it('reads and renders a queue written before reading guides and readers, naming each report by its stem', () => {
+  it('reads and renders a queue written before readers, naming each report by its stem', () => {
     const queue = readQueue(buildRecommendedRun());
     const earlier = {
       ...queue,
       rows: queue.rows.map((row) =>
         row.type === 'sensitive-code'
-          ? { ...row, byFile: row.byFile?.map(({ guide: _guide, readers: _readers, ...entry }) => entry) }
+          ? { ...row, byFile: row.byFile.map(({ readers: _readers, ...entry }) => entry) }
           : row,
       ),
     };

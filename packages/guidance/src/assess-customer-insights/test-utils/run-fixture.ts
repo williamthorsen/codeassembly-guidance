@@ -28,7 +28,7 @@ export function buildAnswer(question: Question, overrides: Partial<Answer> = {})
 /** Returns a finding in the brief's schema that cites one answered question. */
 export function buildFinding(overrides: Partial<Finding> = {}): Finding {
   return {
-    id: 'RC01',
+    id: 'RC-F01',
     lens: 'Retention and churn',
     claim: 'Monthly plans churn faster than annual plans.',
     metric: { name: 'six-month retention', counts: 'customers', window: WINDOW, value: '62% against 88%' },

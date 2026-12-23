@@ -16,8 +16,8 @@ export function formatAllowedOutcomes({ allowed }: FollowUpRow): string {
  * Formats a challenge as `agree: {argument}`, or as `disagrees, would be {disposition}: {argument}`, followed by the
  * evidence that the challenger read, or `—` before the challenge step.
  */
-export function formatChallenge(challenge: Omit<ChallengeItem, 'row'> | null | undefined): string {
-  if (challenge === null || challenge === undefined) return '—';
+export function formatChallenge(challenge: Omit<ChallengeItem, 'row'> | null): string {
+  if (challenge === null) return '—';
   const { verdict, disposition, likelihood, impact, condition, into, argument, evidence } = challenge;
   const evidenceList = ` (${evidence.join(', ')})`;
   if (verdict === 'agree' || disposition === undefined) return `agrees: ${argument}${evidenceList}`;
@@ -80,7 +80,7 @@ export function formatRange(startLine: number, endLine: number): string {
  * Formats the lens reports that read a sensitive file as `{label}, batch {n}`, separated by semicolons, or `no lens`.
  * A queue from an earlier helper names each report by the stem of its name.
  */
-export function formatReaders({ readers, reports }: NonNullable<SensitiveRow['byFile']>[number]): string {
+export function formatReaders({ readers, reports }: SensitiveRow['byFile'][number]): string {
   const listed =
     readers ??
     reports.map((name) => {

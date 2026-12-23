@@ -9,7 +9,7 @@ import {
   TestAccountMarkerSchema,
   TestAccountsSchema,
 } from './dump-schemas.ts';
-import { CURRENCY, ENTRY_ID, FIGURE_NAME, ISO_DATE, QUESTION_ID, SLUG, TEXT } from './schema-patterns.ts';
+import { CURRENCY, ENTRY_ID, FIGURE_NAME, FINDING_ID, ISO_DATE, QUESTION_ID, SLUG, TEXT } from './schema-patterns.ts';
 
 export const COUNTS = ['customers', 'users'] as const;
 
@@ -71,7 +71,6 @@ export const STAGE_NUMBERS = ['0', '1', '2', '3', '4', '5', '6'] as const;
 
 export const STRENGTHS = ['strong', 'moderate', 'weak'] as const;
 
-const FINDING_ID = z.string().regex(/^[A-Z]{2,}\d{2}$/, 'expected a finding ID such as RC03');
 const FIGURE_REFERENCE = z
   .string()
   .regex(/^[A-Z]{2,}-\d+-\d{2}\.[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a figure reference such as RC-1-03.paying');

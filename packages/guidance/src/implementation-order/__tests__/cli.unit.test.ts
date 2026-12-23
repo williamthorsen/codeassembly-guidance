@@ -11,29 +11,59 @@ interface FakeIssue {
 }
 
 describe(listImplementationOrder, () => {
-  it('lists a ticket under its blocker in another repository, with a prefix per repository', async () => {
+  it('lists a ticket after its blocker in another repository, with a prefix per repository', async () => {
     const gh = makeGh({ 'acme/site-tools#2': { blockedBy: ['acme/core-lib#1'] }, 'acme/core-lib#1': {} });
 
     const order = await listImplementationOrder(['--ticket', 'acme/site-tools#2', '--ticket', 'acme/core-lib#1'], gh);
 
     expect(order.tickets).toMatchObject([
-      { depth: 0, label: 'cl.1', otherBlockers: [], ref: 'acme/core-lib#1' },
-      { depth: 1, label: 'st.2', otherBlockers: [], ref: 'acme/site-tools#2' },
+      { blockers: [], label: 'cl.1', ref: 'acme/core-lib#1', stage: 1 },
+      { blockerLine: '  ⛔ after cl.1', label: 'st.2', ref: 'acme/site-tools#2', stage: 2 },
     ]);
-    expect(order).toMatchObject({ cycle: [], omitted: [] });
+    expect(order).toMatchObject({ cycle: [], legend: [], omitted: [], proposals: [] });
   });
 
-  it('names an open blocker that is not listed, and marks it as in another repository', async () => {
+  it('lists an open native blocker that is not named first, and marks it as in another repository', async () => {
     const gh = makeGh({ 'acme/site-tools#2': { blockedBy: ['acme/core-lib#1'] }, 'acme/core-lib#1': {} });
 
     const order = await listImplementationOrder(['--ticket', 'acme/site-tools#2'], gh);
 
     expect(order.tickets).toMatchObject([
-      { depth: 0, otherBlockers: [{ crossRepository: true, label: 'cl.1', ref: 'acme/core-lib#1' }] },
+      { label: 'cl.1', stage: 1 },
+      { blockers: [{ crossRepository: true, label: 'cl.1', ref: 'acme/core-lib#1' }], label: 'st.2', stage: 2 },
     ]);
   });
 
-  it('names the blocker that the tree does not state when a ticket has two', async () => {
+  it('does not list a native blocker that has sub-issues, and names it on the blocker line', async () => {
+    const gh = makeGh({
+      'acme/app#2': { blockedBy: ['acme/app#1'] },
+      'acme/app#1': { subIssues: { completed: 0, total: 2 } },
+    });
+
+    const order = await listImplementationOrder(['--ticket', 'acme/app#2'], gh);
+
+    expect(order.tickets).toMatchObject([{ blockerLine: '  ⛔ after ap.1', label: 'ap.2', stage: 1 }]);
+    expect(order.omitted).toEqual([]);
+  });
+
+  it('orders an added blocker by its own native blocker when that one is listed, without adding further', async () => {
+    const gh = makeGh({
+      'acme/app#1': {},
+      'acme/app#2': { blockedBy: ['acme/app#1'] },
+      'acme/app#3': { blockedBy: ['acme/app#2'] },
+    });
+
+    const withBlocker = await listImplementationOrder(['--ticket', 'acme/app#3', '--ticket', 'acme/app#1'], gh);
+    const alone = await listImplementationOrder(['--ticket', 'acme/app#3'], gh);
+
+    expect(withBlocker.tickets.map(({ label, stage }) => `${label}@${stage}`)).toEqual(['ap.1@1', 'ap.2@2', 'ap.3@3']);
+    expect(alone.tickets).toMatchObject([
+      { blockerLine: '  ⛔ after ap.1', label: 'ap.2', stage: 1 },
+      { label: 'ap.3', stage: 2 },
+    ]);
+  });
+
+  it('names every recorded blocker of a ticket on its blocker line', async () => {
     const gh = makeGh({
       'acme/app#1': {},
       'acme/app#2': {},
@@ -46,10 +76,12 @@ describe(listImplementationOrder, () => {
     );
 
     expect(order.tickets.at(-1)).toMatchObject({
-      depth: 1,
-      otherBlockers: [{ crossRepository: false, label: 'ap.1' }],
+      blockerLine: '  ⛔ after ap.1, ap.2',
+      blockers: [{ crossRepository: false, label: 'ap.1' }, { label: 'ap.2' }],
       ref: 'acme/app#3',
+      stage: 2,
     });
+    expect(order.legend).toEqual(['[n] same n: can run in parallel']);
   });
 
   it('leaves a closed ticket out of the list and out of the blockers', async () => {
@@ -58,7 +90,7 @@ describe(listImplementationOrder, () => {
     const order = await listImplementationOrder(['--ticket', 'acme/app#1', '--ticket', 'acme/app#2'], gh);
 
     expect(order.omitted).toEqual([{ reason: 'closed', ref: 'acme/app#1' }]);
-    expect(order.tickets).toMatchObject([{ depth: 0, otherBlockers: [], ref: 'acme/app#2' }]);
+    expect(order.tickets).toMatchObject([{ blockerLine: null, blockers: [], ref: 'acme/app#2', stage: 1 }]);
   });
 
   it.each([
@@ -106,8 +138,8 @@ describe(listImplementationOrder, () => {
     );
 
     expect(order.tickets).toMatchObject([
-      { depth: 0, label: 'ap.1' },
-      { depth: 1, label: 'MAC-7', number: null, prefix: null, repository: null, title: 'Move the board' },
+      { label: 'ap.1', stage: 1 },
+      { label: 'MAC-7', number: null, prefix: null, repository: null, stage: 2, title: 'Move the board' },
     ]);
   });
 
@@ -151,9 +183,7 @@ describe(listImplementationOrder, () => {
       gh,
     );
 
-    expect(order.tickets).toMatchObject([
-      { label: 'wa.WB-3', otherBlockers: [{ crossRepository: true, label: 'cl.1' }] },
-    ]);
+    expect(order.tickets).toMatchObject([{ blockers: [{ crossRepository: true, label: 'cl.1' }], label: 'wa.WB-3' }]);
   });
 
   it('reads a supplied blocker that is not listed, to learn whether it is open', async () => {
@@ -164,7 +194,7 @@ describe(listImplementationOrder, () => {
       gh,
     );
 
-    expect(order.tickets[0]?.otherBlockers).toMatchObject([{ ref: 'acme/core-lib#4' }]);
+    expect(order.tickets[0]?.blockers).toMatchObject([{ ref: 'acme/core-lib#4' }]);
   });
 
   it('reports tickets that block each other', async () => {
@@ -176,25 +206,16 @@ describe(listImplementationOrder, () => {
     expect(order.tickets).toHaveLength(2);
   });
 
-  it('indents each line by its depth and leaves the title the rest of 60 characters', async () => {
+  it('starts each line with its stage and label and leaves the title the rest of 60 characters', async () => {
     const gh = makeGh({ 'acme/app#1': {}, 'acme/app#22': { blockedBy: ['acme/app#1'] } });
 
     const order = await listImplementationOrder(['--ticket', 'acme/app#1', '--ticket', 'acme/app#22'], gh);
 
-    expect(order.tickets.map(({ lead }) => /^ */.exec(lead)?.[0].length)).toEqual([0, 2]);
+    expect(order.tickets.map(({ lead }) => lead)).toEqual(['[1] ap.1 ', '[2] ap.22 ']);
     expect(order.tickets.map(({ lead, titleBudget }) => lead.length + titleBudget)).toEqual([60, 60]);
-    expect(order.tickets[1]?.lead).toContain('ap.22 ');
   });
 
-  it('writes the blocker line one level under its ticket', async () => {
-    const gh = makeGh({ 'acme/app#2': { blockedBy: ['acme/core-lib#1', 'acme/core-lib#3'] } });
-
-    const order = await listImplementationOrder(['--ticket', 'acme/app#2'], gh);
-
-    expect(order.tickets[0]?.blockerLine).toBe('  ⛔ by cl.1, cl.3');
-  });
-
-  it('names the listed tickets in another repository that a ticket blocks, wherever the tree places them', async () => {
+  it('names the listed tickets in another repository that a ticket blocks, wherever the list places them', async () => {
     const gh = makeGh({
       'acme/app#2': { blockedBy: ['acme/core-lib#1'] },
       'acme/core-lib#1': {},
@@ -226,7 +247,7 @@ describe(listImplementationOrder, () => {
 
     const order = await listImplementationOrder(['--ticket', 'acme/app#1', '--ticket', 'acme/app#2'], gh);
 
-    expect(order.tickets.map(({ gateLead }) => gateLead)).toEqual(['  📦 publish ', '    📦 publish ']);
+    expect(order.tickets.map(({ gateLead }) => gateLead)).toEqual(['  📦 publish ', '  📦 publish ']);
     expect(order.tickets.map(({ gateBudget, gateLead }) => gateLead.length + gateBudget)).toEqual([60, 60]);
   });
 
@@ -238,12 +259,217 @@ describe(listImplementationOrder, () => {
     );
   });
 
+  it('keeps the named order of tickets that do not block each other, and orders by a judged edge', async () => {
+    const gh = makeGh({ 'acme/app#1': {}, 'acme/app#2': {}, 'acme/app#3': {} }, { 'acme/app': 'PRIVATE' });
+
+    const order = await listImplementationOrder(
+      [
+        '--ticket',
+        'acme/app#3',
+        '--ticket',
+        'acme/app#1',
+        '--ticket',
+        'acme/app#2',
+        '--unrecorded-edge',
+        'acme/app#1>acme/app#3=reads the field',
+      ],
+      gh,
+    );
+
+    expect(order.tickets.map(({ label, stage }) => `${label}@${stage}`)).toEqual(['ap.1@1', 'ap.3@2', 'ap.2@1']);
+    expect(order.tickets[1]?.notes).toEqual([
+      {
+        budget: 60 - '  🔗 after ap.1: '.length,
+        kind: 'unrecorded-edge',
+        label: 'ap.1',
+        lead: '  🔗 after ap.1: ',
+        recordable: true,
+        ref: 'acme/app#1',
+        text: 'reads the field',
+      },
+    ]);
+    expect(order.legend).toEqual(['[n] same n: can run in parallel', '🔗 not recorded on the tracker']);
+  });
+
+  it('splits a judged edge and a priority reason on the first =, so that the text may contain = and >', async () => {
+    const gh = makeGh({ 'acme/app#1': {}, 'acme/app#2': {} }, { 'acme/app': 'PRIVATE' });
+
+    const order = await listImplementationOrder(
+      [
+        '--ticket',
+        'acme/app#1',
+        '--ticket',
+        'acme/app#2',
+        '--unrecorded-edge',
+        'acme/app#1>acme/app#2=needs a=b > c',
+        '--reason',
+        'acme/app#1=unblocks x=y',
+      ],
+      gh,
+    );
+
+    expect(order.tickets[0]?.notes).toEqual([
+      { budget: 60 - '  💡 '.length, kind: 'priority', lead: '  💡 ', text: 'unblocks x=y' },
+    ]);
+    expect(order.tickets[1]?.notes).toMatchObject([{ text: 'needs a=b > c' }]);
+  });
+
+  it('reads a judged blocker that no --ticket names, and proposes the edge to GitHub', async () => {
+    const gh = makeGh({ 'acme/app#1': {}, 'acme/lib#4': {} }, { 'acme/app': 'PRIVATE', 'acme/lib': 'PRIVATE' });
+
+    const order = await listImplementationOrder(
+      ['--ticket', 'acme/app#1', '--unrecorded-edge', 'acme/lib#4>acme/app#1=calls its API'],
+      gh,
+    );
+
+    expect(order.tickets).toMatchObject([
+      { label: 'ap.1', notes: [{ kind: 'unrecorded-edge', label: 'li.4', recordable: true }] },
+    ]);
+    expect(order.proposals).toEqual([
+      {
+        blocked: 'acme/app#1',
+        blocker: 'acme/lib#4',
+        blockerUrl: 'https://github.com/acme/lib/issues/4',
+        number: 1,
+        reason: 'calls its API',
+        repository: 'acme/app',
+        tracker: 'github',
+      },
+    ]);
+  });
+
+  it.each([
+    { blocked: 'PRIVATE', blocker: 'PRIVATE', recordable: true },
+    { blocked: 'PUBLIC', blocker: 'PUBLIC', recordable: true },
+    { blocked: 'PRIVATE', blocker: 'PUBLIC', recordable: true },
+    { blocked: 'PUBLIC', blocker: 'PRIVATE', recordable: false },
+    { blocked: 'PUBLIC', blocker: 'INTERNAL', recordable: false },
+    { blocked: 'PUBLIC', blocker: undefined, recordable: false },
+  ] as const)(
+    'makes a judged edge into a $blocked ticket from a $blocker blocker recordable: $recordable',
+    async ({ blocked, blocker, recordable }) => {
+      const visibilities =
+        blocker === undefined ? { 'acme/app': blocked } : { 'acme/app': blocked, 'acme/lib': blocker };
+      const gh = makeGh({ 'acme/app#1': {}, 'acme/lib#4': {} }, visibilities);
+
+      const order = await listImplementationOrder(
+        ['--ticket', 'acme/lib#4', '--ticket', 'acme/app#1', '--unrecorded-edge', 'acme/lib#4>acme/app#1=calls it'],
+        gh,
+      );
+
+      expect(order.tickets[1]?.notes).toMatchObject([{ kind: 'unrecorded-edge', recordable }]);
+      expect(order.proposals).toHaveLength(recordable ? 1 : 0);
+    },
+  );
+
+  it('proposes a judged edge between two Jira work items, and not one with a ticket kept in a file', async () => {
+    const gh = makeGh({});
+
+    const order = await listImplementationOrder(
+      [
+        '--external',
+        'MAC-1=Add the field',
+        '--external',
+        'MAC-2=Read the field',
+        '--external',
+        'notes-3=Note it',
+        '--jira',
+        'MAC-1',
+        '--jira',
+        'MAC-2',
+        '--unrecorded-edge',
+        'MAC-1>MAC-2=reads it',
+        '--unrecorded-edge',
+        'MAC-2>notes-3=documents it',
+      ],
+      gh,
+    );
+
+    const recordable = order.tickets.map(({ notes }) =>
+      notes.map((note) => (note.kind === 'unrecorded-edge' ? note.recordable : undefined)),
+    );
+    expect(recordable).toEqual([[], [true], [false]]);
+    expect(order.proposals).toEqual([
+      {
+        blocked: 'MAC-2',
+        blockedKey: 'MAC-2',
+        blocker: 'MAC-1',
+        blockerKey: 'MAC-1',
+        reason: 'reads it',
+        tracker: 'jira',
+      },
+    ]);
+  });
+
+  it('does not propose a judged edge between a GitHub ticket and a ticket outside GitHub', async () => {
+    const gh = makeGh({ 'acme/app#1': {} }, { 'acme/app': 'PRIVATE' });
+
+    const order = await listImplementationOrder(
+      [
+        '--ticket',
+        'acme/app#1',
+        '--external',
+        'MAC-7=Move it',
+        '--jira',
+        'MAC-7',
+        '--unrecorded-edge',
+        'acme/app#1>MAC-7=moves it',
+      ],
+      gh,
+    );
+
+    expect(order.tickets[1]?.notes).toMatchObject([{ kind: 'unrecorded-edge', recordable: false }]);
+    expect(order.proposals).toEqual([]);
+  });
+
+  it.each([
+    { argv: ['--ticket', 'acme/app#2'], recorded: 'native' },
+    {
+      argv: ['--ticket', 'acme/app#2', '--ticket', 'acme/app#1', '--edge', 'acme/app#1>acme/app#2'],
+      recorded: 'supplied',
+    },
+  ])(
+    'prints the reason of a judged edge that duplicates a $recorded edge on its own line',
+    async ({ argv, recorded }) => {
+      const gh = makeGh({
+        'acme/app#1': {},
+        'acme/app#2': { blockedBy: recorded === 'native' ? ['acme/app#1', 'acme/app#3'] : ['acme/app#3'] },
+        'acme/app#3': {},
+      });
+
+      const order = await listImplementationOrder([...argv, '--unrecorded-edge', 'acme/app#1>acme/app#2=reads it'], gh);
+
+      expect(order.tickets.find(({ label }) => label === 'ap.2')).toMatchObject({
+        blockerLine: '  ⛔ after ap.3',
+        notes: [{ kind: 'recorded-edge', label: 'ap.1', lead: '  ⛔ after ap.1: ', text: 'reads it' }],
+      });
+      expect(order.proposals).toEqual([]);
+      expect(order.legend).not.toContain('🔗 not recorded on the tracker');
+    },
+  );
+
   it.each([
     { argv: ['--ticket', 'app#1'], reason: '--ticket takes OWNER/REPO#N' },
     { argv: ['--external', 'MAC-7'], reason: '--external takes [REPOSITORY:]KEY=Title' },
     { argv: ['--external', 'a/b/c:MAC-7=Move the board'], reason: '--external takes [REPOSITORY:]KEY=Title' },
     { argv: ['--ticket', 'acme/app#1', '--edge', 'MAC-7>acme/app#1'], reason: '--edge takes BLOCKER>BLOCKED' },
     { argv: ['--ticket', 'acme/app#1', '--edge', 'acme/app#1>acme/app#2'], reason: 'as blocked' },
+    {
+      argv: ['--ticket', 'acme/app#1', '--unrecorded-edge', 'acme/app#1>acme/app#1'],
+      reason: '--unrecorded-edge takes BLOCKER>BLOCKED=reason',
+    },
+    {
+      argv: ['--ticket', 'acme/app#1', '--unrecorded-edge', 'acme/app#1>acme/app#1= '],
+      reason: '--unrecorded-edge takes BLOCKER>BLOCKED=reason',
+    },
+    {
+      argv: ['--ticket', 'acme/app#1', '--unrecorded-edge', 'MAC-7>acme/app#1=x'],
+      reason: '--unrecorded-edge takes BLOCKER>BLOCKED',
+    },
+    { argv: ['--ticket', 'acme/app#1', '--reason', 'acme/app#2=first'], reason: '--reason takes REF=text' },
+    { argv: ['--ticket', 'acme/app#1', '--reason', 'acme/app#1'], reason: '--reason takes REF=text' },
+    { argv: ['--ticket', 'acme/app#1', '--reason', 'acme/app#1=a', '--reason', 'acme/app#1=b'], reason: 'twice' },
+    { argv: ['--ticket', 'acme/app#1', '--jira', 'MAC-7'], reason: '--jira takes a key that an --external declares' },
   ])('refuses $argv', async ({ argv, reason }) => {
     await expect(listImplementationOrder(argv, makeGh({ 'acme/app#1': {} }))).rejects.toThrow(reason);
   });
@@ -251,9 +477,20 @@ describe(listImplementationOrder, () => {
 
 // region | Helpers
 
-/** Builds a `gh` runner that answers `issue view` from the given issues and reports any other issue as not found. */
-function makeGh(issues: Record<string, FakeIssue>): GhRunner {
+/**
+ * Builds a `gh` runner that answers `issue view` from the given issues and `repo view` from the given visibilities, and
+ * reports any other issue or repository as not found.
+ */
+function makeGh(issues: Record<string, FakeIssue>, visibilities: Record<string, string> = {}): GhRunner {
   return (args) => {
+    if (args[0] === 'repo') {
+      const visibility = visibilities[args[2] ?? ''];
+      return Promise.resolve(
+        visibility === undefined
+          ? { exitCode: 1, stderr: 'GraphQL: Could not resolve to a Repository\n', stdout: '' }
+          : { exitCode: 0, stderr: '', stdout: JSON.stringify({ visibility }) },
+      );
+    }
     const ref = `${args[4] ?? ''}#${args[2] ?? ''}`;
     const issue = issues[ref];
     if (issue === undefined) {

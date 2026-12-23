@@ -331,7 +331,7 @@ function renderPlain(text: string, rowIdPattern: RegExp | null): string {
       SCORED_SEVERITY_PATTERN,
       (_match, severity: string, likelihood: string, impact: string) =>
         `<span class="severity severity-${severity}">${severity}</span> ` +
-        `<code title="likelihood ${likelihood} × impact ${impact}">L${likelihood}×I${impact}</code>`,
+        `<code class="score" title="likelihood ${likelihood} × impact ${impact}">L${likelihood}×I${impact}</code>`,
     );
 }
 
@@ -346,7 +346,7 @@ function renderSensitiveCard(row: SensitiveRow, inline: InlineRenderer): string 
     .map((entry) => {
       const { file, items, guide } = entry;
       const findings = items.length === 0 ? 'none' : items.join(', ');
-      const guideHtml = guide === undefined || guide === null ? '' : renderGuide(guide, inline);
+      const guideHtml = guide === null ? '' : renderGuide(guide, inline);
       return `<h4><code>${escapeHtml(file)}</code></h4>
 <div class="file-facts">
 <p class="secondary">Findings in this file: ${inline(findings)}</p>

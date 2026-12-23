@@ -98,7 +98,7 @@ describe('renderQueueHtml', () => {
       ...queue,
       rows: queue.rows.map((row) =>
         row.type === 'sensitive-code'
-          ? { ...row, byFile: row.byFile?.map((entry) => ({ ...entry, reports, readers })) }
+          ? { ...row, byFile: row.byFile.map((entry) => ({ ...entry, reports, readers })) }
           : row,
       ),
     };
@@ -127,6 +127,29 @@ describe('renderQueueHtml', () => {
     ]);
     expect(flaw?.querySelector('.severity-high')?.textContent).toBe('high');
     expect(flaw?.querySelector('code[title]')?.getAttribute('title')).toBe('likelihood 2 × impact 3');
+  });
+
+  it('sets paths and reply lines at the body text size, keeping the score chip and the file heading at theirs', () => {
+    const queue = readQueue(buildCompleteQueueRun());
+    const row = queue.rows.find((candidate) => candidate.type === 'finding');
+    if (row?.type !== 'finding') throw new Error('The complete queue lacks a finding.');
+    row.item.flaw = 'At app/db.ts:3-5 the lookup is high (L2×I3), and `app/db.ts` is quoted.';
+
+    const document = parsePage(renderQueueHtml(queue));
+    const window = document.defaultView;
+    const fontSizeOf = (selector: string): string | undefined => {
+      const element = document.querySelector(selector);
+      return element === null ? undefined : window?.getComputedStyle(element).fontSize;
+    };
+
+    const flaw = `#${row.id} dd:nth-of-type(2)`;
+    expect({
+      backticked: fontSizeOf(`${flaw} code:not([class])`),
+      heading: fontSizeOf('h4 > code'),
+      location: fontSizeOf(`${flaw} code.location`),
+      sampleReply: fontSizeOf('pre > code'),
+      score: fontSizeOf(`${flaw} code.score`),
+    }).toEqual({ backticked: '14px', heading: '15px', location: '14px', sampleReply: '14px', score: '13px' });
   });
 
   it('leaves an unpaired backtick literal and marks the text after it', () => {

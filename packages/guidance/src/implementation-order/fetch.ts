@@ -1,5 +1,5 @@
 import type { GhRunner } from '../shared/gh.ts';
-import { ISSUE_VIEW_FIELDS, IssueViewSchema } from './schemas.ts';
+import { ISSUE_VIEW_FIELDS, IssueViewSchema, REPO_VIEW_FIELDS, RepoViewSchema } from './schemas.ts';
 
 /** A GitHub issue as the list needs it. */
 export interface GithubTicket {
@@ -57,6 +57,19 @@ export async function fetchTicket(
     repository: readRepository(issue.url) ?? ticket.repository,
     title: issue.title,
   };
+}
+
+/** Reads a repository's visibility through `gh`, or returns `undefined` when it cannot be read. */
+export async function fetchVisibility(
+  gh: GhRunner,
+  repository: string,
+): Promise<'INTERNAL' | 'PRIVATE' | 'PUBLIC' | undefined> {
+  const result = await gh(['repo', 'view', repository, '--json', REPO_VIEW_FIELDS]);
+  if (result.exitCode !== 0) {
+    return undefined;
+  }
+  const parsed = RepoViewSchema.safeParse(parseJson(result.stdout));
+  return parsed.success ? parsed.data.visibility : undefined;
 }
 
 /** Parses `OWNER/REPO#N`, or returns `undefined` for any other text. */
