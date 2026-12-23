@@ -58,6 +58,28 @@ describe(runCli, () => {
       expect(existsSync(path.join(root, 'local', 'ticket-triage', 'assessments', 'r', '10.json'))).toBe(true);
     });
 
+    it('records a misplaced parent in another repository by its reference', async () => {
+      writeFileSync(
+        path.join(root, 'ticket.json'),
+        JSON.stringify({
+          number: 10,
+          url: 'https://github.com/owner/repo/issues/10',
+          parent: { number: 74, url: 'https://github.com/owner/other/issues/74' },
+          updatedAt: '2026-02-01T00:00:00Z',
+          inProgress: null,
+        }),
+      );
+      const reply = buildReply({ misplacedParent: { parent: 74, reason: 'The move ships without it.' } });
+
+      await runCli(['ingest', '--run', 'r', '--ticket', 'ticket.json'], { ...context, stdin: JSON.stringify(reply) });
+
+      expect(readLedgerLines(root)).toStrictEqual([
+        expect.objectContaining({
+          misplacedParent: { parent: 74, reason: 'The move ships without it.', ref: 'owner/other#74' },
+        }),
+      ]);
+    });
+
     it('escalates a keep of a ticket with children and work that none of them covers, and records the work', async () => {
       writeFileSync(
         path.join(root, 'ticket.json'),

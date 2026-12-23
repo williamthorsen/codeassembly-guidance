@@ -87,9 +87,9 @@ export function buildSurvey(input: {
     staleGroomNewTickets: config.staleGroomNewTickets,
   });
 
-  const parentsOfNow = new Set(nowIssues.flatMap((issue) => (issue.parent === null ? [] : issue.parent)));
+  const parentsOfNow = new Set(nowIssues.flatMap((issue) => (issue.parent === null ? [] : issue.parent.url)));
   const umbrellas = open
-    .filter((issue) => issue.subIssues.total > 0 && (inNow(issue) || parentsOfNow.has(issue.number)))
+    .filter((issue) => issue.subIssues.total > 0 && (inNow(issue) || parentsOfNow.has(issue.url)))
     .map((issue) => ({ ...issue.subIssues, number: issue.number, title: issue.title }));
 
   const blocked = nowIssues.flatMap((issue) => {

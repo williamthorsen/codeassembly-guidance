@@ -184,7 +184,13 @@ describe('merge-pr contract', () => {
     const text = await EXPANDED;
 
     expect(text).toContain('close nothing without a clear yes');
-    expect(text).toContain('gh issue close {P} --reason completed');
+    expect(text).toContain('gh issue close {parent_url} --reason completed');
+  });
+
+  it('names the parent by its ref and acts on it by its URL, because it can be in another repository', async () => {
+    const text = await EXPANDED;
+
+    expect(text).toContain("name it by the result's `parent.ref` and act on it by `parent.url`, never by its number");
   });
 
   it('offers to file the missing child, not to close, when the parent has unmet criteria', async () => {
@@ -193,7 +199,7 @@ describe('merge-pr contract', () => {
     expect(text).toContain(
       '`offer` is true and `parent.uncheckedCriteria` is not empty**: Do not offer to close the parent',
     );
-    expect(text).toContain('invoke {skill:create-ticket} with `--parent {P}`');
+    expect(text).toContain('invoke {skill:create-ticket} with `--parent {parent_url}`');
   });
 });
 

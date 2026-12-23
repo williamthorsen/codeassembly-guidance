@@ -36,6 +36,22 @@ describe(runCli, () => {
       expect(existsSync(path.join(root, 'local'))).toBe(false);
     });
 
+    it('reads a parent in another repository there, and names its repository', async () => {
+      expect(await runCli(['parent-status', '--ticket', '22'], context)).toMatchObject({
+        ok: true,
+        offer: true,
+        parent: {
+          childRef: 'owner/repo#22',
+          number: 10,
+          ref: 'owner/other#10',
+          title: 'Other umbrella',
+          uncheckedCriteria: [],
+          url: 'https://github.com/owner/other/issues/10',
+        },
+        ticketState: 'closed',
+      });
+    });
+
     it('requires --ticket', async () => {
       expect(await runCli(['parent-status'], context)).toMatchObject({ ok: false, error: 'invalid-args' });
     });

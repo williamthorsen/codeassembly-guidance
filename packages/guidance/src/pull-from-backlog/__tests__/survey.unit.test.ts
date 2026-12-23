@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Milestone } from '../../groom-backlog/fetch.ts';
 import type { Issue } from '../../groom-backlog/types.ts';
-import { buildIssue } from '../../test-utils/build-issue.ts';
+import { buildIssue, buildIssueRef } from '../../test-utils/build-issue.ts';
 import { PullConfigSchema } from '../schemas.ts';
 import { buildSurvey, type Survey } from '../survey.ts';
 
@@ -77,6 +77,19 @@ describe(buildSurvey, () => {
     expect(survey.candidates.map(({ inNow, number }) => ({ inNow, number }))).toStrictEqual([
       { inNow: true, number: 1 },
     ]);
+  });
+
+  it('lists the umbrella of a Now ticket, not the namesake of a parent in another repository', () => {
+    const umbrella = buildIssue({ number: 5, milestone: LATER, subIssues: { completed: 1, total: 2 } });
+    const namesake = buildIssue({ number: 6, milestone: LATER, subIssues: { completed: 0, total: 1 } });
+    const survey = surveyBacklog([
+      umbrella,
+      namesake,
+      buildIssue({ number: 1, milestone: SOONER, parent: buildIssueRef(5) }),
+      buildIssue({ number: 2, milestone: SOONER, parent: buildIssueRef(6, 'owner/other') }),
+    ]);
+
+    expect(survey.umbrellas.map(({ number }) => number)).toStrictEqual([5]);
   });
 });
 

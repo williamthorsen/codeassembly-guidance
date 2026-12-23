@@ -1,6 +1,9 @@
 import { renderMarker } from '../marker.ts';
 
 // The relation fields precede the issue lists, which spread them when the module loads.
+/** The URL of the parent in another repository of `CROSS_REPOSITORY_ISSUES`. */
+const OTHER_PARENT_URL = 'https://github.com/owner/other/issues/10';
+
 /** The `gh` relation fields of an issue that does not have any relations. */
 const NO_RELATIONS = {
   state: 'OPEN',
@@ -44,6 +47,30 @@ export const CLOSED_ISSUES = [19, 20, 21].map((number) => ({
   labels: [],
   comments: [],
 }));
+
+/**
+ * A closed child whose parent is #10 of `owner/other`, which shares its number with an open issue of this repository,
+ * and that parent, whose one child is closed. The fake `gh issue view` returns the parent only by its URL.
+ */
+export const CROSS_REPOSITORY_ISSUES = {
+  child: {
+    ...CLOSED_ISSUES[0],
+    number: 22,
+    title: 'Closed ticket 22',
+    url: 'https://github.com/owner/repo/issues/22',
+    parent: { id: 'I_10', number: 10, state: 'OPEN', title: 'Other umbrella', url: OTHER_PARENT_URL },
+  },
+  parent: {
+    ...CLOSED_ISSUES[0],
+    number: 10,
+    title: 'Other umbrella',
+    body: '- [ ] Every child is closed',
+    url: OTHER_PARENT_URL,
+    state: 'OPEN',
+    closedAt: null,
+    subIssuesSummary: { completed: 1, percentCompleted: 100, total: 1 },
+  },
+};
 
 /** The open issues that the fake `gh issue list` returns. */
 export const ISSUES = [

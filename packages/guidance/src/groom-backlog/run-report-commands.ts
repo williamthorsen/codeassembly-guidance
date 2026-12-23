@@ -147,7 +147,7 @@ export async function runDraft(flags: ParsedFlags, context: CommandContext): Pro
 /** Reports whether the merged `--ticket` was the last open child of an open parent, without writing anything. */
 export async function runParentStatus(flags: ParsedFlags, context: CommandContext): Promise<CommandResult> {
   const ticket = parsePositiveInteger('ticket', readRequired(flags, 'ticket'));
-  const status = await readParentStatus(async (number) => fetchIssue(context.run, context.root, number), ticket);
+  const status = await readParentStatus(async (issue) => fetchIssue(context.run, context.root, issue), ticket);
   return { ok: true, ...status };
 }
 

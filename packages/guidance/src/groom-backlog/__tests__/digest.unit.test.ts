@@ -60,6 +60,17 @@ describe(renderDigest, () => {
     expect(page?.markdown).toContain('Not a child of #5, whose outcome is met without it: The umbrella ships without');
   });
 
+  it('names a misplaced parent in another repository by its recorded reference', () => {
+    const misplacedParent = { parent: 74, reason: 'The move ships without it.', ref: 'owner/other#74' };
+    const [page] = renderDigest({
+      escalations: [buildEscalation(20, { misplacedParent })],
+      pageSize: 20,
+      titles: new Map(),
+    });
+
+    expect(page?.markdown).toContain('Not a child of owner/other#74, whose outcome');
+  });
+
   it('shows the work that no child covers', () => {
     const [page] = renderDigest({
       escalations: [buildEscalation(20, { uncoveredWork: ['The docs are written.', 'The CLI documents it.'] })],
