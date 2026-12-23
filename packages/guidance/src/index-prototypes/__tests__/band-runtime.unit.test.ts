@@ -160,6 +160,33 @@ describe('demo band runtime', () => {
     expect(page.notesHost().style.display).toBe('block');
   });
 
+  it('starts with the notes open at a wide viewport', () => {
+    const page = openPage();
+
+    expect(page.button('[data-action="notes"]').getAttribute('aria-expanded')).toBe('true');
+    expect(page.notesHost().style.display).toBe('block');
+  });
+
+  it('starts with the notes closed at a narrow viewport', () => {
+    const page = openPage({ width: 390 });
+
+    expect(page.button('[data-action="notes"]').getAttribute('aria-expanded')).toBe('false');
+    expect(page.notesHost().style.display).toBe('none');
+  });
+
+  it('enables More and opens and closes both parts of its panel', () => {
+    const page = openPage({ hooks: [] });
+    const more = page.button('[data-action="more"]');
+
+    expect(more.disabled).toBe(false);
+    page.click('[data-action="more"]');
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect(page.panelParts().map((part) => part.hasAttribute('data-open'))).toStrictEqual([true, true]);
+    page.click('[data-action="more"]');
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(page.panelParts().map((part) => part.hasAttribute('data-open'))).toStrictEqual([false, false]);
+  });
+
   it('leaves the controls of a missing hook disabled and names the hook', () => {
     const page = openPage({ hooks: ['reset', 'step'] });
 
@@ -222,12 +249,12 @@ describe('demo band runtime', () => {
 /**
  * Opens the band in a happy-dom window with hooks that record each call, then runs the runtime script. `hooks` names
  * the hooks that the page defines, and `declarative: false` removes `shadowrootmode` so that the script attaches the
- * shadow roots itself.
+ * shadow roots itself. `width` sets the viewport's width in CSS pixels.
  */
-function openPage(options: { data?: BandData; hooks?: string[]; declarative?: boolean } = {}) {
+function openPage(options: { data?: BandData; hooks?: string[]; declarative?: boolean; width?: number } = {}) {
   const block = renderBand(options.data ?? DATA);
   const markup = block.replace(/<script>[\s\S]*<\/script>/, '');
-  const window = new Window();
+  const window = new Window(options.width === undefined ? {} : { width: options.width });
   openWindows.push(window);
   window.document.write(
     `<!doctype html><html><body>${options.declarative === false ? markup.replaceAll(' shadowrootmode="open"', '') : markup}<main></main></body></html>`,
@@ -300,6 +327,10 @@ function openPage(options: { data?: BandData; hooks?: string[]; declarative?: bo
       button(selector).click();
     },
     notesHost: () => host('notes'),
+    panelParts: () =>
+      [...(host('controls').shadowRoot?.querySelectorAll('[data-part="more"]') ?? [])].filter(
+        (element) => element instanceof HTMLElement,
+      ),
     picker,
     html: (selector: string) => host('controls').shadowRoot?.querySelector(selector)?.getHTML(),
     text: (selector: string) => host('controls').shadowRoot?.querySelector(selector)?.textContent,

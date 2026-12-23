@@ -1,3 +1,5 @@
+import { BAND_NARROW_QUERY } from './band-styles.ts';
+
 /**
  * The demo band's browser script. It attaches the band's shadow roots when the parser did not, reads the embedded
  * band data, and connects the band's controls to the hooks that the page assigns to `window.demoHooks`. Any scene
@@ -25,15 +27,30 @@ export const BAND_RUNTIME_SCRIPT = `(() => {
   const next = controls.querySelector('[data-action="next"]');
   const reset = controls.querySelector('[data-action="reset"]');
   const notesToggle = controls.querySelector('[data-action="notes"]');
+  const moreToggle = controls.querySelector('[data-action="more"]');
+  const moreParts = Array.from(controls.querySelectorAll('[data-part="more"]'));
+  const NARROW_QUERY = ${JSON.stringify(BAND_NARROW_QUERY)};
   let position = 0;
   let hooks = {};
 
   if (notesToggle !== null && notesHost !== null) {
     notesToggle.disabled = false;
     notesToggle.addEventListener('click', () => {
-      const open = notesToggle.getAttribute('aria-expanded') !== 'true';
-      notesToggle.setAttribute('aria-expanded', String(open));
-      notesHost.style.display = open ? 'block' : 'none';
+      showNotes(notesToggle.getAttribute('aria-expanded') !== 'true');
+    });
+    // A narrow viewport opens on the product rather than on the notes.
+    if (typeof window.matchMedia === 'function' && window.matchMedia(NARROW_QUERY).matches) {
+      showNotes(false);
+    }
+  }
+  if (moreToggle !== null) {
+    moreToggle.disabled = false;
+    moreToggle.addEventListener('click', () => {
+      const open = moreToggle.getAttribute('aria-expanded') !== 'true';
+      moreToggle.setAttribute('aria-expanded', String(open));
+      for (const part of moreParts) {
+        part.toggleAttribute('data-open', open);
+      }
     });
   }
   keepTargetsClearOfRow();
@@ -142,6 +159,11 @@ export const BAND_RUNTIME_SCRIPT = `(() => {
         return code;
       }),
     );
+  }
+
+  function showNotes(open) {
+    notesToggle.setAttribute('aria-expanded', String(open));
+    notesHost.style.display = open ? 'block' : 'none';
   }
 
   function showPosition() {
