@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { ApprovedLocationsSchema, SEVERITIES, WeaknessSchema } from './input-schemas.ts';
 import { checkEntries, FINDING_ROW_ID, QueueEntrySchema, RowIdSchema } from './queue-input-schemas.ts';
+import { ThemesSchema } from './report-themes.ts';
 
 /** The client's decisions on the risk of an earlier finding. */
 export const ACCEPTANCE_DECISIONS = ['accepted', 'withdrawn'] as const;
@@ -234,17 +235,7 @@ export const ReportNotesSchema = z
         .optional()
         .describe('The client-facing fields of each limit that the reviewer recorded; one per limit, from brief 27.'),
     }),
-    themes: z
-      .array(
-        z.strictObject({
-          id: z.string().regex(/^T\d{2}$/, 'expected T followed by two digits'),
-          rootCause: z.string().trim().min(1).describe("The root cause that the theme's findings share."),
-          findings: z.array(RowIdSchema).min(1).describe('Each final finding that the root cause explains.'),
-          fix: z.string().trim().min(1).describe('The fix that resolves the findings together.'),
-        }),
-      )
-      .optional()
-      .describe('The root causes that group the final findings; every final finding is in one, from brief 27.'),
+    themes: ThemesSchema,
     recommendations: z.strictObject({
       first: z.array(z.string().trim().min(1)).describe('What to fix first.'),
       furtherWork: z.array(z.string().trim().min(1)).describe('Further work that would cover what the review did not.'),
@@ -267,7 +258,6 @@ export const ReportNotesSchema = z
       }
       ids.add(question.id);
     }
-    checkThemes(notes.themes ?? [], context);
     checkRecordedLimits(notes.limitations.recorded ?? [], context);
     if (notes.questions.length > 0 && notes.ratingRule === null) {
       context.addIssue({ code: 'custom', path: ['ratingRule'], message: 'open questions need a rating rule' });
@@ -312,42 +302,6 @@ function checkAcceptanceEntries(entries: readonly AcceptanceEntry[], context: z.
   }
 }
 
-/** Refuses a recorded limit named twice. */
-function checkRecordedLimits(
-  entries: NonNullable<ReportNotes['limitations']['recorded']>,
-  context: z.RefinementCtx,
-): void {
-  const seen = new Set<string>();
-  for (const [index, { limit }] of entries.entries()) {
-    if (seen.has(limit)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['limitations', 'recorded', index, 'limit'],
-        message: `duplicate ${limit}`,
-      });
-    }
-    seen.add(limit);
-  }
-}
-
-/** Refuses a duplicate theme ID, and a finding listed in two themes. */
-function checkThemes(themes: NonNullable<ReportNotes['themes']>, context: z.RefinementCtx): void {
-  const ids = new Set<string>();
-  const themeOf = new Map<string, string>();
-  for (const [index, { id, findings }] of themes.entries()) {
-    if (ids.has(id)) context.addIssue({ code: 'custom', path: ['themes', index, 'id'], message: `duplicate ID ${id}` });
-    ids.add(id);
-    for (const [at, finding] of findings.entries()) {
-      const other = themeOf.get(finding);
-      if (other !== undefined) {
-        const message = `${finding} is in ${other} and ${id}`;
-        context.addIssue({ code: 'custom', path: ['themes', index, 'findings', at], message });
-      }
-      themeOf.set(finding, id);
-    }
-  }
-}
-
 /** Refuses a follow-up row answered twice. */
 function checkFollowUpEntries(entries: readonly FollowUpEntry[], context: z.RefinementCtx): void {
   const seen = new Set<string>();
@@ -365,5 +319,23 @@ function checkReadEntries(entries: readonly string[], context: z.RefinementCtx):
   for (const [index, entry] of entries.entries()) {
     if (seen.has(entry)) context.addIssue({ code: 'custom', path: ['read', index], message: `duplicate ${entry}` });
     seen.add(entry);
+  }
+}
+
+/** Refuses a recorded limit named twice. */
+function checkRecordedLimits(
+  entries: NonNullable<ReportNotes['limitations']['recorded']>,
+  context: z.RefinementCtx,
+): void {
+  const seen = new Set<string>();
+  for (const [index, { limit }] of entries.entries()) {
+    if (seen.has(limit)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['limitations', 'recorded', index, 'limit'],
+        message: `duplicate ${limit}`,
+      });
+    }
+    seen.add(limit);
   }
 }

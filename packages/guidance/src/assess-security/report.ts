@@ -23,6 +23,7 @@ import {
   type ReportTemplate,
   type TemplateVariant,
 } from './report-template.ts';
+import { buildThemes, type ReportTheme } from './report-themes.ts';
 import type { ResolvedDisposition } from './run-record-schemas.ts';
 import type { CoverageRecord, ExportRecord, Purpose, ReadingDepth, ToolRecord, ToolStatus } from './schemas.ts';
 
@@ -114,15 +115,6 @@ export interface ReportResult {
     reason: string;
     reviewer: string;
   }>;
-}
-
-/** A theme of the report notes, with the highest severity of its findings, which it lists in the report's order. */
-export interface ReportTheme {
-  id: string;
-  rootCause: string;
-  findings: string[];
-  fix: string;
-  severity: Severity;
 }
 
 /** A cell of the risk matrix, as `{likelihood}x{impact}`. */
@@ -237,7 +229,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
     resolved: retest?.resolved ?? [],
     questions: notes.questions.toSorted((a, b) => compare(a.id, b.id)),
     ratingRule: notes.ratingRule,
-    themes: buildThemes(notes, findings),
+    themes: buildThemes(notes.themes, findings),
     limitations: buildLimitations(inputs.tools, notes, inputs.limits),
     scope: {
       scope: inputs.exported.scope,
@@ -275,20 +267,6 @@ function buildMatrix(findings: readonly ReportFinding[]): Record<MatrixCell, str
   };
   for (const finding of findings) matrix[`${finding.likelihood}x${finding.impact}`].push(finding.id);
   return matrix;
-}
-
-/**
- * Orders the themes by the highest severity of their findings, then ID, each listing its findings in the report's
- * order, which puts the highest severity first.
- */
-function buildThemes({ themes = [] }: ReportNotes, findings: readonly ReportFinding[]): ReportTheme[] {
-  const indexOf = new Map(findings.map(({ id }, index) => [id, index]));
-  const built = themes.map((theme) => {
-    const ordered = theme.findings.toSorted((a, b) => (indexOf.get(a) ?? 0) - (indexOf.get(b) ?? 0));
-    const highest = findings[indexOf.get(ordered[0] ?? '') ?? -1];
-    return { ...theme, findings: ordered, severity: highest?.severity ?? 'low' };
-  });
-  return built.toSorted((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || compare(a.id, b.id));
 }
 
 /** Compares two strings by JavaScript's default string order. */

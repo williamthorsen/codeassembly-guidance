@@ -22,8 +22,9 @@ import {
   renderTableOrNone,
   toLocated,
 } from './report-format.ts';
-import { formatLimitOrigin, type RenderedLimit, renderLimits } from './report-limitations.ts';
+import { formatLimitOrigin, renderGroupedLimits, renderLimits } from './report-limitations.ts';
 import type { ReportBlock } from './report-template.ts';
+import { renderThemes } from './report-themes.ts';
 
 /** What a block renders from: the report, and the brief's likelihood and impact definitions. */
 export interface BlockContext {
@@ -48,7 +49,7 @@ const BLOCK_RENDERERS: Readonly<Record<ReportBlock, (context: BlockContext, cond
   'scope-and-method': renderScopeAndMethod,
   'severity-scale': renderSeverityScale,
   'summary-of-findings': renderSummaryOfFindings,
-  themes: renderThemes,
+  themes: ({ report }) => renderThemes(report.themes, report.findings),
   'untraced-flows': renderUntracedFlows,
 };
 
@@ -190,37 +191,6 @@ function renderLimitations({ report }: BlockContext, condensed: boolean): string
 }
 
 /**
- * Renders the limits as one block, or, once a limit states its area, one block per area, under the area's name, in
- * order of first appearance.
- */
-function renderGroupedLimits(
-  limits: ReadonlyArray<{ area: string | undefined; limit: RenderedLimit }>,
-  condensed: boolean,
-): string[] {
-  if (limits.every(({ area }) => area === undefined)) {
-    return [
-      renderLimits(
-        limits.map(({ limit }) => limit),
-        'Test or limit',
-        condensed,
-      ),
-    ];
-  }
-  const groups = Map.groupBy(limits, ({ area }) => area ?? 'Other');
-  return groups
-    .entries()
-    .flatMap(([area, members]) => [
-      `*${area}*:`,
-      renderLimits(
-        members.map(({ limit }) => limit),
-        'Limit',
-        condensed,
-      ),
-    ])
-    .toArray();
-}
-
-/**
  * The findings rejected in review, and each sensitive-code row with the files that the reviewer read.
  */
 function renderOtherRows({ report }: BlockContext): string {
@@ -355,25 +325,6 @@ function renderSummaryOfFindings({ report }: BlockContext): string {
       ]),
     ],
   );
-}
-
-/** Each theme, with its highest severity, its root cause, its findings by their headings, and its fix. */
-function renderThemes({ report }: BlockContext): string {
-  if (report.themes.length === 0) return NONE;
-  const findingOf = new Map(report.findings.map((finding) => [finding.id, finding]));
-  return report.themes
-    .map(({ id, rootCause, findings, fix, severity }) => {
-      const listed = findings.map((finding) => {
-        const found = findingOf.get(finding);
-        return found === undefined ? finding : formatFindingHeading(found);
-      });
-      return [
-        `- **${id}**, ${severity}: ${endSentence(rootCause)}`,
-        `  - Findings: ${listed.join('; ')}`,
-        `  - Fix: ${endSentence(fix)}`,
-      ].join('\n');
-    })
-    .join('\n');
 }
 
 /** Each flow that a lens could not trace to its end, with the findings that depend on it and its disposition. */

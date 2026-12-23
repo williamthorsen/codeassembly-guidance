@@ -34,6 +34,37 @@ export function formatLimitOrigin(origin: LimitOrigin): string {
 export type LimitOrigin = { kind: 'run' } | { kind: 'reviewer'; reviewer: string; row: string | null };
 
 /**
+ * Renders the limits as one block, or, once a limit states its area, one block per area, under the area's name, in
+ * order of first appearance.
+ */
+export function renderGroupedLimits(
+  limits: ReadonlyArray<{ area: string | undefined; limit: RenderedLimit }>,
+  condensed: boolean,
+): string[] {
+  if (limits.every(({ area }) => area === undefined)) {
+    return [
+      renderLimits(
+        limits.map(({ limit }) => limit),
+        'Test or limit',
+        condensed,
+      ),
+    ];
+  }
+  const groups = Map.groupBy(limits, ({ area }) => area ?? 'Other');
+  return groups
+    .entries()
+    .flatMap(([area, members]) => [
+      `*${area}*:`,
+      renderLimits(
+        members.map(({ limit }) => limit),
+        'Limit',
+        condensed,
+      ),
+    ])
+    .toArray();
+}
+
+/**
  * Renders limits as a table of subject, reason, and engagement term, with the findings that depend on them and who
  * can answer them once a limit states who can, and with their origin when they have one; condensed, as one line each.
  */
