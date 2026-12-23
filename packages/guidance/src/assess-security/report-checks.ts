@@ -9,7 +9,7 @@ import { CLIENT_RECORDS_BRIEF_VERSION, FINDING_TEXT_BRIEF_VERSION, type ToolReco
 /** The blocks that cite open questions by ID, which `limitations` states. */
 const QUESTION_CITING_BLOCKS: readonly ReportBlock[] = ['summary-of-findings', 'detailed-findings'];
 
-/** What `checkNotes` checks the notes against: the run's findings, tools, recorded limits, and brief, and the template. */
+/** What `checkNotes` checks the notes against: the run's findings, tools, limits, and brief, and the template. */
 export interface NotesContext {
   findings: readonly ReportFinding[];
   tools: readonly ToolRecord[];
