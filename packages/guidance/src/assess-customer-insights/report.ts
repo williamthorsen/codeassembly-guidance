@@ -120,7 +120,7 @@ const BLOCK_RENDERERS: Readonly<Record<ReportBlock, (data: ReportData) => string
   terms: (data) => readBriefSection(data, 'Terms'),
   'summary-of-findings': renderSummary,
   'detailed-findings': renderDetails,
-  recommendations: (data) => renderList(data.notes.recommendations),
+  recommendations: (data) => renderList(data.notes.recommendations.map((entry) => entry.recommendation)),
   'limitations-and-open-questions': renderLimitations,
   'evidence-scale': (data) =>
     ['Evidence strength', 'Impact', 'Ranking']

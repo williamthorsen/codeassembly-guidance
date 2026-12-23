@@ -9,6 +9,7 @@ import { renderReport } from '../report.ts';
 import { writeJsonFile } from '../run-files.ts';
 import type { Answers, Finding } from '../schemas.ts';
 import { buildAggregate, buildAggregatePlan } from '../test-utils/aggregate-plan.ts';
+import { buildReportNotes } from '../test-utils/report-notes.ts';
 import {
   buildAnswer,
   buildFinding,
@@ -176,6 +177,7 @@ describe(renderReport, () => {
         { finding: 'RC-F01', disposition: 'rejected', reason: 'The window is one season.', asRecommended: true },
       ],
     });
+    writeReportNotes(runDir, ['MP-F01']);
 
     const result = renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW });
 
@@ -391,12 +393,16 @@ function makeReviewedRun(
       reason: 'Plausible.',
     })),
   });
-  writeJsonFile(path.join(runDir, 'report-notes.json'), {
-    executiveSummary: 'Annual plans retain better.',
-    recommendations: ['Ask for 12 months of data.'],
-    openQuestions: [],
-  });
+  writeReportNotes(
+    runDir,
+    findings.map((finding) => finding.id),
+  );
   return runDir;
+}
+
+/** Writes report notes that give each of `findings` a caveat and cite the first of them. */
+function writeReportNotes(runDir: string, findings: readonly string[]): void {
+  writeJsonFile(path.join(runDir, 'report-notes.json'), buildReportNotes(findings));
 }
 
 // endregion | Helpers

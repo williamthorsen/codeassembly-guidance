@@ -5,6 +5,9 @@ import { PreparationSchema } from './conversation-schemas.ts';
 import { AggregatePlanSchema, ClassificationSchema, ProfileSchema } from './dump-schemas.ts';
 import { CURRENCY, ENTRY_ID, FIGURE_NAME, FINDING_ID, ISO_DATE, QUESTION_ID, SLUG, TEXT } from './schema-patterns.ts';
 
+/** Who can answer an open question of the report notes. */
+export const ADDRESSEES = ['product-owner', 'source'] as const;
+
 export const COUNTS = ['customers', 'users'] as const;
 
 export const CONTEXT_ITEMS = [
@@ -68,6 +71,11 @@ export const STRENGTHS = ['strong', 'moderate', 'weak'] as const;
 const FIGURE_REFERENCE = z
   .string()
   .regex(/^[A-Z]{2,}-\d+-\d{2}\.[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a figure reference such as RC-1-03.paying');
+
+/** A list of finding IDs in which an ID appears once. */
+const FINDING_IDS = z
+  .array(FINDING_ID)
+  .refine((ids) => new Set(ids).size === ids.length, { error: 'a finding ID appears twice in one list' });
 
 const WindowSchema = z.strictObject({ from: ISO_DATE, to: ISO_DATE });
 
@@ -327,11 +335,23 @@ export const DispositionsSchema = z.strictObject({
   ),
 });
 
-/** The run's judgments that the report states: the summary, the recommendations, and the open questions. */
+/**
+ * The run's client texts that the report states: the summary, the answer to each research question, a caveat per
+ * finding, the study's terms and limitations, the recommendations, and the open questions, each naming its findings
+ * through an ID list rather than in its text.
+ */
 export const ReportNotesSchema = z.strictObject({
   executiveSummary: TEXT,
-  recommendations: z.array(TEXT),
-  openQuestions: z.array(z.strictObject({ question: TEXT, findings: z.array(FINDING_ID) })),
+  researchQuestions: z.array(z.strictObject({ question: TEXT, answer: TEXT, findings: FINDING_IDS })).min(1),
+  caveats: z
+    .array(z.strictObject({ finding: FINDING_ID, caveat: TEXT.nullable() }))
+    .refine((caveats) => new Set(caveats.map((entry) => entry.finding)).size === caveats.length, {
+      error: 'a finding has two caveat entries',
+    }),
+  terms: z.array(z.strictObject({ term: TEXT, definition: TEXT, findings: FINDING_IDS })),
+  studyLimitations: z.array(TEXT),
+  recommendations: z.array(z.strictObject({ recommendation: TEXT, findings: FINDING_IDS })),
+  openQuestions: z.array(z.strictObject({ question: TEXT, addressee: z.enum(ADDRESSEES), findings: FINDING_IDS })),
   sections: z.record(SLUG, TEXT).default({}),
 });
 
