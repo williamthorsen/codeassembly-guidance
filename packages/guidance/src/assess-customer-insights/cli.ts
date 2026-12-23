@@ -11,11 +11,15 @@ import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { scanFlags } from '../lib/parse-flags.ts';
 import { writeAggregates } from './aggregate.ts';
 import { checkAnswers } from './check-answers.ts';
+import { checkCodings } from './check-codings.ts';
 import { confirmClassification } from './classification.ts';
+import { checkCodebook } from './codebook.ts';
+import { collectUnthemed } from './collect-unthemed.ts';
 import { checkPlan, writeCoverage } from './coverage.ts';
 import { ingestAnswers } from './ingest.ts';
 import { matchTestAccounts } from './match-test-accounts.ts';
 import { mergeFindings, writeRefuterInput } from './merge.ts';
+import { planCoding } from './plan-coding.ts';
 import { prepareConversations } from './prepare-conversations.ts';
 import { writeProfile } from './profile.ts';
 import { writeQueue } from './queue.ts';
@@ -30,6 +34,7 @@ import {
   writeRunRecord,
 } from './run-files.ts';
 import { FILE_KINDS, type FileKind, RunRecordSchema, STAGE_NUMBERS } from './schemas.ts';
+import { tallyThemes } from './tally-themes.ts';
 
 /** A command's JSON result. */
 export type CommandResult = { ok: true } & Record<string, unknown>;
@@ -42,6 +47,7 @@ export interface CommandContext {
 
 const FLAG_NAMES = [
   'accept-visible',
+  'batch-size',
   'brief',
   'by',
   'event',
@@ -49,10 +55,12 @@ const FLAG_NAMES = [
   'from',
   'join',
   'kind',
+  'pilot-size',
   'round',
   'run-dir',
   'sample-size',
   'seed',
+  'shared-size',
   'source',
   'stage',
   'template',
@@ -87,6 +95,18 @@ const COMMAND_HANDLERS: Readonly<
     });
     return { ok: true, flags: raised, open };
   },
+  'check-codebook': (flags, context) => ({
+    ok: true,
+    ...checkCodebook({ runDir: resolveRunDir(flags, context), source: readRequired(flags, 'source') }),
+  }),
+  'check-codings': (flags, context) => ({
+    ok: true,
+    ...checkCodings({
+      runDir: resolveRunDir(flags, context),
+      source: readRequired(flags, 'source'),
+      file: path.resolve(context.root, readRequired(flags, 'file')),
+    }),
+  }),
   'check-plan': (flags, context) => ({
     ok: true,
     ...checkPlan({
@@ -96,6 +116,10 @@ const COMMAND_HANDLERS: Readonly<
     }),
   }),
   clock: runClock,
+  'collect-unthemed': (flags, context) => ({
+    ok: true,
+    ...collectUnthemed({ runDir: resolveRunDir(flags, context), source: readRequired(flags, 'source') }),
+  }),
   'confirm-classification': (flags, context) => ({
     ok: true,
     ...confirmClassification({
@@ -141,6 +165,16 @@ const COMMAND_HANDLERS: Readonly<
       joined: findings.filter((finding) => finding.sources.length > 1).length,
     };
   },
+  'plan-coding': (flags, context) => ({
+    ok: true,
+    ...planCoding({
+      runDir: resolveRunDir(flags, context),
+      source: readRequired(flags, 'source'),
+      batchSize: flags.get('batch-size')?.[0],
+      pilotSize: flags.get('pilot-size')?.[0],
+      sharedSize: flags.get('shared-size')?.[0],
+    }),
+  }),
   'prepare-conversations': (flags, context) => ({
     ok: true,
     ...prepareConversations({
@@ -184,6 +218,14 @@ const COMMAND_HANDLERS: Readonly<
     const kind = parseKind(readRequired(flags, 'kind'));
     return { ok: true, kind, schema: z.toJSONSchema(FILE_KINDS[kind], { io: 'input' }) };
   },
+  'tally-themes': (flags, context) => ({
+    ok: true,
+    ...tallyThemes({
+      runDir: resolveRunDir(flags, context),
+      source: readRequired(flags, 'source'),
+      now: context.now(),
+    }),
+  }),
   validate: runValidate,
 };
 

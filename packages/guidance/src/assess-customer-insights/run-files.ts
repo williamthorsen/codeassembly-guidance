@@ -8,6 +8,7 @@ import type { z } from 'zod';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { isRecord } from '../lib/type-guards.ts';
+import { type Coder, CODERS } from './coding-schemas.ts';
 import type { DumpFormat } from './dump-reader.ts';
 import {
   type Inputs,
@@ -27,6 +28,21 @@ export function getFileSourceDir(runDir: string, source: string): string {
   return path.join(runDir, 'file', source);
 }
 
+/** Returns the directory of a support source's coding files: the assignments, the pilot, the codebook, and batches. */
+export function getCodingDir(runDir: string, source: string): string {
+  return path.join(getFileSourceDir(runDir, source), 'coding');
+}
+
+/** Returns the path of a coder's batch of conversations, `{coder}/batch-{nn}.jsonl` under the coding directory. */
+export function getBatchPath(runDir: string, source: string, coder: Coder, batch: number): string {
+  return path.join(getCodingDir(runDir, source), coder, `batch-${String(batch).padStart(2, '0')}.jsonl`);
+}
+
+/** Returns the path of a coder's codings of a batch, beside the batch's file. */
+export function getCodingsPath(runDir: string, source: string, coder: Coder, batch: number): string {
+  return getBatchPath(runDir, source, coder, batch).replace(/\.jsonl$/, '.codings.json');
+}
+
 /** Returns the directory of one round of one relay source. */
 export function getRoundDir(runDir: string, source: string, round: number): string {
   return path.join(runDir, 'relay', source, `round-${String(round).padStart(2, '0')}`);
@@ -43,6 +59,18 @@ export function listRounds(runDir: string, source: string): number[] {
     .toSorted((a, b) => a - b);
 }
 
+/** Returns each file under the coders' directories of a coding directory whose name matches the pattern. */
+export function listCoderFiles(codingDir: string, pattern: RegExp): string[] {
+  return CODERS.flatMap((coder) => {
+    const dir = path.join(codingDir, coder);
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir)
+      .filter((name) => pattern.test(name))
+      .toSorted()
+      .map((name) => path.join(dir, name));
+  });
+}
+
 /** Returns each file source of the run that has a directory, in name order. */
 export function listFileSources(runDir: string): string[] {
   return listSubdirectories(path.join(runDir, 'file'));
@@ -56,6 +84,25 @@ export function listSources(runDir: string): string[] {
 /** Returns a source's format, `other` when `inputs.md` does not state one. */
 export function getSourceFormat(source: InputSource): SourceFormat {
   return source.format ?? 'other';
+}
+
+/**
+ * Returns the path of the customer conversations that the first coder coded without a theme under that version of
+ * the codebook, the input of the revision to the next version.
+ */
+export function getUnthemedPath(runDir: string, source: string, codebookVersion: number): string {
+  return path.join(getCodingDir(runDir, source), `unthemed-v${String(codebookVersion).padStart(2, '0')}.jsonl`);
+}
+
+/** Returns each unthemed file of a coding directory with the codebook version that its name states. */
+export function listUnthemedFiles(codingDir: string): Array<{ codebookVersion: number; file: string }> {
+  if (!existsSync(codingDir)) return [];
+  const files: Array<{ codebookVersion: number; file: string }> = [];
+  for (const name of readdirSync(codingDir).toSorted()) {
+    const version = /^unthemed-v(\d+)\.jsonl$/.exec(name)?.[1];
+    if (version !== undefined) files.push({ codebookVersion: Number(version), file: path.join(codingDir, name) });
+  }
+  return files;
 }
 
 /** Returns a dump source's format, refusing a source whose format `command` cannot read as a database dump. */
@@ -79,6 +126,30 @@ export function readJsonFile<Schema extends z.ZodType>(
     throw new CommandError('invalid-input', `${file} is not valid JSON`);
   }
   return parseWith(schema, parsed, file);
+}
+
+/**
+ * Reads a JSON Lines file and parses each non-empty line with a schema, returning each parsed line with its raw text.
+ * Refuses a missing file with `missingCode`, and an invalid line with `invalid-input` naming its line number.
+ */
+export function readJsonLines<Schema extends z.ZodType>(
+  file: string,
+  schema: Schema,
+  missingCode: string,
+): Array<{ value: z.output<Schema>; raw: string }> {
+  if (!existsSync(file)) throw new CommandError(missingCode, `${file} does not exist`);
+  const lines: Array<{ value: z.output<Schema>; raw: string }> = [];
+  for (const [index, raw] of readFileSync(file, 'utf8').split('\n').entries()) {
+    if (raw.trim() === '') continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new CommandError('invalid-input', `${file}:${index + 1} is not valid JSON`);
+    }
+    lines.push({ value: parseWith(schema, parsed, `${file}:${index + 1}`), raw });
+  }
+  return lines;
 }
 
 /** Reads the fenced `yaml` block of `inputs.md` and parses it. */

@@ -9,6 +9,12 @@ _defaults:
 customer-insights-assessor:
   model: inherit
 
+customer-insights-codebook-drafter:
+  model: inherit
+
+customer-insights-coder:
+  model: inherit
+
 customer-insights-refuter:
   model: inherit
 

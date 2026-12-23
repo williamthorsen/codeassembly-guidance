@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 
-import { ISO_DATE, SLUG, TEXT } from './schema-patterns.ts';
+import { CONVERSATION_ID, ISO_DATE, SLUG, TEXT } from './schema-patterns.ts';
 
 /** Who wrote a message: the customer, a staff member, or an automated agent. */
 export const MESSAGE_ROLES = ['customer', 'staff', 'automated'] as const;
@@ -22,7 +22,7 @@ const PART_TYPE = z.string().regex(/^[a-z_]+$/, 'expected a snake_case part type
 
 /** One line of `conversations.jsonl`: a sampled conversation, redacted, with a run-local ID. */
 export const ConversationLineSchema = z.strictObject({
-  id: z.string().regex(/^C\d{4,}$/, 'expected a run-local conversation ID such as C0001'),
+  id: CONVERSATION_ID,
   startedAt: z.iso.datetime(),
   subject: TEXT.nullable(),
   truncated: z.boolean(),
