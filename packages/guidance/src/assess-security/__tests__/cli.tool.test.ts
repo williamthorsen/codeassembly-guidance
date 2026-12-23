@@ -21,7 +21,9 @@ const BUNDLE_PATH = join(
 
 describe('assess-security bundle', () => {
   // The bundle runs rather than `cli.ts`, which uses syntax that Node's type stripping does not support.
-  it.skipIf(!existsSync(BUNDLE_PATH)).each([[['--help']], [['-h']], [['journal', '--help']], [['journal', '-h']]])(
+  it
+    .skipIf(!existsSync(BUNDLE_PATH))
+    .each([[['--help']], [['-h']], [['journal', '--help']], [['journal', '-h']], [['check-deliverable', '--help']]])(
     'prints help to stdout and exits 0 for %j',
     async (argv) => {
       const { stdout, stderr } = await execFileAsync(process.execPath, [BUNDLE_PATH, ...argv]);

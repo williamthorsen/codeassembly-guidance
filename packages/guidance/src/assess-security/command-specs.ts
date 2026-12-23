@@ -65,6 +65,12 @@ export const COMMAND_SPECS = {
     flags: [RUN_DIR],
     example: 'assess-security.mjs challenge-input --run-dir run',
   },
+  'check-deliverable': {
+    purpose:
+      "Check the deliverable's rendered facts and the report notes' client-facing prose against the run, and write the deliverable's text",
+    flags: [RUN_DIR, RUN_BRIEF],
+    example: 'assess-security.mjs check-deliverable --run-dir run',
+  },
   clock: {
     purpose: 'Record the start or the end of a stage of the brief',
     flags: [RUN_DIR, { name: 'stage', required: true }, { name: 'event', required: true }],

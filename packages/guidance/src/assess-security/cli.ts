@@ -12,6 +12,7 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { runAdd } from './add.ts';
+import { runCheckDeliverable } from './check-deliverable.ts';
 import {
   resolveOptionalPath,
   resolveOut,
@@ -79,6 +80,8 @@ const COMMAND_HANDLERS: Readonly<Record<CommandName, (flags: ParsedFlags, contex
       }),
     baseline: runBaselineCommand,
     'challenge-input': (flags, context) => runChallengeInput(resolveRunDir(flags, context)),
+    'check-deliverable': (flags, context) =>
+      runCheckDeliverable(resolveRunDir(flags, context), { brief: resolveOptionalPath(flags, 'brief', context) }),
     clock: runClock,
     convert: runConvert,
     coverage: (flags, context) => runCoverage(resolveRunDir(flags, context)),

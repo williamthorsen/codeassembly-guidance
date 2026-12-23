@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { readAddedItems } from './add.ts';
+import type { ResolvedReview } from './attestation.ts';
 import { readChain } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import type { CommandSuccess } from './data-commands.ts';
@@ -30,7 +31,8 @@ import {
   SARIF_FILE,
 } from './run-files.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
-import { RECORDS_BRIEF_VERSION } from './schemas.ts';
+import type { RunRecord } from './run-record-schemas.ts';
+import { type ExportRecord, RECORDS_BRIEF_VERSION } from './schemas.ts';
 import type { ToolDependencies } from './tools.ts';
 
 /** What `report` takes besides the run directory. */
@@ -54,20 +56,24 @@ export type DeliverableOutcome =
 /** The directory, beside the brief, that holds the library's report templates. */
 const REPORT_TEMPLATES_DIR = 'report-templates';
 
+/** The report that `loadReport` builds from a run, with what the deliverable is rendered from. */
+export interface LoadedReport {
+  record: RunRecord;
+  report: ReportResult;
+  template: ReportTemplate;
+  severityDefinitions: string;
+  dispositions: ResolvedReview['dispositions'];
+  attestations: ResolvedReview['attestations'];
+  exported: ExportRecord;
+}
+
 /**
- * Records the reviewer's dispositions and attestations of the queue in the run record and renders the stage 6 report
- * through the template, from the run's data and `report-notes.json`. It refuses with `undisposed-items` while any row
- * other than a sensitive-code row lacks a disposition, and with `missing-report-notes` before the notes exist. The
- * run's brief, `options.brief` or else the recorded one, supplies the severity definitions, the directory against which
- * a relative lens path resolves, and, beside it, the library template of the template's variant. It also writes the
- * report's final findings as a SARIF log to `report.sarif` in the run directory, naming the reviewed repository by the
- * `origin` remote that `options.git` reads from the export's root, and without it when that read fails. From the
- * report's client-facing data it writes the deliverable, `deliverable.html`, and has the machine's Chrome-family
- * browser print it to `deliverable.pdf`; without a browser it writes the HTML alone, and without the notes'
- * `document` it writes neither, and the result's `deliverableFiles` names the reason. A second run replaces the
- * dispositions, the report, the log, and the deliverable.
+ * Builds the run's report from the queue, the dispositions, the lens reports, and `report-notes.json`, through the
+ * template and the brief that `options` names, the brief defaulting to the recorded one. It refuses with
+ * `missing-queue` before the queue exists, with `missing-report-notes` before the notes exist, and with `unsealed-run`
+ * in a retest whose run is not sealed, and makes every check of `buildReport`.
  */
-export function runReport(runDir: string, options: ReportOptions): CommandSuccess {
+export function loadReport(runDir: string, options: { template: string; brief: string | undefined }): LoadedReport {
   const record = readRunRecord(runDir);
   if (record.queue === undefined)
     throw new CommandError('missing-queue', 'the run record has no queue; run `queue` first');
@@ -121,6 +127,24 @@ export function runReport(runDir: string, options: ReportOptions): CommandSucces
     baseTemplate,
     chain,
   });
+  return { record, report, template, severityDefinitions, dispositions, attestations, exported };
+}
+
+/**
+ * Records the reviewer's dispositions and attestations of the queue in the run record and renders the stage 6 report
+ * through the template, from the run's data and `report-notes.json`. It refuses with `undisposed-items` while any row
+ * other than a sensitive-code row lacks a disposition, and with `missing-report-notes` before the notes exist. The
+ * run's brief, `options.brief` or else the recorded one, supplies the severity definitions, the directory against which
+ * a relative lens path resolves, and, beside it, the library template of the template's variant. It also writes the
+ * report's final findings as a SARIF log to `report.sarif` in the run directory, naming the reviewed repository by the
+ * `origin` remote that `options.git` reads from the export's root, and without it when that read fails. From the
+ * report's client-facing data it writes the deliverable, `deliverable.html`, and has the machine's Chrome-family
+ * browser print it to `deliverable.pdf`; without a browser it writes the HTML alone, and without the notes'
+ * `document` it writes neither, and the result's `deliverableFiles` names the reason. A second run replaces the
+ * dispositions, the report, the log, and the deliverable.
+ */
+export function runReport(runDir: string, options: ReportOptions): CommandSuccess {
+  const { report, template, severityDefinitions, dispositions, attestations, exported } = loadReport(runDir, options);
   const output = options.out ?? REPORT_FILE;
   writeFileSync(path.resolve(runDir, output), renderReport(report, template, severityDefinitions), 'utf8');
   const repositoryUri = readRepositoryUri(exported.root, options.git);

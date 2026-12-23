@@ -29,6 +29,8 @@ const SENTENCE_RENDERERS: EntryRenderers<JournalEvents> = {
   correction: ({ subjects, data }) => `Correction${renderAbout(subjects)}: ${data.note}`,
   'coverage-computed': ({ data: { counts, complete } }) =>
     `Coverage: ${counts.filesRead} of ${pluralizeWithCount(counts.readableFiles, 'file')} read across ${pluralizeWithCount(counts.reports, 'report')}${complete ? ', complete' : ''}`,
+  'deliverable-checked': ({ data: { passed, counts } }) =>
+    `Checked the deliverable: ${passed ? 'passed' : pluralizeWithCount(counts.problems, 'problem')}${counts.skippedBlocks > 0 ? `, ${pluralizeWithCount(counts.skippedBlocks, 'block')} not placed` : ''}`,
   'disposition-recorded': ({ subjects, data }) =>
     `Reviewer ${data.disposition} ${data.rowType} ${renderList(subjects)}${data.severity === null ? '' : ` at ${data.severity}`}`,
   'finding-added': ({ subjects, data }) => `Reviewer added ${renderList(subjects)} in round ${data.round}`,
