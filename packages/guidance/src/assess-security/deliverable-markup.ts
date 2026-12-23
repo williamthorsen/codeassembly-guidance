@@ -60,7 +60,9 @@ export function renderList(items: readonly string[], ordered = false): string {
   return `<${tag}>\n${items.map((item) => `<li>${item}</li>`).join('\n')}\n</${tag}>`;
 }
 
-/** Renders Markdown that the run or the reviewer wrote, with raw HTML shown as text and only web and mail links kept. */
+/**
+ * Renders Markdown that the run or the reviewer wrote, with raw HTML shown as text and only web and mail links kept.
+ */
 export function renderMarkdown(text: string): string {
   return MARKDOWN.parse(text, { async: false });
 }

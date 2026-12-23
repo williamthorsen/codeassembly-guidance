@@ -25,7 +25,9 @@ export const LIMITS_BRIEF_VERSION = 26;
  */
 export const CLIENT_RECORDS_BRIEF_VERSION = 27;
 
-/** The first brief version whose runs need the report notes' `document`, from which the deliverable's cover is built. */
+/**
+ * The first brief version whose runs need the report notes' `document`, from which the deliverable's cover is built.
+ */
 export const DELIVERABLE_BRIEF_VERSION = 28;
 
 /** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */

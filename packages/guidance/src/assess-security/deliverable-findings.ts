@@ -1,4 +1,7 @@
-/** The sections of a security review's deliverable that state its findings: the themes, the summary table, and the cards. */
+/**
+ * The sections of a security review's deliverable that state its findings: the themes, the summary table, and the
+ * cards.
+ */
 import { escapeHtml } from '../lib/escape-html.ts';
 import {
   capitalize,
