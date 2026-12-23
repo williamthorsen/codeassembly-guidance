@@ -31,6 +31,12 @@ export const DELIVERABLE_REVIEW_DIR = 'deliverable-review';
 
 export const DELIVERABLE_CHECK_FILE = `${DELIVERABLE_REVIEW_DIR}/check.json`;
 
+/** The list of the engagement's notes, one absolute path per line, that the agent writes for the deliverable reviewer. */
+export const DELIVERABLE_NOTES_FILE = `${DELIVERABLE_REVIEW_DIR}/notes.txt`;
+
+/** The deliverable reviewer's report. */
+export const DELIVERABLE_REVIEW_FILE = `${DELIVERABLE_REVIEW_DIR}/review.json`;
+
 export const DELIVERABLE_TEXT_FILE = `${DELIVERABLE_REVIEW_DIR}/text.md`;
 
 /** The files, inside the run directory, into which `queue` writes the queue. */

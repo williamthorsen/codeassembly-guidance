@@ -1,3 +1,4 @@
+import { DeliverableReviewSchema } from './deliverable-review.ts';
 import { LensReportSchema, RefutationSchema } from './input-schemas.ts';
 import { ChallengeSchema, ReadingGuideSchema, RecommendationsSchema } from './queue-input-schemas.ts';
 import {
@@ -11,6 +12,7 @@ import {
 export const INPUT_KINDS = {
   challenge: ChallengeSchema,
   consolidations: ConsolidationsSchema,
+  'deliverable-review': DeliverableReviewSchema,
   dispositions: DispositionsSchema,
   'finding-texts': FindingTextsSchema,
   'lens-report': LensReportSchema,

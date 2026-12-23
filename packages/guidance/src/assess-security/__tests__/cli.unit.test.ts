@@ -32,6 +32,11 @@ describe('runCli', () => {
     ['schema without --kind', ['schema']],
     ['schema with an unknown kind', ['schema', '--kind', 'map']],
     ['validate without --file', ['validate', '--kind', 'refutation']],
+    ['validate --kind deliverable-review without --batch', ['validate', '--kind', 'deliverable-review', '--file', 'f']],
+    [
+      'validate --batch with a kind that takes none',
+      ['validate', '--kind', 'refutation', '--file', 'f', '--batch', 'b'],
+    ],
   ])('reports invalid-args for %s', (_label, argv) => {
     expect(runCli(argv, buildContext('/nowhere'))).toMatchObject({ ok: false, error: 'invalid-args' });
   });
@@ -111,5 +116,21 @@ describe('validate', () => {
       ok: false,
       error: 'invalid-input',
     });
+  });
+
+  it('checks a deliverable review against the deliverable text that --batch names', () => {
+    const scratch = makeScratchDir('security-validate-');
+    const point = { id: 'P01', kind: 'unclear-limit', section: 'Limits', concern: 'Who answers it?', suggestion: null };
+    writeFileSync(path.join(scratch, 'text.md'), '## Limits\n\nThe mobile client was not reviewed.\n');
+    writeFileSync(path.join(scratch, 'good.json'), JSON.stringify({ points: [{ ...point, quote: 'mobile client' }] }));
+    writeFileSync(path.join(scratch, 'bad.json'), JSON.stringify({ points: [{ ...point, quote: 'web client' }] }));
+    const argv = (file: string) => ['validate', '--kind', 'deliverable-review', '--file', file, '--batch', 'text.md'];
+
+    expect(runCli(argv('good.json'), buildContext(scratch))).toEqual({
+      ok: true,
+      kind: 'deliverable-review',
+      file: path.join(scratch, 'good.json'),
+    });
+    expect(runCli(argv('bad.json'), buildContext(scratch))).toMatchObject({ ok: false, error: 'invalid-input' });
   });
 });
