@@ -6,10 +6,12 @@ import { CommandError } from '../assess-security/command-error.ts';
 import { extractSection } from '../lib/markdown-sections.ts';
 import { readReportTemplate, renderTemplate, type TemplateSpec } from '../lib/report-template.ts';
 import { listOpenFlags } from './check-answers.ts';
+import { renderCodedThemes } from './coded-themes.ts';
 import { buildCoverage, listUncovered } from './coverage.ts';
 import { describeMetricUnit } from './metric-unit.ts';
+import { listFindingTexts, type NamedText, requireNoPersonalData } from './personal-data-texts.ts';
 import { renderQuestionLog } from './question-log.ts';
-import { checkReportNotes } from './report-notes.ts';
+import { checkReportNotes, listTexts } from './report-notes.ts';
 import { type ADDRESSEES, type ReportNotes, ReportNotesSchema } from './report-notes-schemas.ts';
 import { type RankedFinding, rankFindings, readReview } from './review.ts';
 import {
@@ -22,6 +24,7 @@ import {
 } from './run-files.ts';
 import { CONTEXT_ITEMS, type Inputs, isThemeEvidence } from './schemas.ts';
 import { escapeTableCell } from './table-cell.ts';
+import { describeCitedTheme, resolveThemeEvidence } from './theme-evidence.ts';
 
 export const REPORT_BLOCKS = [
   'header',
@@ -35,6 +38,7 @@ export const REPORT_BLOCKS = [
   'limitations-and-open-questions',
   'evidence-scale',
   'other-findings',
+  'coded-themes',
   'question-log',
 ] as const;
 
@@ -63,7 +67,10 @@ interface ReportData {
 
 /**
  * Writes `report.md` and records it in the run record. Refuses a finding without a refutation or a disposition, report
- * notes that `checkReportNotes` refuses, and a template section that the report notes do not fill.
+ * notes that `checkReportNotes` refuses, and a template section that the report notes do not fill. Refuses, with
+ * `excerpts-unreviewed`, a ranked finding that quotes an excerpt while the dispositions do not record the developer's
+ * review of the excerpts, and, with `personal-data`, a text that the report prints from a finding, its refutation, its
+ * disposition, the report notes, or a kept excerpt and that matches a personal-data class.
  */
 export function renderReport(input: { runDir: string; templatePath: string; briefPath: string; now: Date }): {
   path: string;
@@ -84,6 +91,8 @@ export function renderReport(input: { runDir: string; templatePath: string; brie
     now: input.now,
   };
   checkReportNotes(data.notes, { ranked, rejected });
+  checkExcerptReview(ranked);
+  requireNoPersonalData(listPrintedTexts(data));
   const report = renderTemplate(template, (part) => {
     if (part.kind === 'block') return BLOCK_RENDERERS[part.block](data);
     const text = data.notes.sections[part.key];
@@ -125,14 +134,64 @@ const BLOCK_RENDERERS: Readonly<Record<ReportBlock, (data: ReportData) => string
       .map((heading) => `#### ${heading}\n\n${readBriefSection(data, heading)}`)
       .join('\n\n'),
   'other-findings': renderRejected,
+  'coded-themes': (data) => renderCodedThemes(data.runDir, data.inputs),
   'question-log': (data) => renderQuestionLog(data.runDir),
 };
+
+/** Refuses to quote an excerpt before the dispositions record the developer's review of the quoted excerpts. */
+function checkExcerptReview(ranked: readonly RankedFinding[]): void {
+  const unreviewed = ranked.find((entry) => entry.excerpts.length > 0 && !entry.excerptsReviewed);
+  if (unreviewed !== undefined) {
+    throw new CommandError(
+      'excerpts-unreviewed',
+      `${unreviewed.finding.id} quotes an excerpt, and dispositions.json does not record the developer's review of the excerpts for a person's name`,
+    );
+  }
+}
 
 /** Lists the notes' open questions for one addressee, each with the findings that it affects. */
 function listOpenQuestions(notes: ReportNotes, addressee: (typeof ADDRESSEES)[number]): string[] {
   return notes.openQuestions
     .filter((entry) => entry.addressee === addressee)
     .map((entry) => `${entry.question}${entry.findings.length === 0 ? '' : ` (affects ${entry.findings.join(', ')})`}`);
+}
+
+/**
+ * Lists the texts that the report prints from the run's agents and the developer: those of each ranked finding, without
+ * the excerpts that the review removed, with its refutation and its disposition, the claim and the reason of each
+ * rejected finding, and the report notes.
+ */
+function listPrintedTexts(data: ReportData): NamedText[] {
+  const ranked = data.ranked.flatMap(({ finding, refutation, disposition, claim, excerpts }) => {
+    const removed = new Set(
+      excerpts
+        .filter((excerpt) => excerpt.removed)
+        .map((excerpt) => `${excerpt.source} ${excerpt.theme} ${excerpt.conversation}`),
+    );
+    const kept = finding.evidence.map((item) =>
+      isThemeEvidence(item)
+        ? {
+            ...item,
+            excerpts: item.excerpts.filter(
+              (excerpt) => !removed.has(`${item.source} ${item.theme} ${excerpt.conversation}`),
+            ),
+          }
+        : item,
+    );
+    return [
+      ...listFindingTexts({ ...finding, evidence: kept }),
+      { where: `${finding.id} disposed claim`, text: claim },
+      { where: `${finding.id} refutation argument`, text: refutation.argument },
+      ...refutation.tests.map((test) => ({ where: `${finding.id} refutation of ${test.test}`, text: test.argument })),
+      { where: `${finding.id} disposition reason`, text: disposition.reason },
+    ];
+  });
+  const rejected = data.rejected.flatMap(({ finding, disposition }) => [
+    { where: `${finding.id} claim`, text: finding.claim },
+    { where: `${finding.id} disposition reason`, text: disposition.reason },
+  ]);
+  const notes = listTexts(data.notes).map(([where, text]) => ({ where: `report-notes.json ${where}`, text }));
+  return [...ranked, ...rejected, ...notes];
 }
 
 /** Reads a `##` section of the brief, so that the report states the brief's own definitions. */
@@ -155,17 +214,29 @@ function renderContext(data: ReportData): string {
   return ['| Item | Value | Source |', '| --- | --- | --- |', ...rows].join('\n');
 }
 
-/** Renders each ranked finding in full, with the caveat that the report notes give it. */
+/**
+ * Renders each ranked finding in full, with the caveat that the report notes give it. A cited theme shows its count
+ * against the customer conversations, and beneath it the excerpts that the review kept.
+ */
 function renderDetails(data: ReportData): string {
   if (data.ranked.length === 0) return 'The review did not confirm any finding.';
   return data.ranked
-    .map(({ finding, claim, refutation, disposition, strength, impact }) =>
+    .map(({ finding, claim, refutation, disposition, strength, impact, excerpts }) =>
       [
         `### ${finding.id}: ${claim}`,
         '',
         ...(claim === finding.claim ? [] : [`- **Lens's claim**: ${finding.claim}`]),
         `- **Metric**: ${finding.metric.name}, counting ${describeMetricUnit(finding.metric)}, ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
-        `- **Evidence**: ${finding.evidence.map((item) => (isThemeEvidence(item) ? `${item.source} ${item.theme}` : `${item.source} ${item.question} (${item.figure})`)).join('; ')}`,
+        `- **Evidence**: ${finding.evidence
+          .map((item) =>
+            isThemeEvidence(item)
+              ? describeCitedTheme(resolveThemeEvidence(data.runDir, finding.id, item))
+              : `${item.source} ${item.question} (${item.figure})`,
+          )
+          .join('; ')}`,
+        ...excerpts
+          .filter((excerpt) => !excerpt.removed)
+          .map((excerpt) => `  > ${excerpt.text} (${excerpt.source} ${excerpt.theme}, ${excerpt.conversation})\n`),
         `- **Evidence strength**: ${strength}; **impact**: ${impact}; **research question**: ${finding.impact.question}`,
         `- **Refutation**: ${refutation.verdict}. ${refutation.argument}`,
         ...refutation.tests.map((test) => `  - ${test.test}: ${test.result}. ${test.argument}`),

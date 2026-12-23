@@ -58,7 +58,7 @@ function listReferences(notes: ReportNotes): Array<[string, string]> {
 }
 
 /** Lists each client-facing text of the notes, with its field, in the order of the notes' fields. */
-function listTexts(notes: ReportNotes): Array<[string, string]> {
+export function listTexts(notes: ReportNotes): Array<[string, string]> {
   return [
     ['executiveSummary', notes.executiveSummary],
     ...notes.researchQuestions.flatMap((entry, index): Array<[string, string]> => [

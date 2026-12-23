@@ -48,6 +48,10 @@ variant: default
 
 <!-- report:other-findings -->
 
+### How the support conversations were coded
+
+<!-- report:coded-themes -->
+
 ### Question log
 
 <!-- report:question-log -->
