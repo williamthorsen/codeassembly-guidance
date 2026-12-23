@@ -2,7 +2,13 @@
 import { z } from 'zod';
 
 import { PreparationSchema } from './conversation-schemas.ts';
-import { AggregatePlanSchema, ClassificationSchema, ProfileSchema } from './dump-schemas.ts';
+import {
+  AggregatePlanSchema,
+  ClassificationSchema,
+  ProfileSchema,
+  TestAccountMarkerSchema,
+  TestAccountsSchema,
+} from './dump-schemas.ts';
 import { CURRENCY, ENTRY_ID, FIGURE_NAME, FINDING_ID, ISO_DATE, QUESTION_ID, SLUG, TEXT } from './schema-patterns.ts';
 
 export const COUNTS = ['customers', 'users'] as const;
@@ -100,8 +106,8 @@ const ContextItemSchema = z
 const FeatureAreaSchema = z.strictObject({ id: SLUG, name: TEXT, tables: z.array(TEXT).default([]) });
 
 /**
- * The YAML block of `inputs.md`: the required context, each item with its source, the run's settings, and the feature
- * areas.
+ * The YAML block of `inputs.md`: the required context, each item with its source, the run's settings, the feature
+ * areas, and the test-account markers.
  */
 export const InputsSchema = z.strictObject({
   ticket: TEXT,
@@ -138,6 +144,12 @@ export const InputsSchema = z.strictObject({
     .default([])
     .refine((areas) => new Set(areas.map((area) => area.id)).size === areas.length, {
       error: 'two feature areas share an ID',
+    }),
+  testAccounts: z
+    .array(TestAccountMarkerSchema)
+    .default([])
+    .refine((markers) => new Set(markers.map((marker) => marker.id)).size === markers.length, {
+      error: 'two test-account markers share an ID',
     }),
 });
 
@@ -365,6 +377,7 @@ export const FILE_KINDS = {
   recommendations: RecommendationsSchema,
   refutation: RefutationSchema,
   'report-notes': ReportNotesSchema,
+  'test-accounts': TestAccountsSchema,
 } as const;
 
 export type FileKind = keyof typeof FILE_KINDS;

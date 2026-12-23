@@ -38,6 +38,8 @@ describe('runCli aggregate', () => {
       figures: 1,
       suppressedGroups: 0,
       declined: 0,
+      excludedAccounts: 0,
+      unmatchedMarkers: [],
     });
     expect(readJsonFile(answersPath, AnswersSchema, 'missing').answers).toHaveLength(1);
   });

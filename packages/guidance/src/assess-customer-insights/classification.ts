@@ -2,7 +2,7 @@
 import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
-import { type Classification, ClassificationSchema } from './dump-schemas.ts';
+import { type Classification, ClassificationSchema, type FieldReference, type KeyKind } from './dump-schemas.ts';
 import { getFileSourceDir, readJsonFile, writeJsonFile } from './run-files.ts';
 
 /**
@@ -21,6 +21,18 @@ export function confirmClassification(input: { runDir: string; source: string; b
   const at = input.now.toISOString();
   writeJsonFile(file, { ...classification, confirmed: { by, at } });
   return { path: file, by, at };
+}
+
+/** Returns the confirmed columns of a table that hold a key: the key table's own column, and its references there. */
+export function listKeyColumns(keys: Classification['keys'], table: string, key: KeyKind): FieldReference[] {
+  const own = keys[key];
+  const columns = own !== null && own.table === table ? [own] : [];
+  for (const reference of keys.references) {
+    if (reference.key === key && reference.table === table) {
+      columns.push({ table: reference.table, column: reference.column });
+    }
+  }
+  return columns;
 }
 
 /** Returns a source's classification once the developer has confirmed it, refusing an absent or unconfirmed one. */

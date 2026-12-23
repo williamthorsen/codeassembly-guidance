@@ -6,8 +6,21 @@ import path from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
 import { CommandError } from '../assess-security/command-error.ts';
-import { type LoadMode, resolveAggregates, type ResolvedFilter, type ResolvedQuery } from './aggregate-spec.ts';
-import { assignSlugs, describeDefinitions, describeFilters, type GroupRow, OPERATORS } from './answer-text.ts';
+import {
+  type LoadMode,
+  resolveAggregates,
+  type ResolvedExclusion,
+  type ResolvedFilter,
+  type ResolvedQuery,
+} from './aggregate-spec.ts';
+import {
+  assignSlugs,
+  describeDefinitions,
+  describeFilters,
+  type ExclusionFacts,
+  type GroupRow,
+  OPERATORS,
+} from './answer-text.ts';
 import { requireConfirmedClassification } from './classification.ts';
 import { ColumnStore } from './column-store.ts';
 import { readDump } from './dump-reader.ts';
@@ -22,6 +35,7 @@ import {
   writeJsonFile,
 } from './run-files.ts';
 import { type Answers, CoverageSchema } from './schemas.ts';
+import { bindMarkers, summarizeMatches, TestAccountCollector } from './test-accounts.ts';
 
 /**
  * The most distinct combinations of value group-by values, before suppression, that one aggregate may produce. A
@@ -32,19 +46,25 @@ export const MAX_GROUPS = 100;
 /** The fewest distinct users, and distinct accounts, that a group must contain to be reported. */
 export const MIN_CELL_SIZE = 5;
 
-/** What `aggregate` reports: the answers file and counts that contain no value of the dump. */
+/**
+ * What `aggregate` reports: the answers file and counts that contain no value of the dump, with the distinct test
+ * accounts excluded and the markers that did not match any account.
+ */
 export interface AggregateResult {
   path: string;
   aggregates: number;
   figures: number;
   suppressedGroups: number;
   declined: number;
+  excludedAccounts: number;
+  unmatchedMarkers: string[];
 }
 
 /**
  * Computes every aggregate of `file/{source}/plan.json` from the source's dump and writes `file/{source}/answers.json`
  * once all of them have computed. The plan is checked against `coverage.json` and the feature areas of `inputs.md`
- * before the dump is read. A relative dump path resolves against `root`.
+ * before the dump is read. The source's test-account markers are resolved in the same pass of the dump, and every
+ * aggregate excludes the accounts that they match. A relative dump path resolves against `root`.
  */
 export async function writeAggregates(input: {
   runDir: string;
@@ -58,14 +78,18 @@ export async function writeAggregates(input: {
   const profile = readJsonFile(path.join(dir, 'profile.json'), ProfileSchema, 'missing-profile');
   const plan = readJsonFile(path.join(dir, 'plan.json'), AggregatePlanSchema, 'missing-plan');
   const coverage = readJsonFile(path.join(input.runDir, 'coverage.json'), CoverageSchema, 'missing-coverage');
+  const inputs = readInputs(input.runDir);
+  const markers = inputs.testAccounts.filter((marker) => marker.source === input.source);
   const queries = resolveAggregates({
     plan,
     source: input.source,
     classification,
     profile,
     coverage: coverage.entries,
-    featureAreas: readInputs(input.runDir).featureAreas,
+    featureAreas: inputs.featureAreas,
+    excludeTestAccounts: markers.length > 0,
   });
+  const collector = new TestAccountCollector(bindMarkers({ markers, classification, profile }));
 
   const database = new DatabaseSync(':memory:');
   try {
@@ -73,8 +97,14 @@ export async function writeAggregates(input: {
       database,
       queries.flatMap((query) => query.loads),
     );
-    await store.load(readDump(resolveSourcePath(listed.access, input.root), format));
-    const computed = queries.map((query) => computeAnswer(database, store, query, profile));
+    await store.load(collector.tap(readDump(resolveSourcePath(listed.access, input.root), format)));
+    database.exec('CREATE TABLE excluded_accounts (id TEXT PRIMARY KEY)');
+    const insert = database.prepare('INSERT INTO excluded_accounts (id) VALUES (?)');
+    for (const id of collector.listExcluded()) insert.run(id);
+    const summary = summarizeMatches(collector);
+    const exclusion: ExclusionFacts | undefined =
+      markers.length === 0 ? undefined : { excluded: summary.excluded, markers: summary.markers };
+    const computed = queries.map((query) => computeAnswer(database, store, query, { profile, exclusion }));
     const answers: Answers = { answers: computed.map((entry) => entry.answer) };
     const answersPath = path.join(dir, 'answers.json');
     writeJsonFile(answersPath, answers);
@@ -84,6 +114,8 @@ export async function writeAggregates(input: {
       figures: computed.reduce((total, entry) => total + entry.answer.figures.length, 0),
       suppressedGroups: computed.reduce((total, entry) => total + entry.suppressed, 0),
       declined: computed.filter((entry) => entry.answer.status === 'declined').length,
+      excludedAccounts: summary.excluded,
+      unmatchedMarkers: summary.unmatched,
     };
   } finally {
     database.close();
@@ -99,6 +131,26 @@ function addDay(date: string): string {
   const next = new Date(`${date}T00:00:00.000Z`);
   next.setUTCDate(next.getUTCDate() + 1);
   return next.toISOString().slice(0, 10);
+}
+
+/**
+ * Returns the condition that drops a row of an excluded account, or of a user who belongs to one. A row whose column is
+ * null is kept.
+ */
+function buildExclusion(
+  exclusion: ResolvedExclusion,
+  store: ColumnStore,
+  column: (field: FieldReference, mode: LoadMode) => string,
+): string {
+  const target = column(exclusion.column, 'text');
+  if (exclusion.via === 'account') {
+    return `(${target} IS NULL OR ${target} NOT IN (SELECT id FROM excluded_accounts))`;
+  }
+  const { bridge } = exclusion;
+  const user = store.column('xb', bridge.user, 'text');
+  // A null in the list would make `NOT IN` null, and so drop the row, for every user that the list does not contain.
+  const users = `SELECT ${user} FROM ${store.table(bridge.user.table)} AS xb WHERE ${user} IS NOT NULL AND ${store.column('xb', bridge.account, 'text')} IN (SELECT id FROM excluded_accounts)`;
+  return `(${target} IS NULL OR ${target} NOT IN (${users}))`;
 }
 
 /** Returns the SQL condition and the parameters of one filter. */
@@ -129,8 +181,9 @@ function computeAnswer(
   database: DatabaseSync,
   store: ColumnStore,
   query: ResolvedQuery,
-  profile: Profile,
+  context: { profile: Profile; exclusion: ExclusionFacts | undefined },
 ): { answer: Answer; suppressed: number } {
+  const { profile } = context;
   const { aggregate } = query;
   const aliases = new Map(
     [aggregate.table, ...aggregate.joins.map((join) => join.to.table)].map((table, index) => [table, `q${index}`]),
@@ -165,6 +218,7 @@ function computeAnswer(
     conditions.push(condition.sql);
     params.push(...condition.params);
   }
+  if (query.exclusion !== undefined) conditions.push(buildExclusion(query.exclusion, store, column));
   const where = `WHERE ${conditions.join(' AND ')}`;
   const groupExpressions = query.groups.map((group) => {
     const groupColumn = column(group.field, group.mode);
@@ -234,7 +288,14 @@ function computeAnswer(
         from: aggregate.window.from ?? findEarliestDate(profile, aggregate.window.field, aggregate.window.to),
         to: aggregate.window.to,
       },
-      definitions: describeDefinitions(query, { keys, minCellSize: MIN_CELL_SIZE, suppressed, kept, slugs }),
+      definitions: describeDefinitions(query, {
+        keys,
+        minCellSize: MIN_CELL_SIZE,
+        suppressed,
+        kept,
+        slugs,
+        exclusion: context.exclusion,
+      }),
       filters: describeFilters(query),
       figures,
     },
