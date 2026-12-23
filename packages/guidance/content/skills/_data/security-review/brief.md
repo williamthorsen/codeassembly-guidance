@@ -1,5 +1,5 @@
 ---
-version: 29
+version: 30
 ---
 
 # Security review procedure
@@ -186,7 +186,7 @@ A severity that depends on a condition states the condition in words, such as wh
 ### 6. Report
 
 - **Input**: the disposed queue, the run record, and the report template.
-- **Output**: the report notes, the report, a SARIF 2.1.0 log of the report's final findings, which contains only what the report gives the client, the deliverable, the document that the client receives, as HTML and as a PDF, and the check of the deliverable.
+- **Output**: the report notes, the report, a SARIF 2.1.0 log of the report's final findings, which contains only what the report gives the client, the deliverable, the document that the client receives, as HTML and as a PDF, the check of the deliverable, and its review.
 - **Run record**: the report's path, its template, its notes, the SARIF log's path, and the deliverable's paths.
 
 The report follows a template, a Markdown file of headings, fixed prose, and blocks that the helper fills from the run's data. The library provides two:
@@ -209,6 +209,8 @@ The deliverable states the report's client-facing content as a document for prin
 An engagement that defines a deliverable format constrains the selected template rather than replacing it. The run writes a template of its own from the selected one: It keeps every section unless the engagement excludes one, applies the engagement's order, adds each item that the engagement requires and that no block provides as a section whose text the report notes contain, and meets a page budget with the condensed form of each block that has one, the detailed findings included, whose full entries then move to an appendix. When the report still exceeds the budget with every condensed form, the run keeps every required item and tells the reviewer by how much the report exceeds it. The run tells the reviewer each section that the engagement excluded, with the term that excluded it.
 
 Before the reviewer approves the deliverable, the run checks every section other than the finding cards, whose texts the reviewer approved at stage 5. The deliverable's severity counts, each theme's highest severity, the findings that the themes list, and the summary rows and cards agree with the run's findings, and the client-facing prose of the report notes does not state a count that the findings contradict, name a finding that the report does not contain, or contain an identifier or a step of the review. The run resolves each problem, or puts one that it judges mistaken to the reviewer, and stage 6 ends when the reviewer approves the deliverable. A run begun before version 29 takes the check when it has a deliverable.
+
+Once the check leaves no problem unresolved, an agent that did not write the deliverable reads it as the client's engineering lead would, with the engagement's notes and the reviewed code, and reports each point that such a reader would object to or ask about in a section other than the finding cards: a claim of the summary or a theme that the findings do not support, a theme's fix that would not resolve its findings, a limit that the client could not act on, a statement of the scope or the method that claims more than the review did, a cited term that the engagement's notes do not contain, wording of the review's internal process, and anything else that the reader would have to ask. The agent reviews the deliverable once per run. The reviewer decides each point, the run applies each change that the reviewer decides on and checks the deliverable again, and stage 6 ends when the reviewer approves it. A run begun before version 30 takes the review when it has a deliverable.
 
 ## Finding schema
 
