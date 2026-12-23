@@ -48,6 +48,7 @@ const BLOCK_RENDERERS: Readonly<Record<ReportBlock, (context: BlockContext, cond
   'scope-and-method': renderScopeAndMethod,
   'severity-scale': renderSeverityScale,
   'summary-of-findings': renderSummaryOfFindings,
+  themes: renderThemes,
   'untraced-flows': renderUntracedFlows,
 };
 
@@ -321,6 +322,25 @@ function renderSummaryOfFindings({ report }: BlockContext): string {
       ]),
     ],
   );
+}
+
+/** Each theme, with its highest severity, its root cause, its findings by their headings, and its fix. */
+function renderThemes({ report }: BlockContext): string {
+  if (report.themes.length === 0) return NONE;
+  const findingOf = new Map(report.findings.map((finding) => [finding.id, finding]));
+  return report.themes
+    .map(({ id, rootCause, findings, fix, severity }) => {
+      const listed = findings.map((finding) => {
+        const found = findingOf.get(finding);
+        return found === undefined ? finding : formatFindingHeading(found);
+      });
+      return [
+        `- **${id}**, ${severity}: ${endSentence(rootCause)}`,
+        `  - Findings: ${listed.join('; ')}`,
+        `  - Fix: ${endSentence(fix)}`,
+      ].join('\n');
+    })
+    .join('\n');
 }
 
 /** Each flow that a lens could not trace to its end, with the findings that depend on it and its disposition. */

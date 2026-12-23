@@ -6,6 +6,7 @@ import { CommandError } from './command-error.ts';
 export const REPORT_BLOCKS = [
   'header',
   'executive-summary',
+  'themes',
   'scope-and-method',
   'limitations',
   'summary-of-findings',

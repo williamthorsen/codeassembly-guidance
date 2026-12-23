@@ -27,6 +27,7 @@ const QUESTION = {
 /** The default template's level-2 headings, in order. */
 const DEFAULT_HEADINGS = [
   '## Executive summary',
+  '## Themes',
   '## Scope and method',
   '## Assumptions, limitations, and open questions',
   '## Summary of findings',
@@ -37,7 +38,7 @@ const DEFAULT_HEADINGS = [
 ];
 
 describe('report', () => {
-  it("renders the default template's nine sections in order, and records the template and the notes", () => {
+  it("renders the default template's ten sections in order, and records the template and the notes", () => {
     const runDir = queueRun();
     writeDispositions(runDir, DISPOSITIONS);
 

@@ -8,12 +8,16 @@ import { CLIENT_RECORDS_BRIEF_VERSION, FINDING_TEXT_BRIEF_VERSION, type ToolReco
 /** The blocks that cite open questions by ID, which `limitations` states. */
 const QUESTION_CITING_BLOCKS: readonly ReportBlock[] = ['summary-of-findings', 'detailed-findings'];
 
-/** Refuses notes that do not match the run's findings and tools or the template's sections, naming what differs. */
+/**
+ * Refuses notes that do not match the run's findings and tools or the template's sections, naming what differs, and,
+ * from the brief that requires them, notes whose themes do not cover every final finding.
+ */
 export function checkNotes(
   notes: ReportNotes,
   findings: readonly ReportFinding[],
   tools: readonly ToolRecord[],
   template: ReportTemplate,
+  briefVersion: number,
 ): void {
   const unlisted = findings.filter(({ condition, questions }) => condition !== null && questions.length === 0);
   if (unlisted.length > 0) {
@@ -31,6 +35,7 @@ export function checkNotes(
       `the open questions name rows that are not final findings: ${unknown.join(', ')}`,
     );
   }
+  checkThemes(notes, finalIds, briefVersion);
   const toolNames = new Set(tools.map(({ name }) => name));
   const unknownTools = notes.limitations.tools.map(({ name }) => name).filter((name) => !toolNames.has(name));
   if (unknownTools.length > 0) {
@@ -81,3 +86,22 @@ export function checkTexts(findings: readonly ReportFinding[], briefVersion: num
     throw new CommandError('invalid-input', `finding texts without a weakness: ${unclassified.join(', ')}`);
   }
 }
+
+// region | Helpers
+
+/** Refuses themes that name a row that is not a final finding, and, from brief 27, a final finding in no theme. */
+function checkThemes(notes: ReportNotes, finalIds: ReadonlySet<string>, briefVersion: number): void {
+  const themed = new Set((notes.themes ?? []).flatMap(({ findings }) => findings));
+  const unknown = themed.difference(finalIds).values().toArray();
+  if (unknown.length > 0) {
+    throw new CommandError('invalid-input', `the themes name rows that are not final findings: ${unknown.join(', ')}`);
+  }
+  if (briefVersion < CLIENT_RECORDS_BRIEF_VERSION) return;
+  if (notes.themes === undefined) throw new CommandError('invalid-input', 'the report notes have no themes');
+  const unthemed = finalIds.difference(themed).values().toArray();
+  if (unthemed.length > 0) {
+    throw new CommandError('invalid-input', `no theme lists the final findings ${unthemed.join(', ')}`);
+  }
+}
+
+// endregion | Helpers

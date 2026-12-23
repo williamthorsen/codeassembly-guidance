@@ -201,6 +201,17 @@ export const ReportNotesSchema = z
         )
         .describe('A test not run, or another limit on the review.'),
     }),
+    themes: z
+      .array(
+        z.strictObject({
+          id: z.string().regex(/^T\d{2}$/, 'expected T followed by two digits'),
+          rootCause: z.string().trim().min(1).describe("The root cause that the theme's findings share."),
+          findings: z.array(RowIdSchema).min(1).describe('Each final finding that the root cause explains.'),
+          fix: z.string().trim().min(1).describe('The fix that resolves the findings together.'),
+        }),
+      )
+      .optional()
+      .describe('The root causes that group the final findings; every final finding is in one, from brief 27.'),
     recommendations: z.strictObject({
       first: z.array(z.string().trim().min(1)).describe('What to fix first.'),
       furtherWork: z.array(z.string().trim().min(1)).describe('Further work that would cover what the review did not.'),
@@ -223,6 +234,7 @@ export const ReportNotesSchema = z
       }
       ids.add(question.id);
     }
+    checkThemes(notes.themes ?? [], context);
     if (notes.questions.length > 0 && notes.ratingRule === null) {
       context.addIssue({ code: 'custom', path: ['ratingRule'], message: 'open questions need a rating rule' });
     }
@@ -262,6 +274,24 @@ function checkAcceptanceEntries(entries: readonly AcceptanceEntry[], context: z.
     }
     if (decision === 'withdrawn' && severity !== undefined) {
       context.addIssue({ code: 'custom', path: ['acceptances', index, 'severity'], message: '`withdrawn` takes none' });
+    }
+  }
+}
+
+/** Refuses a duplicate theme ID, and a finding listed in two themes. */
+function checkThemes(themes: NonNullable<ReportNotes['themes']>, context: z.RefinementCtx): void {
+  const ids = new Set<string>();
+  const themeOf = new Map<string, string>();
+  for (const [index, { id, findings }] of themes.entries()) {
+    if (ids.has(id)) context.addIssue({ code: 'custom', path: ['themes', index, 'id'], message: `duplicate ID ${id}` });
+    ids.add(id);
+    for (const [at, finding] of findings.entries()) {
+      const other = themeOf.get(finding);
+      if (other !== undefined) {
+        const message = `${finding} is in ${other} and ${id}`;
+        context.addIssue({ code: 'custom', path: ['themes', index, 'findings', at], message });
+      }
+      themeOf.set(finding, id);
     }
   }
 }

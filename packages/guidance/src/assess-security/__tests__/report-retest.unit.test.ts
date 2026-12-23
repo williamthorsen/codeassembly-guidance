@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { readChainStatus } from '../chain-status.ts';
 import { runCli } from '../cli.ts';
 import { ADDED_FINDING, ADDING_REVIEWER, buildAddedRefutation, runAdd } from '../test-utils/build-added-run.ts';
 import { buildContext } from '../test-utils/build-context.ts';
@@ -19,7 +20,7 @@ import {
   requeue,
 } from '../test-utils/build-match-retest.ts';
 import { writeRecommendations } from '../test-utils/build-recommended-run.ts';
-import { buildReportNotes } from '../test-utils/build-report-notes.ts';
+import { buildCoveringThemes, buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
 
 /** The client's decision of an acceptance entry, without its finding and severity. */
@@ -520,13 +521,21 @@ function writeCondensedTemplate(runDir: string): string {
   return template;
 }
 
+/** Lists the chain's findings that count as current risk: the open ones and those not retested. */
+function listCurrentFindings(runDir: string): string[] {
+  return readChainStatus(runDir)
+    .findings.filter(({ status }) => status === 'open' || status === 'not-retested')
+    .map(({ finding }) => finding);
+}
+
 /** Writes the report notes, with any field replaced, and runs `report` through a template, by default the default. */
 function report(
   runDir: string,
   notes: Parameters<typeof buildReportNotes>[0] = {},
   template = resolveReportTemplate('default'),
 ): CliResult {
-  writeFileSync(path.join(runDir, 'report-notes.json'), JSON.stringify(buildReportNotes(notes)));
+  const themes = buildCoveringThemes(listCurrentFindings(runDir));
+  writeFileSync(path.join(runDir, 'report-notes.json'), JSON.stringify(buildReportNotes({ themes, ...notes })));
   return runCli(
     ['report', '--run-dir', runDir, '--template', template, '--brief', BRIEF_FILE],
     buildContext('/nowhere'),
