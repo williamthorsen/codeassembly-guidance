@@ -125,16 +125,30 @@ describe('check-deliverable', () => {
     expect(checkDeliverable(runDir)).toMatchObject({ passed: true });
   });
 
-  it('reports a lead row and a lens slug as internal IDs', () => {
+  it('reports a lead row and a hyphenated lens slug as internal IDs, and not a slug that is a word', () => {
     const runDir = renderedRun({
       ...CLEAN_NOTES,
-      recommendations: { first: ['Revisit semgrep-01 under owasp-top-10.'], furtherWork: [] },
+      recommendations: { first: ['Revisit semgrep-01 under owasp-top-10 with supplementary tests.'], furtherWork: [] },
     });
 
     expect(checkDeliverable(runDir)).toMatchObject({
       problems: [
         { kind: 'internal-id', found: 'semgrep-01' },
         { kind: 'internal-id', found: 'owasp-top-10' },
+      ],
+    });
+  });
+
+  it('reports the plural of a process word', () => {
+    const runDir = renderedRun({
+      ...CLEAN_NOTES,
+      recommendations: { first: ['The refuters checked both run directories.'], furtherWork: [] },
+    });
+
+    expect(checkDeliverable(runDir)).toMatchObject({
+      problems: [
+        { kind: 'process-word', found: 'refuters' },
+        { kind: 'process-word', found: 'run directories' },
       ],
     });
   });

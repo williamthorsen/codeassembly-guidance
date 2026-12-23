@@ -152,7 +152,7 @@ In a retest, `buildRetestFindings` in `src/assess-security/report-retest.ts` bui
 
 - `severity-count`, `theme-severity`, `theme-membership`, `summary-row`, `card`: `checkRenderedFacts` in `src/assess-security/deliverable-facts.ts` checks the deliverable's severity table, each theme's highest severity and listed findings, and each finding's summary row and card.
 - `unreadable`: a block that the template places and whose section or expected markup the HTML lacks.
-- `count`, `unknown-finding`, `internal-id`, `process-word`: `checkProse` in `src/assess-security/deliverable-prose.ts` checks the notes' client-facing text for a count of findings that disagrees with the deliverable's, a finding ID of no finding of the report, another identifier of the run or a lens's slug, and a word of `PROCESS_WORDS`.
+- `count`, `unknown-finding`, `internal-id`, `process-word`: `checkProse` in `src/assess-security/deliverable-prose.ts` checks the notes' client-facing text for a count of findings that disagrees with the deliverable's, a finding ID of no finding of the report, another identifier of the run or a lens's slug that contains a hyphen, and a word of `PROCESS_WORDS` or its plural.
 
 `deliverable-review/text.md` is the deliverable's text as Markdown, which `extractDeliverableText` in `src/assess-security/deliverable-text.ts` derives from the HTML.
 

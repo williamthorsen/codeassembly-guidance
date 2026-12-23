@@ -17,15 +17,13 @@ export interface ProseContext {
   toolNames: readonly string[];
 }
 
-/** The words that name a step or a part of the review, which a client cannot resolve. */
+/** The words that name a step or a part of the review, which a client cannot resolve, each matched with its plural. */
 export const PROCESS_WORDS: readonly string[] = [
   'assessor',
   'batch',
-  'batches',
   'challenger',
   'disposition',
   'lens',
-  'lenses',
   'mapper',
   'queue',
   'refutation',
@@ -111,15 +109,24 @@ const SEVERITY_SUFFIXES: readonly string[] = ['', '-severity', '-risk'];
 const COUNT_WINDOW = 3;
 
 const PROCESS_WORD_PATTERN = new RegExp(
-  `(?<![A-Za-z])(?:${PROCESS_WORDS.map((word) => word.replace(' ', '\\s+')).join('|')})(?![A-Za-z])`,
+  `(?<![A-Za-z])(?:${PROCESS_WORDS.map((word) => buildPluralSource(word)).join('|')})(?![A-Za-z])`,
   'gi',
 );
 
-/** Builds the pattern of the run's identifiers other than finding IDs, as whole tokens. */
+/**
+ * Builds the pattern of the run's identifiers other than finding IDs, as whole tokens. A lens slug without a hyphen
+ * is an ordinary word, such as `supplementary`, and is left out.
+ */
 function buildInternalPattern({ lensSlugs, toolNames }: ProseContext): RegExp {
   const leads = toolNames.map((name) => String.raw`${escapeRegExp(name)}-\d{2,}`);
-  const slugs = lensSlugs.map((slug) => escapeRegExp(slug));
+  const slugs = lensSlugs.filter((slug) => slug.includes('-')).map((slug) => escapeRegExp(slug));
   return new RegExp(`(?<![A-Za-z0-9-])(?:${[RUN_ID_SOURCE, ...leads, ...slugs].join('|')})(?![A-Za-z0-9-])`, 'g');
+}
+
+/** Builds the pattern source of a process word or its plural, with any whitespace between its words. */
+function buildPluralSource(word: string): string {
+  const spaced = word.replaceAll(' ', String.raw`\s+`);
+  return spaced.endsWith('y') ? `${spaced.slice(0, -1)}(?:y|ies)` : `${spaced}(?:e?s)?`;
 }
 
 /**
