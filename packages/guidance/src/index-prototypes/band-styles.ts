@@ -125,7 +125,7 @@ export const BAND_STYLES = [
   '  .more-toggle { display: inline-block; margin-inline-start: auto; }',
   '  .more { display: none; }',
   '  .more[data-open] { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 8px 24px; }',
-  '  .row > .more[data-open] { max-height: 60dvh; overflow-y: auto; }',
+  '  .row > .more[data-open] { max-height: 50dvh; overflow-y: auto; }',
   '}',
   '@media (pointer: coarse) {',
   '  button { min-height: 44px; min-width: 44px; }',
