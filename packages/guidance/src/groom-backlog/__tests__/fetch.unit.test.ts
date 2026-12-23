@@ -63,14 +63,14 @@ describe(parseIssueList, () => {
     ]);
   });
 
-  it('reduces each relation to issue numbers', () => {
+  it('reduces each relation to issue numbers, and the parent to its number and URL', () => {
     expect(parseIssueList([RELATED_ISSUE])).toStrictEqual([
       expect.objectContaining({
         assignees: ['octocat'],
         blockedBy: [8, 9],
         closedAt: '2026-03-01T00:00:00Z',
         milestone: { title: 'Catwalk 2', dueOn: '2026-12-01T00:00:00Z' },
-        parent: 7,
+        parent: { number: 7, url: 'https://github.com/owner/repo/issues/7' },
         state: 'closed',
         subIssues: { completed: 1, total: 2 },
       }),
@@ -90,6 +90,14 @@ describe(fetchIssue, () => {
 
     await expect(fetchIssue(runner.run, '/repo', 10)).resolves.toMatchObject({ number: 10, state: 'closed' });
     expect(runner.calls[0]?.args.slice(0, 3)).toStrictEqual(['issue', 'view', '10']);
+  });
+
+  it('reads an issue in another repository by its URL', async () => {
+    const url = 'https://github.com/owner/other/issues/7';
+    const runner = buildFakeRunner(() => JSON.stringify({ ...PLAIN_ISSUE, number: 7, url }));
+
+    await expect(fetchIssue(runner.run, '/repo', url)).resolves.toMatchObject({ number: 7, url });
+    expect(runner.calls[0]?.args.slice(0, 3)).toStrictEqual(['issue', 'view', url]);
   });
 });
 

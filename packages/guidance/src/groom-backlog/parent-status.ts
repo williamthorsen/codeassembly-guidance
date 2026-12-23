@@ -9,12 +9,17 @@ const TICKET_READ_INTERVAL_MS = 2000;
 
 /** The parent of the merged ticket, with its children's counts and its unchecked criteria. */
 export interface ParentSummary {
+  /** The merged ticket's reference as written in the parent's repository. */
+  childRef: string;
   completed: number;
   number: number;
+  /** The parent's reference as written in the merged ticket's repository. */
+  ref: string;
   state: Issue['state'];
   title: string;
   total: number;
   uncheckedCriteria: string[];
+  url: string;
 }
 
 /** The merged ticket's state, its parent, and whether to offer to close the parent. */
@@ -26,11 +31,12 @@ export interface ParentStatus {
 }
 
 /**
- * Reads ticket `ticket` and its parent. GitHub closes a ticket a moment after the merge that closes it, so a ticket
- * that reads as open is read again, `TICKET_READS` times in all.
+ * Reads ticket `ticket` and its parent, which `fetchIssue` reads by URL because it can be in another repository.
+ * GitHub closes a ticket a moment after the merge that closes it, so a ticket that reads as open is read again,
+ * `TICKET_READS` times in all.
  */
 export async function readParentStatus(
-  fetchIssue: (number: number) => Promise<Issue>,
+  fetchIssue: (issue: number | string) => Promise<Issue>,
   ticket: number,
   sleep: (milliseconds: number) => Promise<void> = waitFor,
 ): Promise<ParentStatus> {
@@ -41,14 +47,17 @@ export async function readParentStatus(
   }
   if (child.parent === null) return { offer: false, parent: null, ticket, ticketState: child.state };
 
-  const parentIssue = await fetchIssue(child.parent);
+  const parentIssue = await fetchIssue(child.parent.url);
   const parent: ParentSummary = {
+    childRef: formatIssueRef(child.url, parentIssue.url),
     completed: parentIssue.subIssues.completed,
     number: parentIssue.number,
+    ref: formatIssueRef(parentIssue.url, child.url),
     state: parentIssue.state,
     title: parentIssue.title,
     total: parentIssue.subIssues.total,
     uncheckedCriteria: extractUncheckedCriteria(parentIssue.body),
+    url: parentIssue.url,
   };
   return { offer: shouldOfferParentClose(child.state, parent), parent, ticket, ticketState: child.state };
 }
@@ -63,6 +72,18 @@ export function extractUncheckedItems(body: string): string[] {
   return body.split('\n').flatMap((line) => /^\s*[-*] \[ \] (.+?)\s*$/.exec(line)?.[1] ?? []);
 }
 
+/**
+ * Returns the reference to the issue at `url` as written in the repository of the issue at `fromUrl`: `#{n}` in the
+ * same repository, `{owner}/{name}#{n}` in another on the same host, and `url` itself otherwise.
+ */
+export function formatIssueRef(url: string, fromUrl: string): string {
+  const target = parseIssueUrl(url);
+  const origin = parseIssueUrl(fromUrl);
+  if (target === undefined || origin === undefined || target.host !== origin.host) return url;
+  const isSameRepository = target.repository.toLowerCase() === origin.repository.toLowerCase();
+  return isSameRepository ? `#${target.number}` : `${target.repository}#${target.number}`;
+}
+
 /** Returns whether a criterion's text is the umbrella's "Every child is closed". */
 export function isChildCriterion(text: string): boolean {
   return /^every child is closed\.?$/i.test(text);
@@ -74,6 +95,13 @@ export function shouldOfferParentClose(ticketState: Issue['state'], parent: Pare
 }
 
 // region | Helpers
+
+/** Splits an issue URL of the form `https://{host}/{owner}/{name}/issues/{n}`, or returns `undefined`. */
+function parseIssueUrl(url: string): { host: string; number: string; repository: string } | undefined {
+  const match = /^https:\/\/([^/]+)\/([^/]+\/[^/]+)\/issues\/(\d+)$/.exec(url);
+  if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) return undefined;
+  return { host: match[1].toLowerCase(), number: match[3], repository: match[2] };
+}
 
 /** Resolves after `milliseconds`. */
 async function waitFor(milliseconds: number): Promise<void> {

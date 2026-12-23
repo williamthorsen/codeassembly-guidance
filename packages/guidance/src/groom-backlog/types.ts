@@ -30,7 +30,8 @@ export interface Issue {
   labels: string[];
   milestone: { dueOn: string | null; title: string } | null;
   number: number;
-  parent: number | null;
+  /** The parent issue, which can be in another repository; read it by `url`. */
+  parent: { number: number; url: string } | null;
   state: 'closed' | 'open';
   subIssues: { completed: number; total: number };
   title: string;

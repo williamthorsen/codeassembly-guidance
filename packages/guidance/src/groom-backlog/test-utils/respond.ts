@@ -1,12 +1,18 @@
 import type { RunnerCall } from '../../test-utils/fake-runner.ts';
-import { CLOSED_ISSUES, type ISSUES } from './issue-fixtures.ts';
+import { CLOSED_ISSUES, CROSS_REPOSITORY_ISSUES, type ISSUES } from './issue-fixtures.ts';
 
-/** Answers the fake runner's `gh` calls with the open `issues`, the closed issues, and a closing PR for #10. */
+/**
+ * Answers the fake runner's `gh` calls with the open `issues`, the closed issues, and a closing PR for #10;
+ * `gh issue view` reads an issue by its number in `owner/repo` or by its URL.
+ */
 export function respond(call: RunnerCall, issues: typeof ISSUES): string | undefined {
   const [first, second] = call.args;
   if (first === 'repo') return JSON.stringify({ nameWithOwner: 'owner/repo', defaultBranchRef: { name: 'main' } });
   if (first === 'issue' && second === 'view') {
-    const issue = [...issues, ...CLOSED_ISSUES].find((candidate) => String(candidate.number) === call.args[2]);
+    const requested = call.args[2] ?? '';
+    const url = requested.startsWith('https://') ? requested : `https://github.com/owner/repo/issues/${requested}`;
+    const viewable = [...issues, ...CLOSED_ISSUES, CROSS_REPOSITORY_ISSUES.child, CROSS_REPOSITORY_ISSUES.parent];
+    const issue = viewable.find((candidate) => candidate.url === url);
     return issue === undefined ? undefined : JSON.stringify(issue);
   }
   if (first === 'issue') return JSON.stringify(issues);

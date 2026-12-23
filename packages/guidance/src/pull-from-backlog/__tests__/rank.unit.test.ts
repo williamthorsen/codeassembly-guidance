@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Issue } from '../../groom-backlog/types.ts';
-import { buildIssue } from '../../test-utils/build-issue.ts';
+import { buildIssue, buildIssueRef } from '../../test-utils/build-issue.ts';
 import { hasExcludedLabel, rankCandidates, selectCandidates } from '../rank.ts';
 
 const NOW = new Date('2026-10-01T00:00:00Z');
@@ -59,7 +59,7 @@ describe(selectCandidates, () => {
 describe(rankCandidates, () => {
   it('ranks a child of a partially-done umbrella first, with its reason', () => {
     const parent = buildIssue({ number: 50, subIssues: { completed: 1, total: 3 } });
-    const child = buildIssue({ number: 2, parent: 50, createdAt: '2026-09-01T00:00:00Z' });
+    const child = buildIssue({ number: 2, parent: buildIssueRef(50), createdAt: '2026-09-01T00:00:00Z' });
     const old = buildIssue({ number: 1, createdAt: '2026-01-01T00:00:00Z' });
 
     const ranked = rank([old, child], [parent, old, child]);
@@ -71,9 +71,16 @@ describe(rankCandidates, () => {
     });
   });
 
+  it('does not take an issue of this repository for a parent in another one with the same number', () => {
+    const namesake = buildIssue({ number: 50, subIssues: { completed: 1, total: 3 } });
+    const child = buildIssue({ number: 2, parent: buildIssueRef(50, 'owner/other') });
+
+    expect(rank([child], [namesake, child])[0]).toMatchObject({ umbrella: null });
+  });
+
   it('does not count an umbrella without completed children, or with every child completed', () => {
     const fresh = buildIssue({ number: 50, subIssues: { completed: 0, total: 3 } });
-    const child = buildIssue({ number: 2, parent: 50, createdAt: '2026-09-01T00:00:00Z' });
+    const child = buildIssue({ number: 2, parent: buildIssueRef(50), createdAt: '2026-09-01T00:00:00Z' });
     const old = buildIssue({ number: 1, createdAt: '2026-01-01T00:00:00Z' });
 
     expect(rank([child, old], [fresh, child, old]).map((candidate) => candidate.number)).toStrictEqual([1, 2]);
@@ -88,9 +95,9 @@ describe(rankCandidates, () => {
       createdAt: '2026-02-01T00:00:00Z',
     });
     const children = [
-      buildIssue({ number: 1, parent: 51 }),
-      buildIssue({ number: 2, parent: 50 }),
-      buildIssue({ number: 3, parent: 52 }),
+      buildIssue({ number: 1, parent: buildIssueRef(51) }),
+      buildIssue({ number: 2, parent: buildIssueRef(50) }),
+      buildIssue({ number: 3, parent: buildIssueRef(52) }),
     ];
 
     const ranked = rank(children, [half, third, olderHalf, ...children]);

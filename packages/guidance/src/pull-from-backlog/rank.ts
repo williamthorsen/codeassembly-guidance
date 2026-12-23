@@ -38,14 +38,14 @@ export function rankCandidates(input: {
   priorityPrefix: string;
 }): RankedCandidate[] {
   const { candidates, now, open, priorityPrefix } = input;
-  const byNumber = new Map(open.map((issue) => [issue.number, issue]));
+  const byUrl = new Map(open.map((issue) => [issue.url, issue]));
   const blocking = new Map<number, number[]>();
   for (const issue of open) {
     for (const blocker of issue.blockedBy) blocking.set(blocker, [...(blocking.get(blocker) ?? []), issue.number]);
   }
 
   const scored = candidates.map((issue) => {
-    const parent = issue.parent === null ? undefined : byNumber.get(issue.parent);
+    const parent = issue.parent === null ? undefined : byUrl.get(issue.parent.url);
     const umbrella = parent !== undefined && isPartiallyDone(parent) ? parent : undefined;
     const priority = findPriority(issue.labels, priorityPrefix);
     return {

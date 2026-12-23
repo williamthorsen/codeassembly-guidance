@@ -35,7 +35,7 @@ const IssueSchema = z.object({
   ),
   assignees: z.array(z.object({ login: z.string() })),
   milestone: z.object({ title: z.string(), dueOn: z.string().nullable() }).nullable(),
-  parent: z.object({ number: z.number().int().positive() }).nullable(),
+  parent: z.object({ number: z.number().int().positive(), url: z.string() }).nullable(),
   blockedBy: z.object({ nodes: z.array(z.object({ number: z.number().int().positive() })) }),
   subIssuesSummary: z.object({ completed: z.number().int().nonnegative(), total: z.number().int().nonnegative() }),
 });
@@ -76,9 +76,9 @@ export const runCommand: CommandRunner = async (command, args, cwd) => {
   return stdout;
 };
 
-/** Fetches one issue, open or closed, with its relations. */
-export async function fetchIssue(run: CommandRunner, root: string, number: number): Promise<Issue> {
-  const stdout = await run('gh', ['issue', 'view', String(number), '--json', ISSUE_FIELDS], root);
+/** Fetches one issue, open or closed, with its relations, by its number in the repository at `root` or by its URL. */
+export async function fetchIssue(run: CommandRunner, root: string, issue: number | string): Promise<Issue> {
+  const stdout = await run('gh', ['issue', 'view', String(issue), '--json', ISSUE_FIELDS], root);
   return toIssue(IssueSchema.parse(JSON.parse(stdout)));
 }
 
@@ -137,7 +137,7 @@ export async function resolveShortSha(git: BacklogGit, root: string): Promise<st
 
 // region | Helpers
 
-/** Maps a parsed `gh` issue onto `Issue`, reducing each relation to issue numbers. */
+/** Maps a parsed `gh` issue onto `Issue`, reducing each relation to issue numbers, and the parent to its number and URL. */
 function toIssue(issue: z.infer<typeof IssueSchema>): Issue {
   return {
     assignees: issue.assignees.map((assignee) => assignee.login),
@@ -153,7 +153,7 @@ function toIssue(issue: z.infer<typeof IssueSchema>): Issue {
     labels: issue.labels.map((label) => label.name),
     milestone: issue.milestone,
     number: issue.number,
-    parent: issue.parent?.number ?? null,
+    parent: issue.parent === null ? null : { number: issue.parent.number, url: issue.parent.url },
     state: issue.state === 'OPEN' ? 'open' : 'closed',
     subIssues: issue.subIssuesSummary,
     title: issue.title,
