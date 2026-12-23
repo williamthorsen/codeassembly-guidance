@@ -22,6 +22,15 @@ const PLAIN_ISSUE = {
   subIssuesSummary: { completed: 0, percentCompleted: 0, total: 0 },
 };
 
+/** A merged pull request as `gh issue view` returns it for the pull request's number. */
+const PULL_REQUEST = {
+  ...PLAIN_ISSUE,
+  number: 11,
+  url: 'https://github.com/owner/repo/pull/11',
+  state: 'MERGED',
+  closedAt: '2026-03-01T00:00:00Z',
+};
+
 /** The same issue, closed, with every relation set. */
 const RELATED_ISSUE = {
   ...PLAIN_ISSUE,
@@ -98,6 +107,24 @@ describe(fetchIssue, () => {
 
     await expect(fetchIssue(runner.run, '/repo', url)).resolves.toMatchObject({ number: 7, url });
     expect(runner.calls[0]?.args.slice(0, 3)).toStrictEqual(['issue', 'view', url]);
+  });
+
+  it.each(['MERGED', 'OPEN'])('refuses a pull request in state %s, naming its number', async (state) => {
+    const runner = buildFakeRunner(() => JSON.stringify({ ...PULL_REQUEST, state }));
+
+    await expect(fetchIssue(runner.run, '/repo', 11)).rejects.toMatchObject({
+      code: 'not-an-issue',
+      message: '#11 is a pull request, not an issue',
+    });
+  });
+
+  it('refuses a pull request read by its URL, naming the URL', async () => {
+    const runner = buildFakeRunner(() => JSON.stringify(PULL_REQUEST));
+
+    await expect(fetchIssue(runner.run, '/repo', PULL_REQUEST.url)).rejects.toMatchObject({
+      code: 'not-an-issue',
+      message: `${PULL_REQUEST.url} is a pull request, not an issue`,
+    });
   });
 });
 

@@ -52,6 +52,14 @@ describe(runCli, () => {
       });
     });
 
+    it('reports a pull request passed as --ticket by its number', async () => {
+      expect(await runCli(['parent-status', '--ticket', '23'], context)).toStrictEqual({
+        ok: false,
+        error: 'not-an-issue',
+        message: '#23 is a pull request, not an issue',
+      });
+    });
+
     it('requires --ticket', async () => {
       expect(await runCli(['parent-status'], context)).toMatchObject({ ok: false, error: 'invalid-args' });
     });

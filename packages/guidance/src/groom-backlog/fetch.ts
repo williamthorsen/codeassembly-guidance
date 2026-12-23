@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 
 import { z } from 'zod';
 
+import { CommandError } from './command.ts';
 import type { BacklogGit } from './git.ts';
 import type { CommandRunner, Issue } from './types.ts';
 
@@ -76,10 +77,19 @@ export const runCommand: CommandRunner = async (command, args, cwd) => {
   return stdout;
 };
 
-/** Fetches one issue, open or closed, with its relations, by its number in the repository at `root` or by its URL. */
+/**
+ * Fetches one issue, open or closed, with its relations, by its number in the repository at `root` or by its URL.
+ * Throws a `not-an-issue` `CommandError` when `issue` names a pull request, which `gh issue view` also returns.
+ */
 export async function fetchIssue(run: CommandRunner, root: string, issue: number | string): Promise<Issue> {
   const stdout = await run('gh', ['issue', 'view', String(issue), '--json', ISSUE_FIELDS], root);
-  return toIssue(IssueSchema.parse(JSON.parse(stdout)));
+  const json: unknown = JSON.parse(stdout);
+  // Check before `IssueSchema`, which rejects a merged pull request's `MERGED` state with a message that names neither.
+  if (isPullRequest(json)) {
+    const reference = typeof issue === 'number' ? `#${issue}` : issue;
+    throw new CommandError('not-an-issue', `${reference} is a pull request, not an issue`);
+  }
+  return toIssue(IssueSchema.parse(json));
 }
 
 /** Fetches the repository's milestones, open and closed. */
@@ -136,6 +146,12 @@ export async function resolveShortSha(git: BacklogGit, root: string): Promise<st
 }
 
 // region | Helpers
+
+/** Returns whether a `gh issue view` result is a pull request, whose URL has a `pull` segment. */
+function isPullRequest(json: unknown): boolean {
+  const parsed = z.object({ url: z.string() }).safeParse(json);
+  return parsed.success && /\/pull\/\d+$/.test(parsed.data.url);
+}
 
 /** Maps a parsed `gh` issue onto `Issue`, reducing the parent to its number and URL, and other relations to numbers. */
 function toIssue(issue: z.infer<typeof IssueSchema>): Issue {
