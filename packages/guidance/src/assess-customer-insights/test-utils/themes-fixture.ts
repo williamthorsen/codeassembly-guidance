@@ -2,6 +2,7 @@
 import path from 'node:path';
 
 import type { Themes } from '../coding-schemas.ts';
+import { mergeFindings } from '../merge.ts';
 import { getFileSourceDir, writeJsonFile } from '../run-files.ts';
 import type { Finding } from '../schemas.ts';
 import { INVOICE_EXCERPT } from './coding-fixture.ts';
@@ -90,4 +91,32 @@ export function makeThemedRun(findings: readonly Finding[], themes: Themes = bui
 /** Writes the theme file of the source `intercom`. */
 export function writeThemes(runDir: string, themes: Themes = buildThemes()): void {
   writeJsonFile(path.join(getFileSourceDir(runDir, SOURCE_ID), 'themes.json'), themes);
+}
+
+/**
+ * Creates a themed run whose one finding quotes two excerpts of the invoice theme, merged and refuted, with a
+ * confirming recommendation. Returns the run directory.
+ */
+export function makeRefutedThemedRun(): string {
+  const excerpts = [
+    { conversation: 'C0001', text: INVOICE_EXCERPT },
+    { conversation: 'C0002', text: 'the invoice total is wrong again' },
+  ];
+  const runDir = makeThemedRun([buildThemeFinding({ evidence: [buildThemeEvidence({ excerpts })] })]);
+  mergeFindings({ runDir, joins: [] });
+  writeJsonFile(path.join(runDir, 'refutation.json'), {
+    refutations: [
+      {
+        finding: 'PN-F01',
+        tests: [{ test: 'coding-reliability', result: 'passes', argument: 'Each kappa is at least 0.6.' }],
+        verdict: 'upheld',
+        strength: 'moderate',
+        argument: 'The count holds.',
+      },
+    ],
+  });
+  writeJsonFile(path.join(runDir, 'recommendations.json'), {
+    recommendations: [{ finding: 'PN-F01', disposition: 'confirmed', reason: 'Plausible.' }],
+  });
+  return runDir;
 }

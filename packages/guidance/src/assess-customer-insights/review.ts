@@ -9,8 +9,11 @@ import { readJsonFile } from './run-files.ts';
 import {
   type Dispositions,
   DispositionsSchema,
+  type ExcerptReference,
   FindingsSchema,
   IMPACT_LEVELS,
+  isThemeEvidence,
+  keyExcerpt,
   type MergedFinding,
   type Recommendations,
   RecommendationsSchema,
@@ -23,12 +26,24 @@ type Disposition = Dispositions['dispositions'][number];
 
 type Recommendation = Recommendations['recommendations'][number];
 
-/** One finding with everything that the review knows of it. */
+/** An excerpt that a finding quotes, with what the review decided about it. */
+export interface QuotedExcerpt extends ExcerptReference {
+  text: string;
+  removalRecommended: boolean;
+  removed: boolean;
+}
+
+/**
+ * One finding with everything that the review knows of it. `excerptsReviewed` is the run's, not the finding's: It is
+ * true once the dispositions record the developer's review of every quoted excerpt.
+ */
 export interface ReviewedFinding {
   finding: MergedFinding;
   refutation: Refutation;
   recommendation: Recommendation | undefined;
   disposition: Disposition | undefined;
+  excerpts: QuotedExcerpt[];
+  excerptsReviewed: boolean;
 }
 
 /** A disposed finding's final evidence strength, impact, and priority. */
@@ -42,7 +57,8 @@ export interface RankedFinding extends ReviewedFinding {
 
 /**
  * Reads the findings with their refutations, refusing a finding that lacks one with `missing-refutation`, and attaches
- * each recommendation and disposition that exists.
+ * each recommendation and disposition that exists, and each quoted excerpt with its review. Refuses, with
+ * `unknown-excerpt`, a recommended or a recorded removal of an excerpt that its finding does not quote.
  */
 export function readReview(runDir: string): ReviewedFinding[] {
   const { findings } = readJsonFile(path.join(runDir, 'findings.json'), FindingsSchema, 'missing-findings');
@@ -51,11 +67,13 @@ export function readReview(runDir: string): ReviewedFinding[] {
     RefutationSchema,
     'missing-refutation',
   ).refutations;
-  const recommendations = readOptional(
-    path.join(runDir, 'recommendations.json'),
-    RecommendationsSchema,
-  )?.recommendations;
-  const dispositions = readOptional(path.join(runDir, 'dispositions.json'), DispositionsSchema)?.dispositions;
+  const recommended = readOptional(path.join(runDir, 'recommendations.json'), RecommendationsSchema);
+  const disposed = readOptional(path.join(runDir, 'dispositions.json'), DispositionsSchema);
+  const recommendations = recommended?.recommendations;
+  const dispositions = disposed?.dispositions;
+  const quoted = findings.flatMap(listQuotedExcerpts);
+  const toRemove = keyRemovals(recommended?.removeExcerpts ?? [], quoted, 'recommendations.json');
+  const removed = keyRemovals(disposed?.excerptReview?.removed ?? [], quoted, 'dispositions.json');
   return findings.map((finding) => {
     const refutation = refutations.find((entry) => entry.finding === finding.id);
     if (refutation === undefined) {
@@ -66,6 +84,14 @@ export function readReview(runDir: string): ReviewedFinding[] {
       refutation,
       recommendation: recommendations?.find((entry) => entry.finding === finding.id),
       disposition: dispositions?.find((entry) => entry.finding === finding.id),
+      excerpts: quoted
+        .filter((excerpt) => excerpt.finding === finding.id)
+        .map((excerpt) => ({
+          ...excerpt,
+          removalRecommended: toRemove.has(keyExcerpt(excerpt)),
+          removed: removed.has(keyExcerpt(excerpt)),
+        })),
+      excerptsReviewed: disposed?.excerptReview !== undefined,
     };
   });
 }
@@ -125,6 +151,39 @@ export function requireChange(
 }
 
 // region | Helpers
+
+/** Returns the keys of the excerpts that a file removes, refusing one that its finding does not quote. */
+function keyRemovals(
+  removals: readonly ExcerptReference[],
+  quoted: readonly ExcerptReference[],
+  file: string,
+): Set<string> {
+  const known = new Set(quoted.map(keyExcerpt));
+  for (const removal of removals) {
+    if (!known.has(keyExcerpt(removal))) {
+      throw new CommandError(
+        'unknown-excerpt',
+        `${file} removes an excerpt of ${removal.conversation} for ${removal.source} ${removal.theme}, which ${removal.finding} does not quote`,
+      );
+    }
+  }
+  return new Set(removals.map(keyExcerpt));
+}
+
+/** Lists each excerpt that a finding's theme evidence quotes. */
+function listQuotedExcerpts(finding: MergedFinding): Array<ExcerptReference & { text: string }> {
+  return finding.evidence
+    .filter((item) => isThemeEvidence(item))
+    .flatMap((item) =>
+      item.excerpts.map((excerpt) => ({
+        finding: finding.id,
+        source: item.source,
+        theme: item.theme,
+        conversation: excerpt.conversation,
+        text: excerpt.text,
+      })),
+    );
+}
 
 /** Reads a file with a schema when it exists. */
 function readOptional<Schema extends z.ZodType>(file: string, schema: Schema): z.output<Schema> | undefined {

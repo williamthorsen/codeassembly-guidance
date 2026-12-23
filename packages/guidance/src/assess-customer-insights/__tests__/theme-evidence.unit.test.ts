@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 import { mergeFindings } from '../merge.ts';
 import { getFileSourceDir } from '../run-files.ts';
-import { describeCitedTheme, listThemeSources, resolveThemeEvidence } from '../theme-evidence.ts';
 import { SOURCE_ID } from '../test-utils/prepared-source.ts';
 import { buildThemeEvidence, makeRunDir, WINDOW } from '../test-utils/run-fixture.ts';
 import { buildThemeFinding, makeThemedRun } from '../test-utils/themes-fixture.ts';
+import { describeCitedTheme, listThemeSources, resolveThemeEvidence } from '../theme-evidence.ts';
 
 describe(resolveThemeEvidence, () => {
   it("resolves a cited theme to its count and the theme file's customer conversations", () => {

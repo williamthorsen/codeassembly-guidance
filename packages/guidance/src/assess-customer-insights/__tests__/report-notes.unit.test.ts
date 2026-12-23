@@ -90,6 +90,8 @@ function buildRanked(
     refutation: { finding: id, tests: [], verdict: 'upheld', strength: 'moderate', argument: 'Holds.' },
     recommendation: undefined,
     disposition: { finding: id, disposition, reason: 'Checked.', asRecommended: true },
+    excerpts: [],
+    excerptsReviewed: false,
     claim: finding.claim,
     strength: finding.strength,
     impact: finding.impact.level,
