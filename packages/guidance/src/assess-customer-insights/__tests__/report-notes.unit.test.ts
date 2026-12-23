@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { checkReportNotes } from '../report-notes.ts';
+import type { ReportNotes } from '../report-notes-schemas.ts';
 import type { RankedFinding } from '../review.ts';
-import type { ReportNotes } from '../schemas.ts';
 import { buildReportNotes } from '../test-utils/report-notes.ts';
 import { buildFinding } from '../test-utils/run-fixture.ts';
 

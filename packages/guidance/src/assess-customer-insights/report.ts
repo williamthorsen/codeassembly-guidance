@@ -7,34 +7,21 @@ import { extractSection } from '../lib/markdown-sections.ts';
 import { readReportTemplate, renderTemplate, type TemplateSpec } from '../lib/report-template.ts';
 import { listOpenFlags } from './check-answers.ts';
 import { buildCoverage, listUncovered } from './coverage.ts';
-import { AggregatePlanSchema } from './dump-schemas.ts';
 import { describeMetricUnit } from './metric-unit.ts';
+import { renderQuestionLog } from './question-log.ts';
 import { checkReportNotes } from './report-notes.ts';
+import { type ADDRESSEES, type ReportNotes, ReportNotesSchema } from './report-notes-schemas.ts';
 import { type RankedFinding, rankFindings, readReview } from './review.ts';
 import {
-  getFileSourceDir,
-  getRoundDir,
   getSourceFormat,
-  listFileSources,
-  listRounds,
-  listSources,
   readBriefVersion,
   readInputs,
   readJsonFile,
   readRunRecord,
   writeRunRecord,
 } from './run-files.ts';
-import {
-  type ADDRESSEES,
-  type Answers,
-  AnswersSchema,
-  CONTEXT_ITEMS,
-  FlagsSchema,
-  type Inputs,
-  QuestionPlanSchema,
-  type ReportNotes,
-  ReportNotesSchema,
-} from './schemas.ts';
+import { CONTEXT_ITEMS, type Inputs } from './schemas.ts';
+import { escapeTableCell } from './table-cell.ts';
 
 export const REPORT_BLOCKS = [
   'header',
@@ -138,13 +125,8 @@ const BLOCK_RENDERERS: Readonly<Record<ReportBlock, (data: ReportData) => string
       .map((heading) => `#### ${heading}\n\n${readBriefSection(data, heading)}`)
       .join('\n\n'),
   'other-findings': renderRejected,
-  'question-log': renderQuestionLog,
+  'question-log': (data) => renderQuestionLog(data.runDir),
 };
-
-/** Escapes the pipes of a table cell and folds its line breaks. */
-function cell(text: string): string {
-  return text.replaceAll('|', String.raw`\|`).replaceAll('\n', ' ');
-}
 
 /** Lists the notes' open questions for one addressee, each with the findings that it affects. */
 function listOpenQuestions(notes: ReportNotes, addressee: (typeof ADDRESSEES)[number]): string[] {
@@ -168,7 +150,7 @@ function renderContext(data: ReportData): string {
       entry.openQuestion === null
         ? entry.source
         : `open question to ${entry.openQuestion.source} (${entry.openQuestion.question})`;
-    return `| \`${item}\` | ${cell(entry.value ?? 'not settled')} | ${cell(source)} |`;
+    return `| \`${item}\` | ${escapeTableCell(entry.value ?? 'not settled')} | ${escapeTableCell(source)} |`;
   });
   return ['| Item | Value | Source |', '| --- | --- | --- |', ...rows].join('\n');
 }
@@ -255,57 +237,6 @@ function renderList(items: readonly string[]): string {
   return items.length === 0 ? 'None.' : items.map((item) => `- ${item}`).join('\n');
 }
 
-/**
- * Renders each relay source's questions with their status and their open flags, then each file source's aggregates
- * with their status.
- */
-function renderQuestionLog(data: ReportData): string {
-  const rows: string[] = [];
-  for (const source of listSources(data.runDir)) {
-    for (const round of listRounds(data.runDir, source)) {
-      const roundDir = getRoundDir(data.runDir, source, round);
-      const planPath = path.join(roundDir, 'plan.json');
-      if (!existsSync(planPath)) continue;
-      const plan = readJsonFile(planPath, QuestionPlanSchema, 'missing-plan');
-      const answersPath = path.join(roundDir, 'answers.json');
-      const answers = existsSync(answersPath)
-        ? readJsonFile(answersPath, AnswersSchema, 'missing-transcription').answers
-        : [];
-      const flagsPath = path.join(roundDir, 'flags.json');
-      const flags = existsSync(flagsPath) ? readJsonFile(flagsPath, FlagsSchema, 'missing-flags').flags : [];
-      for (const question of plan.questions) {
-        const status = answers.find((answer) => answer.id === question.id)?.status ?? 'not transcribed';
-        const open = flags
-          .filter((flag) => flag.question === question.id && flag.closedBy === null)
-          .map((flag) => flag.kind);
-        rows.push(
-          `| ${source} | ${round} | ${question.id} | ${cell(question.text)} | ${status} | ${open.length === 0 ? 'none' : open.join(', ')} |`,
-        );
-      }
-    }
-  }
-  for (const source of listFileSources(data.runDir)) {
-    const dir = getFileSourceDir(data.runDir, source);
-    const planPath = path.join(dir, 'plan.json');
-    if (!existsSync(planPath)) continue;
-    const plan = readJsonFile(planPath, AggregatePlanSchema, 'missing-plan');
-    const answersPath = path.join(dir, 'answers.json');
-    const answers: Answers['answers'] = existsSync(answersPath)
-      ? readJsonFile(answersPath, AnswersSchema, 'missing-answers').answers
-      : [];
-    for (const aggregate of plan.aggregates) {
-      const status = answers.find((answer) => answer.id === aggregate.id)?.status ?? 'not computed';
-      rows.push(`| ${source} | - | ${aggregate.id} | ${cell(aggregate.text)} | ${status} | none |`);
-    }
-  }
-  if (rows.length === 0) return 'The run did not ask any question.';
-  return [
-    '| Source | Round | ID | Question | Status | Open flags |',
-    '| --- | --- | --- | --- | --- | --- |',
-    ...rows,
-  ].join('\n');
-}
-
 /** Renders the rejected findings with the developer's reasons. */
 function renderRejected(data: ReportData): string {
   return renderList(
@@ -339,7 +270,7 @@ function renderSummary(data: ReportData): string {
   if (data.ranked.length === 0) return 'The review did not confirm any finding.';
   const rows = data.ranked.map(
     ({ finding, claim, strength, impact, priority }) =>
-      `| ${finding.id} | ${cell(claim)} | ${describeMetricUnit(finding.metric)} | ${strength} | ${impact} | ${priority} |`,
+      `| ${finding.id} | ${escapeTableCell(claim)} | ${describeMetricUnit(finding.metric)} | ${strength} | ${impact} | ${priority} |`,
   );
   return [
     '| ID | Claim | Counts | Evidence strength | Impact | Priority |',

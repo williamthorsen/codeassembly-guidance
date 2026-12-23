@@ -1,4 +1,4 @@
-import type { ReportNotes } from '../schemas.ts';
+import type { ReportNotes } from '../report-notes-schemas.ts';
 
 /**
  * Returns complete report notes that give each of `findings` a caveat and cite the first of them in every ID list.

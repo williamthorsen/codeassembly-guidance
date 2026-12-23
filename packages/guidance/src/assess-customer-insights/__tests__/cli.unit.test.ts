@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
+import type { ReportNotes } from '../report-notes-schemas.ts';
 import { getSourceFormat, parseInputsMarkdown, writeJsonFile } from '../run-files.ts';
-import type { ReportNotes } from '../schemas.ts';
 import { buildReportNotes } from '../test-utils/report-notes.ts';
 import { buildFinding, makeRunDir, writeInputs } from '../test-utils/run-fixture.ts';
 

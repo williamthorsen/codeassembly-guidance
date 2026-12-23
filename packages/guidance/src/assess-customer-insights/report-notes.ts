@@ -1,7 +1,7 @@
 /** Checks the report notes against the disposed findings of the run. */
 import { CommandError } from '../assess-security/command-error.ts';
+import type { ReportNotes } from './report-notes-schemas.ts';
 import type { RankedFinding } from './review.ts';
-import type { ReportNotes } from './schemas.ts';
 
 /**
  * Refuses notes that name a finding that is not confirmed or changed (`unknown-finding`), notes without a caveat entry
