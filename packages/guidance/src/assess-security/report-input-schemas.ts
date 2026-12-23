@@ -55,7 +55,9 @@ export const FindingTextsSchema = z
         locations: ApprovedLocationsSchema.optional().describe(
           "Every location that the client was given, the primary location first, in place of the lenses' locations.",
         ),
-        weakness: WeaknessSchema.optional().describe('The weakness that the client was given for the finding.'),
+        weakness: WeaknessSchema.optional().describe(
+          'The weakness that the client was given for the finding; `rule` requires it from brief 27.',
+        ),
         condition: z
           .string()
           .trim()
