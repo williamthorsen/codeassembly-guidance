@@ -79,7 +79,7 @@ describe(buildSurvey, () => {
     ]);
   });
 
-  it('lists the umbrella of a Now ticket outside Now, but not an issue that shares a parent number in another repository', () => {
+  it('lists the umbrella of a Now ticket, not the namesake of a parent in another repository', () => {
     const umbrella = buildIssue({ number: 5, milestone: LATER, subIssues: { completed: 1, total: 2 } });
     const namesake = buildIssue({ number: 6, milestone: LATER, subIssues: { completed: 0, total: 1 } });
     const survey = surveyBacklog([

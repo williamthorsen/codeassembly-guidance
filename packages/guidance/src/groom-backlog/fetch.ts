@@ -137,7 +137,7 @@ export async function resolveShortSha(git: BacklogGit, root: string): Promise<st
 
 // region | Helpers
 
-/** Maps a parsed `gh` issue onto `Issue`, reducing each relation to issue numbers, and the parent to its number and URL. */
+/** Maps a parsed `gh` issue onto `Issue`, reducing the parent to its number and URL, and other relations to numbers. */
 function toIssue(issue: z.infer<typeof IssueSchema>): Issue {
   return {
     assignees: issue.assignees.map((assignee) => assignee.login),
