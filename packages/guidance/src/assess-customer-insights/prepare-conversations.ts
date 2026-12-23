@@ -13,6 +13,7 @@ import { type AdaptedConversation, adaptIntercomConversation, PART_LIMIT } from 
 import { buildEmptyRedactionCounts, redactConversation, type RedactionCounts } from './redact-conversation.ts';
 import { getFileSourceDir, getSourceFormat, requireFileSource, resolveSourcePath } from './run-files.ts';
 import { sampleConversations } from './sample-conversations.ts';
+import type { InputSource } from './schemas.ts';
 
 /** The sample size when `--sample-size` is not given. */
 export const DEFAULT_SAMPLE_SIZE = 300;
@@ -47,20 +48,7 @@ export function prepareConversations(input: {
   root: string;
   now: Date;
 }): PrepareConversationsResult {
-  const listed = requireFileSource(input.runDir, input.source);
-  if (listed.domain !== 'support') {
-    throw new CommandError(
-      'not-support-source',
-      `"${input.source}" is a ${listed.domain} source, not a support source`,
-    );
-  }
-  const format = getSourceFormat(listed);
-  if (format !== 'intercom-conversations') {
-    throw new CommandError(
-      'unsupported-format',
-      `"${input.source}" has the format ${format}, which prepare-conversations cannot read`,
-    );
-  }
+  const listed = requireConversationSource(input.runDir, input.source, 'prepare-conversations');
   const window = parseWindow(input.from, input.to);
   const sampleSize = parseSampleSize(input.sampleSize);
   const seed = parseSeed(input.seed);
@@ -113,7 +101,7 @@ export function prepareConversations(input: {
   };
   const preparation: Preparation = PreparationSchema.parse({
     source: input.source,
-    format,
+    format: 'intercom-conversations',
     window: { from: input.from, to: input.to },
     population: population.length,
     leftOut,
@@ -143,6 +131,22 @@ export function prepareConversations(input: {
     redactions,
     truncated,
   };
+}
+
+/**
+ * Returns the run's file source of that ID, refusing a source that is not a support source in the
+ * `intercom-conversations` format, the only conversations that `command` reads.
+ */
+export function requireConversationSource(runDir: string, source: string, command: string): InputSource {
+  const listed = requireFileSource(runDir, source);
+  if (listed.domain !== 'support') {
+    throw new CommandError('not-support-source', `"${source}" is a ${listed.domain} source, not a support source`);
+  }
+  const format = getSourceFormat(listed);
+  if (format !== 'intercom-conversations') {
+    throw new CommandError('unsupported-format', `"${source}" has the format ${format}, which ${command} cannot read`);
+  }
+  return listed;
 }
 
 // region | Helpers

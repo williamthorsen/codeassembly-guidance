@@ -97,6 +97,30 @@ export function readJsonFile<Schema extends z.ZodType>(
   return parseWith(schema, parsed, file);
 }
 
+/**
+ * Reads a JSON Lines file and parses each non-empty line with a schema, returning each parsed line with its raw text.
+ * Refuses a missing file with `missingCode`, and an invalid line with `invalid-input` naming its line number.
+ */
+export function readJsonLines<Schema extends z.ZodType>(
+  file: string,
+  schema: Schema,
+  missingCode: string,
+): Array<{ value: z.output<Schema>; raw: string }> {
+  if (!existsSync(file)) throw new CommandError(missingCode, `${file} does not exist`);
+  const lines: Array<{ value: z.output<Schema>; raw: string }> = [];
+  for (const [index, raw] of readFileSync(file, 'utf8').split('\n').entries()) {
+    if (raw.trim() === '') continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new CommandError('invalid-input', `${file}:${index + 1} is not valid JSON`);
+    }
+    lines.push({ value: parseWith(schema, parsed, `${file}:${index + 1}`), raw });
+  }
+  return lines;
+}
+
 /** Reads the fenced `yaml` block of `inputs.md` and parses it. */
 export function readInputs(runDir: string): Inputs {
   const file = path.join(runDir, 'inputs.md');
