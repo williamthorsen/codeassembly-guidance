@@ -9,6 +9,7 @@ import { listOpenFlags } from './check-answers.ts';
 import { buildCoverage, listUncovered } from './coverage.ts';
 import { AggregatePlanSchema } from './dump-schemas.ts';
 import { describeMetricUnit } from './metric-unit.ts';
+import { checkReportNotes } from './report-notes.ts';
 import { type RankedFinding, rankFindings, readReview } from './review.ts';
 import {
   getFileSourceDir,
@@ -72,8 +73,8 @@ interface ReportData {
 }
 
 /**
- * Writes `report.md` and records it in the run record. Refuses a finding without a refutation or a disposition, and
- * a template section that the report notes do not fill.
+ * Writes `report.md` and records it in the run record. Refuses a finding without a refutation or a disposition, report
+ * notes that `checkReportNotes` refuses, and a template section that the report notes do not fill.
  */
 export function renderReport(input: { runDir: string; templatePath: string; briefPath: string; now: Date }): {
   path: string;
@@ -93,6 +94,7 @@ export function renderReport(input: { runDir: string; templatePath: string; brie
     rejected,
     now: input.now,
   };
+  checkReportNotes(data.notes, { ranked, rejected });
   const report = renderTemplate(template, (part) => {
     if (part.kind === 'block') return BLOCK_RENDERERS[part.block](data);
     const text = data.notes.sections[part.key];

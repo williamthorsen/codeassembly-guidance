@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -160,6 +160,22 @@ describe(renderReport, () => {
     expect(() => renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW })).toThrow(
       expect.objectContaining({ code: 'unchanged-finding' }),
     );
+  });
+
+  it('refuses report notes that cite a rejected finding, without writing the report', () => {
+    const runDir = makeReviewedRun();
+    writeJsonFile(path.join(runDir, 'dispositions.json'), {
+      reviewer: 'Reviewer',
+      dispositions: [
+        { finding: 'MP-F01', disposition: 'confirmed', reason: 'Checked.', asRecommended: true },
+        { finding: 'RC-F01', disposition: 'rejected', reason: 'The window is one season.', asRecommended: true },
+      ],
+    });
+
+    expect(() => renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW })).toThrow(
+      expect.objectContaining({ code: 'unknown-finding' }),
+    );
+    expect(existsSync(path.join(runDir, 'report.md'))).toBe(false);
   });
 
   it('ranks the confirmed and changed findings, and lists the rejected ones apart', () => {
