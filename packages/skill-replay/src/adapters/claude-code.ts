@@ -154,7 +154,8 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
     child.on('error', (error) => {
       spawnError ??= error.message;
     });
-    // Node emits `close` after a spawn error too, once the stdio streams close; the stderr pipe has then ended its file.
+    // Node emits `close` after a spawn error too, once the stdio streams close; the stderr pipe has then ended its
+    // file.
     await new Promise<void>((resolve) => child.on('close', () => resolve()));
     clearTimeout(timer);
     stream.end();
