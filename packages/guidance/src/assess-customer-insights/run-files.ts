@@ -8,6 +8,7 @@ import type { z } from 'zod';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { isRecord } from '../lib/type-guards.ts';
+import type { Coder } from './coding-schemas.ts';
 import type { DumpFormat } from './dump-reader.ts';
 import {
   type Inputs,
@@ -25,6 +26,21 @@ export const TICKET_INSIGHTS_DIR = 'customer-insights';
 /** Returns the directory of a file source's profile, classification, aggregate plan, and computed answers. */
 export function getFileSourceDir(runDir: string, source: string): string {
   return path.join(runDir, 'file', source);
+}
+
+/** Returns the directory of a support source's coding files: the assignments, the pilot, the codebook, and batches. */
+export function getCodingDir(runDir: string, source: string): string {
+  return path.join(getFileSourceDir(runDir, source), 'coding');
+}
+
+/** Returns the path of a coder's batch of conversations, `{coder}/batch-{nn}.jsonl` under the coding directory. */
+export function getBatchPath(runDir: string, source: string, coder: Coder, batch: number): string {
+  return path.join(getCodingDir(runDir, source), coder, `batch-${String(batch).padStart(2, '0')}.jsonl`);
+}
+
+/** Returns the path of a coder's codings of a batch, beside the batch's file. */
+export function getCodingsPath(runDir: string, source: string, coder: Coder, batch: number): string {
+  return getBatchPath(runDir, source, coder, batch).replace(/\.jsonl$/, '.codings.json');
 }
 
 /** Returns the directory of one round of one relay source. */

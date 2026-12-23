@@ -1,6 +1,8 @@
 /** The string patterns that the schemas of a customer-insights run share: IDs, names, dates, and currencies. */
 import { z } from 'zod';
 
+export const CONVERSATION_ID = z.string().regex(/^C\d{4,}$/, 'expected a run-local conversation ID such as C0001');
+
 export const CURRENCY = z.string().regex(/^[A-Z]{3}$/, 'expected an ISO 4217 currency code such as CAD');
 
 export const ENTRY_ID = z.string().regex(/^[A-Z]{2,}\d{2}$/, 'expected a lens entry ID such as RC01');
