@@ -11,7 +11,9 @@ import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { scanFlags } from '../lib/parse-flags.ts';
 import { writeAggregates } from './aggregate.ts';
 import { checkAnswers } from './check-answers.ts';
+import { checkCodings } from './check-codings.ts';
 import { confirmClassification } from './classification.ts';
+import { checkCodebook } from './codebook.ts';
 import { checkPlan, writeCoverage } from './coverage.ts';
 import { ingestAnswers } from './ingest.ts';
 import { matchTestAccounts } from './match-test-accounts.ts';
@@ -91,6 +93,18 @@ const COMMAND_HANDLERS: Readonly<
     });
     return { ok: true, flags: raised, open };
   },
+  'check-codebook': (flags, context) => ({
+    ok: true,
+    ...checkCodebook({ runDir: resolveRunDir(flags, context), source: readRequired(flags, 'source') }),
+  }),
+  'check-codings': (flags, context) => ({
+    ok: true,
+    ...checkCodings({
+      runDir: resolveRunDir(flags, context),
+      source: readRequired(flags, 'source'),
+      file: path.resolve(context.root, readRequired(flags, 'file')),
+    }),
+  }),
   'check-plan': (flags, context) => ({
     ok: true,
     ...checkPlan({
