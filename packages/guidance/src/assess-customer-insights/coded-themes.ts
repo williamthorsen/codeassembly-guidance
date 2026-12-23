@@ -1,4 +1,4 @@
-/** Renders the report's account of how each support source was sampled and coded, with every theme of its theme file. */
+/** Renders the report's account of how each support source was sampled and coded, with every theme of its file. */
 import path from 'node:path';
 
 import type { Themes } from './coding-schemas.ts';
