@@ -21,6 +21,11 @@ export const REPORT_FILE = 'report.md';
 /** The file, inside the run directory, into which `report` writes the SARIF log of the report's final findings. */
 export const SARIF_FILE = 'report.sarif';
 
+/** The files, inside the run directory, into which `report` writes the deliverable and its PDF. */
+export const DELIVERABLE_HTML_FILE = 'deliverable.html';
+
+export const DELIVERABLE_PDF_FILE = 'deliverable.pdf';
+
 /** The files, inside the run directory, into which `queue` writes the queue. */
 export const QUEUE_FILE = 'queue.json';
 

@@ -39,6 +39,7 @@ import { resolveHelp } from './help.ts';
 import { runJournalCommand, runJournaled } from './journal-command.ts';
 import { runMatch } from './match.ts';
 import { runMatchInput } from './match-input.ts';
+import { type BrowserProbe, realBrowserProbe } from './pdf-renderer.ts';
 import { runPiiScan } from './pii-scan-command.ts';
 import { runRecord, runRule, runSeal, runStatus } from './record-commands.ts';
 import { runReport } from './report-command.ts';
@@ -55,6 +56,8 @@ export interface CommandContext {
   /** The directory under which a command creates its scratch directories. */
   tmpdir: string;
   scan: ScanDependencies;
+  /** What the search for the browser that prints the deliverable reads from the machine. */
+  browser: BrowserProbe;
   tree: ExportDependencies;
   /** The filesystem calls that create a run directory and probe it for writes. */
   files: RunFiles;
@@ -110,6 +113,10 @@ const COMMAND_HANDLERS: Readonly<Record<CommandName, (flags: ParsedFlags, contex
         template: resolveRequiredPath(flags, 'template', context),
         brief: resolveOptionalPath(flags, 'brief', context),
         git: (args, root) => context.tree.git(args, root),
+        chrome: resolveOptionalPath(flags, 'chrome', context),
+        browser: context.browser,
+        tools: context.scan,
+        tmpdir: context.tmpdir,
       }),
     rule: runRule,
     schema: (flags) => runSchema(flags),
@@ -140,6 +147,7 @@ function main(): void {
       root: process.cwd(),
       home: os.homedir(),
       tmpdir: os.tmpdir(),
+      browser: realBrowserProbe,
       scan: { ...realToolDependencies, git: (args, root) => realExportDependencies.git(args, root) },
       tree: realExportDependencies,
       files: realRunFiles,

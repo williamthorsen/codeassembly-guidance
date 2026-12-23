@@ -29,6 +29,8 @@ export interface Invocation {
   command: string;
   args: string[];
   env: Record<string, string>;
+  /** How long the process may run before it is stopped; without one, it runs until it exits. */
+  timeoutMs?: number;
 }
 
 /** The processes that the scanners start, injected so that tests can supply fixtures. */
@@ -103,6 +105,7 @@ export const realToolDependencies: ToolDependencies = {
       encoding: 'utf8',
       env: { ...process.env, ...invocation.env },
       maxBuffer: 512 * 1024 * 1024,
+      ...(invocation.timeoutMs !== undefined && { timeout: invocation.timeoutMs }),
     });
     if (result.error !== undefined) return { spawnError: describeError(result.error) };
     return { exitCode: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };

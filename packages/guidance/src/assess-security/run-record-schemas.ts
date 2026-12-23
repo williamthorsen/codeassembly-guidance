@@ -135,6 +135,13 @@ export const ReportRecordSchema = z.strictObject({
     .min(1)
     .optional()
     .describe("The SARIF log of the report's final findings; absent from an earlier run record."),
+  deliverable: z
+    .strictObject({
+      html: z.string().min(1),
+      pdf: z.string().min(1).optional().describe('The PDF; absent when no browser printed one.'),
+    })
+    .optional()
+    .describe('The deliverable; absent from an earlier run record and from a run whose notes lack `document`.'),
   dispositions: z.array(ResolvedDispositionSchema),
   attestations: z
     .array(AttestationSchema)
