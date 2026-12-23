@@ -308,7 +308,8 @@ function renderRowPanelContents(data: BandData, hasNotes: boolean): string[] {
       ),
     );
   }
-  for (const group of data.options ?? []) {
+  const options = data.options ?? [];
+  for (const group of options) {
     const choices = group.choices.map((choice) =>
       renderButton(
         choice.label,
