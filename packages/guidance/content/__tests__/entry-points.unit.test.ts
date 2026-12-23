@@ -143,6 +143,22 @@ describe('entry points', () => {
     );
   });
 
+  it('widens the directive set only by the skills that the repository declares', async () => {
+    const content = await readContentFile(ENTRY_POINTS);
+    const lines = content.split('\n');
+    const route = lines.find((line) => line.startsWith('8. **Assessment.**'));
+    const branchIndex = lines.findIndex((line) => line.startsWith('   - A directive to a declared skill'));
+    const otherwiseIndex = lines.findIndex((line) => line.startsWith('   - Otherwise: the directed skill'));
+
+    expect(content).toContain('- **The declared skills**: `directive_skills` from the session-context manifest');
+    expect(route).toContain('a deployed declared skill');
+    expect(route).toContain('A repository widens it only with the skills that its `start_ticket.directive_skills`');
+    expect(lines[branchIndex]).toContain("that skill with the directive's unit and the ticket ref");
+    expect(branchIndex).toBeGreaterThan(-1);
+    expect(branchIndex).toBeLessThan(otherwiseIndex);
+    expect(content).toContain("neither in route 8's set nor a declared skill");
+  });
+
   it('routes a customer-insights run through locate-run', async () => {
     const content = await readContentFile(ENTRY_POINTS);
     const input = content.split('\n').find((line) => line.startsWith('- **The ticket directory**'));
@@ -255,7 +271,8 @@ describe('entry points', () => {
 
   it('has start-ticket gather the route inputs and never merge, push, or open a pull request', async () => {
     const content = await readContentFile('skills/start-ticket/SKILL.md');
-    expect(content).toContain('`pr_url`, `diff_base`, and `ticket_dir`');
+    expect(content).toContain('`pr_url`, `diff_base`, `ticket_dir`, and `directive_skills`');
+    expect(content).toContain('reading an absent `directive_skills` as `[]`');
     expect(content).toContain('Gather the inputs that [entry points](../_data/entry-points.md#inputs) lists');
     expect(content).toContain('`start-ticket` never merges, pushes, or opens a pull request');
   });
