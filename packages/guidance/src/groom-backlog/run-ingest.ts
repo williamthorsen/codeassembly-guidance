@@ -8,6 +8,7 @@ import { classify, findUncoveredWork, isUmbrella } from './classify.ts';
 import { type CommandContext, CommandError, type CommandResult } from './command.ts';
 import { resolveShortSha } from './fetch.ts';
 import { appendRecords, buildReplyPath, resolveLedgerPaths } from './ledger.ts';
+import { formatIssueRef } from './parent-status.ts';
 import { type ParsedFlags, readRequired } from './parse-flags.ts';
 import { AssessorReplySchema, InProgressSchema, type LedgerRecord, RecordInputSchema } from './schemas.ts';
 
@@ -18,6 +19,8 @@ export async function runIngest(flags: ParsedFlags, context: CommandContext): Pr
   const ticket = z
     .looseObject({
       number: z.number(),
+      url: z.string().optional(),
+      parent: z.object({ number: z.number(), url: z.string() }).nullable().default(null),
       updatedAt: z.string(),
       inProgress: InProgressSchema.nullable(),
       body: z.string().default(''),
@@ -71,7 +74,7 @@ export async function runIngest(flags: ParsedFlags, context: CommandContext): Pr
     rule: reply.rule,
     dependsOn: reply.dependsOn,
     overlaps: reply.overlaps,
-    misplacedParent: reply.misplacedParent,
+    misplacedParent: describeMisplacedParent(reply.misplacedParent, ticket),
     uncoveredWork,
   };
   appendRecords(paths.ledgerFile, [record]);
@@ -104,6 +107,20 @@ export async function runRecord(flags: ParsedFlags, context: CommandContext): Pr
 }
 
 // region | Helpers
+
+/**
+ * Adds to a misplaced parent its reference as written in the ticket's repository, when the parent is the ticket's
+ * own, which the input file names by URL.
+ */
+function describeMisplacedParent(
+  misplacedParent: { parent: number; reason: string } | null,
+  ticket: { parent: { number: number; url: string } | null; url?: string | undefined },
+): { parent: number; reason: string; ref?: string } | null {
+  if (misplacedParent === null || ticket.parent?.number !== misplacedParent.parent || ticket.url === undefined) {
+    return misplacedParent;
+  }
+  return { ...misplacedParent, ref: formatIssueRef(ticket.parent.url, ticket.url) };
+}
 
 /** Returns the JSON text of an assessor reply: its last fenced JSON block, or the whole reply when it has none. */
 function extractReplyJson(reply: string): string {

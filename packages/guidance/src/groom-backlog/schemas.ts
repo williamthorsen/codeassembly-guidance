@@ -56,6 +56,9 @@ const MisplacedParentSchema = z.object({
   reason: z.string().min(1),
 });
 
+/** A misplaced parent as the ledger records it, with its reference as written in the assessed ticket's repository. */
+const MisplacedParentRecordSchema = MisplacedParentSchema.extend({ ref: z.string().min(1).optional() });
+
 /** The recommendations that include a drafted edit. */
 export const DRAFTED_RECOMMENDATIONS = ['update', 'revise', 'split'] as const;
 
@@ -167,7 +170,7 @@ export const AssessmentRecordSchema = z.looseObject({
   rule: z.string().nullable().optional(),
   dependsOn: z.number().nullable().optional(),
   overlaps: z.array(OverlapSchema).optional(),
-  misplacedParent: MisplacedParentSchema.nullable().optional(),
+  misplacedParent: MisplacedParentRecordSchema.nullable().optional(),
   uncoveredWork: z.array(z.string()).optional(),
 });
 
