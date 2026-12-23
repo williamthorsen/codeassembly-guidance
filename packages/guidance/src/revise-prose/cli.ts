@@ -90,9 +90,9 @@ if (isEntryPoint(import.meta.url, 'revise-prose')) {
 /**
  * Runs a sweep end to end: parses args, collects prose, detects every named rule's candidates, applies the record,
  * decides the versioned rules that each file still needs, plans the batches left to adjudicate so that a batch's files
- * need the same rules, and narrows the candidates and rejections to what those batches apply. A run that does not version any rule reports every batch.
- * Invalid args, a root outside a git working tree, and a malformed record all become structured `{ ok: false, ... }`
- * results; anything else propagates to `main`'s try/catch.
+ * need the same rules, and narrows the candidates and rejections to what those batches apply. A run that does not
+ * version any rule reports every batch. Invalid args, a root outside a git working tree, and a malformed record all
+ * become structured `{ ok: false, ... }` results; anything else propagates to `main`'s try/catch.
  *
  * @internal - Exported to allow testing.
  */
