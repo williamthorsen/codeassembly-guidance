@@ -5,10 +5,13 @@ import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
-import { resolveProjectDir, runPreflight } from '../preflight.ts';
+import { type PreflightOptions, resolveProjectDir, runPreflight } from '../preflight.ts';
 import type { ScanDependencies } from '../scanners/scanner.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import type { Invocation } from '../tools.ts';
+
+/** A machine without `CHROME_PATH` and without a browser at any known path. */
+const NO_BROWSER = { chromePath: undefined, exists: () => false };
 
 describe('runPreflight', () => {
   it('reports an installed scanner, a fetch-only one, and an unavailable one', () => {
@@ -131,6 +134,19 @@ describe('runPreflight', () => {
     ]);
   });
 
+  it('reports the browser that prints the PDF, and the reason when the machine has none', () => {
+    const options = buildOptions(makeScratchDir('preflight-'));
+
+    expect(runPreflight(options, buildMachine(['chromium'])).pdfRenderer).toEqual({
+      status: 'available',
+      path: '/bin/chromium',
+    });
+    expect(runPreflight(options, buildMachine([])).pdfRenderer).toEqual({
+      status: 'unavailable',
+      reason: 'no Chrome-family browser was found; install one, set CHROME_PATH, or pass --chrome',
+    });
+  });
+
   it("lists only the root's project directory and the history outside a repository", () => {
     const options = buildOptions(makeScratchDir('preflight-'));
 
@@ -159,8 +175,8 @@ describe('preflight command', () => {
 // region | Helpers
 
 /** Builds preflight options under a scratch home, for a repository at `root`. */
-function buildOptions(home: string, root = '/repo'): { root: string; home: string; rulesDir: string } {
-  return { root, home, rulesDir: path.join(home, 'rules') };
+function buildOptions(home: string, root = '/repo'): PreflightOptions {
+  return { root, home, rulesDir: path.join(home, 'rules'), chrome: undefined, browser: NO_BROWSER };
 }
 
 /**

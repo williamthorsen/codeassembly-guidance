@@ -18,6 +18,7 @@ export type FlagName =
   | 'batch'
   | 'brief'
   | 'cache-dir'
+  | 'chrome'
   | 'class'
   | 'commit'
   | 'consolidations'
@@ -76,6 +77,7 @@ const FLAG_SPECS: ReadonlyArray<FlagSpec<FlagName>> = [
   { name: 'batch', takesValue: true },
   { name: 'brief', takesValue: true },
   { name: 'cache-dir', takesValue: true },
+  { name: 'chrome', takesValue: true },
   { name: 'class', takesValue: true },
   { name: 'commit', takesValue: true },
   { name: 'consolidations', takesValue: true },
@@ -129,6 +131,7 @@ export const FLAG_HELP: Readonly<Record<FlagName, FlagHelp>> = {
   batch: { placeholder: '<path>', description: 'The input of the batch that the file answers' },
   brief: { placeholder: '<file>', description: 'The security-review brief' },
   'cache-dir': { placeholder: '<dir>', description: "The directory of osv-scanner's offline databases" },
+  chrome: { placeholder: '<file>', description: 'The Chrome-family browser that prints the PDF' },
   class: { placeholder: '<class>', description: 'A class of personal data to scan for; every class by default' },
   commit: { placeholder: '<ref>', description: 'The commit to export' },
   consolidations: { placeholder: '<file>', description: 'A consolidations file' },

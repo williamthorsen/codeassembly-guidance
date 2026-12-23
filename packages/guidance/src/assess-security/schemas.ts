@@ -5,7 +5,7 @@
 import { z } from 'zod';
 
 /** The version of the security-review brief that the helper implements, which a new run records. */
-export const BRIEF_VERSION = 27;
+export const BRIEF_VERSION = 28;
 
 /** The first brief version whose runs record their manifest and observations in `records.jsonl`. */
 export const RECORDS_BRIEF_VERSION = 15;
@@ -24,6 +24,11 @@ export const LIMITS_BRIEF_VERSION = 26;
  * client-facing fields of every limit.
  */
 export const CLIENT_RECORDS_BRIEF_VERSION = 27;
+
+/**
+ * The first brief version whose runs need the report notes' `document`, from which the deliverable's cover is built.
+ */
+export const DELIVERABLE_BRIEF_VERSION = 28;
 
 /** The brief versions whose runs the helper still reads, so that a run begun under an earlier one can resume. */
 export const BriefVersionSchema = z.union([
@@ -51,6 +56,7 @@ export const BriefVersionSchema = z.union([
   z.literal(24),
   z.literal(25),
   z.literal(26),
+  z.literal(27),
   z.literal(BRIEF_VERSION),
 ]);
 

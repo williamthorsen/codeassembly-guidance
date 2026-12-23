@@ -1,4 +1,5 @@
 /** The inline stylesheet and the favicon of the reviewer's queue page, `queue.html`. */
+import { SEVERITY_COLORS } from './severity-colors.ts';
 
 /**
  * The page's styles. Each text token meets 4.5:1 against every surface on which it is set, in both themes, and the
@@ -17,14 +18,14 @@ export const STYLES = `
   --text-secondary: #57606a;
   --border: #c9ced4;
   --control-border: #7d8590;
-  --critical-text: #8b1a1a;
-  --critical-surface: #fde8e8;
-  --high-text: #8a3b00;
-  --high-surface: #ffe8d6;
-  --medium-text: #6b5300;
-  --medium-surface: #fdf3c4;
-  --low-text: #2f4a6b;
-  --low-surface: #e5edf6;
+  --critical-text: ${SEVERITY_COLORS.critical.text};
+  --critical-surface: ${SEVERITY_COLORS.critical.surface};
+  --high-text: ${SEVERITY_COLORS.high.text};
+  --high-surface: ${SEVERITY_COLORS.high.surface};
+  --medium-text: ${SEVERITY_COLORS.medium.text};
+  --medium-surface: ${SEVERITY_COLORS.medium.surface};
+  --low-text: ${SEVERITY_COLORS.low.text};
+  --low-surface: ${SEVERITY_COLORS.low.surface};
   --code-surface: #eef0f2;
   --focus: #0b5cc5;
   --link: #0b5cc5;

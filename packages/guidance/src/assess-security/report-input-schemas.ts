@@ -169,6 +169,33 @@ const ClientLimitShape = {
 /** A kebab-case key, which names a report-notes section and the template directive that places it. */
 const SectionKeySchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a kebab-case key');
 
+/** An ISO calendar date, as the deliverable's cover and its document-control table state one. */
+const IsoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD');
+
+/** The report notes' `document`: the facts of the deliverable's cover and its document-control table. */
+const DocumentSchema = z
+  .strictObject({
+    client: z.string().trim().min(1).nullable().describe('The client for whom the review was made; null without one.'),
+    system: z.string().trim().min(1).describe('The system that the review covers, as the client names it.'),
+    classification: z.string().trim().min(1).describe("The document's classification, such as `Confidential`."),
+    preparedBy: z.string().trim().min(1).describe('Who prepared the document.'),
+    date: IsoDateSchema.describe("The document's date."),
+    version: z.string().trim().min(1).describe("The document's current version, such as `1.0`."),
+    history: z
+      .array(
+        z.strictObject({
+          version: z.string().trim().min(1),
+          date: IsoDateSchema,
+          author: z.string().trim().min(1),
+          change: z.string().trim().min(1).describe('What the version changed.'),
+        }),
+      )
+      .min(1)
+      .describe('The document-control table, one row per version, oldest first.'),
+  })
+  .optional()
+  .describe("The facts of the deliverable's cover; `report` requires it from brief 28.");
+
 /**
  * The run's stage 6 judgments, `report-notes.json` in the run directory, from which `report` fills the blocks that
  * the run's data cannot. `report` checks the findings, the tools, and the section keys against the run and the
@@ -236,6 +263,7 @@ export const ReportNotesSchema = z
         .describe('The client-facing fields of each limit that the reviewer recorded; one per limit, from brief 27.'),
     }),
     themes: ThemesSchema,
+    document: DocumentSchema,
     recommendations: z.strictObject({
       first: z.array(z.string().trim().min(1)).describe('What to fix first.'),
       furtherWork: z.array(z.string().trim().min(1)).describe('Further work that would cover what the review did not.'),
@@ -276,6 +304,8 @@ export type AcceptanceEntry = z.infer<typeof AcceptanceEntrySchema>;
 export type Consolidations = z.infer<typeof ConsolidationsSchema>;
 
 export type Dispositions = z.infer<typeof DispositionsSchema>;
+
+export type DocumentFacts = NonNullable<z.infer<typeof DocumentSchema>>;
 
 export type FindingTexts = z.infer<typeof FindingTextsSchema>;
 

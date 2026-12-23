@@ -14,7 +14,7 @@ import { buildCompleteQueueRun } from '../test-utils/build-complete-queue-run.ts
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildFinding, buildLensReport } from '../test-utils/build-lens-report.ts';
 import { buildFindingTextEntry } from '../test-utils/build-match-retest.ts';
-import { buildCoveringThemes, buildReportNotes } from '../test-utils/build-report-notes.ts';
+import { buildCoveringThemes, buildDocumentFacts, buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { buildReviewedRun } from '../test-utils/build-reviewed-run.ts';
 import { buildRun } from '../test-utils/build-run.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
@@ -160,7 +160,7 @@ describe('report', () => {
     );
     writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', items }));
     const findings = queue.rows.filter(({ type }) => type === 'finding').map(({ id }) => id);
-    const notes = buildReportNotes({ themes: buildCoveringThemes(findings) });
+    const notes = buildReportNotes({ themes: buildCoveringThemes(findings), document: buildDocumentFacts() });
     writeFileSync(path.join(runDir, 'report-notes.json'), JSON.stringify(notes));
     const texts = findings.map((id) => buildFindingTextEntry(id));
     writeFileSync(path.join(runDir, 'finding-texts.json'), JSON.stringify({ reviewer: 'Ada', texts }));

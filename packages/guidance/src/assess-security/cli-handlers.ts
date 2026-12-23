@@ -195,7 +195,16 @@ export function runLocateRun(flags: ParsedFlags, context: CommandContext): Comma
 /** Reports what the machine has for a review and what it lacks, without writing anything. */
 export function runPreflightCommand(flags: ParsedFlags, context: CommandContext): CommandResult {
   const root = path.resolve(context.root, readSingle(flags, 'root') ?? '.');
-  const report = runPreflight({ root, home: context.home, rulesDir: resolveRulesDir(flags, context) }, context.scan);
+  const report = runPreflight(
+    {
+      root,
+      home: context.home,
+      rulesDir: resolveRulesDir(flags, context),
+      chrome: resolveOptionalPath(flags, 'chrome', context),
+      browser: context.browser,
+    },
+    context.scan,
+  );
   return { ok: true, ...report };
 }
 

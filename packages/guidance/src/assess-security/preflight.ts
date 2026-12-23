@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { isRecord } from '../lib/type-guards.ts';
 import { findMainWorktree } from './main-worktree.ts';
+import { type BrowserProbe, resolveBrowser } from './pdf-renderer.ts';
 import { readRulesManifest } from './rules-manifest.ts';
 import type { ScanDependencies } from './scanners/scanner.ts';
 import { describeRoute, resolveTool, SCANNER_NAMES, type ScannerName } from './tools.ts';
@@ -12,6 +13,9 @@ export interface PreflightOptions {
   root: string;
   home: string;
   rulesDir: string;
+  /** The browser that `--chrome` names, which the search tries first. */
+  chrome: string | undefined;
+  browser: BrowserProbe;
 }
 
 /** How a scanner can run on this machine. */
@@ -28,9 +32,14 @@ export interface PreflightReport {
   containerRuntime: { name: 'docker'; installed: boolean; running: boolean; neededBy: ScannerName[] };
   semgrepRuleset: { path: string; exists: boolean; commit?: string; rules?: number; stageWith?: string };
   deletionPaths: Array<{ path: string; purpose: string; exists: boolean }>;
+  /** The browser that prints the deliverable's PDF, or why `report` will write the HTML alone. */
+  pdfRenderer: { status: 'available'; path: string } | { status: 'unavailable'; reason: string };
 }
 
-/** Reports each scanner's route, the container runtime, the standing semgrep ruleset, and the paths to delete. */
+/**
+ * Reports each scanner's route, the container runtime, the standing semgrep ruleset, the paths to delete, and the
+ * browser that prints the deliverable.
+ */
 export function runPreflight(options: PreflightOptions, dependencies: ScanDependencies): PreflightReport {
   const scanners: ScannerAvailability[] = [];
   const neededBy: ScannerName[] = [];
@@ -50,6 +59,7 @@ export function runPreflight(options: PreflightOptions, dependencies: ScanDepend
   }
 
   const installed = dependencies.which('docker') !== undefined;
+  const browser = resolveBrowser(options.chrome, options.browser, dependencies);
   return {
     scanners,
     containerRuntime: {
@@ -60,6 +70,8 @@ export function runPreflight(options: PreflightOptions, dependencies: ScanDepend
     },
     semgrepRuleset: describeRuleset(options.rulesDir),
     deletionPaths: listDeletionPaths(options, dependencies),
+    pdfRenderer:
+      'path' in browser ? { status: 'available', path: browser.path } : { status: 'unavailable', ...browser },
   };
 }
 

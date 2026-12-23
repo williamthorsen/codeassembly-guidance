@@ -1,27 +1,55 @@
 /** The `report` command: the stage 6 report, rendered from the queue, the dispositions, and the report notes. */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { readAddedItems } from './add.ts';
 import { readChain } from './chain-status.ts';
 import { CommandError } from './command-error.ts';
 import type { CommandSuccess } from './data-commands.ts';
+import { renderDeliverable } from './deliverable-html.ts';
 import { readLenses } from './lens-file.ts';
 import { readLensReports } from './lens-reports.ts';
+import { type BrowserProbe, printPdf, resolveBrowser } from './pdf-renderer.ts';
 import { QueueFileSchema } from './queue-schemas.ts';
 import { readInput } from './read-input.ts';
-import { buildReport } from './report.ts';
+import { buildReport, type ReportResult } from './report.ts';
 import { resolveDispositions } from './report-dispositions.ts';
 import { DispositionsSchema, ReportNotesSchema } from './report-input-schemas.ts';
 import { readSeverityDefinitions, renderReport } from './report-render.ts';
 import { buildSarif } from './report-sarif.ts';
-import { readReportTemplate } from './report-template.ts';
+import { readReportTemplate, type ReportTemplate } from './report-template.ts';
 import { readRepositoryUri } from './repository-uri.ts';
 import { resolveBrief } from './resolve-brief.ts';
 import { requireQueueInputs } from './review-commands.ts';
-import { DISPOSITIONS_FILE, REPORT_FILE, REPORT_NOTES_FILE, SARIF_FILE } from './run-files.ts';
+import {
+  DELIVERABLE_HTML_FILE,
+  DELIVERABLE_PDF_FILE,
+  DISPOSITIONS_FILE,
+  REPORT_FILE,
+  REPORT_NOTES_FILE,
+  SARIF_FILE,
+} from './run-files.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import { RECORDS_BRIEF_VERSION } from './schemas.ts';
+import type { ToolDependencies } from './tools.ts';
+
+/** What `report` takes besides the run directory. */
+export interface ReportOptions {
+  out: string | undefined;
+  template: string;
+  brief: string | undefined;
+  git: (args: readonly string[], root: string) => string;
+  /** The browser that `--chrome` names, which the search for one tries first. */
+  chrome: string | undefined;
+  browser: BrowserProbe;
+  tools: ToolDependencies;
+  /** The directory under which the browser's temporary profile is created. */
+  tmpdir: string;
+}
+
+/** The deliverable as `report` wrote it: the HTML, and the PDF with its page count or the reason that it is missing. */
+export type DeliverableOutcome =
+  { html: string; pdf: { output: string; pages: number | null } | { reason: string } } | { reason: string };
 
 /** The directory, beside the brief, that holds the library's report templates. */
 const REPORT_TEMPLATES_DIR = 'report-templates';
@@ -33,18 +61,13 @@ const REPORT_TEMPLATES_DIR = 'report-templates';
  * run's brief, `options.brief` or else the recorded one, supplies the severity definitions, the directory against which
  * a relative lens path resolves, and, beside it, the library template of the template's variant. It also writes the
  * report's final findings as a SARIF log to `report.sarif` in the run directory, naming the reviewed repository by the
- * `origin` remote that `options.git` reads from the export's root, and without it when that read fails. A second run
- * replaces the dispositions, the report, and the log.
+ * `origin` remote that `options.git` reads from the export's root, and without it when that read fails. From the
+ * report's client-facing data it writes the deliverable, `deliverable.html`, and has the machine's Chrome-family
+ * browser print it to `deliverable.pdf`; without a browser it writes the HTML alone, and without the notes'
+ * `document` it writes neither, and the result's `deliverableFiles` names the reason. A second run replaces the
+ * dispositions, the report, the log, and the deliverable.
  */
-export function runReport(
-  runDir: string,
-  options: {
-    out: string | undefined;
-    template: string;
-    brief: string | undefined;
-    git: (args: readonly string[], root: string) => string;
-  },
-): CommandSuccess {
+export function runReport(runDir: string, options: ReportOptions): CommandSuccess {
   const record = readRunRecord(runDir);
   if (record.queue === undefined)
     throw new CommandError('missing-queue', 'the run record has no queue; run `queue` first');
@@ -102,6 +125,7 @@ export function runReport(
   writeFileSync(path.resolve(runDir, output), renderReport(report, template, severityDefinitions), 'utf8');
   const repositoryUri = readRepositoryUri(exported.root, options.git);
   writeFileSync(path.join(runDir, SARIF_FILE), `${JSON.stringify(buildSarif(report, { repositoryUri }), null, 2)}\n`);
+  const deliverableFiles = writeDeliverable(runDir, report, { template, severityDefinitions }, options);
   updateRunRecord(runDir, (current) => ({
     ...current,
     report: {
@@ -109,9 +133,52 @@ export function runReport(
       template: options.template,
       notes: REPORT_NOTES_FILE,
       sarif: SARIF_FILE,
+      ...('html' in deliverableFiles && {
+        deliverable: {
+          html: deliverableFiles.html,
+          ...('output' in deliverableFiles.pdf && { pdf: deliverableFiles.pdf.output }),
+        },
+      }),
       dispositions,
       attestations,
     },
   }));
-  return { ok: true, output, sarif: { output: SARIF_FILE, provenance: repositoryUri !== null }, ...report };
+  return {
+    ok: true,
+    output,
+    sarif: { output: SARIF_FILE, provenance: repositoryUri !== null },
+    deliverableFiles,
+    ...report,
+  };
 }
+
+// region | Helpers
+
+/**
+ * Writes the deliverable's HTML into the run directory and prints it to PDF, removing the files of an earlier run
+ * that this one does not write again.
+ */
+function writeDeliverable(
+  runDir: string,
+  report: ReportResult,
+  rendering: { template: ReportTemplate; severityDefinitions: string },
+  options: ReportOptions,
+): DeliverableOutcome {
+  const html = path.join(runDir, DELIVERABLE_HTML_FILE);
+  const pdf = path.join(runDir, DELIVERABLE_PDF_FILE);
+  rmSync(pdf, { force: true });
+  if (report.document === undefined) {
+    rmSync(html, { force: true });
+    return { reason: 'the report notes have no document, which a run begun before brief 28 does not require' };
+  }
+  writeFileSync(html, renderDeliverable(report, { document: report.document, ...rendering }), 'utf8');
+  const browser = resolveBrowser(options.chrome, options.browser, options.tools);
+  if ('reason' in browser) return { html: DELIVERABLE_HTML_FILE, pdf: browser };
+  const printed = printPdf({ browser: browser.path, html, pdf, tmpdir: options.tmpdir }, options.tools);
+  return {
+    html: DELIVERABLE_HTML_FILE,
+    pdf: 'reason' in printed ? printed : { output: DELIVERABLE_PDF_FILE, pages: printed.pages },
+  };
+}
+
+// endregion | Helpers

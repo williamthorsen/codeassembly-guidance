@@ -20,7 +20,7 @@ import {
   requeue,
 } from '../test-utils/build-match-retest.ts';
 import { writeRecommendations } from '../test-utils/build-recommended-run.ts';
-import { buildCoveringThemes, buildReportNotes } from '../test-utils/build-report-notes.ts';
+import { buildCoveringThemes, buildDocumentFacts, buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
 
 /** The client's decision of an acceptance entry, without its finding and severity. */
@@ -535,7 +535,10 @@ function report(
   template = resolveReportTemplate('default'),
 ): CliResult {
   const themes = buildCoveringThemes(listCurrentFindings(runDir));
-  writeFileSync(path.join(runDir, 'report-notes.json'), JSON.stringify(buildReportNotes({ themes, ...notes })));
+  writeFileSync(
+    path.join(runDir, 'report-notes.json'),
+    JSON.stringify(buildReportNotes({ themes, document: buildDocumentFacts(), ...notes })),
+  );
   return runCli(
     ['report', '--run-dir', runDir, '--template', template, '--brief', BRIEF_FILE],
     buildContext('/nowhere'),

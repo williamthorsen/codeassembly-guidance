@@ -19,6 +19,12 @@ export interface CommandSpec {
 
 const RUN_DIR: CommandFlag = { name: 'run-dir', required: true };
 
+/** The `--chrome` of a command that looks for the browser that prints the deliverable's PDF. */
+const CHROME: CommandFlag = {
+  name: 'chrome',
+  description: 'The Chrome-family browser that prints the PDF, in place of CHROME_PATH and the one found',
+};
+
 /** The `--brief` of a command that reads the brief recorded by `init-run` when the flag is absent. */
 const RUN_BRIEF: CommandFlag = {
   name: 'brief',
@@ -153,7 +159,7 @@ export const COMMAND_SPECS = {
   },
   preflight: {
     purpose: 'Report what a review needs and what the machine lacks, without writing anything',
-    flags: [{ name: 'root' }, { name: 'rules-dir' }],
+    flags: [{ name: 'root' }, { name: 'rules-dir' }, CHROME],
     example: 'assess-security.mjs preflight --root .',
   },
   queue: {
@@ -188,12 +194,14 @@ export const COMMAND_SPECS = {
     example: 'assess-security.mjs refuter-input --run-dir run',
   },
   report: {
-    purpose: 'Render the report and its SARIF log from the queue, the dispositions, and the report notes',
+    purpose:
+      'Render the report, its SARIF log, and the deliverable as HTML and PDF from the queue, the dispositions, and the report notes',
     flags: [
       RUN_DIR,
       { name: 'template', required: true },
       RUN_BRIEF,
       { name: 'out', description: 'Where to write the report' },
+      CHROME,
     ],
     example: 'assess-security.mjs report --run-dir run --template template.md',
   },
