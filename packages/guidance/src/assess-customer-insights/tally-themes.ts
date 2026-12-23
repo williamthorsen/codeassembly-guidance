@@ -4,15 +4,16 @@
  * counts, never an excerpt.
  */
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { checkImpliedCodings } from './check-codings.ts';
 import { readCodebook } from './codebook.ts';
 import { type Coder, CODERS, type Codings, type Themes, ThemesSchema } from './coding-schemas.ts';
-import { PreparationSchema } from './conversation-schemas.ts';
+import { ConversationLineSchema, PreparationSchema } from './conversation-schemas.ts';
 import { requireConversationSource } from './prepare-conversations.ts';
 import { readAssignments } from './read-assignments.ts';
-import { getFileSourceDir, readJsonFile, writeJsonFile } from './run-files.ts';
+import { getFileSourceDir, getUnthemedPath, readJsonFile, readJsonLines, writeJsonFile } from './run-files.ts';
 import { compareConversationIds } from './schema-patterns.ts';
 
 /** The most excerpts that the theme file keeps per theme; the codings files keep the rest. */
@@ -27,6 +28,7 @@ export interface TallyThemesResult {
   withoutTheme: number;
   themes: number;
   sharedSize: number;
+  sharedInRevision: number;
   themeBase: number;
 }
 
@@ -66,6 +68,7 @@ export function tallyThemes(input: { runDir: string; source: string; now: Date }
     .filter((entry) => entry.coder === 'first')
     .flatMap((entry) => entry.codings.conversations);
   const shared = assignments.second.flatMap((batch) => batch.conversations);
+  const sharedInRevision = countSharedInRevision(input.runDir, input.source, shared);
   const themeBase = shared.filter((id) => first.get(id)?.customer === true && second.get(id)?.customer === true);
 
   const perTheme = codebook.themes.map((theme) => ({
@@ -108,6 +111,7 @@ export function tallyThemes(input: { runDir: string; source: string; now: Date }
     agreement: {
       sharedSize: shared.length,
       sharedExcludesPilot: assignments.sharedExcludesPilot,
+      sharedInRevision,
       customerConversation: measureAgreement(countCells(shared, (id, judged) => judged.get(id)?.customer === true)),
       themeBase: themeBase.length,
       overall: measureAgreement(overallCells),
@@ -141,6 +145,7 @@ export function tallyThemes(input: { runDir: string; source: string; now: Date }
     withoutTheme: themes.withoutTheme,
     themes: themes.themes.length,
     sharedSize: shared.length,
+    sharedInRevision,
     themeBase: themeBase.length,
   };
 }
@@ -179,6 +184,14 @@ function collectJudgments(
     }
   }
   return judgments;
+}
+
+/** Counts the shared conversations in the input of the codebook's revision, the last `collect-unthemed` file. */
+function countSharedInRevision(runDir: string, source: string, shared: readonly string[]): number {
+  const file = getUnthemedPath(runDir, source);
+  if (!existsSync(file)) return 0;
+  const revised = new Set(readJsonLines(file, ConversationLineSchema, 'invalid-input').map((line) => line.value.id));
+  return shared.filter((id) => revised.has(id)).length;
 }
 
 /** Returns the cells with their percent agreement and kappa. */

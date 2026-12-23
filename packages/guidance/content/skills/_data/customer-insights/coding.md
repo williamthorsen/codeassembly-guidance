@@ -18,7 +18,7 @@ Each theme has one kind:
 - **`task`**: something that the customer was trying to do, such as exporting a report or adding a seat.
 - **`request`**: a change that the customer asks for, such as a feature, an integration, or a different price.
 
-A question of the form "is there a way to…" or "can I…" is a `request` when the staff reply shows that the product cannot do it, and a `task` otherwise, including when no staff reply answers it.
+A question of the form "is there a way to…" or "can I…" is a `request` when a `staff` or `automated` reply shows that the product cannot do it, and a `task` otherwise, including when neither kind of reply answers it.
 
 One conversation can show a theme of each kind: A customer who cannot export a report (`problem`) while preparing a board report (`task`) and asks for a scheduled export (`request`).
 

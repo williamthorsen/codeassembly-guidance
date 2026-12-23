@@ -10,7 +10,7 @@ import { readCodebook } from './codebook.ts';
 import { ConversationLineSchema } from './conversation-schemas.ts';
 import { requireConversationSource } from './prepare-conversations.ts';
 import { readAssignments } from './read-assignments.ts';
-import { getBatchPath, getCodingDir, readJsonLines } from './run-files.ts';
+import { getBatchPath, getUnthemedPath, readJsonLines } from './run-files.ts';
 import { compareConversationIds } from './schema-patterns.ts';
 
 /** What `collect-unthemed` reports: its file and counts. */
@@ -48,7 +48,7 @@ export function collectUnthemed(input: { runDir: string; source: string }): Coll
     for (const line of lines) if (unthemed.has(line.value.id)) rawById.set(line.value.id, line.raw);
   }
 
-  const file = path.join(getCodingDir(input.runDir, input.source), 'unthemed.jsonl');
+  const file = getUnthemedPath(input.runDir, input.source);
   const ids = rawById.keys().toArray().toSorted(compareConversationIds);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, ids.map((id) => `${rawById.get(id) ?? ''}\n`).join(''));

@@ -46,6 +46,7 @@ describe('tally-themes', () => {
       withoutTheme: 1,
       themes: 3,
       sharedSize: 5,
+      sharedInRevision: 0,
       themeBase: 4,
     });
     expect(JSON.stringify(result)).not.toContain(INVOICE_EXCERPT);
@@ -88,6 +89,7 @@ describe('tally-themes', () => {
     expect(themes.agreement).toMatchObject({
       sharedSize: 5,
       sharedExcludesPilot: false,
+      sharedInRevision: 0,
       themeBase: 4,
       overall: { both: 3, firstOnly: 1, secondOnly: 1, neither: 7, percentAgreement: 83.3, kappa: 0.625 },
     });
@@ -112,6 +114,23 @@ describe('tally-themes', () => {
     expect(before).toHaveLength(10);
     expect(readThemes(runDir).themes[0]?.excerpts).toEqual(before);
     expect(readThemes(runDir).themes[0]?.conversations).toBe(14);
+  });
+
+  it('counts the shared conversations in the input of the codebook revision that collect-unthemed wrote', async () => {
+    const runDir = await makeCodingRun(buildConversationLines(6), '--shared-size', '3');
+    writeCodings(runDir, 'first', 1, [
+      { id: 'C0001', themes: [INVOICE] },
+      ...codeNone(['C0002', 'C0003', 'C0004', 'C0005', 'C0006']),
+    ]);
+    const sharedIds = readSharedIds(runDir);
+    writeCodings(runDir, 'second', 1, codeNone(sharedIds));
+    await runCli(['collect-unthemed', '--run-dir', runDir, '--source', SOURCE_ID], CONTEXT);
+
+    expect(await run(runDir)).toMatchObject({
+      ok: true,
+      sharedInRevision: sharedIds.filter((id) => id !== 'C0001').length,
+    });
+    expect(readThemes(runDir).agreement.sharedInRevision).toBe(sharedIds.filter((id) => id !== 'C0001').length);
   });
 
   it('refuses with uncoded-batch, naming the batches, while a codings file is absent', async () => {

@@ -86,6 +86,11 @@ export function getSourceFormat(source: InputSource): SourceFormat {
   return source.format ?? 'other';
 }
 
+/** Returns the path of the customer conversations that the first coder coded without a theme, for a revision. */
+export function getUnthemedPath(runDir: string, source: string): string {
+  return path.join(getCodingDir(runDir, source), 'unthemed.jsonl');
+}
+
 /** Returns a dump source's format, refusing a source whose format `command` cannot read as a database dump. */
 export function requireDumpFormat(source: InputSource, command: string): DumpFormat {
   const format = getSourceFormat(source);

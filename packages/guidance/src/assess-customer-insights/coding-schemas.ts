@@ -118,6 +118,7 @@ export const ThemesSchema = z.strictObject({
   agreement: z.strictObject({
     sharedSize: COUNT,
     sharedExcludesPilot: z.boolean(),
+    sharedInRevision: COUNT,
     customerConversation: z.strictObject({ ...CellsSchema.shape, percentAgreement: AGREEMENT, kappa: KAPPA }),
     themeBase: COUNT,
     overall: z.strictObject({ ...CellsSchema.shape, percentAgreement: AGREEMENT, kappa: KAPPA }),
