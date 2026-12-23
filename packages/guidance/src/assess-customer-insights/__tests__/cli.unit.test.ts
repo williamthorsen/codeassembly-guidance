@@ -12,6 +12,10 @@ import { buildFinding, makeRunDir, writeInputs } from '../test-utils/run-fixture
 
 const BRIEF = path.join(import.meta.dirname, '../../../content/skills/_data/customer-insights/brief.md');
 const NOW = new Date('2026-12-18T12:00:00.000Z');
+const APP_DUMP_SOURCE =
+  '{ id: app-dump, kind: file, domain: application, name: App dump, access: ~/app.pgsql, format: postgres-plain }';
+const COUPON_MARKER =
+  '{ id: test-coupon, source: app-dump, field: { table: public.accounts, column: subscription }, match: contains, values: [TESTCOUPON] }';
 const DUMP_SOURCE = `{ id: app-dump, kind: file, domain: application, name: App dump, access: "${path.join(import.meta.dirname, 'fixtures/app-dump.sql')}", format: postgres-plain }`;
 
 /** Report notes that `validate` refuses, each as a label and a change to complete notes. */
@@ -184,6 +188,46 @@ describe(runCli, () => {
     expect(result['message']).toContain('featureAreas: two feature areas share an ID');
   });
 
+  it('reads inputs without test-account markers as an empty list', () => {
+    expect(parseInputsMarkdown(buildInputs('billing'), 'inputs.md').testAccounts).toEqual([]);
+  });
+
+  it('reads a test-account marker on a file source', () => {
+    const text = buildInputs('billing', [APP_DUMP_SOURCE]).replace(
+      '\n```\n',
+      () => `\ntestAccounts: [${COUPON_MARKER}]\n\`\`\`\n`,
+    );
+
+    expect(parseInputsMarkdown(text, 'inputs.md').testAccounts).toEqual([
+      {
+        id: 'test-coupon',
+        source: 'app-dump',
+        field: { table: 'public.accounts', column: 'subscription' },
+        match: 'contains',
+        values: ['TESTCOUPON'],
+      },
+    ]);
+  });
+
+  it.each([
+    ['two markers that share an ID', `${COUPON_MARKER}, ${COUPON_MARKER}`, 'two test-account markers share an ID'],
+    ['a marker without values', COUPON_MARKER.replace('[TESTCOUPON]', '[]'), 'testAccounts.0.values'],
+    ['a marker on a relay source', COUPON_MARKER.replace('app-dump', 'billing'), 'only a file source has fields'],
+    ['a marker on an unlisted source', COUPON_MARKER.replace('app-dump', 'crm'), 'which sources does not list'],
+  ])('refuses %s', async (_label, markers, message) => {
+    const root = makeScratchDir('customer-insights-cli-');
+    const text = buildInputs('billing', [APP_DUMP_SOURCE]).replace(
+      '\n```\n',
+      () => `\ntestAccounts: [${markers}]\n\`\`\`\n`,
+    );
+    writeFileSync(path.join(root, 'inputs.md'), text);
+
+    const result = await runCli(['validate', '--kind', 'inputs', '--file', 'inputs.md'], { root, now: () => NOW });
+
+    expect(result).toMatchObject({ ok: false, error: 'invalid-input' });
+    expect(result['message']).toContain(message);
+  });
+
   it('reads a file source without a format as other', async () => {
     const root = makeScratchDir('customer-insights-cli-');
     const text = buildInputs('billing').replace(
@@ -310,14 +354,21 @@ describe(runCli, () => {
 
 // region | Helpers
 
-/** Returns an `inputs.md` text whose metric definitions are an open question to `openQuestionSource`. */
-function buildInputs(openQuestionSource: string): string {
+/**
+ * Returns an `inputs.md` text whose metric definitions are an open question to `openQuestionSource`, listing the relay
+ * source `billing` and any extra sources.
+ */
+function buildInputs(openQuestionSource: string, extraSources: readonly string[] = []): string {
+  const sources = [
+    '{ id: billing, kind: relay, domain: billing, name: Billing agent, access: The developer asks it in chat }',
+    ...extraSources,
+  ];
   return [
     '```yaml',
     'ticket: "#1"',
     'lenses: [lenses/segments.md]',
     'sampleThreshold: 30',
-    'sources: [{ id: billing, kind: relay, domain: billing, name: Billing agent, access: The developer asks it in chat }]',
+    `sources: [${sources.join(', ')}]`,
     'context:',
     '  research-questions: { value: Which plans to keep, source: ticket }',
     '  business-model: { value: Per-seat team plans, source: developer }',

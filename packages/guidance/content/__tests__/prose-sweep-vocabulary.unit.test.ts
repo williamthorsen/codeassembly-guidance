@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { OVERUSED_WORDS } from '../../src/revise-prose/detect-overused-word.ts';
 import { RULE_IDS } from '../../src/revise-prose/rules.ts';
-import type { ReportedBatch } from '../../src/revise-prose/types.ts';
+import type { Batch } from '../../src/revise-prose/types.ts';
 import { CONTENT_ROOT } from '../test-utils/content-root.ts';
 import { resolveEveryRulebook } from '../test-utils/resolve-every-rulebook.ts';
 import { listRuleMarkers, listRuleSections } from '../test-utils/rule-markers.ts';
@@ -58,7 +58,7 @@ const SWEEP_VERSION_REGEX = /^[1-9][0-9]*$/;
 const UNIT_VERSION_REGEX = /^<!--\s*unit-version:\s*(\S+)\s+\S+\s*-->$/m;
 
 /** The helper's per-batch field from which the skill composes each dispatch's rules, held to the type that declares it. */
-const UNSWEPT_FIELD = 'unswept' satisfies keyof ReportedBatch;
+const UNSWEPT_FIELD = 'unswept' satisfies keyof Batch;
 
 /** Matches each watchlist entry's bullet, whose captured group is the word. */
 const WATCHLIST_ENTRY_REGEX = /^- \*\*([a-z]+)\*\*:/gm;

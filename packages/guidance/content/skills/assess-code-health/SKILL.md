@@ -15,7 +15,7 @@ The skill does not grade anything: The findings artifact is the input of `triage
 
 - **The unit**: a package or a subtree, as the developer names it. When the developer does not name one, propose one from the hotspot ranking at the checkpoint. Never assess the whole repository by default. Plan an assessment of several units as [findings batches](../_data/spike-conventions.md#findings-batches) states, one ticket per unit.
 - **The window**: the number of days of history that the hotspots read, 180 by default.
-- **The ticket**, optional. Without one in session, {skill:save-artifact} saves the artifacts under the ticket ID that it generates.
+- **The ticket**, optional. Without one in session, {skill:save-artifact} saves the artifacts under the ticket ID that it generates. A ticket that schedules this skill takes the form that [assessment tickets](../_data/spike-conventions.md#assessment-tickets) states: Its unit is the package or subtree, and its scope notes are `Window`, and the brief's `Proposal caps` and `Exclusions`.
 
 Every helper command prints one JSON result. When a result has `ok: false`, stop and report its `error` and `message`. Invoke the helper as:
 

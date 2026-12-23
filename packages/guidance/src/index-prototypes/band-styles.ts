@@ -1,3 +1,6 @@
+/** The media query below which the band folds its secondary controls behind the More toggle. */
+export const BAND_NARROW_QUERY = '(max-width: 40rem)';
+
 export const BAND_THEME_NAMES = ['dark', 'light'] as const;
 
 export type BandThemeName = (typeof BAND_THEME_NAMES)[number];
@@ -114,6 +117,20 @@ export const BAND_STYLES = [
   'select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }',
   'select:disabled, select:disabled:hover { cursor: default; color: var(--text-muted); background: var(--surface);',
   '  opacity: 0.6; }',
+  // At a wide viewport the panel parts' controls are items of the row and of the Scene group.
+  '.more { display: contents; }',
+  '.more-toggle { display: none; }',
+  `@media ${BAND_NARROW_QUERY} {`,
+  '  .scene { flex: 1 0 100%; }',
+  '  .more-toggle { display: inline-block; margin-inline-start: auto; }',
+  '  .more { display: none; }',
+  '  .more[data-open] { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 8px 24px; }',
+  '  .row > .more[data-open] { max-height: 50dvh; overflow-y: auto; }',
+  '}',
+  '@media (pointer: coarse) {',
+  '  button { min-height: 44px; min-width: 44px; }',
+  '  select { height: 44px; }',
+  '}',
   '.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 12px 32px;',
   '  padding: 8px 16px 12px; }',
   'h2 { margin: 0 0 4px; font-size: 12px; font-weight: 700; color: var(--text-muted); }',

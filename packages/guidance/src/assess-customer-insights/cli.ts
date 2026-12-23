@@ -14,6 +14,7 @@ import { checkAnswers } from './check-answers.ts';
 import { confirmClassification } from './classification.ts';
 import { checkPlan, writeCoverage } from './coverage.ts';
 import { ingestAnswers } from './ingest.ts';
+import { matchTestAccounts } from './match-test-accounts.ts';
 import { mergeFindings, writeRefuterInput } from './merge.ts';
 import { prepareConversations } from './prepare-conversations.ts';
 import { writeProfile } from './profile.ts';
@@ -123,6 +124,14 @@ const COMMAND_HANDLERS: Readonly<
   }),
   'init-run': runInitRun,
   'locate-run': runLocateRun,
+  'match-test-accounts': async (flags, context) => ({
+    ok: true,
+    ...(await matchTestAccounts({
+      runDir: resolveRunDir(flags, context),
+      source: readRequired(flags, 'source'),
+      root: context.root,
+    })),
+  }),
   merge: (flags, context) => {
     const joins = (flags.get('join') ?? []).map((value) => value.split(',').map((id) => id.trim()));
     const findings = mergeFindings({ runDir: resolveRunDir(flags, context), joins });

@@ -32,7 +32,7 @@ describe(planBatches, () => {
   it('gives a file larger than the budget a batch of its own rather than failing', () => {
     const batches = plan([file('docs/huge.md', 500)], [], 100);
 
-    expect(batches).toStrictEqual([{ index: 0, files: ['docs/huge.md'], bytes: 500, recurring: false }]);
+    expect(batches).toStrictEqual([{ index: 0, files: ['docs/huge.md'], bytes: 500, recurring: false, unswept: [] }]);
   });
 
   it('puts every copy of a sentence recurring across three files in batch 0', () => {
@@ -141,6 +141,97 @@ describe(planBatches, () => {
   it('refuses a budget that a batch could not satisfy', () => {
     expect(() => plan([], [], 0)).toThrow(/positive integer/);
     expect(() => plan([], [], 1.5)).toThrow(/positive integer/);
+  });
+
+  describe('with the rules that each file still needs', () => {
+    it('keeps files that need different rules out of one batch, each listing its own rules', () => {
+      const batches = planBatches({
+        files: [file('docs/a.md', 10), file('docs/b.md', 10), file('docs/c.md', 10)],
+        candidates: [],
+        unswept: new Map([
+          ['docs/a.md', []],
+          ['docs/b.md', ['em-dash', 'so']],
+          ['docs/c.md', []],
+        ]),
+      });
+
+      expect(batches.map((batch) => [batch.files, batch.unswept])).toStrictEqual([
+        [['docs/a.md', 'docs/c.md'], []],
+        [['docs/b.md'], ['em-dash', 'so']],
+      ]);
+    });
+
+    it('compares rule lists by their rules, not by their order', () => {
+      const batches = planBatches({
+        files: [file('docs/a.md', 10), file('docs/b.md', 10)],
+        candidates: [],
+        unswept: new Map([
+          ['docs/a.md', ['so', 'em-dash']],
+          ['docs/b.md', ['em-dash', 'so']],
+        ]),
+      });
+
+      expect(batches.map((batch) => [batch.files, batch.unswept])).toStrictEqual([
+        [
+          ['docs/a.md', 'docs/b.md'],
+          ['em-dash', 'so'],
+        ],
+      ]);
+    });
+
+    it("keeps a recurring component whole, listing the union of its files' rules", () => {
+      const sentence = 'A sentence that recurs.';
+      const batches = planBatches({
+        files: [file('docs/a.md', 10), file('docs/b.md', 10)],
+        candidates: [candidate('docs/a.md', sentence), candidate('docs/b.md', sentence)],
+        unswept: new Map([
+          ['docs/a.md', ['em-dash']],
+          ['docs/b.md', ['em-dash', 'so']],
+        ]),
+      });
+
+      expect(batches).toStrictEqual([
+        { index: 0, files: ['docs/a.md', 'docs/b.md'], bytes: 20, recurring: true, unswept: ['em-dash', 'so'] },
+      ]);
+    });
+
+    it('packs only components whose files need the same rules into one batch', () => {
+      const first = 'The first sentence that recurs.';
+      const second = 'The second sentence that recurs.';
+      const batches = planBatches({
+        files: [file('docs/a.md', 10), file('docs/b.md', 10), file('docs/c.md', 10), file('docs/d.md', 10)],
+        candidates: [
+          candidate('docs/a.md', first),
+          candidate('docs/b.md', first),
+          candidate('docs/c.md', second),
+          candidate('docs/d.md', second),
+        ],
+        unswept: new Map([
+          ['docs/a.md', ['em-dash']],
+          ['docs/b.md', ['em-dash']],
+          ['docs/c.md', ['so']],
+          ['docs/d.md', ['so']],
+        ]),
+      });
+
+      expect(batches.map((batch) => [batch.files, batch.unswept])).toStrictEqual([
+        [['docs/a.md', 'docs/b.md'], ['em-dash']],
+        [['docs/c.md', 'docs/d.md'], ['so']],
+      ]);
+    });
+
+    it('treats a file absent from the map as needing no rule', () => {
+      const batches = planBatches({
+        files: [file('docs/a.md', 10), file('docs/b.md', 10)],
+        candidates: [],
+        unswept: new Map([['docs/b.md', ['so']]]),
+      });
+
+      expect(batches.map((batch) => [batch.files, batch.unswept])).toStrictEqual([
+        [['docs/a.md'], []],
+        [['docs/b.md'], ['so']],
+      ]);
+    });
   });
 });
 

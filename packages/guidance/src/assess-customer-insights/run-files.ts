@@ -88,7 +88,10 @@ export function readInputs(runDir: string): Inputs {
   return parseInputsMarkdown(readFileSync(file, 'utf8'), file);
 }
 
-/** Parses the first fenced `yaml` block of an `inputs.md` text, and checks that each open question names a relay source. */
+/**
+ * Parses the first fenced `yaml` block of an `inputs.md` text, and checks that each open question names a relay source
+ * and that each test-account marker names a file source.
+ */
 export function parseInputsMarkdown(content: string, file: string): Inputs {
   const block = /^```yaml\n([\s\S]*?)\n```$/m.exec(content)?.[1];
   if (block === undefined) throw new CommandError('invalid-input', `${file} does not contain a fenced yaml block`);
@@ -106,6 +109,21 @@ export function parseInputsMarkdown(content: string, file: string): Inputs {
       throw new CommandError(
         'invalid-input',
         `${file}: ${item} names the ${named.kind} source "${named.id}"; only a relay source answers a question`,
+      );
+    }
+  }
+  for (const marker of inputs.testAccounts) {
+    const named = inputs.sources.find((source) => source.id === marker.source);
+    if (named === undefined) {
+      throw new CommandError(
+        'invalid-input',
+        `${file}: the test-account marker "${marker.id}" names the source "${marker.source}", which sources does not list`,
+      );
+    }
+    if (named.kind !== 'file') {
+      throw new CommandError(
+        'invalid-input',
+        `${file}: the test-account marker "${marker.id}" names the ${named.kind} source "${named.id}"; only a file source has fields`,
       );
     }
   }

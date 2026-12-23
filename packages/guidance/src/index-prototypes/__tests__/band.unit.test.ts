@@ -164,6 +164,50 @@ describe(renderBand, () => {
     );
   });
 
+  it('renders a disabled, closed More toggle after Reset that controls both parts of the panel', () => {
+    const block = renderBand(FULL_DATA);
+
+    expect(block).toContain(
+      '<button type="button" class="more-toggle" data-action="more" aria-expanded="false" aria-controls="demo-band-more-scene demo-band-more" disabled>More</button>',
+    );
+    expect(block.indexOf('data-action="reset"')).toBeLessThan(block.indexOf('data-action="more"'));
+  });
+
+  it("puts the step picker in the Scene group's part of the panel, after More", () => {
+    const block = renderBand(FULL_DATA);
+
+    expect(block).toMatch(
+      /<div class="group scene" role="group" aria-label="Scene">.*data-action="more".*<div class="more" id="demo-band-more-scene" data-part="more"><span class="picker">.*<\/select><span class="count">of 2<\/span><\/span><\/div><\/div>/,
+    );
+  });
+
+  it("puts the jumps, the option groups, and Notes in the row's part of the panel, in that order", () => {
+    const block = renderBand(FULL_DATA);
+    const panel = /<div class="more" id="demo-band-more" data-part="more">([\s\S]*?)<\/div><p class="status">/.exec(
+      block,
+    )?.[1];
+    const order = ['data-jump="list"', 'data-option="theme"', 'data-action="notes"'];
+    const positions = order.map((marker) => panel?.indexOf(marker) ?? -1);
+
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect(positions).toStrictEqual(positions.toSorted((a, b) => a - b));
+  });
+
+  it("controls only the Scene group's part of the panel when the data has only steps", () => {
+    const block = renderBand({ id: '1.1', title: 'Steps', steps: [{ caption: 'Open' }] });
+
+    expect(block).toContain('aria-controls="demo-band-more-scene" disabled>More</button>');
+    expect(block).not.toContain('id="demo-band-more"');
+  });
+
+  it('omits the More toggle and the panel when the data does not have anything to put in it', () => {
+    // The runtime script names every part, so only the markup outside it is read.
+    const block = renderBand({ id: '1.1', title: 'Bare' }).replaceAll(/<script[\s\S]*?<\/script>/g, '');
+
+    expect(block).not.toContain('data-action="more"');
+    expect(block).not.toContain('class="more"');
+  });
+
   it('renders the caption after every control', () => {
     const block = renderBand(FULL_DATA);
 

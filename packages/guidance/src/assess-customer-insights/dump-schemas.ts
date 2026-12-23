@@ -15,6 +15,21 @@ export const LENGTH_BUCKETS = ['0', '1-10', '11-50', '51-100', '101-500', '500+'
 const COUNT = z.int().nonnegative();
 const FIELD_REFERENCE = z.strictObject({ table: TEXT, column: TEXT });
 
+/** How a test-account marker compares a field's text with its values, without regard to case. */
+export const MARKER_MATCHES = ['equals', 'contains'] as const;
+
+/**
+ * A marker that identifies the product's own test accounts, which `inputs.md` declares: a field of a dump source and
+ * the values that mark one.
+ */
+export const TestAccountMarkerSchema = z.strictObject({
+  id: SLUG,
+  source: SLUG,
+  field: FIELD_REFERENCE,
+  match: z.enum(MARKER_MATCHES),
+  values: z.array(TEXT).min(1),
+});
+
 /** The filter operators that compare a field's value with one value of the spec. */
 export const COMPARISON_OPS = ['eq', 'ne', 'lt', 'lte', 'gt', 'gte'] as const;
 
@@ -113,6 +128,17 @@ export const ClassificationSchema = z.strictObject({
   }),
 });
 
+/**
+ * How many accounts each test-account marker of a dump source matched, which `match-test-accounts` writes for the
+ * classification checkpoint. It contains counts and marker IDs only.
+ */
+export const TestAccountsSchema = z.strictObject({
+  source: TEXT,
+  markers: z.array(z.strictObject({ id: SLUG, field: FIELD_REFERENCE, accounts: COUNT })),
+  excluded: COUNT,
+  unmatched: z.array(SLUG),
+});
+
 export type Aggregate = AggregatePlan['aggregates'][number];
 
 export type AggregatePlan = z.infer<typeof AggregatePlanSchema>;
@@ -129,8 +155,15 @@ export type Filter = z.infer<typeof FilterSchema>;
 
 export type GroupMode = (typeof GROUP_MODES)[number];
 
+/** The join keys of a classification. */
+export type KeyKind = 'user' | 'account';
+
 export type LengthBucket = (typeof LENGTH_BUCKETS)[number];
 
 export type Measure = z.infer<typeof MeasureSchema>;
 
 export type Profile = z.infer<typeof ProfileSchema>;
+
+export type TestAccountMarker = z.infer<typeof TestAccountMarkerSchema>;
+
+export type TestAccounts = z.infer<typeof TestAccountsSchema>;
