@@ -19,8 +19,6 @@ const config = defineConfig([
     // Ignore test fixtures that ESLint's parsers cannot read, marked by a `.malformed` infix.
     '**/__tests__/**/fixtures/**/*.malformed/**',
     '**/__tests__/**/fixtures/**/*.malformed.*',
-    // The official SARIF 2.1.0 schema, kept byte-identical to its published copy.
-    'packages/guidance/src/assess-security/__tests__/fixtures/sarif-schema-2.1.0.json',
   ]),
   {
     settings: {
