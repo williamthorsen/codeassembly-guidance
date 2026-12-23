@@ -10,6 +10,13 @@ const config = defineConfig([
     'content/skills/**/*.mjs',
     'content/skills/**/*-example.ts',
   ]),
+  {
+    files: ['**/*.ts'],
+    rules: {
+      // `sarif` exists only as the type package `@types/sarif`, which the rule cannot resolve.
+      'n/no-missing-import': ['warn', { allowModules: ['sarif'] }],
+    },
+  },
 ]);
 
 export default config;
