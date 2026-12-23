@@ -12,3 +12,8 @@ export function buildReportNotes(overrides: Partial<ReportNotes> = {}): ReportNo
     ...overrides,
   };
 }
+
+/** Builds the one theme that lists each of the final findings, for notes in a run begun under brief 27. */
+export function buildCoveringThemes(findings: readonly string[]): NonNullable<ReportNotes['themes']> {
+  return [{ id: 'T01', rootCause: 'Input reaches the code unchecked.', findings: [...findings], fix: 'Check it.' }];
+}

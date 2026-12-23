@@ -22,8 +22,9 @@ import {
   renderTableOrNone,
   toLocated,
 } from './report-format.ts';
-import { formatLimitOrigin, renderLimits } from './report-limitations.ts';
+import { formatLimitOrigin, renderGroupedLimits, renderLimits } from './report-limitations.ts';
 import type { ReportBlock } from './report-template.ts';
+import { renderThemes } from './report-themes.ts';
 
 /** What a block renders from: the report, and the brief's likelihood and impact definitions. */
 export interface BlockContext {
@@ -48,6 +49,7 @@ const BLOCK_RENDERERS: Readonly<Record<ReportBlock, (context: BlockContext, cond
   'scope-and-method': renderScopeAndMethod,
   'severity-scale': renderSeverityScale,
   'summary-of-findings': renderSummaryOfFindings,
+  themes: ({ report }) => renderThemes(report.themes, report.findings),
   'untraced-flows': renderUntracedFlows,
 };
 
@@ -153,11 +155,13 @@ function renderLimitations({ report }: BlockContext, condensed: boolean): string
     term,
   }));
   const fromReviewer = report.limitations.other.some(({ origin }) => origin.kind === 'reviewer');
-  const other = report.limitations.other.map(({ id, subject, reason, term, origin }) => ({
-    subject: id === null ? subject : `${id}: ${subject}`,
-    reason,
-    term,
-    ...(fromReviewer && { origin: formatLimitOrigin(origin) }),
+  const other = report.limitations.other.map(({ id, subject, origin, area, ...rest }) => ({
+    area,
+    limit: {
+      ...rest,
+      subject: id === null ? subject : `${id}: ${subject}`,
+      ...(fromReviewer && { origin: formatLimitOrigin(origin) }),
+    },
   }));
   const { clientQuestions } = report.limitations;
   const questions =
@@ -173,7 +177,7 @@ function renderLimitations({ report }: BlockContext, condensed: boolean): string
     '**Tools not run**:',
     renderLimits(tools, 'Tool', condensed),
     '**Tests not run and other limits**:',
-    renderLimits(other, 'Test or limit', condensed),
+    ...renderGroupedLimits(other, condensed),
     '**Open questions**:',
     questions,
     ...(report.ratingRule === null ? [] : [`**Rating rule**: ${report.ratingRule}`]),

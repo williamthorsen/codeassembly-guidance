@@ -20,6 +20,8 @@ const QUESTION = {
 
 const SECTION = { key: 'cvss-scores', term: 'SOW 4.2', text: 'Scores follow CVSS 4.0.' };
 
+const THEME = { id: 'T01', rootCause: 'Tokens are trusted.', findings: ['M01'], fix: 'Verify tokens.' };
+
 describe('severityOf', () => {
   it.each<[Score, Score, string]>([
     [3, 3, 'critical'],
@@ -232,6 +234,13 @@ describe('FindingTextsSchema', () => {
 });
 
 describe('ReportNotesSchema', () => {
+  it('accepts notes with themes, and notes without them', () => {
+    const themed = buildReportNotes({ themes: [THEME, { ...THEME, id: 'T02', findings: ['M03'] }] });
+
+    expect(ReportNotesSchema.safeParse(themed).success).toBe(true);
+    expect(ReportNotesSchema.safeParse(buildReportNotes()).success).toBe(true);
+  });
+
   it('accepts notes with questions, a rating rule, limitations, and sections', () => {
     const notes = buildReportNotes({
       questions: [QUESTION],
@@ -257,6 +266,10 @@ describe('ReportNotesSchema', () => {
     ['a section key that is not kebab-case', buildReportNotes({ sections: [{ ...SECTION, key: 'CVSS scores' }] })],
     ['a duplicate section key', buildReportNotes({ sections: [SECTION, SECTION] })],
     ['an unknown overall risk', { ...buildReportNotes(), summary: { overallRisk: 'severe', text: 'x' } }],
+    ['a duplicate theme ID', buildReportNotes({ themes: [THEME, { ...THEME, findings: ['M03'] }] })],
+    ['a theme ID that is not T and two digits', buildReportNotes({ themes: [{ ...THEME, id: 'T1' }] })],
+    ['a theme without findings', buildReportNotes({ themes: [{ ...THEME, findings: [] }] })],
+    ['a finding in two themes', buildReportNotes({ themes: [THEME, { ...THEME, id: 'T02' }] })],
   ])('refuses %s', (_label, notes) => {
     expect(ReportNotesSchema.safeParse(notes).success).toBe(false);
   });

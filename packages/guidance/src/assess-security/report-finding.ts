@@ -43,7 +43,7 @@ export interface ReportFinding {
 }
 
 /** A finding's client-facing text, as the reviewer approved it. */
-export type ReportText = Pick<FindingText, 'attackPath' | 'description' | 'fix' | 'title'>;
+export type ReportText = Pick<FindingText, 'attackPath' | 'description' | 'fix' | 'title' | 'weakness'>;
 
 /**
  * Builds a report finding from a merged item, its disposition, its sources, and its lens entry, with the locations of

@@ -4,13 +4,19 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
-import type { RecordedLimit } from '../merge-schemas.ts';
-import { readRunRecord, updateRunRecord } from '../run-record.ts';
+import { readRunRecord } from '../run-record.ts';
 import { ADDED_LIMIT, ADDING_REVIEWER } from '../test-utils/build-added-run.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
 import { readReport } from '../test-utils/read-run-file.ts';
-import { DISPOSITIONS, queueRun, report, writeDispositions, writeTemplate } from '../test-utils/report-fixtures.ts';
+import {
+  DISPOSITIONS,
+  queueRun,
+  report,
+  writeDispositions,
+  writeLimits,
+  writeTemplate,
+} from '../test-utils/report-fixtures.ts';
 
 const CONDITION = 'when the victim is an admin';
 
@@ -27,6 +33,7 @@ const QUESTION = {
 /** The default template's level-2 headings, in order. */
 const DEFAULT_HEADINGS = [
   '## Executive summary',
+  '## Themes',
   '## Scope and method',
   '## Assumptions, limitations, and open questions',
   '## Summary of findings',
@@ -37,7 +44,7 @@ const DEFAULT_HEADINGS = [
 ];
 
 describe('report', () => {
-  it("renders the default template's nine sections in order, and records the template and the notes", () => {
+  it("renders the default template's ten sections in order, and records the template and the notes", () => {
     const runDir = queueRun();
     writeDispositions(runDir, DISPOSITIONS);
 
@@ -456,12 +463,6 @@ describe('report', () => {
 });
 
 // region | Helpers
-
-/** Writes the limits into `added.json` and names the file in the run record, as `add` would. */
-function writeLimits(runDir: string, limits: readonly RecordedLimit[]): void {
-  writeFileSync(path.join(runDir, 'added.json'), JSON.stringify({ items: [], limits }));
-  updateRunRecord(runDir, (record) => ({ ...record, additions: { output: 'added.json', rounds: [] } }));
-}
 
 /**
  * Copies the library's brief into a scratch directory with its default template, and with its lenses unless `lenses`

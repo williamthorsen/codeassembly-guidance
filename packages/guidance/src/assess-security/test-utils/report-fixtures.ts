@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
+import type { RecordedLimit } from '../merge-schemas.ts';
 import type { ReportNotes } from '../report-input-schemas.ts';
 import { updateRunRecord } from '../run-record.ts';
 import { buildContext } from './build-context.ts';
@@ -40,7 +41,7 @@ export const DISPOSITIONS = [
  */
 export function queueRun(
   options: {
-    briefVersion?: 10 | 23 | 24;
+    briefVersion?: 10 | 23 | 24 | 26 | 27;
     notes?: ReportNotes | null;
     recommendations?: ReadonlyArray<Record<string, unknown>>;
     reading?: ReadonlyArray<Record<string, unknown>>;
@@ -88,6 +89,12 @@ export function writeDispositions(
   read?: readonly string[],
 ): void {
   writeFileSync(path.join(runDir, 'dispositions.json'), JSON.stringify({ reviewer: 'Ada', items, read }));
+}
+
+/** Writes the limits into `added.json` and names the file in the run record, as `add` would. */
+export function writeLimits(runDir: string, limits: readonly RecordedLimit[]): void {
+  writeFileSync(path.join(runDir, 'added.json'), JSON.stringify({ items: [], limits }));
+  updateRunRecord(runDir, (record) => ({ ...record, additions: { output: 'added.json', rounds: [] } }));
 }
 
 /** Writes a template into a scratch directory and returns its path. */

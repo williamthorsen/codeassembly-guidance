@@ -12,11 +12,11 @@ import { appendRecord, appendRecords } from './records.ts';
 import { RecordInputSchema } from './records-schemas.ts';
 import { sealRun } from './records-seal.ts';
 import { resolveDispositions } from './report-dispositions.ts';
-import { DispositionsSchema, FindingTextsSchema } from './report-input-schemas.ts';
+import { DispositionsSchema, type FindingTexts, FindingTextsSchema } from './report-input-schemas.ts';
 import { planAcceptances, planFollowUps, planRulings, planTexts } from './rulings.ts';
 import { DISPOSITIONS_FILE, FINDING_TEXTS_FILE } from './run-files.ts';
 import { readRunRecord } from './run-record.ts';
-import { ADDITIONS_BRIEF_VERSION, FINDING_TEXT_BRIEF_VERSION } from './schemas.ts';
+import { ADDITIONS_BRIEF_VERSION, CLIENT_RECORDS_BRIEF_VERSION, FINDING_TEXT_BRIEF_VERSION } from './schemas.ts';
 
 /**
  * Validates the record in `--file` and appends it to the run's `records.jsonl`, resolving a run record's predecessor
@@ -38,7 +38,8 @@ export function runRecord(flags: ParsedFlags, context: CommandContext): CommandR
  * disposition states, the follow-up that each follow-up row's outcome states, and the finding text that each entry of
  * `finding-texts.json` states when the file exists, all of them or none, superseding a record in force that differs,
  * and prints the appended record IDs and the count of records already in force as stated. It refuses a queue whose
- * added finding rows lack a challenge.
+ * added finding rows lack a challenge, and, in a run begun under the brief that requires one, a text without a
+ * weakness.
  */
 export function runRule(flags: ParsedFlags, context: CommandContext): CommandResult {
   const runDir = path.resolve(context.root, readRequired(flags, 'run-dir'));
@@ -56,9 +57,9 @@ export function runRule(flags: ParsedFlags, context: CommandContext): CommandRes
   const followUps = planFollowUps(queue, dispositions, head.index);
   const acceptances = planAcceptances(dispositions, head.index);
   const textsFile = path.join(runDir, FINDING_TEXTS_FILE);
-  const texts = existsSync(textsFile)
-    ? planTexts(readInput(textsFile, FindingTextsSchema), queue, head.index)
-    : { texts: [], unchanged: 0 };
+  const textsInput = existsSync(textsFile) ? readInput(textsFile, FindingTextsSchema) : undefined;
+  if (textsInput !== undefined && record.briefVersion >= CLIENT_RECORDS_BRIEF_VERSION) checkWeaknesses(textsInput);
+  const texts = textsInput === undefined ? { texts: [], unchanged: 0 } : planTexts(textsInput, queue, head.index);
   const inputs = [...acceptances.acceptances, ...rulings.rulings, ...followUps.followUps, ...texts.texts];
   const appended = appendRecords(runDir, inputs, context.now());
   const unchanged = acceptances.unchanged + rulings.unchanged + followUps.unchanged + texts.unchanged;
@@ -94,6 +95,14 @@ function checkAddedChallenges(queue: QueueFile): void {
       `added finding rows without a challenge: ${rows.join(', ')}; run \`challenge-input\`, its challengers, and \`queue\``,
       { rows },
     );
+  }
+}
+
+/** Refuses finding texts of which an entry lacks a weakness, naming the rows. */
+function checkWeaknesses(file: FindingTexts): void {
+  const rows = file.texts.filter(({ weakness }) => weakness === undefined).map(({ row }) => row);
+  if (rows.length > 0) {
+    throw new CommandError('invalid-input', `finding-texts.json: texts without a weakness: ${rows.join(', ')}`);
   }
 }
 

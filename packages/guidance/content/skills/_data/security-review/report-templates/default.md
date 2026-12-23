@@ -10,6 +10,10 @@ variant: default
 
 <!-- report:executive-summary -->
 
+## Themes
+
+<!-- report:themes -->
+
 ## Scope and method
 
 <!-- report:scope-and-method -->

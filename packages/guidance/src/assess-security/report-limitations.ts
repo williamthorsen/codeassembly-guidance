@@ -34,36 +34,86 @@ export function formatLimitOrigin(origin: LimitOrigin): string {
 export type LimitOrigin = { kind: 'run' } | { kind: 'reviewer'; reviewer: string; row: string | null };
 
 /**
- * Renders limits as a table of subject, reason, and engagement term, with their origin when they have one; condensed,
- * as one line each.
+ * Renders the limits as one block, or, once a limit states its area, one block per area, under the area's name, in
+ * order of first appearance.
  */
-export function renderLimits(
-  limits: ReadonlyArray<{ subject: string; reason: string; term: string | null; origin?: string }>,
-  header: string,
+export function renderGroupedLimits(
+  limits: ReadonlyArray<{ area: string | undefined; limit: RenderedLimit }>,
   condensed: boolean,
-): string {
+): string[] {
+  if (limits.every(({ area }) => area === undefined)) {
+    return [
+      renderLimits(
+        limits.map(({ limit }) => limit),
+        'Test or limit',
+        condensed,
+      ),
+    ];
+  }
+  const groups = Map.groupBy(limits, ({ area }) => area ?? 'Other');
+  return groups
+    .entries()
+    .flatMap(([area, members]) => [
+      `*${area}*:`,
+      renderLimits(
+        members.map(({ limit }) => limit),
+        'Limit',
+        condensed,
+      ),
+    ])
+    .toArray();
+}
+
+/**
+ * Renders limits as a table of subject, reason, and engagement term, with the findings that depend on them and who
+ * can answer them once a limit states who can, and with their origin when they have one; condensed, as one line each.
+ */
+export function renderLimits(limits: readonly RenderedLimit[], header: string, condensed: boolean): string {
   const hasOrigin = limits.some(({ origin }) => origin !== undefined);
+  const isClientFacing = limits.some(({ answeredBy }) => answeredBy !== undefined);
   if (!condensed) {
     return renderTableOrNone(
-      [header, 'Reason', 'Engagement term', ...(hasOrigin ? ['Origin'] : [])],
-      limits.map(({ subject, reason, term, origin }) => [
+      [
+        header,
+        'Reason',
+        ...(isClientFacing ? ['Findings that depend on it', 'Who can answer it'] : []),
+        'Engagement term',
+        ...(hasOrigin ? ['Origin'] : []),
+      ],
+      limits.map(({ subject, reason, findings, answeredBy, term, origin }) => [
         subject,
         reason,
+        ...(isClientFacing ? [findings?.join(', ') || '—', answeredBy ?? '—'] : []),
         term ?? '—',
         ...(hasOrigin ? [origin ?? '—'] : []),
       ]),
     );
   }
   return renderList(
-    limits.map(({ subject, reason, term, origin }) => {
+    limits.map(({ subject, reason, findings = [], answeredBy, term, origin }) => {
+      const dependent = findings.length === 0 ? '' : ` Depends on: ${findings.join(', ')}.`;
+      const answerer = answeredBy === undefined ? '' : ` Answered by: ${endSentence(answeredBy)}`;
       const cited = term === null ? '' : ` Engagement term: ${endSentence(term)}`;
       const from = origin === undefined ? '' : ` Origin: ${endSentence(origin)}`;
-      return `${subject}: ${endSentence(reason)}${cited}${from}`;
+      return `${subject}: ${endSentence(reason)}${dependent}${answerer}${cited}${from}`;
     }),
   );
 }
 
-/** A limit of the review as the report states it: a test not run or another limit, with its origin. */
+/** A limit as `renderLimits` states it, with its origin formatted. */
+export interface RenderedLimit {
+  subject: string;
+  reason: string;
+  term: string | null;
+  findings?: string[] | undefined;
+  answeredBy?: string | undefined;
+  origin?: string | undefined;
+}
+
+/**
+ * A limit of the review as the report states it: a test not run or another limit, with its origin, and, from brief 27,
+ * the area by which the report groups it, the findings that depend on it, and who can answer it.
+ */
 export interface ReportLimit {
   /** The limit's ID, which a limit from the report notes does not have. */
   id: string | null;
@@ -71,6 +121,9 @@ export interface ReportLimit {
   reason: string;
   term: string | null;
   origin: LimitOrigin;
+  area?: string | undefined;
+  findings?: string[] | undefined;
+  answeredBy?: string | undefined;
 }
 
 /** The report's limitations: the tools that did not run, the other limits, and the questions for the client. */
@@ -83,17 +136,25 @@ export interface ReportLimitations {
 
 // region | Helpers
 
-/** Lists the report notes' limits, from the run, then each limit that the reviewer recorded, from the reviewer. */
+/**
+ * Lists the report notes' limits, from the run, then each limit that the reviewer recorded, from the reviewer, with
+ * the client-facing fields and the reason that the notes state for it.
+ */
 function buildOtherLimitations(notes: ReportNotes, limits: readonly RecordedLimit[]): ReportLimit[] {
+  const entryOf = new Map((notes.limitations.recorded ?? []).map((entry) => [entry.limit, entry]));
   return [
     ...notes.limitations.other.map((limit): ReportLimit => ({ id: null, ...limit, origin: { kind: 'run' } })),
-    ...limits.map(({ id, subject, reason, reviewer, row }): ReportLimit => ({
-      id,
-      subject,
-      reason,
-      term: null,
-      origin: { kind: 'reviewer', reviewer, row: row ?? null },
-    })),
+    ...limits.map(({ id, subject, reason, reviewer, row }): ReportLimit => {
+      const { limit: _limit, reason: stated, ...client } = entryOf.get(id) ?? {};
+      return {
+        id,
+        subject,
+        reason: stated ?? reason,
+        term: null,
+        origin: { kind: 'reviewer', reviewer, row: row ?? null },
+        ...client,
+      };
+    }),
   ];
 }
 

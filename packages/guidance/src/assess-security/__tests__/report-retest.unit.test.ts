@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { readChainStatus } from '../chain-status.ts';
 import { runCli } from '../cli.ts';
 import { ADDED_FINDING, ADDING_REVIEWER, buildAddedRefutation, runAdd } from '../test-utils/build-added-run.ts';
 import { buildContext } from '../test-utils/build-context.ts';
@@ -19,7 +20,7 @@ import {
   requeue,
 } from '../test-utils/build-match-retest.ts';
 import { writeRecommendations } from '../test-utils/build-recommended-run.ts';
-import { buildReportNotes } from '../test-utils/build-report-notes.ts';
+import { buildCoveringThemes, buildReportNotes } from '../test-utils/build-report-notes.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';
 
 /** The client's decision of an acceptance entry, without its finding and severity. */
@@ -84,8 +85,8 @@ describe('report in a retest', () => {
     });
     const rendered = readFileSync(path.join(runDir, 'report.md'), 'utf8');
     const { attackPath, fix } = buildFindingTextEntry('M08');
-    expect(rendered).toContain(`**Attack path**:\n\n${attackPath ?? ''}`);
-    expect(rendered).toContain(`**Fix**:\n\n${fix ?? ''}`);
+    expect(rendered).toContain(`**Attack path**:\n\n${attackPath}`);
+    expect(rendered).toContain(`**Fix**:\n\n${fix}`);
     expect(rendered).not.toContain(CARRIED_M02.attackPath);
   });
 
@@ -103,6 +104,18 @@ describe('report in a retest', () => {
           sources: [expect.objectContaining({ reference: 'M03' })],
           followUp: expect.objectContaining({ reason: 'app/gone.ts was deleted.', observedByLens: false }),
         }),
+      ]),
+    });
+  });
+
+  it("renders a finding that was not retested under an earlier run's text without a weakness", () => {
+    const approved = { M02: { weakness: undefined }, M03: { weakness: undefined } };
+    const result = report(buildSealedRetest(OPEN_RULINGS, { approved }));
+
+    expect(result).toMatchObject({
+      ok: true,
+      findings: expect.arrayContaining([
+        expect.objectContaining({ id: 'M03', text: expect.not.objectContaining({ weakness: expect.anything() }) }),
       ]),
     });
   });
@@ -196,10 +209,10 @@ describe('report in a retest', () => {
       '**Not retested**: app/gone.ts was deleted. The description, the attack path, and the fix are those that the reviewer last approved.',
     );
     const { title, description, attackPath, fix } = buildFindingTextEntry('M03');
-    expect(entry.startsWith(`${title ?? ''}\n`)).toBe(true);
-    expect(entry).toContain(`**Description**: ${description ?? ''}`);
-    expect(entry).toContain(`**Attack path**:\n\n${attackPath ?? ''}`);
-    expect(entry).toContain(`**Fix**:\n\n${fix ?? ''}`);
+    expect(entry.startsWith(`${title}\n`)).toBe(true);
+    expect(entry).toContain(`**Description**: ${description}`);
+    expect(entry).toContain(`**Attack path**:\n\n${attackPath}`);
+    expect(entry).toContain(`**Fix**:\n\n${fix}`);
     expect(entry).not.toContain('A user submits a crafted search term.');
   });
 
@@ -508,13 +521,21 @@ function writeCondensedTemplate(runDir: string): string {
   return template;
 }
 
+/** Lists the chain's findings that count as current risk: the open ones and those not retested. */
+function listCurrentFindings(runDir: string): string[] {
+  return readChainStatus(runDir)
+    .findings.filter(({ status }) => status === 'open' || status === 'not-retested')
+    .map(({ finding }) => finding);
+}
+
 /** Writes the report notes, with any field replaced, and runs `report` through a template, by default the default. */
 function report(
   runDir: string,
   notes: Parameters<typeof buildReportNotes>[0] = {},
   template = resolveReportTemplate('default'),
 ): CliResult {
-  writeFileSync(path.join(runDir, 'report-notes.json'), JSON.stringify(buildReportNotes(notes)));
+  const themes = buildCoveringThemes(listCurrentFindings(runDir));
+  writeFileSync(path.join(runDir, 'report-notes.json'), JSON.stringify(buildReportNotes({ themes, ...notes })));
   return runCli(
     ['report', '--run-dir', runDir, '--template', template, '--brief', BRIEF_FILE],
     buildContext('/nowhere'),

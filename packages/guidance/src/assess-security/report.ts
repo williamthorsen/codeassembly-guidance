@@ -23,6 +23,7 @@ import {
   type ReportTemplate,
   type TemplateVariant,
 } from './report-template.ts';
+import { buildThemes, type ReportTheme } from './report-themes.ts';
 import type { ResolvedDisposition } from './run-record-schemas.ts';
 import type { CoverageRecord, ExportRecord, Purpose, ReadingDepth, ToolRecord, ToolStatus } from './schemas.ts';
 
@@ -68,6 +69,8 @@ export interface ReportResult {
   resolved: ResolvedFinding[];
   questions: ReportNotes['questions'];
   ratingRule: string | null;
+  /** Each theme of the report notes, by its highest severity, then ID; empty when the notes have none. */
+  themes: ReportTheme[];
   limitations: ReportLimitations;
   scope: {
     scope: string[];
@@ -205,7 +208,13 @@ export function buildReport(inputs: ReportInputs): ReportResult {
   }
   findings.sort(compareFindings);
   checkTexts(findings, queue.briefVersion);
-  checkNotes(notes, findings, inputs.tools, template);
+  checkNotes(notes, {
+    findings,
+    tools: inputs.tools,
+    limits: inputs.limits,
+    template,
+    briefVersion: queue.briefVersion,
+  });
   const blocks = new Set(listTemplateBlocks(template));
   const sectionOf = new Map(notes.sections.map((section) => [section.key, section]));
   return {
@@ -220,6 +229,7 @@ export function buildReport(inputs: ReportInputs): ReportResult {
     resolved: retest?.resolved ?? [],
     questions: notes.questions.toSorted((a, b) => compare(a.id, b.id)),
     ratingRule: notes.ratingRule,
+    themes: buildThemes(notes.themes, findings),
     limitations: buildLimitations(inputs.tools, notes, inputs.limits),
     scope: {
       scope: inputs.exported.scope,

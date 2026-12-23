@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { type CommandResult, runCli } from '../cli.ts';
 import { readJournal } from '../journal.ts';
 import { readRunRecords, RECORDS_FILE } from '../records-file.ts';
+import { updateRunRecord } from '../run-record.ts';
 import { buildAddedRun, runQueue } from '../test-utils/build-added-run.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildQueuedRetest } from '../test-utils/build-match-retest.ts';
@@ -219,6 +220,27 @@ describe('rule with finding texts', () => {
     expect(texts[1]).toMatchObject({ locations: [...locations, added], supersedes: texts[0]?.id });
   });
 
+  it('refuses a text without a weakness in a run begun under brief 27, naming the rows, and appends nothing', () => {
+    const runDir = queueReviewedRun(DISPOSITIONS);
+    writeFindingTexts(runDir, [buildTextEntry('M01'), buildTextEntry('M03', { weakness: undefined })]);
+
+    expect(rule(runDir)).toMatchObject({
+      ok: false,
+      error: 'invalid-input',
+      message: 'finding-texts.json: texts without a weakness: M03',
+    });
+    expect(listTexts(runDir)).toEqual([]);
+  });
+
+  it('records a text without a weakness in a run begun under brief 26', () => {
+    const runDir = queueReviewedRun(DISPOSITIONS);
+    updateRunRecord(runDir, (record) => ({ ...record, briefVersion: 26 }));
+    writeFindingTexts(runDir, [buildTextEntry('M01', { weakness: undefined })]);
+
+    expect(rule(runDir)).toMatchObject({ ok: true });
+    expect(listTexts(runDir)).toEqual([['O01', 'Ada', 'M01 in plain words', null]]);
+  });
+
   it('refuses a text that states a condition, which only `convert` records', () => {
     const runDir = queueReviewedRun(DISPOSITIONS);
     writeFindingTexts(runDir, [buildTextEntry('M01', { condition: 'when the site is served over HTTP' })]);
@@ -407,6 +429,7 @@ function buildTextEntry(row: string, overrides: Record<string, unknown> = {}): R
     description: 'An attacker on the network can take over a signed-in session.',
     attackPath: 'Read the cookie from an unencrypted request, then replay it.',
     fix: 'Mark the session cookie Secure.',
+    weakness: { cwe: 'CWE-614', name: 'Sensitive Cookie in HTTPS Session Without Secure Attribute' },
     ...overrides,
   };
 }
