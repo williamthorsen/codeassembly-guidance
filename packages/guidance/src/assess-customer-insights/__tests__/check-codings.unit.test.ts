@@ -36,6 +36,7 @@ describe('check-codings', () => {
       passed: true,
       conversations: 3,
       codings: 3,
+      excerptLength: { min: 15, max: 300 },
       refusals: [],
     });
     expect(JSON.stringify(result)).not.toMatch(/invoice|export the/i);

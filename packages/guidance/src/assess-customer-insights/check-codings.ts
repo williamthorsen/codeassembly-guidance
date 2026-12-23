@@ -48,6 +48,7 @@ export interface CheckCodingsResult {
   passed: boolean;
   conversations: number;
   codings: number;
+  excerptLength: { min: number; max: number };
   refusals: Refusal[];
 }
 
@@ -64,6 +65,7 @@ export function checkCodings(input: { runDir: string; source: string; file: stri
     passed: refusals.length === 0,
     conversations: codings.conversations.length,
     codings: codings.conversations.reduce((sum, conversation) => sum + conversation.themes.length, 0),
+    excerptLength: { min: MIN_EXCERPT_CHARS, max: MAX_EXCERPT_CHARS },
     refusals,
   };
 }

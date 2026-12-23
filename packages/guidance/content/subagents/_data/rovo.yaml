@@ -11,6 +11,16 @@ _defaults:
 customer-insights-assessor:
   tools: [bash, expand_code_chunks, expand_folder, grep, open_files]
 
+# Rovo does not read a denylist, so the read-only grant is named here. The subagent is written for the Claude-only
+# `assess-customer-insights`, so it never runs under this grant.
+customer-insights-codebook-drafter:
+  tools: [bash, expand_code_chunks, expand_folder, grep, open_files]
+
+# Rovo does not read a denylist, so the read-only grant is named here. The subagent is written for the Claude-only
+# `assess-customer-insights`, so it never runs under this grant.
+customer-insights-coder:
+  tools: [bash, expand_code_chunks, expand_folder, grep, open_files]
+
 # Rovo does not read a denylist, so the read-only grant is named here. The subagent is dispatched only by the
 # Claude-only `assess-customer-insights`, so it never runs under this grant.
 customer-insights-refuter:
