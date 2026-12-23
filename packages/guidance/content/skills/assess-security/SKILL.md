@@ -238,7 +238,7 @@ Draft a text for each finding row that `untexted` names, where the row `M{nn}` r
 
 `clock` the end. Then remove the scratch tree that stage 1 created, because the exported tree can contain the reviewed repository's secrets.
 
-Give the reviewer the run directory, the report's path, the path of `journal.md`, one line of counts (findings confirmed or changed, findings rejected, findings that the seal minted, sensitive files read of those queued, and other rows), each notification trigger of the run from `notifications.md`, and the deletion paths that `inputs.md`'s **Preflight** lists, which the end-of-engagement deletion covers. Do not offer a closing post or a ticket close.
+Give the reviewer the run directory, the report's path, the path of `report.sarif`, the SARIF log of the final findings, saying when the result's `sarif.provenance` is false that the log does not name the reviewed repository, because its `origin` remote could not be read, the path of `journal.md`, one line of counts (findings confirmed or changed, findings rejected, findings that the seal minted, sensitive files read of those queued, and other rows), each notification trigger of the run from `notifications.md`, and the deletion paths that `inputs.md`'s **Preflight** lists, which the end-of-engagement deletion covers. Do not offer a closing post or a ticket close.
 
 Then run {skill:review-skill-run} with `--skill assess-security --exclude "the reviewed codebase: its names, paths, code, and findings"`.
 

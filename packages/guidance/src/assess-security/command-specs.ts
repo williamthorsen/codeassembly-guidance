@@ -188,7 +188,7 @@ export const COMMAND_SPECS = {
     example: 'assess-security.mjs refuter-input --run-dir run',
   },
   report: {
-    purpose: 'Render the report from the queue, the dispositions, and the report notes',
+    purpose: 'Render the report and its SARIF log from the queue, the dispositions, and the report notes',
     flags: [
       RUN_DIR,
       { name: 'template', required: true },
