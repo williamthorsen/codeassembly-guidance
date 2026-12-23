@@ -39,7 +39,7 @@ Draft a theme only for something that at least two of the conversations read sho
 
 A theme applies to a conversation when a customer's own message shows it. A staff or automated message gives context, such as which feature a customer refers to, but it never shows a theme by itself: A staff member's guess at the cause is not the customer's problem.
 
-Apply every theme that a customer's messages show, each once. A conversation that shows none of the codebook's themes, such as a thank-you or a message without content, gets an empty list: That is a valid coding, and the theme file counts it. Never stretch a theme's definition to fit a conversation, and never propose a theme that the codebook does not contain.
+Apply every theme that a customer's messages show, each once. Never stretch a theme's definition to fit a conversation, and never propose a theme that the codebook does not contain.
 
 ## Choosing an excerpt
 

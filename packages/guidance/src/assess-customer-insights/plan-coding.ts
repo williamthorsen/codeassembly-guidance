@@ -17,6 +17,7 @@ import {
   getCodingDir,
   getFileSourceDir,
   listCoderFiles,
+  listUnthemedFiles,
   readJsonFile,
   readJsonLines,
   writeJsonFile,
@@ -47,7 +48,7 @@ export interface PlanCodingResult {
 /**
  * Ranks the conversations by SHA-256 of `{seed}:coding:{id}` with the preparation's seed, a tie going to the lower ID,
  * and writes `assignments.json`, `pilot.jsonl`, and each coder's batch files. Refuses with `coding-started` once a
- * codings file exists; otherwise replaces the pilot and the batches of an earlier plan.
+ * codings file exists; otherwise replaces the pilot and the batches of an earlier plan, and removes its unthemed files.
  */
 export function planCoding(input: {
   runDir: string;
@@ -110,7 +111,11 @@ export function planCoding(input: {
   });
 
   const pilotPath = path.join(codingDir, 'pilot.jsonl');
-  const earlierFiles = [pilotPath, ...listCoderFiles(codingDir, /^batch-\d+\.jsonl$/)];
+  const earlierFiles = [
+    pilotPath,
+    ...listCoderFiles(codingDir, /^batch-\d+\.jsonl$/),
+    ...listUnthemedFiles(codingDir).map((entry) => entry.file),
+  ];
   for (const file of earlierFiles) rmSync(file, { force: true });
   writeLines(pilotPath, assignments.pilot, rawById);
   for (const coder of CODERS) {

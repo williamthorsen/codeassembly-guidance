@@ -22,7 +22,7 @@ export interface CollectUnthemedResult {
 }
 
 /**
- * Checks every first-coder codings file against the current codebook, then writes `coding/unthemed.jsonl`: the line of
+ * Checks every first-coder codings file against the current codebook, then writes `coding/unthemed-v{nn}.jsonl`, named for that codebook's version: the line of
  * each customer conversation that the first coder coded without a theme, copied from its batch file, in ID order.
  */
 export function collectUnthemed(input: { runDir: string; source: string }): CollectUnthemedResult {
@@ -48,7 +48,7 @@ export function collectUnthemed(input: { runDir: string; source: string }): Coll
     for (const line of lines) if (unthemed.has(line.value.id)) rawById.set(line.value.id, line.raw);
   }
 
-  const file = getUnthemedPath(input.runDir, input.source);
+  const file = getUnthemedPath(input.runDir, input.source, codebook.version);
   const ids = rawById.keys().toArray().toSorted(compareConversationIds);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, ids.map((id) => `${rawById.get(id) ?? ''}\n`).join(''));

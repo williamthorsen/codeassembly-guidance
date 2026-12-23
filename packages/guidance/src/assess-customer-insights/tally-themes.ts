@@ -4,7 +4,6 @@
  * counts, never an excerpt.
  */
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { checkImpliedCodings } from './check-codings.ts';
@@ -13,7 +12,14 @@ import { type Coder, CODERS, type Codings, type Themes, ThemesSchema } from './c
 import { ConversationLineSchema, PreparationSchema } from './conversation-schemas.ts';
 import { requireConversationSource } from './prepare-conversations.ts';
 import { readAssignments } from './read-assignments.ts';
-import { getFileSourceDir, getUnthemedPath, readJsonFile, readJsonLines, writeJsonFile } from './run-files.ts';
+import {
+  getCodingDir,
+  getFileSourceDir,
+  listUnthemedFiles,
+  readJsonFile,
+  readJsonLines,
+  writeJsonFile,
+} from './run-files.ts';
 import { compareConversationIds } from './schema-patterns.ts';
 
 /** The most excerpts that the theme file keeps per theme; the codings files keep the rest. */
@@ -68,12 +74,14 @@ export function tallyThemes(input: { runDir: string; source: string; now: Date }
     .filter((entry) => entry.coder === 'first')
     .flatMap((entry) => entry.codings.conversations);
   const shared = assignments.second.flatMap((batch) => batch.conversations);
-  const sharedInRevision = countSharedInRevision(input.runDir, input.source, shared);
+  const sharedInRevision = countSharedInRevision(input.runDir, input.source, shared, codebook.version);
   const themeBase = shared.filter((id) => first.get(id)?.customer === true && second.get(id)?.customer === true);
 
   const perTheme = codebook.themes.map((theme) => ({
     id: theme.id,
-    ...measureAgreement(countCells(themeBase, (id, judgments) => judgments.get(id)?.themes.has(theme.id) === true)),
+    ...measureAgreement(
+      countCells(themeBase, first, second, (id, judged) => judged.get(id)?.themes.has(theme.id) === true),
+    ),
   }));
   const overallCells = perTheme.reduce<Cells>(
     (sum, cells) => ({
@@ -112,7 +120,9 @@ export function tallyThemes(input: { runDir: string; source: string; now: Date }
       sharedSize: shared.length,
       sharedExcludesPilot: assignments.sharedExcludesPilot,
       sharedInRevision,
-      customerConversation: measureAgreement(countCells(shared, (id, judged) => judged.get(id)?.customer === true)),
+      customerConversation: measureAgreement(
+        countCells(shared, first, second, (id, judged) => judged.get(id)?.customer === true),
+      ),
       themeBase: themeBase.length,
       overall: measureAgreement(overallCells),
       themes: perTheme,
@@ -120,21 +130,6 @@ export function tallyThemes(input: { runDir: string; source: string; now: Date }
     talliedAt: input.now.toISOString(),
   });
 
-  function countCells(
-    ids: readonly string[],
-    decides: (id: string, judged: ReadonlyMap<string, Judgment>) => boolean,
-  ): Cells {
-    const cells: Cells = { both: 0, firstOnly: 0, secondOnly: 0, neither: 0 };
-    for (const id of ids) {
-      const byFirst = decides(id, first);
-      const bySecond = decides(id, second);
-      if (byFirst && bySecond) cells.both += 1;
-      else if (byFirst) cells.firstOnly += 1;
-      else if (bySecond) cells.secondOnly += 1;
-      else cells.neither += 1;
-    }
-    return cells;
-  }
   const themesPath = path.join(getFileSourceDir(input.runDir, input.source), 'themes.json');
   writeJsonFile(themesPath, themes);
   return {
@@ -186,11 +181,41 @@ function collectJudgments(
   return judgments;
 }
 
-/** Counts the shared conversations in the input of the codebook's revision, the last `collect-unthemed` file. */
-function countSharedInRevision(runDir: string, source: string, shared: readonly string[]): number {
-  const file = getUnthemedPath(runDir, source);
-  if (!existsSync(file)) return 0;
-  const revised = new Set(readJsonLines(file, ConversationLineSchema, 'invalid-input').map((line) => line.value.id));
+/** Counts, over those conversations, which of the two coders makes the decision that `decides` reads. */
+function countCells(
+  ids: readonly string[],
+  first: ReadonlyMap<string, Judgment>,
+  second: ReadonlyMap<string, Judgment>,
+  decides: (id: string, judged: ReadonlyMap<string, Judgment>) => boolean,
+): Cells {
+  const cells: Cells = { both: 0, firstOnly: 0, secondOnly: 0, neither: 0 };
+  for (const id of ids) {
+    const byFirst = decides(id, first);
+    const bySecond = decides(id, second);
+    if (byFirst && bySecond) cells.both += 1;
+    else if (byFirst) cells.firstOnly += 1;
+    else if (bySecond) cells.secondOnly += 1;
+    else cells.neither += 1;
+  }
+  return cells;
+}
+
+/**
+ * Counts the shared conversations in the inputs of the codebook's revisions: the unthemed files collected under a
+ * version below the current one.
+ */
+function countSharedInRevision(
+  runDir: string,
+  source: string,
+  shared: readonly string[],
+  codebookVersion: number,
+): number {
+  const revised = new Set(
+    listUnthemedFiles(getCodingDir(runDir, source))
+      .filter((entry) => entry.codebookVersion < codebookVersion)
+      .flatMap((entry) => readJsonLines(entry.file, ConversationLineSchema, 'invalid-input'))
+      .map((line) => line.value.id),
+  );
   return shared.filter((id) => revised.has(id)).length;
 }
 

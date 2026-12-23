@@ -15,7 +15,7 @@ Your dispatch contains these scalars:
 - **`guide`**: The path of the coding guide. Read it in full before your first step: It states the theme kinds, what a theme contains, and when a theme applies.
 - **`inputs`**: The run's `inputs.md`. Read the `featureAreas` of its YAML block, each an ID and a name, and the research questions under `context`.
 - **`pilot`**: The pilot subset, a JSON Lines file of redacted conversations, one per line, each with its `messages` and each message's `role`. Absent when you revise.
-- **`unthemed`**: Present only when you revise: the customer conversations that the first coder coded without a theme, in the same form.
+- **`unthemed`**: Present only when you revise: the customer conversations that the first coder coded without a theme under the current codebook, in the same form. Its path ends in `unthemed-v{nn}.jsonl`, where `{nn}` is that codebook's version.
 - **`run-dir`**: The run directory.
 - **`source`**: The ID of the support source.
 - **`output`**: The codebook file to write. Its directory exists. When you revise, it is the current codebook, which you read first and then replace.

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { runCli } from '../cli.ts';
 import { CodingAssignmentsSchema } from '../coding-schemas.ts';
 import { ConversationLineSchema } from '../conversation-schemas.ts';
-import { getCodingDir } from '../run-files.ts';
+import { getCodingDir, getUnthemedPath } from '../run-files.ts';
 import {
   buildConversationLines,
   makePreparedRun,
@@ -70,13 +70,15 @@ describe('plan-coding', () => {
     expect(result).toMatchObject({ ok: true, pilot: 12, shared: 12, sharedExcludesPilot: false, secondBatches: 1 });
   });
 
-  it('does not leave a batch file of an earlier plan with a larger sample', async () => {
+  it('does not leave a batch file or an unthemed file of an earlier plan with a larger sample', async () => {
     const runDir = makePreparedRun(buildConversationLines(90));
     await run(runDir);
+    writeFileSync(getUnthemedPath(runDir, SOURCE_ID, 1), '');
     writePreparedSource(runDir, buildConversationLines(20));
 
     await run(runDir);
 
+    expect(existsSync(getUnthemedPath(runDir, SOURCE_ID, 1))).toBe(false);
     expect(readdirSync(path.join(getCodingDir(runDir, SOURCE_ID), 'first')).toSorted()).toEqual(['batch-01.jsonl']);
     expect(readdirSync(path.join(getCodingDir(runDir, SOURCE_ID), 'second')).toSorted()).toEqual(['batch-01.jsonl']);
   });

@@ -86,9 +86,23 @@ export function getSourceFormat(source: InputSource): SourceFormat {
   return source.format ?? 'other';
 }
 
-/** Returns the path of the customer conversations that the first coder coded without a theme, for a revision. */
-export function getUnthemedPath(runDir: string, source: string): string {
-  return path.join(getCodingDir(runDir, source), 'unthemed.jsonl');
+/**
+ * Returns the path of the customer conversations that the first coder coded without a theme under that version of
+ * the codebook, the input of the revision to the next version.
+ */
+export function getUnthemedPath(runDir: string, source: string, codebookVersion: number): string {
+  return path.join(getCodingDir(runDir, source), `unthemed-v${String(codebookVersion).padStart(2, '0')}.jsonl`);
+}
+
+/** Returns each unthemed file of a coding directory with the codebook version that its name states. */
+export function listUnthemedFiles(codingDir: string): Array<{ codebookVersion: number; file: string }> {
+  if (!existsSync(codingDir)) return [];
+  const files: Array<{ codebookVersion: number; file: string }> = [];
+  for (const name of readdirSync(codingDir).toSorted()) {
+    const version = /^unthemed-v(\d+)\.jsonl$/.exec(name)?.[1];
+    if (version !== undefined) files.push({ codebookVersion: Number(version), file: path.join(codingDir, name) });
+  }
+  return files;
 }
 
 /** Returns a dump source's format, refusing a source whose format `command` cannot read as a database dump. */

@@ -6,9 +6,15 @@ import { describe, expect, it } from 'vitest';
 import { runCli } from '../cli.ts';
 import { ThemesSchema } from '../coding-schemas.ts';
 import { ConversationLineSchema } from '../conversation-schemas.ts';
-import { getCodingDir, getFileSourceDir } from '../run-files.ts';
+import { getCodingDir, getFileSourceDir, writeJsonFile } from '../run-files.ts';
 import { computeKappa } from '../tally-themes.ts';
-import { EXPORT_EXCERPT, INVOICE_EXCERPT, makeCodingRun, writeCodings } from '../test-utils/coding-fixture.ts';
+import {
+  buildCodebook,
+  EXPORT_EXCERPT,
+  INVOICE_EXCERPT,
+  makeCodingRun,
+  writeCodings,
+} from '../test-utils/coding-fixture.ts';
 import { buildConversationLines, SOURCE_ID } from '../test-utils/prepared-source.ts';
 
 const NOW = new Date('2026-12-22T00:00:00.000Z');
@@ -116,21 +122,26 @@ describe('tally-themes', () => {
     expect(readThemes(runDir).themes[0]?.conversations).toBe(14);
   });
 
-  it('counts the shared conversations in the input of the codebook revision that collect-unthemed wrote', async () => {
+  it('counts the shared conversations in the unthemed file of an earlier codebook version', async () => {
     const runDir = await makeCodingRun(buildConversationLines(6), '--shared-size', '3');
-    writeCodings(runDir, 'first', 1, [
+    const firstCodings = [
       { id: 'C0001', themes: [INVOICE] },
       ...codeNone(['C0002', 'C0003', 'C0004', 'C0005', 'C0006']),
-    ]);
+    ];
+    writeCodings(runDir, 'first', 1, firstCodings);
     const sharedIds = readSharedIds(runDir);
     writeCodings(runDir, 'second', 1, codeNone(sharedIds));
     await runCli(['collect-unthemed', '--run-dir', runDir, '--source', SOURCE_ID], CONTEXT);
 
-    expect(await run(runDir)).toMatchObject({
-      ok: true,
-      sharedInRevision: sharedIds.filter((id) => id !== 'C0001').length,
-    });
-    expect(readThemes(runDir).agreement.sharedInRevision).toBe(sharedIds.filter((id) => id !== 'C0001').length);
+    expect(await run(runDir)).toMatchObject({ ok: true, sharedInRevision: 0 });
+
+    writeJsonFile(path.join(getCodingDir(runDir, SOURCE_ID), 'codebook.json'), { ...buildCodebook(), version: 2 });
+    writeCodings(runDir, 'first', 1, firstCodings, 2);
+    writeCodings(runDir, 'second', 1, codeNone(sharedIds), 2);
+    const unthemedShared = sharedIds.filter((id) => id !== 'C0001').length;
+
+    expect(await run(runDir)).toMatchObject({ ok: true, sharedInRevision: unthemedShared });
+    expect(readThemes(runDir).agreement.sharedInRevision).toBe(unthemedShared);
   });
 
   it('refuses with uncoded-batch, naming the batches, while a codings file is absent', async () => {

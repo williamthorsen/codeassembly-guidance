@@ -24,7 +24,7 @@ describe('collect-unthemed', () => {
 
     const result = await run(runDir);
 
-    const file = path.join(getCodingDir(runDir, SOURCE_ID), 'unthemed.jsonl');
+    const file = path.join(getCodingDir(runDir, SOURCE_ID), 'unthemed-v01.jsonl');
     expect(result).toEqual({ ok: true, path: file, codebookVersion: 1, customerConversations: 3, unthemed: 2 });
     const ids = readFileSync(file, 'utf8')
       .split('\n')
