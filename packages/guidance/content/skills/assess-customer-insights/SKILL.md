@@ -18,7 +18,7 @@ The skill does not write anything remote other than a ticket about this skill's 
 
 ## Inputs
 
-- **The ticket**: the issue that states the research. Required: Without one in the invocation or encoded by the branch, ask for its reference, and do not start without it.
+- **The ticket**: the issue that states the research. Required: Without one in the invocation or encoded by the branch, ask for its reference, and do not start without it. A ticket that schedules this skill takes the form that [assessment tickets](../_data/spike-conventions.md#assessment-tickets) states: Its unit names the research subject in free text, and its scope notes are `Lenses` and `Sample threshold`. Stage 0 reads the required-context checklist from the ticket's body and comments.
 - **Lenses**: lens files relative to the brief, by default the five that the brief lists.
 - **Run directory**: an unfinished run to resume, optional.
 

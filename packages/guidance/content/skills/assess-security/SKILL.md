@@ -27,7 +27,7 @@ The skill does not write anything remote other than a ticket about this skill's 
 - **Earlier run**: in a retest, the directory of the finished run whose findings the retest follows up, as the brief's inputs describe it, optional.
 - **Risk acceptances**: in a retest, the client's decisions on the risk of earlier findings, as the brief's inputs describe them, optional.
 - **Run directory**: an unfinished run to resume, optional.
-- **The ticket**, optional. Without one in session, {skill:save-artifact} resolves the ticket directory under the ticket ID that it generates.
+- **The ticket**, optional. Without one in session, {skill:save-artifact} resolves the ticket directory under the ticket ID that it generates. A ticket that schedules this skill takes the form that [assessment tickets](../_data/spike-conventions.md#assessment-tickets) states: Its unit is the paths of the scope, and its scope notes are `Purpose`, `Exclude globs`, `Commit`, `Lenses`, `Engagement`, `Terms KB`, `Semgrep config`, `Report template`, and, in a retest, `Earlier run` and `Risk acceptances`.
 
 Every helper command prints one JSON result. When a result has `ok: false`, stop and report its `error` and `message`. Invoke the helper as:
 
