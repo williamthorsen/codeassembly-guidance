@@ -19,7 +19,7 @@ CREATE TABLE public.users (
 );
 
 CREATE TABLE public.memberships (
-    user_id bigint NOT NULL,
+    user_id bigint,
     account_id bigint NOT NULL
 );
 
@@ -154,6 +154,7 @@ COPY public.memberships (user_id, account_id) FROM stdin;
 32	300
 33	300
 34	300
+\N	300
 \.
 
 COPY public.payments (id, user_id, amount, paid_at) FROM stdin;

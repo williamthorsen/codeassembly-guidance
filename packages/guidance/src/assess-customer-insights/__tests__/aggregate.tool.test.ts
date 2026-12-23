@@ -197,6 +197,7 @@ describe(writeAggregates, () => {
     });
 
     it('drops the users of test accounts from a users-only aggregate on a table without an account column', async () => {
+      // The fixture's memberships contain a row of the test account without a user.
       const without = await aggregateOne(buildAggregate(EVENTS));
       const answer = await aggregateOne(buildAggregate(EVENTS), { markers: MARKERS });
 

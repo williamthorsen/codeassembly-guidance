@@ -147,7 +147,9 @@ function buildExclusion(
     return `(${target} IS NULL OR ${target} NOT IN (SELECT id FROM excluded_accounts))`;
   }
   const { bridge } = exclusion;
-  const users = `SELECT ${store.column('xb', bridge.user, 'text')} FROM ${store.table(bridge.user.table)} AS xb WHERE ${store.column('xb', bridge.account, 'text')} IN (SELECT id FROM excluded_accounts)`;
+  const user = store.column('xb', bridge.user, 'text');
+  // A null in the list would make `NOT IN` null, and so drop the row, for every user that the list does not contain.
+  const users = `SELECT ${user} FROM ${store.table(bridge.user.table)} AS xb WHERE ${user} IS NOT NULL AND ${store.column('xb', bridge.account, 'text')} IN (SELECT id FROM excluded_accounts)`;
   return `(${target} IS NULL OR ${target} NOT IN (${users}))`;
 }
 
