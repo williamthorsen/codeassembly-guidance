@@ -6,6 +6,8 @@ import type { EmDashCandidate, ProseSpan } from '../types.ts';
 
 const EM_DASH = '\u{2014}';
 
+const EN_DASH = '\u{2013}';
+
 describe(detectEmDashes, () => {
   it('reports a sentence containing an em-dash, with the sentence as the phrase', () => {
     const candidates = detect(`The cache is cold${EM_DASH}so the transport reconnects.`);
@@ -25,7 +27,7 @@ describe(detectEmDashes, () => {
   });
 
   it('passes over an en-dash, which the rule does not govern', () => {
-    expect(detect('The range is 3\u{2013}5 seconds.')).toStrictEqual([]);
+    expect(detect(`The range is 3${EN_DASH}5 seconds.`)).toStrictEqual([]);
   });
 
   it('reports one candidate for a sentence containing two em-dashes', () => {

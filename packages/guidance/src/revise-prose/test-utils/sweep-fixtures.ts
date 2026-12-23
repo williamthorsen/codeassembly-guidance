@@ -9,6 +9,8 @@ import type { DetectResult, DetectSuccess, ProseRecord, RecordResult, RunFold, S
 import { makeFakeGit } from './make-fake-git.ts';
 
 /** The detector rules that `bothRules` names under unit `writing`. */
+const EM_DASH = '\u{2014}';
+
 export const BOTH_RULES: ReadonlyArray<string> = ['em-dash', 'reduced-object-relative'];
 
 /** The invocation naming both rules at sweep version 1 under unit `writing` at `unitVersion`, which most assertions read. */
@@ -33,7 +35,7 @@ export async function createFixtureRoot(): Promise<string> {
   return root;
 }
 
-export const EM_DASH_SENTENCE = 'The cache is cold\u{2014}so the transport reconnects.';
+export const EM_DASH_SENTENCE = `The cache is cold${EM_DASH}so the transport reconnects.`;
 
 /** Narrows a result to its success arm, failing the test with the helper's own message when it is not one. */
 export function expectSuccess(result: DetectResult): DetectSuccess {

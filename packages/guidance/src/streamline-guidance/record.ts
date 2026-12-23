@@ -146,9 +146,12 @@ export function stringifyRecord(record: GuidanceRecord): string {
 
 // region | Helpers
 
+/** Separates the file from the phrase in a decline key; it cannot appear in either. */
+const KEY_DELIMITER = '\u{0}';
+
 /** Identifies a declined cut by its file and normalized phrase, the identity under which a re-decline replaces it. */
 function composeDeclineKey(entry: DeclinedPhrase): string {
-  return `${entry.file}\u{0}${normalizePhrase(entry.phrase)}`;
+  return `${entry.file}${KEY_DELIMITER}${normalizePhrase(entry.phrase)}`;
 }
 
 /** Renders Zod issues as one line, each prefixed by the path to the offending value. */

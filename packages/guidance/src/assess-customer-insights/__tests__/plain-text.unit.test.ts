@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { toPlainText } from '../plain-text.ts';
 
+const NO_BREAK_SPACE = '\u{A0}';
+
 describe(toPlainText, () => {
   it('turns a body in HTML and the same body in plain text with entities into the same text', () => {
     const html = '<p>Tom &amp; Jerry&#39;s plan</p><p>costs &lt; $5</p>';
@@ -22,7 +24,7 @@ describe(toPlainText, () => {
   });
 
   it('collapses runs of spaces and of blank lines, and trims', () => {
-    expect(toPlainText('  a \u{A0}  b \n\n\n\n c  ')).toBe('a b\n\nc');
+    expect(toPlainText(`  a ${NO_BREAK_SPACE}  b \n\n\n\n c  `)).toBe('a b\n\nc');
   });
 
   it('returns an empty string for a body without text', () => {

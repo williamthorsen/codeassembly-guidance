@@ -15,6 +15,10 @@ import {
 import type { Candidate, ObjectRelativeCandidate, ProseRecord, RecordedRejection, RunFold } from '../types.ts';
 
 /** Rules in unit `writing`, one with a detector and one without. */
+const COMBINING_ACUTE_ACCENT = '\u{301}';
+
+const E_WITH_ACUTE = '\u{E9}';
+
 const WRITING_RULES: RunFold['rules'] = {
   'em-dash': { unit: 'writing', version: '1' },
   'sentence-case': { unit: 'writing', version: '1' },
@@ -66,8 +70,8 @@ describe(applyRejections, () => {
 
   it('suppresses a site across a Unicode normalization difference', () => {
     const applied = applyRejections(
-      [candidate({ phrase: 'the caf\u{E9} that it names' })],
-      { rules: {}, rejections: [relativeRejection({ phrase: 'the cafe\u{301} that it names' })] },
+      [candidate({ phrase: `the caf${E_WITH_ACUTE} that it names` })],
+      { rules: {}, rejections: [relativeRejection({ phrase: `the cafe${COMBINING_ACUTE_ACCENT} that it names` })] },
       versions,
     );
 

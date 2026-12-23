@@ -370,7 +370,7 @@ function sumDecimals(amounts: readonly string[]): number {
     total += negative ? -scaled : scaled;
   }
   const sign = total < 0n ? '-' : '';
-  const digits = (total < 0n ? -total : total).toString().padStart(scale + 1, '0');
+  const digits = String(total < 0n ? -total : total).padStart(scale + 1, '0');
   const rendered = scale === 0 ? digits : `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
   return Number(`${sign}${rendered}`);
 }
