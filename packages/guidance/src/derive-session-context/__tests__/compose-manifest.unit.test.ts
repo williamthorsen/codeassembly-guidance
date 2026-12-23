@@ -252,21 +252,6 @@ describe(composeManifest, () => {
       expect(manifest.merge_approval).toBe('ask');
     });
 
-    it('defaults directive_skills to an empty list and takes it from the preferences', () => {
-      const input = {
-        projectStage: NO_STAGE,
-        subdirectoryStages: [],
-        branchName: 'main',
-        cwd: CWD,
-        home: HOME,
-        now: NOW,
-      };
-      expect(composeManifest({ ...input, preferences: {} }).directive_skills).toEqual([]);
-      expect(
-        composeManifest({ ...input, preferences: { directive_skills: ['review-skill-run'] } }).directive_skills,
-      ).toEqual(['review-skill-run']);
-    });
-
     it('takes merge_approval from merge.approval', () => {
       const manifest = composeManifest({
         preferences: { merge: { approval: 'auto' } },

@@ -47,8 +47,6 @@ export interface ResolvedPreferences {
    * enable, so that a bare-number branch names the Linear issue `{team}-{number}`.
    */
   readonly linear_team?: string;
-  /** `start_ticket.directive_skills`, read from the repository's own preferences only. */
-  readonly directive_skills?: readonly string[];
 }
 
 /** Whether `merge-pr` asks before merging, or merges a clean run without asking. */
@@ -123,11 +121,6 @@ export interface BranchManifest {
   readonly merge_deletion_strategy?: DeletionStrategy;
   /** How `merge-pr` merges a pull request: the `merge.strategy` preference, or `squash`. */
   readonly merge_strategy?: MergeStrategy;
-  /**
-   * The skills, besides route 8's assessment set, to which `start-ticket` routes a ticket's directive: the repository's
-   * `start_ticket.directive_skills` preference, or `[]`.
-   */
-  readonly directive_skills?: readonly string[];
   /**
    * The `ticket_url` and `pr_url` values written by the mutation flags. A present key overrides the composed value,
    * `null` included; an absent one leaves the field to composition.
