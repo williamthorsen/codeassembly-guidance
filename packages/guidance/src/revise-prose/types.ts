@@ -114,11 +114,10 @@ export interface Batch {
    * except when one component exceeds the budget on its own.
    */
   recurring: boolean;
-}
-
-/** A batch as `detect` reports it: one left to adjudicate, with the versioned rules that its files still need. */
-export interface ReportedBatch extends Batch {
-  /** The versioned rules for which the record does not cover at least one of this batch's files, sorted. */
+  /**
+   * The versioned rules that this batch's files still need, sorted: every file's own, or for a recurring batch the
+   * union of its files'.
+   */
   unswept: readonly string[];
 }
 
@@ -371,7 +370,7 @@ export interface DetectSuccess {
    */
   rejections: readonly PriorRejection[];
   /** The batches left to adjudicate, without those that the record already covers for every versioned rule. */
-  batches: readonly ReportedBatch[];
+  batches: readonly Batch[];
   /**
    * The rules that the run detected, and the named rules for which the helper does not have a detector, each sorted. A
    * name in `undetected` that a rulebook meant as a detector rule is misspelt.

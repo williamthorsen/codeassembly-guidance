@@ -52,7 +52,6 @@ import type {
   ProseRecord,
   RecordedRejection,
   RecordResult,
-  ReportedBatch,
   RuleId,
   RunFold,
   SiteText,
@@ -144,7 +143,7 @@ export async function runDetect(
 
     // Plan from every candidate: A recurring sentence links its files before coverage decides which rules they need.
     const planned = planBatches({ files: scannedFiles, candidates: applied, budget: args.budget });
-    const batches: ReportedBatch[] = planned
+    const batches: Batch[] = planned
       .map((batch) => ({
         ...batch,
         unswept: args.resweep
@@ -238,7 +237,7 @@ function buildArgVersions(args: ParsedArgs): SweepVersions {
  * applies its rule, which is either unswept there or not versioned by the run.
  */
 function buildBatchScope(
-  batches: readonly ReportedBatch[],
+  batches: readonly Batch[],
   ruleVersions: ReadonlyMap<string, string>,
 ): (site: { file: string; rule: string }) => boolean {
   const unsweptByFile = new Map<string, ReadonlySet<string>>();
