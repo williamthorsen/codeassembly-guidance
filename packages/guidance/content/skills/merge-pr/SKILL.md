@@ -437,17 +437,17 @@ A parent ticket stays open when its last child closes, so offer to close it when
 node {harness_home_dir}/skills/groom-backlog/groom-backlog.mjs parent-status --ticket {N}
 ```
 
-The command writes nothing. The parent can be in another repository, so name it by the result's `parent.ref` and act on it by `parent.url`, never by its number; the placeholders below take their values from the result's `parent`. Act on the result:
+The command writes nothing. The parent can be in another repository, so name it by the result's `parent.ref` and act on it by `parent.url`, never by its number. `{parent_ref}`, `{parent_title}`, `{parent_url}`, and `{child_ref}` below are the result's `parent.ref`, `parent.title`, `parent.url`, and `parent.childRef`. Act on the result:
 
 - **`ok: false`**: Report its `message` in one line and offer nothing.
 - **`offer` is false**: Say nothing. The ticket does not have a parent, the parent is closed, another child is open, or the merge left the ticket open.
-- **`offer` is true and `parent.uncheckedCriteria` is empty**: Ask in the closing [action-items block](../_data/action-items.md): "Close parent {ref} ({title}), whose children are all closed? 👍🏼👎🏼". Closing a ticket is remote shared state, so close nothing without a clear yes. On a clear yes, close it with a comment that names the last child by `{childRef}` and the PR by `{pr}`: `#{pr_number}`, from `effective_record.pr_number`, when `{ref}` starts with `#`, and the PR's `url` from step 2 otherwise, so that the link resolves from the parent's repository:
+- **`offer` is true and `parent.uncheckedCriteria` is empty**: Ask in the closing [action-items block](../_data/action-items.md): "Close parent {parent_ref} ({parent_title}), whose children are all closed? 👍🏼👎🏼". Closing a ticket is remote shared state, so close nothing without a clear yes. On a clear yes, close it with a comment that names the last child by `{child_ref}` and the PR by `{pr}`: `#{pr_number}`, from `effective_record.pr_number`, when `{parent_ref}` starts with `#`, and the PR's `url` from step 2 otherwise, so that the link resolves from the parent's repository:
 
   ```bash
-  gh issue close {url} --reason completed --comment "Every child is closed; {childRef} closed last, merged in {pr}."
+  gh issue close {parent_url} --reason completed --comment "Every child is closed; {child_ref} closed last, merged in {pr}."
   ```
 
-- **`offer` is true and `parent.uncheckedCriteria` is not empty**: Do not offer to close the parent. Each criterion is work that none of its children covers, which is a missing child per "Recording relationships" in the ticketing preferences. Ask in the closing action-items block: "File a child of {ref} ({title}) for the work that none of its children covers? 👍🏼👎🏼", and list each criterion beneath the question. Creating a ticket is remote shared state, so file nothing without a clear yes. On a clear yes, invoke {skill:create-ticket} with `--parent {url}`, composing one child whose acceptance criteria are the listed criteria.
+- **`offer` is true and `parent.uncheckedCriteria` is not empty**: Do not offer to close the parent. Each criterion is work that none of its children covers, which is a missing child per "Recording relationships" in the ticketing preferences. Ask in the closing action-items block: "File a child of {parent_ref} ({parent_title}) for the work that none of its children covers? 👍🏼👎🏼", and list each criterion beneath the question. Creating a ticket is remote shared state, so file nothing without a clear yes. On a clear yes, invoke {skill:create-ticket} with `--parent {parent_url}`, composing one child whose acceptance criteria are the listed criteria.
 
 ## Important
 
