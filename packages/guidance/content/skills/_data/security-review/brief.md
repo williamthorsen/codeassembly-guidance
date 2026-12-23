@@ -186,8 +186,8 @@ A severity that depends on a condition states the condition in words, such as wh
 ### 6. Report
 
 - **Input**: the disposed queue, the run record, and the report template.
-- **Output**: the report notes, and the report.
-- **Run record**: the report's path, its template, and its notes.
+- **Output**: the report notes, the report, and a SARIF 2.1.0 log of the report's final findings, which contains only what the report gives the client.
+- **Run record**: the report's path, its template, its notes, and the SARIF log's path.
 
 The report follows a template, a Markdown file of headings, fixed prose, and blocks that the helper fills from the run's data. The library provides two:
 

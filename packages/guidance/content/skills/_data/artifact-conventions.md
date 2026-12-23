@@ -37,7 +37,7 @@ All artifacts are stored under a configurable base directory (`base_dir`, defaul
         │       │   ├── {lens}/report.md
         │       │   └── {lens}/proposals.json
         │       ├── security/                                 ← a security review's run directories, kept by `assess-security` when the run has no engagement
-        │       │   ├── {run-id}/                             ← `run.json`, `inputs.md`, `map.md`, `notifications.md`, the scanner results, lens reports, queue, and report
+        │       │   ├── {run-id}/                             ← `run.json`, `inputs.md`, `map.md`, `notifications.md`, the scanner results, lens reports, queue, report, and SARIF log
         │       │   └── {run-id}.json                         ← a run pointer to a run kept in an engagement's knowledge base
         │       ├── customer-insights/                        ← a customer-insights assessment's run directories, kept by `assess-customer-insights`
         │       │   └── {run-id}/                             ← `run.json`, `inputs.md`, the relay rounds, lens findings, refutation, queue, and report
@@ -99,7 +99,7 @@ A `project.ticket_ref_prefix` other than `#` is part of the ticket ID, so it nam
 
 ### Security runs
 
-`security/` contains one directory per security review that `assess-security` runs without an engagement: the run record, the reconciled inputs, the map, the notification triggers, the redacted scanner results, the lens reports, the merged findings, the refutation, the queue with its recommendations and dispositions, and the report. A run under an engagement keeps the same directory in the engagement's knowledge base instead, and leaves a run pointer, `{run-id}.json`, in its place, which names the knowledge base and the run directory so that the ticket's sessions find the run; `docs/assess-security-helper.md` in the guidance package states its fields. The exported tree that the run reads is a scratch directory, never kept in either place.
+`security/` contains one directory per security review that `assess-security` runs without an engagement: the run record, the reconciled inputs, the map, the notification triggers, the redacted scanner results, the lens reports, the merged findings, the refutation, the queue with its recommendations and dispositions, the report, and the report's SARIF log. A run under an engagement keeps the same directory in the engagement's knowledge base instead, and leaves a run pointer, `{run-id}.json`, in its place, which names the knowledge base and the run directory so that the ticket's sessions find the run; `docs/assess-security-helper.md` in the guidance package states its fields. The exported tree that the run reads is a scratch directory, never kept in either place.
 
 ### Customer-insights runs
 

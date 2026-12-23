@@ -14,10 +14,12 @@ import { buildReport } from './report.ts';
 import { resolveDispositions } from './report-dispositions.ts';
 import { DispositionsSchema, ReportNotesSchema } from './report-input-schemas.ts';
 import { readSeverityDefinitions, renderReport } from './report-render.ts';
+import { buildSarif } from './report-sarif.ts';
 import { readReportTemplate } from './report-template.ts';
+import { readRepositoryUri } from './repository-uri.ts';
 import { resolveBrief } from './resolve-brief.ts';
 import { requireQueueInputs } from './review-commands.ts';
-import { DISPOSITIONS_FILE, REPORT_FILE, REPORT_NOTES_FILE } from './run-files.ts';
+import { DISPOSITIONS_FILE, REPORT_FILE, REPORT_NOTES_FILE, SARIF_FILE } from './run-files.ts';
 import { readRunRecord, requireExport, updateRunRecord } from './run-record.ts';
 import { RECORDS_BRIEF_VERSION } from './schemas.ts';
 
@@ -29,12 +31,19 @@ const REPORT_TEMPLATES_DIR = 'report-templates';
  * through the template, from the run's data and `report-notes.json`. It refuses with `undisposed-items` while any row
  * other than a sensitive-code row lacks a disposition, and with `missing-report-notes` before the notes exist. The
  * run's brief, `options.brief` or else the recorded one, supplies the severity definitions, the directory against which
- * a relative lens path resolves, and, beside it, the library template of the template's variant. A second run replaces
- * the dispositions and the report.
+ * a relative lens path resolves, and, beside it, the library template of the template's variant. It also writes the
+ * report's final findings as a SARIF log to `report.sarif` in the run directory, naming the reviewed repository by the
+ * `origin` remote that `options.git` reads from the export's root, and without it when that read fails. A second run
+ * replaces the dispositions, the report, and the log.
  */
 export function runReport(
   runDir: string,
-  options: { out: string | undefined; template: string; brief: string | undefined },
+  options: {
+    out: string | undefined;
+    template: string;
+    brief: string | undefined;
+    git: (args: readonly string[], root: string) => string;
+  },
 ): CommandSuccess {
   const record = readRunRecord(runDir);
   if (record.queue === undefined)
@@ -91,9 +100,18 @@ export function runReport(
   });
   const output = options.out ?? REPORT_FILE;
   writeFileSync(path.resolve(runDir, output), renderReport(report, template, severityDefinitions), 'utf8');
+  const repositoryUri = readRepositoryUri(exported.root, options.git);
+  writeFileSync(path.join(runDir, SARIF_FILE), `${JSON.stringify(buildSarif(report, { repositoryUri }), null, 2)}\n`);
   updateRunRecord(runDir, (current) => ({
     ...current,
-    report: { output, template: options.template, notes: REPORT_NOTES_FILE, dispositions, attestations },
+    report: {
+      output,
+      template: options.template,
+      notes: REPORT_NOTES_FILE,
+      sarif: SARIF_FILE,
+      dispositions,
+      attestations,
+    },
   }));
-  return { ok: true, output, ...report };
+  return { ok: true, output, sarif: { output: SARIF_FILE, provenance: repositoryUri !== null }, ...report };
 }

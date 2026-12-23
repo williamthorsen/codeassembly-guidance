@@ -130,6 +130,11 @@ export const ReportRecordSchema = z.strictObject({
     .optional()
     .describe('The template that rendered the report; absent from an earlier run record.'),
   notes: z.string().min(1).optional().describe('The report notes; absent from an earlier run record.'),
+  sarif: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("The SARIF log of the report's final findings; absent from an earlier run record."),
   dispositions: z.array(ResolvedDispositionSchema),
   attestations: z
     .array(AttestationSchema)

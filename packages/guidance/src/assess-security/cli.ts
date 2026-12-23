@@ -109,6 +109,7 @@ const COMMAND_HANDLERS: Readonly<Record<CommandName, (flags: ParsedFlags, contex
         out: resolveOut(flags, context),
         template: resolveRequiredPath(flags, 'template', context),
         brief: resolveOptionalPath(flags, 'brief', context),
+        git: (args, root) => context.tree.git(args, root),
       }),
     rule: runRule,
     schema: (flags) => runSchema(flags),
