@@ -8,7 +8,7 @@ import type { z } from 'zod';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { isRecord } from '../lib/type-guards.ts';
-import type { Coder } from './coding-schemas.ts';
+import { type Coder, CODERS } from './coding-schemas.ts';
 import type { DumpFormat } from './dump-reader.ts';
 import {
   type Inputs,
@@ -57,6 +57,18 @@ export function listRounds(runDir: string, source: string): number[] {
     .filter((digits) => digits !== undefined)
     .map(Number)
     .toSorted((a, b) => a - b);
+}
+
+/** Returns each file under the coders' directories of a coding directory whose name matches the pattern. */
+export function listCoderFiles(codingDir: string, pattern: RegExp): string[] {
+  return CODERS.flatMap((coder) => {
+    const dir = path.join(codingDir, coder);
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir)
+      .filter((name) => pattern.test(name))
+      .toSorted()
+      .map((name) => path.join(dir, name));
+  });
 }
 
 /** Returns each file source of the run that has a directory, in name order. */

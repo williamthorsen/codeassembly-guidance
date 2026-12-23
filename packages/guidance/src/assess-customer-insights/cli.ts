@@ -33,6 +33,7 @@ import {
   writeRunRecord,
 } from './run-files.ts';
 import { FILE_KINDS, type FileKind, RunRecordSchema, STAGE_NUMBERS } from './schemas.ts';
+import { tallyThemes } from './tally-themes.ts';
 
 /** A command's JSON result. */
 export type CommandResult = { ok: true } & Record<string, unknown>;
@@ -212,6 +213,14 @@ const COMMAND_HANDLERS: Readonly<
     const kind = parseKind(readRequired(flags, 'kind'));
     return { ok: true, kind, schema: z.toJSONSchema(FILE_KINDS[kind], { io: 'input' }) };
   },
+  'tally-themes': (flags, context) => ({
+    ok: true,
+    ...tallyThemes({
+      runDir: resolveRunDir(flags, context),
+      source: readRequired(flags, 'source'),
+      now: context.now(),
+    }),
+  }),
   validate: runValidate,
 };
 

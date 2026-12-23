@@ -4,7 +4,7 @@
  * counts, never any message text.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
@@ -16,10 +16,12 @@ import {
   getBatchPath,
   getCodingDir,
   getFileSourceDir,
+  listCoderFiles,
   readJsonFile,
   readJsonLines,
   writeJsonFile,
 } from './run-files.ts';
+import { compareConversationIds } from './schema-patterns.ts';
 
 /** The conversations of a batch when `--batch-size` is not given. */
 export const DEFAULT_BATCH_SIZE = 25;
@@ -143,25 +145,9 @@ function chunkBatches(ids: readonly string[], size: number): CodingAssignments['
   return batches;
 }
 
-/** Orders run-local conversation IDs by their number, so that `C10000` follows `C9999`. */
-function compareConversationIds(a: string, b: string): number {
-  return Number(a.slice(1)) - Number(b.slice(1));
-}
-
 /** Returns the hex SHA-256 of `{seed}:coding:{id}`, which ranks a conversation for the subsets. */
 function hashRank(seed: string, id: string): string {
   return createHash('sha256').update(`${seed}:coding:${id}`).digest('hex');
-}
-
-/** Returns each file under the coders' directories whose name matches the pattern. */
-function listCoderFiles(codingDir: string, pattern: RegExp): string[] {
-  return CODERS.flatMap((coder) => {
-    const dir = path.join(codingDir, coder);
-    if (!existsSync(dir)) return [];
-    return readdirSync(dir)
-      .filter((name) => pattern.test(name))
-      .map((name) => path.join(dir, name));
-  });
 }
 
 /** Parses a size flag as a positive integer, `fallback` when absent. */

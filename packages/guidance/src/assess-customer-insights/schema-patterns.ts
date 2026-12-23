@@ -1,4 +1,7 @@
-/** The string patterns that the schemas of a customer-insights run share: IDs, names, dates, and currencies. */
+/**
+ * The string patterns that the schemas of a customer-insights run share: IDs, names, dates, and currencies, with the
+ * order of run-local conversation IDs.
+ */
 import { z } from 'zod';
 
 export const CONVERSATION_ID = z.string().regex(/^C\d{4,}$/, 'expected a run-local conversation ID such as C0001');
@@ -18,3 +21,8 @@ export const QUESTION_ID = z.string().regex(/^[A-Z]{2,}-\d+-\d{2}$/, 'expected a
 export const SLUG = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a kebab-case ID');
 
 export const TEXT = z.string().trim().min(1);
+
+/** Orders run-local conversation IDs by their number, so that `C10000` follows `C9999`. */
+export function compareConversationIds(a: string, b: string): number {
+  return Number(a.slice(1)) - Number(b.slice(1));
+}
