@@ -65,8 +65,10 @@ export function listDirectiveSkills(input: {
     }
   }
 
-  const skills = [...declarations.values()]
+  const skills = declarations
+    .values()
     .filter((skill) => skill !== null)
+    .toArray()
     .toSorted((left, right) => left.name.localeCompare(right.name));
   return { skills, searched, unreadable };
 }

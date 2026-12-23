@@ -23,7 +23,7 @@ const ASSESSMENT_SKILLS = [
 ];
 
 /** The library's skills whose work is to open or merge a pull request. */
-const PUBLISHING_SKILLS = ['create-gh-pr', 'create-pr', 'merge-gh-pr', 'merge-pr'];
+const PUBLISHING_SKILLS = new Set(['create-gh-pr', 'create-pr', 'merge-gh-pr', 'merge-pr']);
 
 /** Command text that pushes a branch, opens a pull request, or merges one. */
 const PUBLISHING_COMMAND = /\bgit push\b|\bgh pr (?:create|merge)\b/;
@@ -39,7 +39,7 @@ describe('the publishes-branch declaration', () => {
     const violations = (await listDeclaringSkills()).flatMap((skill) => [
       ...(PUBLISHING_COMMAND.test(skill.content) ? [`${skill.slug} contains a publishing command`] : []),
       ...skill.references
-        .filter((reference) => PUBLISHING_SKILLS.includes(reference))
+        .filter((reference) => PUBLISHING_SKILLS.has(reference))
         .map((reference) => `${skill.slug} names ${reference}`),
     ]);
 
@@ -51,7 +51,7 @@ describe('the publishes-branch declaration', () => {
     const mergePullRequest = await readSkill('merge-pr');
 
     expect(createPullRequest.content).toMatch(PUBLISHING_COMMAND);
-    expect(mergePullRequest.references.filter((reference) => PUBLISHING_SKILLS.includes(reference))).not.toEqual([]);
+    expect(mergePullRequest.references.filter((reference) => PUBLISHING_SKILLS.has(reference))).not.toEqual([]);
   });
 });
 
@@ -76,7 +76,10 @@ async function listDeclaringSkills(): Promise<SkillSource[]> {
 async function readSkill(slug: string): Promise<SkillSource> {
   const { frontmatter } = await readArtifact(CONTENT_ROOT, 'skill', slug);
   const content = await readFile(path.join(CONTENT_ROOT, 'skills', slug, 'SKILL.md'), 'utf8');
-  const tokens = [...content.matchAll(/\{skill\??:([a-z0-9-]+)\}/g)].map((match) => match[1] ?? '');
+  const tokens = content
+    .matchAll(/\{skill\??:([a-z0-9-]+)\}/g)
+    .map((match) => match[1] ?? '')
+    .toArray();
   const dependencies: unknown = frontmatter['dependencies'];
   const declared: unknown =
     typeof dependencies === 'object' && dependencies !== null && 'skills' in dependencies ? dependencies.skills : [];
