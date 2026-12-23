@@ -48,6 +48,15 @@ export const CLOSED_ISSUES = [19, 20, 21].map((number) => ({
   comments: [],
 }));
 
+/** A merged pull request, which the fake `gh issue view` returns for its number as `gh` does. */
+export const MERGED_PULL_REQUEST = {
+  ...CLOSED_ISSUES[0],
+  number: 23,
+  title: 'Merged pull request 23',
+  url: 'https://github.com/owner/repo/pull/23',
+  state: 'MERGED',
+};
+
 /**
  * A closed child whose parent is #10 of `owner/other`, which shares its number with an open issue of this repository,
  * and that parent, whose one child is closed. The fake `gh issue view` returns the parent only by its URL.
