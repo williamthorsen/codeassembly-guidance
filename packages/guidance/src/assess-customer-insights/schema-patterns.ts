@@ -7,6 +7,8 @@ export const ENTRY_ID = z.string().regex(/^[A-Z]{2,}\d{2}$/, 'expected a lens en
 
 export const FIGURE_NAME = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a kebab-case figure name');
 
+export const FINDING_ID = z.string().regex(/^[A-Z]{2,}-F\d{2}$/, 'expected a finding ID such as RC-F03');
+
 export const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected an ISO date, YYYY-MM-DD');
 
 export const QUESTION_ID = z.string().regex(/^[A-Z]{2,}-\d+-\d{2}$/, 'expected a question ID such as RC-1-03');
