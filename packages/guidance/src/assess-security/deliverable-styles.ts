@@ -73,10 +73,12 @@ tr { break-inside: avoid; }
 dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
 dl.facts dt { font-weight: 600; }
 dl.facts dd { margin: 0; }
+dl.facts dd ul { margin: 0; padding: 0; list-style: none; }
 .badge { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 12px; font-weight: 700; text-align: center; }
 ${badges}
 .card { margin-bottom: 16px; padding: 12px; border: 1px solid ${DELIVERABLE_COLORS.border}; border-radius: 4px; }
 .card .facts { padding: 8px; background: ${DELIVERABLE_COLORS.surface}; border-radius: 4px; break-inside: avoid; }
+.card > :first-child, .theme > :first-child { margin-top: 0; }
 .card > :last-child, .theme > :last-child { margin-bottom: 0; }
 .theme { margin-bottom: 12px; padding: 8px 12px; border: 1px solid ${DELIVERABLE_COLORS.border}; border-radius: 4px; break-inside: avoid; }
 table.matrix td { width: 22%; }

@@ -252,6 +252,7 @@ describe(renderDeliverable, () => {
     expect(text).not.toMatch(/L[1-3]×I[1-3]/);
     expect(text).not.toMatch(/\b(?:[TLQUGC]\d{2,}|semgrep-\d+)\b/);
     expect(text).toContain('Question 1');
+    expect(text).toContain('hadolint (not run)');
     expect(text).toContain('Request the account by its ID.');
   });
 

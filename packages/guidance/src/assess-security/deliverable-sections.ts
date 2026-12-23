@@ -140,7 +140,7 @@ function renderLimits({ report }: SectionContext): string {
         : renderTable(
             ['Tool', 'Reason', 'Engagement term'],
             tools.map(({ name, status, reason, term }) =>
-              [`${name} (${status})`, reason ?? 'Not recorded', term ?? NO_VALUE].map(escapeHtml),
+              [`${name} (${status.replaceAll('-', ' ')})`, reason ?? 'Not recorded', term ?? NO_VALUE].map(escapeHtml),
             ),
           ),
       '<h4>Tests not run and other limits</h4>',
@@ -235,7 +235,7 @@ function renderScopeAndMethod({ report }: SectionContext): string {
         ? 'None'
         : renderList(
             tools.map(({ name, version, status }) =>
-              escapeHtml(`${name}${version === null ? '' : ` ${version}`}: ${status}`),
+              escapeHtml(`${name}${version === null ? '' : ` ${version}`}: ${status.replaceAll('-', ' ')}`),
             ),
           ),
     ],
