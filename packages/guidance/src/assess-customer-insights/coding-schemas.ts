@@ -5,7 +5,7 @@
 import { z } from 'zod';
 
 import { SAMPLE_METHODS } from './conversation-schemas.ts';
-import { CONVERSATION_ID, SLUG, TEXT } from './schema-patterns.ts';
+import { CONVERSATION_ID, SLUG, TEXT, THEME_ID } from './schema-patterns.ts';
 
 /**
  * What a theme names: something that failed or blocked the customer, something that the customer was trying to do, or
@@ -20,7 +20,6 @@ export type Coder = (typeof CODERS)[number];
 
 const COUNT = z.int().nonnegative();
 const BATCH_NUMBER = z.int().positive();
-const THEME_ID = z.string().regex(/^T\d{2,}$/, 'expected a theme ID such as T01');
 const VERSION = z.int().positive();
 const SHA256 = z.string().regex(/^[\da-f]{64}$/, 'expected a hex SHA-256 digest');
 const PERCENT = z.number().min(0).max(100);

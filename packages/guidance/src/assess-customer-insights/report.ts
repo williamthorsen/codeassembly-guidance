@@ -20,7 +20,7 @@ import {
   readRunRecord,
   writeRunRecord,
 } from './run-files.ts';
-import { CONTEXT_ITEMS, type Inputs } from './schemas.ts';
+import { CONTEXT_ITEMS, type Inputs, isThemeEvidence } from './schemas.ts';
 import { escapeTableCell } from './table-cell.ts';
 
 export const REPORT_BLOCKS = [
@@ -165,7 +165,7 @@ function renderDetails(data: ReportData): string {
         '',
         ...(claim === finding.claim ? [] : [`- **Lens's claim**: ${finding.claim}`]),
         `- **Metric**: ${finding.metric.name}, counting ${describeMetricUnit(finding.metric)}, ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
-        `- **Evidence**: ${finding.evidence.map((item) => `${item.source} ${item.question} (${item.figure})`).join('; ')}`,
+        `- **Evidence**: ${finding.evidence.map((item) => (isThemeEvidence(item) ? `${item.source} ${item.theme}` : `${item.source} ${item.question} (${item.figure})`)).join('; ')}`,
         `- **Evidence strength**: ${strength}; **impact**: ${impact}; **research question**: ${finding.impact.question}`,
         `- **Refutation**: ${refutation.verdict}. ${refutation.argument}`,
         ...refutation.tests.map((test) => `  - ${test.test}: ${test.result}. ${test.argument}`),

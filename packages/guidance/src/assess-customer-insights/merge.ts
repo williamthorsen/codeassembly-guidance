@@ -12,7 +12,14 @@ import {
   readJsonFile,
   writeJsonFile,
 } from './run-files.ts';
-import { AnswersSchema, type Finding, FindingsSchema, LensFindingsSchema, type MergedFinding } from './schemas.ts';
+import {
+  AnswersSchema,
+  type Finding,
+  FindingsSchema,
+  isThemeEvidence,
+  LensFindingsSchema,
+  type MergedFinding,
+} from './schemas.ts';
 
 /**
  * Collects every `lenses/*.json` into `findings.json`. Refuses a finding whose evidence names a question or an
@@ -94,11 +101,11 @@ function checkEvidence(runDir: string, findings: readonly Finding[]): void {
     }
   }
   for (const finding of findings) {
-    const unanswered = finding.evidence.find((item) => !answered.has(`${item.source}:${item.question}`));
-    if (unanswered !== undefined) {
+    for (const item of finding.evidence) {
+      if (isThemeEvidence(item) || answered.has(`${item.source}:${item.question}`)) continue;
       throw new CommandError(
         'unanswered-evidence',
-        `${finding.id} cites ${unanswered.source} ${unanswered.question}, which has no answer`,
+        `${finding.id} cites ${item.source} ${item.question}, which has no answer`,
       );
     }
   }

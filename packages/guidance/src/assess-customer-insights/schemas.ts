@@ -11,9 +11,24 @@ import {
   TestAccountsSchema,
 } from './dump-schemas.ts';
 import { ReportNotesSchema } from './report-notes-schemas.ts';
-import { CURRENCY, ENTRY_ID, FIGURE_NAME, FINDING_ID, ISO_DATE, QUESTION_ID, SLUG, TEXT } from './schema-patterns.ts';
+import {
+  CONVERSATION_ID,
+  CURRENCY,
+  ENTRY_ID,
+  FIGURE_NAME,
+  FINDING_ID,
+  ISO_DATE,
+  QUESTION_ID,
+  SLUG,
+  TEXT,
+  THEME_ID,
+} from './schema-patterns.ts';
 
-export const COUNTS = ['customers', 'users'] as const;
+/** What a figure or a metric counts, other than an amount of money. */
+export const COUNTS = ['customers', 'users', 'conversations'] as const;
+
+/** Whose money an amount is. */
+export const PAYERS = ['customers', 'users'] as const;
 
 export const CONTEXT_ITEMS = [
   'research-questions',
@@ -52,6 +67,7 @@ export const REFUTATION_TESTS = [
   'seasonality',
   'customers-and-users',
   'source-coverage',
+  'coding-reliability',
 ] as const;
 
 /** What a source records, which decides the lens entries that it can answer. */
@@ -79,7 +95,9 @@ const FIGURE_REFERENCE = z
 
 const WindowSchema = z.strictObject({ from: ISO_DATE, to: ISO_DATE });
 
-/** A figure that a plan expects: a count of customers or users, or an amount of money in one currency. */
+/**
+ * A figure that a plan expects: a count of customers, users, or conversations, or an amount of money in one currency.
+ */
 const ExpectedFigureSchema = z.union([
   z.strictObject({ name: FIGURE_NAME, counts: z.enum(COUNTS) }),
   z.strictObject({ name: FIGURE_NAME, counts: z.literal('amount'), currency: CURRENCY }),
@@ -238,8 +256,8 @@ export const FlagsSchema = z.strictObject({
 });
 
 /**
- * A finding's metric: a count of customers or users, or an amount of money in one currency, with `of` naming the
- * customers or users whose money it is.
+ * A finding's metric: a count of customers, users, or conversations, or an amount of money in one currency, with `of`
+ * naming the customers or users whose money it is.
  */
 const MetricSchema = z.union([
   z.strictObject({ name: TEXT, counts: z.enum(COUNTS), window: WindowSchema, value: TEXT }),
@@ -247,7 +265,7 @@ const MetricSchema = z.union([
     name: TEXT,
     counts: z.literal('amount'),
     currency: CURRENCY,
-    of: z.enum(COUNTS),
+    of: z.enum(PAYERS),
     window: WindowSchema,
     value: TEXT,
   }),
@@ -255,12 +273,36 @@ const MetricSchema = z.union([
 
 export type Metric = z.infer<typeof MetricSchema>;
 
+/** Evidence that cites a figure of an answered question or aggregate. */
+const FigureEvidenceSchema = z.strictObject({ source: SLUG, question: QUESTION_ID, figure: FIGURE_NAME });
+
+/** Evidence that cites a theme of a support source's theme file and quotes excerpts of it, one per conversation. */
+const ThemeEvidenceSchema = z.strictObject({
+  source: SLUG,
+  theme: THEME_ID,
+  excerpts: z
+    .array(z.strictObject({ conversation: CONVERSATION_ID, text: TEXT }))
+    .min(1)
+    .refine((excerpts) => new Set(excerpts.map((excerpt) => excerpt.conversation)).size === excerpts.length, {
+      error: 'two excerpts quote one conversation',
+    }),
+});
+
+export type FigureEvidence = z.infer<typeof FigureEvidenceSchema>;
+
+export type ThemeEvidence = z.infer<typeof ThemeEvidenceSchema>;
+
+/** Returns whether an evidence item cites a theme rather than a figure. */
+export function isThemeEvidence(item: FigureEvidence | ThemeEvidence): item is ThemeEvidence {
+  return 'theme' in item;
+}
+
 const FindingSchema = z.strictObject({
   id: FINDING_ID,
   lens: TEXT,
   claim: TEXT,
   metric: MetricSchema,
-  evidence: z.array(z.strictObject({ source: SLUG, question: QUESTION_ID, figure: FIGURE_NAME })).min(1),
+  evidence: z.array(z.union([FigureEvidenceSchema, ThemeEvidenceSchema])).min(1),
   strength: z.enum(STRENGTHS),
   impact: z.strictObject({ question: TEXT, level: z.enum(IMPACT_LEVELS) }),
   testsConsidered: z.array(z.strictObject({ test: z.enum(REFUTATION_TESTS), result: TEXT })),
@@ -316,18 +358,48 @@ function hasChange(entry: {
   );
 }
 
-/** The run's recommended disposition of each finding. */
+/** One quoted excerpt, named by its finding, its source, its theme, and its conversation. */
+const ExcerptReferenceSchema = z.strictObject({
+  finding: FINDING_ID,
+  source: SLUG,
+  theme: THEME_ID,
+  conversation: CONVERSATION_ID,
+});
+
+export type ExcerptReference = z.infer<typeof ExcerptReferenceSchema>;
+
+/** A list of quoted excerpts in which an excerpt appears once. */
+const EXCERPT_REFERENCES = z
+  .array(ExcerptReferenceSchema)
+  .refine((excerpts) => new Set(excerpts.map(keyExcerpt)).size === excerpts.length, {
+    error: 'an excerpt appears twice in one list',
+  });
+
+/** Returns the key that identifies a quoted excerpt within a run. */
+export function keyExcerpt(excerpt: ExcerptReference): string {
+  return [excerpt.finding, excerpt.source, excerpt.theme, excerpt.conversation].join(':');
+}
+
+/**
+ * The run's recommended disposition of each finding, and the quoted excerpts that it recommends removing because they
+ * contain a person's name.
+ */
 export const RecommendationsSchema = z.strictObject({
   recommendations: z.array(
     z
       .strictObject({ finding: FINDING_ID, disposition: z.enum(DISPOSITIONS), reason: TEXT, ...ChangeFields })
       .refine(hasChange, { error: 'a changed disposition sets strength, impact, or claim' }),
   ),
+  removeExcerpts: EXCERPT_REFERENCES.default([]),
 });
 
-/** The developer's disposition of each finding. */
+/**
+ * The developer's disposition of each finding. `excerptReview` is present once the developer has read every quoted
+ * excerpt for a person's name, and lists the excerpts that the developer removed.
+ */
 export const DispositionsSchema = z.strictObject({
   reviewer: TEXT,
+  excerptReview: z.strictObject({ removed: EXCERPT_REFERENCES }).optional(),
   dispositions: z.array(
     z
       .strictObject({
