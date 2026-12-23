@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { copyFileSync, createWriteStream, existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { finished } from 'node:stream/promises';
 import { promisify } from 'node:util';
 
 import { withoutTerminalIntegrations } from '../core/agent-env.ts';
@@ -105,7 +106,10 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
     }
   }
 
-  /** Spawns the harness, killing it past the turn limit or the timeout, and resolves once it exits. */
+  /**
+   * Spawns the harness, killing it past the turn limit or the timeout, and resolves once it exits and its trial files
+   * are written.
+   */
   private async spawnBounded(
     args: string[],
     env: NodeJS.ProcessEnv,
@@ -115,6 +119,13 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
     const reader = new StreamReader();
     const stream = createWriteStream(path.join(trial.trialDir, 'stream.jsonl'));
     const stderr = createWriteStream(path.join(trial.trialDir, 'stderr.txt'));
+    // Listen from the start, so that a write error is the run's rejection rather than an unhandled `error` event.
+    let writeError: Error | undefined;
+    for (const file of [stream, stderr]) {
+      file.on('error', (error) => {
+        writeError ??= error;
+      });
+    }
     const child = spawn(this.command, [...this.leadingArgs, ...args], {
       cwd: trial.repoDir,
       env,
@@ -139,18 +150,22 @@ export class ClaudeCodeAdapter implements HarnessAdapter {
     });
     child.stderr.pipe(stderr);
 
-    return new Promise((resolve) => {
-      child.on('error', (error) => {
-        clearTimeout(timer);
-        stream.end();
-        resolve({ reader, spawnError: error.message });
-      });
-      child.on('close', () => {
-        clearTimeout(timer);
-        stream.end();
-        resolve({ reader, ...(endReason !== undefined && { endReason }) });
-      });
+    let spawnError: string | undefined;
+    child.on('error', (error) => {
+      spawnError ??= error.message;
     });
+    // Node emits `close` after a spawn error too, once the stdio streams close; the stderr pipe has then ended its
+    // file.
+    await new Promise<void>((resolve) => child.on('close', () => resolve()));
+    clearTimeout(timer);
+    stream.end();
+    if (writeError !== undefined) throw writeError;
+    await Promise.all([finished(stream), finished(stderr)]);
+    return {
+      reader,
+      ...(endReason !== undefined && { endReason }),
+      ...(spawnError !== undefined && { spawnError }),
+    };
   }
 }
 
