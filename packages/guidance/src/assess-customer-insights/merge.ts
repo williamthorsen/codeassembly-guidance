@@ -3,6 +3,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
+import { listFindingTexts, requireNoPersonalData } from './personal-data-texts.ts';
 import {
   getFileSourceDir,
   getRoundDir,
@@ -20,11 +21,14 @@ import {
   LensFindingsSchema,
   type MergedFinding,
 } from './schemas.ts';
+import { resolveThemeEvidence } from './theme-evidence.ts';
 
 /**
  * Collects every `lenses/*.json` into `findings.json`. Refuses a finding whose evidence names a question or an
- * aggregate without an answer, an ID that two lenses use, and a join that names an unknown ID or an ID already joined.
- * A joined group takes the fields of its lowest ID and lists every ID of the group under `sources`.
+ * aggregate without an answer, or a theme or an excerpt that its source's theme file does not contain; a finding that
+ * cites only themes and does not count conversations (`counts-mismatch`); a text or an excerpt of a finding that
+ * matches a personal-data class; an ID that two lenses use; and a join that names an unknown ID or an ID already
+ * joined. A joined group takes the fields of its lowest ID and lists every ID of the group under `sources`.
  */
 export function mergeFindings(input: { runDir: string; joins: ReadonlyArray<readonly string[]> }): MergedFinding[] {
   const lensDir = path.join(input.runDir, 'lenses');
@@ -43,7 +47,12 @@ export function mergeFindings(input: { runDir: string; joins: ReadonlyArray<read
       byId.set(finding.id, finding);
     }
   }
-  checkEvidence(input.runDir, byId.values().toArray());
+  const findings = byId.values().toArray();
+  checkEvidence(input.runDir, findings);
+  for (const finding of findings) {
+    checkThemeEvidence(input.runDir, finding);
+    requireNoPersonalData(listFindingTexts(finding));
+  }
 
   const joined = new Map<string, string[]>();
   for (const group of input.joins) {
@@ -108,6 +117,18 @@ function checkEvidence(runDir: string, findings: readonly Finding[]): void {
         `${finding.id} cites ${item.source} ${item.question}, which has no answer`,
       );
     }
+  }
+}
+
+/** Refuses theme evidence that the theme file does not support, and a theme-only finding with another unit. */
+function checkThemeEvidence(runDir: string, finding: Finding): void {
+  const cited = finding.evidence.filter((item) => isThemeEvidence(item));
+  for (const item of cited) resolveThemeEvidence(runDir, finding.id, item);
+  if (cited.length === finding.evidence.length && finding.metric.counts !== 'conversations') {
+    throw new CommandError(
+      'counts-mismatch',
+      `${finding.id} cites only themes, which count conversations, and its metric counts ${finding.metric.counts}`,
+    );
   }
 }
 
