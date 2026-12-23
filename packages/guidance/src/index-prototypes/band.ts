@@ -7,6 +7,9 @@ import { BAND_STYLES, CONTROLS_HOST_STYLE, NOTES_HOST_STYLE } from './band-style
 export const BAND_START_MARKER = '<!-- demo-band:start -->';
 export const BAND_END_MARKER = '<!-- demo-band:end -->';
 
+const ROW_PANEL_ID = 'demo-band-more';
+const SCENE_PANEL_ID = 'demo-band-more-scene';
+
 const KeySchema = z.string().regex(/^[a-z0-9][a-z0-9-]*$/, 'must be lowercase letters, digits, and hyphens');
 const TextSchema = z.string().trim().min(1, 'must not be empty');
 
@@ -199,41 +202,43 @@ function renderButton(label: string, attributes: string, className?: string): st
   return `<button type="button"${classAttribute} ${attributes} disabled>${escapeHtml(label)}</button>`;
 }
 
-/** Renders the controls row. */
+/**
+ * Renders the controls row. The step picker, the view jumps, the option groups, and the Notes toggle sit in two panel
+ * parts, one in the Scene group and one in the row, that the band's styles lay out in place at a wide viewport and
+ * fold behind the More toggle at a narrow one.
+ */
 function renderControls(data: BandData, hasNotes: boolean): string {
   const steps = data.steps ?? [];
   const firstLine = `${data.id} ${data.title}${data.origin === undefined ? '' : `, from ${data.origin}`}`;
+  const scenePanel = steps.length === 0 ? undefined : renderStepPicker(steps);
+  const rowPanel = renderRowPanelContents(data, hasNotes);
+  const panelIds = [
+    ...(scenePanel === undefined ? [] : [SCENE_PANEL_ID]),
+    ...(rowPanel.length === 0 ? [] : [ROW_PANEL_ID]),
+  ];
+  const sceneControls = [
+    renderButton('Previous', 'data-action="previous"'),
+    renderButton('Next', 'data-action="next"', 'primary'),
+    renderButton('Reset', 'data-action="reset"'),
+  ];
+  if (panelIds.length > 0) {
+    sceneControls.push(
+      renderButton(
+        'More',
+        `data-action="more" aria-expanded="false" aria-controls="${panelIds.join(' ')}"`,
+        'more-toggle',
+      ),
+    );
+  }
+  if (scenePanel !== undefined) {
+    sceneControls.push(renderPanel(SCENE_PANEL_ID, [scenePanel]));
+  }
   const parts = [
     `<span class="id">${renderText(firstLine)}</span>`,
-    renderGroup('Scene', [
-      renderButton('Previous', 'data-action="previous"'),
-      renderButton('Next', 'data-action="next"', 'primary'),
-      renderButton('Reset', 'data-action="reset"'),
-      ...(steps.length === 0 ? [] : [renderStepPicker(steps)]),
-    ]),
+    renderGroup('Scene', sceneControls, false, 'scene'),
   ];
-  const jumps = data.jumps ?? [];
-  if (jumps.length > 0) {
-    parts.push(
-      renderGroup(
-        'Views',
-        jumps.map((jump) => renderButton(jump.label, `data-jump="${jump.key}"`)),
-        true,
-      ),
-    );
-  }
-  const options = data.options ?? [];
-  for (const group of options) {
-    const choices = group.choices.map((choice) =>
-      renderButton(
-        choice.label,
-        `data-option="${group.key}" data-choice="${choice.key}" aria-pressed="${String(choice.key === group.initial)}"`,
-      ),
-    );
-    parts.push(renderGroup(group.label, choices, true));
-  }
-  if (hasNotes) {
-    parts.push(renderButton('Notes', 'data-action="notes" aria-expanded="true"', 'end'));
+  if (rowPanel.length > 0) {
+    parts.push(renderPanel(ROW_PANEL_ID, rowPanel));
   }
   // The caption comes last, on a line of its own, so that its length cannot move a control.
   parts.push(
@@ -247,9 +252,10 @@ function renderControls(data: BandData, hasNotes: boolean): string {
 }
 
 /** Renders a labelled group of controls; a visible label is shown when `showLabel` is set. */
-function renderGroup(label: string, controls: string[], showLabel = false): string {
+function renderGroup(label: string, controls: string[], showLabel = false, className?: string): string {
   const visible = showLabel ? `<span class="label">${escapeHtml(label)}</span>` : '';
-  return `<div class="group" role="group" aria-label="${escapeHtml(label)}">${visible}${controls.join('')}</div>`;
+  const classes = className === undefined ? 'group' : `group ${className}`;
+  return `<div class="${classes}" role="group" aria-label="${escapeHtml(label)}">${visible}${controls.join('')}</div>`;
 }
 
 /**
@@ -282,6 +288,39 @@ function renderNotes(data: BandData): string | null {
     sections.push(`<section><h2>${heading}</h2><ul>${list}</ul></section>`);
   }
   return sections.length === 0 ? null : `<div class="notes">${sections.join('')}</div>`;
+}
+
+/** Renders one part of the More panel, which the runtime opens and closes with the More toggle. */
+function renderPanel(id: string, contents: string[]): string {
+  return `<div class="more" id="${id}" data-part="more">${contents.join('')}</div>`;
+}
+
+/** Renders the controls of the row's part of the More panel, in row order; empty when the data does not have any. */
+function renderRowPanelContents(data: BandData, hasNotes: boolean): string[] {
+  const contents: string[] = [];
+  const jumps = data.jumps ?? [];
+  if (jumps.length > 0) {
+    contents.push(
+      renderGroup(
+        'Views',
+        jumps.map((jump) => renderButton(jump.label, `data-jump="${jump.key}"`)),
+        true,
+      ),
+    );
+  }
+  for (const group of data.options ?? []) {
+    const choices = group.choices.map((choice) =>
+      renderButton(
+        choice.label,
+        `data-option="${group.key}" data-choice="${choice.key}" aria-pressed="${String(choice.key === group.initial)}"`,
+      ),
+    );
+    contents.push(renderGroup(group.label, choices, true));
+  }
+  if (hasNotes) {
+    contents.push(renderButton('Notes', 'data-action="notes" aria-expanded="true"', 'end'));
+  }
+  return contents;
 }
 
 /**
