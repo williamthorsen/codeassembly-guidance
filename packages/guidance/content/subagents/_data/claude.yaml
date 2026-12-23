@@ -45,6 +45,9 @@ security-assessor:
 security-challenger:
   model: inherit
 
+security-deliverable-reviewer:
+  model: inherit
+
 security-mapper:
   model: sonnet
 

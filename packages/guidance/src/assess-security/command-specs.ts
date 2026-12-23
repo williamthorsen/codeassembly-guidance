@@ -256,7 +256,11 @@ export const COMMAND_SPECS = {
     flags: [
       { name: 'kind', required: true, description: `The kind of file: ${KINDS}` },
       { name: 'file', required: true, description: 'The file to check' },
-      { name: 'batch', description: 'The input of the batch that the file answers; for challenge and reading-guide' },
+      {
+        name: 'batch',
+        description:
+          'The input that the file answers: the batch for challenge and reading-guide, the deliverable text for deliverable-review',
+      },
     ],
     example: 'assess-security.mjs validate --kind refutation --file run/refutation.json',
   },

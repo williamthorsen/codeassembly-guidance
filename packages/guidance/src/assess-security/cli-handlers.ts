@@ -10,9 +10,10 @@ import { validateChallenge } from './challenge-input.ts';
 import type { CommandContext, CommandResult } from './cli.ts';
 import { CommandError } from './command-error.ts';
 import { convertRun } from './convert.ts';
+import { validateDeliverableReview } from './deliverable-review.ts';
 import { disposeLead } from './dispose.ts';
 import { exportTree } from './export-tree.ts';
-import { FILE_KINDS } from './file-kinds.ts';
+import { FILE_KINDS, type FileKind } from './file-kinds.ts';
 import {
   type FlagName,
   type ParsedFlags,
@@ -244,20 +245,24 @@ export function runStageRules(flags: ParsedFlags, context: CommandContext): Comm
 }
 
 /**
- * Checks `--file` against the schema of the `--kind` file, and a challenge or a reading guide against its `--batch`.
+ * Checks `--file` against the schema of the `--kind` file, and a challenge, a reading guide, or a deliverable review
+ * against its `--batch`.
  */
 export function runValidate(flags: ParsedFlags, context: CommandContext): CommandResult {
   const kind = parseKind(readRequired(flags, 'kind'));
   const file = path.resolve(context.root, readRequired(flags, 'file'));
   const batch = readSingle(flags, 'batch');
-  if (kind === 'challenge' || kind === 'reading-guide') {
+  const validate = BATCH_VALIDATORS[kind];
+  if (validate !== undefined) {
     if (batch === undefined) throw new CommandError('invalid-args', `--kind ${kind} needs --batch`);
-    const validate = kind === 'challenge' ? validateChallenge : validateReadingGuide;
     validate(file, path.resolve(context.root, batch));
     return { ok: true, kind, file };
   }
   if (batch !== undefined) {
-    throw new CommandError('invalid-args', '--batch applies to --kind challenge and --kind reading-guide only');
+    throw new CommandError(
+      'invalid-args',
+      '--batch applies to --kind challenge, --kind reading-guide, and --kind deliverable-review only',
+    );
   }
   readInput(file, FILE_KINDS[kind]);
   return { ok: true, kind, file };
@@ -288,6 +293,13 @@ export function resolveRunDir(flags: ParsedFlags, context: CommandContext): stri
 }
 
 // region | Helpers
+
+/** The kinds that `validate` also checks against the input of `--batch`, each with its check. */
+const BATCH_VALIDATORS: Partial<Record<FileKind, (file: string, batch: string) => void>> = {
+  challenge: validateChallenge,
+  'deliverable-review': validateDeliverableReview,
+  'reading-guide': validateReadingGuide,
+};
 
 /** Parses each `--tool name=path`, resolving the path against the context's root. */
 function parseToolPaths(values: readonly string[], context: CommandContext): Map<string, string> {
