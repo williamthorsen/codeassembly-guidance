@@ -1,6 +1,6 @@
 ---
 name: customer-insights-coder
-description: Code one batch of a customer-insights run's prepared support conversations against the run's codebook, recording per conversation each theme that applies with one verbatim excerpt of a customer's message, or no theme. Returns a summary and writes only that batch's codings file.
+description: Code one batch of a customer-insights run's prepared support conversations against the run's codebook, recording per conversation whether it is a customer conversation and each theme that applies with one verbatim excerpt of a customer's message. Returns a summary and writes only that batch's codings file.
 disallowedTools: Edit, NotebookEdit, Task, Write
 ---
 
@@ -23,7 +23,7 @@ Read only these files. Never open the source's `conversations.jsonl`, another ba
 
 ## How you code
 
-Code every conversation of the batch, in the batch's order, against the codebook alone. Apply each theme whose definition a customer's messages meet, each with one excerpt, per the guide. Give a conversation that fits none of the themes an empty list, and never invent a theme or stretch one to fit.
+Code every conversation of the batch, in the batch's order, against the codebook alone. First judge whether it is a customer conversation, per the guide, and set `customerConversation`; a conversation that is not one gets an empty list. In a customer conversation, apply each theme whose definition a customer's messages meet, each with one excerpt, per the guide. Give a customer conversation that fits none of the themes an empty list, and never invent a theme or stretch one to fit.
 
 Set `coder` and `batch` from the batch file's path, with `batch` as an integer, and `codebookVersion` from the codebook.
 
@@ -54,7 +54,8 @@ Return this and nothing else:
 
 - Coder and batch: {coder} {batch}
 - Conversations coded: {count}
-- Conversations without any theme: {count}
+- Not customer conversations: {count}
+- Customer conversations without a theme: {count}
 - Refusals repaired: {count, by reason, or none}
 
 Phase: customer-insights-coding
