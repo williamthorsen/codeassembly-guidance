@@ -328,6 +328,43 @@ describe(readPreferences, () => {
     );
   });
 
+  it('takes start_ticket.directive_skills from the project file', async () => {
+    await writeProjectYaml(
+      projectDir,
+      'start_ticket:\n  directive_skills:\n    - review-skill-run\n    - plugin:skill\n',
+    );
+    const result = await readPreferences({ cwd: projectDir, home: homeDir });
+    expect(result.preferences.directive_skills).toEqual(['review-skill-run', 'plugin:skill']);
+  });
+
+  it('ignores start_ticket.directive_skills that only the global file declares', async () => {
+    await writeGlobalYaml(homeDir, 'start_ticket:\n  directive_skills:\n    - review-skill-run\n');
+    const result = await readPreferences({ cwd: projectDir, home: homeDir });
+    expect(result.preferences.directive_skills).toBeUndefined();
+  });
+
+  it.each([
+    [
+      'a scalar',
+      'start_ticket:\n  directive_skills: review-skill-run\n',
+      /'start_ticket\.directive_skills' must be a list/,
+    ],
+    [
+      'an empty entry',
+      "start_ticket:\n  directive_skills:\n    - ''\n",
+      /'start_ticket\.directive_skills\[0\]' must be/,
+    ],
+    [
+      'a non-string entry',
+      'start_ticket:\n  directive_skills:\n    - 42\n',
+      /'start_ticket\.directive_skills\[0\]' must be/,
+    ],
+    ['a non-object section', 'start_ticket: yes\n', /'start_ticket' must be an object/],
+  ])('throws with the offending key path on %s', async (_label, yaml, pattern) => {
+    await writeProjectYaml(projectDir, yaml);
+    await expect(readPreferences({ cwd: projectDir, home: homeDir })).rejects.toThrow(pattern);
+  });
+
   it('takes triage_feedback.defer_days from the project file over the global file', async () => {
     await writeGlobalYaml(homeDir, 'triage_feedback:\n  defer_days: 30\n');
     await writeProjectYaml(projectDir, 'triage_feedback:\n  defer_days: 14\n');

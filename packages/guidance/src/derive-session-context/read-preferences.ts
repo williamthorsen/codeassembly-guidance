@@ -40,6 +40,7 @@ export async function readPreferences(input: { cwd: string; home?: string }): Pr
   const preferences: ResolvedPreferences = {
     ...projectPreferences(merged, { warn: true }),
     ...projectLinearTeam(project?.value),
+    ...projectDirectiveSkills(project?.value, projectPath),
   };
 
   const sources: PreferencesReadResult['sources'] = {
@@ -190,6 +191,36 @@ function projectPreferences(merged: Record<string, unknown>, options: { warn: bo
 }
 
 /**
+ * Projects `start_ticket.directive_skills` from the repository's own preferences, because a declaration vouches for
+ * one repository's skills; throws, naming `filePath`, when the section is not an object or the list holds anything but
+ * non-empty strings.
+ */
+function projectDirectiveSkills(value: unknown, filePath: string): Pick<WritablePreferences, 'directive_skills'> {
+  if (!isRecord(value) || value['start_ticket'] === undefined) {
+    return {};
+  }
+  try {
+    const section = expectRecord(value['start_ticket'], 'start_ticket');
+    const skills = section['directive_skills'];
+    if (skills === undefined) {
+      return {};
+    }
+    if (!Array.isArray(skills)) {
+      throw new TypeError(
+        `preferences: 'start_ticket.directive_skills' must be a list of skill names (got ${formatValue(skills)})`,
+      );
+    }
+    return {
+      directive_skills: skills.map((skill: unknown, index) =>
+        expectNonEmptyString(skill, `start_ticket.directive_skills[${index}]`),
+      ),
+    };
+  } catch (error) {
+    throw chainError(filePath, error);
+  }
+}
+
+/**
  * Projects `integrations.linear.team` from the repository's own preferences, as the platform resolution cascade reads
  * them, when Linear is the one integration that they enable and the key is not empty; throws when it is not a string.
  */
@@ -293,6 +324,7 @@ interface WritablePreferences {
     defer_days?: number;
   };
   linear_team?: string;
+  directive_skills?: string[];
 }
 
 /**
@@ -344,6 +376,14 @@ function expectScm(value: unknown): 'github' | 'bitbucket' {
 function formatChoices(members: readonly string[]): string {
   const quoted = members.map((member) => JSON.stringify(member));
   return quoted.length <= 2 ? quoted.join(' or ') : `${quoted.slice(0, -1).join(', ')}, or ${quoted.at(-1)}`;
+}
+
+/** Narrows `value` to a non-empty string. Throws with the offending key path when the value is not one. */
+function expectNonEmptyString(value: unknown, keyPath: string): string {
+  if (typeof value === 'string' && value !== '') {
+    return value;
+  }
+  throw new Error(`preferences: '${keyPath}' must be a non-empty string (got ${formatValue(value)})`);
 }
 
 /** Narrows `value` to a positive integer. Throws with the offending key path when the value is not one. */
