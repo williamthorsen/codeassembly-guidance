@@ -37,7 +37,7 @@ The store's `.kb/config.yaml` decides which notes are curated: By default, only 
 
 ## Detection categories
 
-The helper reports findings across six categories. Each finding has a rule code and a severity. A `[[store:Target]]` link resolves against the store named by its prefix in the `kb.yaml` registry, and only into a store as shareable as this one; see the kb package's README for the rule.
+The helper reports findings across eight categories. Each finding has a rule code and a severity. A `[[store:Target]]` link resolves against the store named by its prefix in the `kb.yaml` registry, and only into a store as shareable as this one; see the kb package's README for the rule.
 
 | Rule code                       | Severity | Meaning                                                                                         |
 | ------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
@@ -49,16 +49,25 @@ The helper reports findings across six categories. Each finding has a rule code 
 | `wikilinks.registry-unloadable` | error    | `kb.yaml` would not load, so a `[[store:Target]]` cannot resolve (once per run).                |
 | `paths.user-home`               | error    | A hardcoded `/Users/{name}/` path; use `~/` instead.                                            |
 | `tag-alias`                     | warning  | A `tags` entry is a known alias of a canonical tag.                                             |
+| `taxonomy.missing`              | warning  | A `shared` store's taxonomy is absent or does not declare any domains.                          |
 | `taxonomy.undeclared`           | warning  | A folder contains notes but `.kb/taxonomy.yaml` does not declare a domain for it.               |
 | `taxonomy.unused`               | warning  | A declared domain does not have a note at or beneath it.                                        |
 | `taxonomy.orphan`               | warning  | A declared domain's parent is undeclared.                                                       |
+| `config.scope-missing`          | warning  | `.kb/config.yaml` does not declare `scope`.                                                     |
+| `config.kind-missing`           | warning  | `.kb/config.yaml` does not declare `kind`.                                                      |
+| `config.repo-missing`           | warning  | A `project` store does not declare `repo`.                                                      |
+| `config.repo-unexpected`        | warning  | A `domain` store declares `repo`.                                                               |
+| `sources.invalid`               | error    | A source record does not parse.                                                                 |
+| `sources.body-changed`          | error    | A source record's document no longer matches its digest.                                        |
+| `sources.misplaced`             | error    | A source record's file name does not derive from its `external-id`.                             |
+| `sources.citation-unresolved`   | error    | A `sources` entry does not resolve to a source record in the store.                             |
 | `verification.unmarked`         | warning  | The note does not have a `last-verified` field; reported only when the vault uses verification. |
 | `verification.stale`            | warning  | `last-verified` is older than `--stale-after` days.                                             |
 | `supersede.dangling`            | error    | A `superseded-by`/`supersedes` target is not a vault note.                                      |
 | `supersede.cycle`               | error    | The note is in a `superseded-by` loop.                                                          |
 | `supersede.asymmetric`          | warning  | `A.superseded-by → B` without the matching `B.supersedes → A`.                                  |
 
-The three `taxonomy.*` rules describe the vault rather than a note, so each is reported once against `.kb/taxonomy.yaml` with the domain named in the message. They are self-configuring in the same way `verification.unmarked` is: The helper reports none of them for a vault whose `.kb/taxonomy.yaml` is absent, or present but declaring nothing.
+The `taxonomy.*` and `config.*` rules describe the vault rather than a note, so each is reported once, against `.kb/taxonomy.yaml` or `.kb/config.yaml`; a `taxonomy.*` message names its domain. `taxonomy.missing` reports a `shared` store whether or not it contains any notes. The three drift rules are self-configuring in the same way `verification.unmarked` is: The helper reports none of them for a vault whose `.kb/taxonomy.yaml` is absent, or present but declaring nothing. The kb package's README states which stores must declare a taxonomy.
 
 `verification.unmarked` is self-configuring: It is reported only when the vault actually uses verification (that is, when at least one note has a well-formed `last-verified` value). In a vault that has not adopted verification stamps, an unmarked note is not a finding. A malformed `last-verified` value does not count as adoption, so the helper does not report any unmarked findings for a vault whose only verification-ish value is unparseable. `verification.stale` is unaffected: A note with a stale `last-verified` is always flagged.
 
@@ -77,7 +86,9 @@ The remaining findings name the operator's next step:
 
 - **Stale or unmarked verification** → re-confirm the note, then `kb-edit <path> --verify`.
 - **Supersede defects** → repair with `kb-edit <old> --supersede-with <new>`, or correct the offending frontmatter field.
+- **Missing taxonomy** → declare at least one domain in `.kb/taxonomy.yaml`; in a store that already contains notes, `kb taxonomy init` derives the domains from them.
 - **Taxonomy drift** → declare the folder in `.kb/taxonomy.yaml`, or move the notes to a declared domain. On a vault adopting a taxonomy for the first time, `kb taxonomy init` declares every folder that already contains notes in one pass.
+- **Store config and source records** → fix the field or file that the message names.
 - **Unresolved wikilinks, basename collisions, hardcoded paths** → resolve manually; these are too context-dependent to auto-fix.
 
 ## Process
