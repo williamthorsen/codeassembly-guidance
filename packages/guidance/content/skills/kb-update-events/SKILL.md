@@ -27,7 +27,7 @@ A value-bearing flag accepts both `--retag fix,observation` and `--retag=fix,obs
 
 ### Store selection
 
-`--store` is required: Every edit names its store. The helper resolves the store by registry name only and never walks the working directory for a `.kb/` folder. The store must be registered in `kb.yaml`. Pass `--store <name>` for a named store, `--store @default` for the registry's `default_kb`, or `--store @feedback` for its `feedback_kb`. The helper refuses an edit that omits `--store`, with an error that lists the registered stores.
+`--store` is required: Every edit names its store. The helper resolves the store by registry name only and never walks the working directory for a `.kb/` folder. The store, and the `default_kb` and `feedback_kb` that `@default` and `@feedback` name, are read from the user registries, `~/.agents/kb.yaml` and `~/.agents/kb.local.yaml`, and never from a project's `.agents/kb.yaml`; a store that only this machine has is registered in `~/.agents/kb.local.yaml`. Pass `--store <name>` for a named store, `--store @default` for the registry's `default_kb`, or `--store @feedback` for its `feedback_kb`. The helper refuses an edit that omits `--store`, with an error that lists the registered stores.
 
 <!-- include: ../../_partials/kb-standard-tags.md / -->
 
@@ -70,10 +70,10 @@ On `ok: false`, act on the `error` code:
 
 - `invalid-args`: Report the message and propose a corrected invocation.
 - `missing-store`: `--store` was omitted; the message lists the registered stores.
-- `store-not-registered`: The named store is not in `kb.yaml`.
+- `store-not-registered`: The named store is not in the user registries.
 - `readonly-store`: The store is marked readonly; edits are refused.
-- `no-default-store`: `--store @default` was given but `kb.yaml` does not configure a `default_kb`.
-- `no-feedback-store`: `--store @feedback` was given but `kb.yaml` does not configure a `feedback_kb`.
+- `no-default-store`: `--store @default` was given but the user registries do not configure a `default_kb`.
+- `no-feedback-store`: `--store @feedback` was given but the user registries do not configure a `feedback_kb`.
 
 ## Completion
 
