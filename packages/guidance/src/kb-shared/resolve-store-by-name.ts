@@ -20,19 +20,16 @@ export type ResolveStoreOutcome =
   | { ok: false; reason: 'readonly-store'; name: string; path: string };
 
 /**
- * Resolves a knowledge base by registry name alone, matching `name` against the merged `kb.yaml` registry. The
- * resolver does not run `.kb/` discovery or an ancestor walk: A capture is written to the named store or nowhere.
+ * Resolves a knowledge base by registry name alone, matching `name` against the user registries, `~/.agents/kb.yaml`
+ * merged with `~/.agents/kb.local.yaml`. The resolver does not read a project's `.agents/kb.yaml`, for the reason that
+ * `resolveCaptureTarget` states, and does not run `.kb/` discovery or an ancestor walk: A capture is written to the
+ * named store or nowhere.
  *
  * `home` overrides the directory from which the user-global `kb.yaml` is read; it defaults to the real `$HOME`
  * and exists so that tests can isolate registry resolution from the developer's environment.
  */
-export async function resolveStoreByName(input: {
-  name: string;
-  projectDir?: string;
-  home?: string;
-}): Promise<ResolveStoreOutcome> {
+export async function resolveStoreByName(input: { name: string; home?: string }): Promise<ResolveStoreOutcome> {
   const { config, error: registryError } = await tryLoadKbRegistry({
-    ...(input.projectDir !== undefined && { projectDir: input.projectDir }),
     ...(input.home !== undefined && { home: input.home }),
   });
 

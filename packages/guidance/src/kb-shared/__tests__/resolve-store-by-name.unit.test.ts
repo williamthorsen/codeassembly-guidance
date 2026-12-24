@@ -44,17 +44,6 @@ describe(resolveStoreByName, () => {
     expect(result).toEqual({ ok: false, reason: 'readonly-store', name: 'readonly-named', path: VAULT_READONLY });
   });
 
-  it('does not resolve an unregistered name from a discoverable project-local .kb/', async () => {
-    // project-kb has a discoverable `.kb/` that an ancestor walk would find.
-    const result = await resolveStoreByName({
-      name: 'unregistered-name',
-      projectDir: join(FIXTURES, 'project-kb'),
-      home: FIXTURES,
-    });
-
-    expect(result).toEqual({ ok: false, reason: 'not-registered', requestedName: 'unregistered-name' });
-  });
-
   it('resolves a store that only the user-local kb.local.yaml registers', async () => {
     const result = await resolveStoreByName({ name: 'local-vault', home: HOME_WITH_LOCAL_TIER });
 
