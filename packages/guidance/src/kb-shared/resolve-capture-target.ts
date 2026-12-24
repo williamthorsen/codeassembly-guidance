@@ -33,6 +33,12 @@ export type ResolveCaptureTargetOutcome =
  * `default_kb`, or `@feedback` for its `feedback_kb`. An omitted `--store` is refused with `missing-store`, never
  * resolved to a silent default. A readonly role store is refused like any other readonly store.
  *
+ * Resolution reads only the user registries, `~/.agents/kb.yaml` and `~/.agents/kb.local.yaml`, never a project's
+ * `.agents/kb.yaml`: A tracked project file, possibly in a third-party clone, must not redirect a capture, `@default`,
+ * `@feedback`, or the `codeassembly` lede-decision corpus to a destination of its choosing. The `--shared` guard does
+ * not cover that case, because it reads a `.kb/config.yaml` that the same repository controls. A store that only one
+ * machine has is registered in `~/.agents/kb.local.yaml`. See williamthorsen/codeassembly#1224.
+ *
  * `home` overrides the directory from which the user-global `kb.yaml` is read; it defaults to the real `$HOME`
  * and exists so that tests can isolate registry resolution from the developer's environment.
  */

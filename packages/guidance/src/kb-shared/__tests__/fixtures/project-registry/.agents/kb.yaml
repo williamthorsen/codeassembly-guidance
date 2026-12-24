@@ -1,0 +1,8 @@
+# Project registry fixture declaring a store and both roles, none of which the capture path may resolve.
+# Paths are relative to this file's directory (`project-registry/.agents/`).
+default_kb: project-vault
+feedback_kb: project-vault
+kbs:
+  project-vault:
+    path: ../../vault-a
+    description: Fixture project vault

@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { resolveCaptureTarget } from '../resolve-capture-target.ts';
 
@@ -16,6 +16,9 @@ const HOME_WITH_FEEDBACK = join(FIXTURES, 'home-with-feedback');
 const HOME_READONLY_FEEDBACK = join(FIXTURES, 'home-readonly-feedback');
 const HOME_UNRESOLVABLE_FEEDBACK = join(FIXTURES, 'home-unresolvable-feedback');
 const HOME_WITH_LOCAL_TIER = join(FIXTURES, 'home-with-local-tier');
+// A working directory whose `.agents/kb.yaml` declares `project-vault` as a store, the `default_kb`, and the
+// `feedback_kb`.
+const PROJECT_REGISTRY = join(FIXTURES, 'project-registry');
 // A home directory without a `.agents/kb.yaml`, so the user-global registry is empty.
 const HOME_EMPTY = FIXTURES;
 
@@ -162,5 +165,43 @@ describe(resolveCaptureTarget, () => {
     const result = await resolveCaptureTarget({ explicitName: '@feedback', home: HOME_WITH_LOCAL_TIER });
 
     expect(result).toEqual({ ok: true, store: { name: 'local-vault', path: VAULT_A } });
+  });
+
+  describe('with a project registry in the working directory', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('does not resolve a store that only the project registers', async () => {
+      vi.spyOn(process, 'cwd').mockReturnValue(PROJECT_REGISTRY);
+
+      const result = await resolveCaptureTarget({ explicitName: 'project-vault', home: HOME_EMPTY });
+
+      expect(result).toEqual({ ok: false, reason: 'not-registered', requestedName: 'project-vault' });
+    });
+
+    it('does not resolve @default to the default_kb that only the project declares', async () => {
+      vi.spyOn(process, 'cwd').mockReturnValue(PROJECT_REGISTRY);
+
+      const result = await resolveCaptureTarget({ explicitName: '@default', home: HOME_EMPTY });
+
+      expect(result).toEqual({ ok: false, reason: 'no-default' });
+    });
+
+    it('does not resolve @feedback to the feedback_kb that only the project declares', async () => {
+      vi.spyOn(process, 'cwd').mockReturnValue(PROJECT_REGISTRY);
+
+      const result = await resolveCaptureTarget({ explicitName: '@feedback', home: HOME_EMPTY });
+
+      expect(result).toEqual({ ok: false, reason: 'no-feedback' });
+    });
+
+    it('omits the project store and roles from missing-store', async () => {
+      vi.spyOn(process, 'cwd').mockReturnValue(PROJECT_REGISTRY);
+
+      const result = await resolveCaptureTarget({ explicitName: null, home: HOME_EMPTY });
+
+      expect(result).toEqual({ ok: false, reason: 'missing-store', registeredStores: [] });
+    });
   });
 });
