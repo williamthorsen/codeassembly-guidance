@@ -5,17 +5,17 @@ import path from 'node:path';
 import { CommandError } from '../assess-security/command-error.ts';
 import { findAbsentPart, keyAnswer, readAnswered } from './answer-evidence.ts';
 import { listUntested, selectUntestable } from './check-lenses.ts';
-import { describeMetricUnit } from './metric-unit.ts';
-import { listFindingTexts, requireNoPersonalData } from './personal-data-texts.ts';
-import { readInputs, readJsonFile, writeJsonFile } from './run-files.ts';
 import {
-  CoverageSchema,
   type Finding,
   FindingsSchema,
   isThemeEvidence,
   LensFindingsSchema,
   type MergedFinding,
-} from './schemas.ts';
+} from './finding-schemas.ts';
+import { describeMetricUnit } from './metric-unit.ts';
+import { listFindingTexts, requireNoPersonalData } from './personal-data-texts.ts';
+import { readInputs, readJsonFile, writeJsonFile } from './run-files.ts';
+import { CoverageSchema } from './schemas.ts';
 import { listComparisonCandidates } from './second-source.ts';
 import { resolveThemeEvidence } from './theme-evidence.ts';
 

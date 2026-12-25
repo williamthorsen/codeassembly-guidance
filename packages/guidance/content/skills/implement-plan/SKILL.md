@@ -39,7 +39,7 @@ The plan artifact is read-only. It is a record of what was decided at plan time,
 
 7. **Run the plan's verification gates.** Execute the `## Verification` section's checks yourself and report the actual results, including a browser check through a debug browser when the environment provides one. When the change touches a visible component, run the browser checks in {rulebook:accessibility-conventions} and {rulebook:visual-design-conventions} whether or not `## Verification` lists them, and run each once when it does. Retry a command that the sandbox refuses through the permission gate, and cut a check whose observable outcome a gate already asserts rather than run it. A gate that fails is not done: Fix the cause, or report the failure. Never claim a gate passed without having seen it pass, and never turn a check into a developer action item.
 
-8. **Report completion.** Send each fact found during the run to the place that [Fact routing](#fact-routing) names, then summarize what was built against the ticket's acceptance criteria, naming any criterion left unmet and any divergence from the plan. For a change to a visible component, the summary states what the browser check found, or reports that it did not run as that rulebook requires. Every sentence of that summary is read back from the diff per [Diff audit](#diff-audit), a criterion reported unmet as much as one reported met. The report lists what was verified and never a step for the developer to run; the "Handoffs" section of the collaboration preferences states when you may hand a step over.
+8. **Report completion.** Send each fact found during the run to the place that [Fact routing](#fact-routing) names, then summarize what was built against the ticket's acceptance criteria, naming any criterion left unmet and any divergence from the plan. For a change to a visible component, the summary contains the record that ends each browser check, or reports the check as not run and names the views and elements that it would have covered, as each rulebook requires. Every sentence of that summary is read back from the diff per [Diff audit](#diff-audit), a criterion reported unmet as much as one reported met. The report lists what was verified and never a step for the developer to run; the "Handoffs" section of the collaboration preferences states when you may hand a step over.
 
 9. **Present next steps** following [next-steps options](#next-steps-options).
 
@@ -56,6 +56,7 @@ The failure that this prevents is visible in the phrasing: Any wording that trea
 None of this suppresses the closing report. Reporting what was built, which acceptance criteria are met, and what diverged from the plan is owed to the user, who decides what happens next.
 
 <!-- guidance-hook: implementation-preferences -->
+<!-- guidance-hook: interface-preferences -->
 
 ## Next-steps options
 

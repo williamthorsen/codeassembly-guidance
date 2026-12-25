@@ -29,6 +29,7 @@ Do NOT generate the implementation plan until the ticket has been approved. This
 </HARD-GATE>
 
 <!-- guidance-hook: ticketing-preferences -->
+<!-- guidance-hook: interface-preferences -->
 
 ## Process
 

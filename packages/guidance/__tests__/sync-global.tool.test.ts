@@ -13,20 +13,20 @@ const CODEASSEMBLY_BIN = path.join(PACKAGE_ROOT, 'node_modules', '.bin', 'codeas
 
 // Runs `init --global` then `sync --global` through the CLI against the library, to catch failures that only real
 // content produces. Deploying the whole catalog runs long under parallel-worker load.
-describe('sync --global (library, seeded collections)', { timeout: 60_000 }, () => {
+describe('sync --global (library, declared collections)', { timeout: 60_000 }, () => {
   let homeDir: string;
 
   beforeEach(() => {
     homeDir = makeScratchDir('guidance-sync-global-');
   });
 
-  it('deploys the seeded collections with transforms applied', async () => {
+  it('deploys the declared collections with transforms applied', async () => {
     runCodeassembly(homeDir, ['init', '--global']);
-    // The machine-local tier names the library as the home domain's source, leaving the seeded declaration as
-    // `init --global` wrote it.
+    // The machine-local tier names the library as the home domain's source and declares the collections that
+    // a user starts from, leaving the declaration as `init --global` wrote it.
     await writeFile(
       path.join(homeDir, '.agents', 'codeassembly.local.yaml'),
-      `sources:\n  - name: codeassembly-guidance\n    path: ${CONTENT_DIR}\n`,
+      `sources:\n  - name: codeassembly-guidance\n    path: ${CONTENT_DIR}\ncollections:\n  use: [recommended, triage]\n`,
       'utf8',
     );
 

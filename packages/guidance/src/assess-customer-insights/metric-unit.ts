@@ -1,5 +1,5 @@
 /** Describes the unit of a finding's metric for the queue and the report. */
-import type { Metric } from './schemas.ts';
+import type { Metric } from './finding-schemas.ts';
 
 /**
  * Returns `customers` or `users`, for an amount its currency and whose money it is, such as `USD from customers`, or

@@ -5,17 +5,11 @@ import { escapeHtml } from '../lib/escape-html.ts';
 import { renderMarkdown } from '../lib/render-markdown.ts';
 import type { ReportTemplate } from '../lib/report-template.ts';
 import { CLIENT_REPORT_STYLES } from './client-report-styles.ts';
+import { CLIENT_SECOND_SOURCE, describeSecondSourceForClient } from './client-second-source.ts';
 import { describeMetricUnit } from './metric-unit.ts';
 import type { ADDRESSEES, ReportNotes } from './report-notes-schemas.ts';
 import type { RankedFinding } from './review.ts';
-import type {
-  COMPARISON_DIMENSIONS,
-  IMPACT_LEVELS,
-  Inputs,
-  SECOND_SOURCE_RESULTS,
-  SecondSource,
-  STRENGTHS,
-} from './schemas.ts';
+import type { IMPACT_LEVELS, Inputs, STRENGTHS } from './schemas.ts';
 
 export const CLIENT_BLOCKS = [
   'client-header',
@@ -82,37 +76,6 @@ export const CLIENT_SCALE: {
   },
 };
 
-/**
- * What the client report prints for a finding's second-source result: the verb of a comparison with the sources that
- * the result cites, the name of each dimension, and the appendix's term and definition for each result. An article
- * prints the term of a result that could not be tested.
- */
-export const CLIENT_SECOND_SOURCE: {
-  verb: Readonly<Record<Exclude<(typeof SECOND_SOURCE_RESULTS)[number], 'cannot-test'>, string>>;
-  dimension: Readonly<Record<(typeof COMPARISON_DIMENSIONS)[number], string>>;
-  definitions: Readonly<Record<(typeof SECOND_SOURCE_RESULTS)[number], { phrase: string; definition: string }>>;
-} = {
-  verb: { supports: 'Agrees with', contradicts: 'Disagrees with' },
-  dimension: { 'feature-area': 'feature area', period: 'period', plan: 'plan' },
-  definitions: {
-    supports: {
-      phrase: 'Agrees with a source',
-      definition:
-        'Another data source of the study shows the same direction or order for the same feature area, period, or plan, counted in its own unit.',
-    },
-    contradicts: {
-      phrase: 'Disagrees with a source',
-      definition:
-        'Another data source of the study shows the opposite direction or order for the same feature area, period, or plan.',
-    },
-    'cannot-test': {
-      phrase: 'Not tested against a second source',
-      definition:
-        'The other data sources of the study do not record the subject of the finding in a form that can be compared. The evidence rating of the finding is unaffected.',
-    },
-  },
-};
-
 /** The blocks that every client template places: the findings' articles, and the terms that name no finding. */
 export const REQUIRED_CLIENT_BLOCKS: readonly ClientBlock[] = ['client-findings', 'client-terms'];
 
@@ -151,19 +114,6 @@ ${body.map((part) => part.trim()).join('\n')}
 }
 
 // region | Helpers
-
-/**
- * States a second-source result for the client: whether the cited sources agree, by their names in `inputs.md`, once
- * each and in the order of their first citation, and the dimension of the comparison.
- */
-function describeSecondSourceForClient(secondSource: SecondSource, inputs: Inputs): string {
-  if (secondSource.result === 'cannot-test') return CLIENT_SECOND_SOURCE.definitions['cannot-test'].phrase;
-  const names = [...new Set(secondSource.evidence.map((item) => item.source))].map(
-    (id) => inputs.sources.find((source) => source.id === id)?.name ?? id,
-  );
-  const { verb, dimension } = CLIENT_SECOND_SOURCE;
-  return `${verb[secondSource.result]} ${names.join(', ')}, by ${dimension[secondSource.dimension]}`;
-}
 
 /** Returns a metric's window as one date when it covers one day, and as a range otherwise. */
 function describeWindow(window: { from: string; to: string }): string {

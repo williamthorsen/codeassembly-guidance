@@ -3,10 +3,16 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseDocument } from 'yaml';
+import { isScalar, isSeq, parseDocument } from 'yaml';
 
 /** The library's content root within the repository, which a deploy exports at the ref. */
 export const CONTENT_PATH = 'packages/guidance/content';
+
+/**
+ * The collections that every deploy declares ahead of the requested ones: the vetted set, and the unexamined set that
+ * holds the rest of the global guidance that users opt into, such as `create-commit`.
+ */
+const BASE_COLLECTIONS = ['recommended', 'triage'];
 
 /** The name under which the deploy declares the exported library as a source. */
 const SOURCE_NAME = 'codeassembly-guidance';
@@ -39,8 +45,9 @@ export class DeployError extends Error {
 
 /**
  * Exports the library at `ref`, then deploys it into a scratch `HOME` with the declaration that
- * `codeassembly init --global` seeds, plus `skill` and `collections`, so that every trial starts from the same
- * reference environment.
+ * `codeassembly init --global` writes, plus `BASE_COLLECTIONS`, `skill`, and `collections`, so that every trial
+ * starts from the same reference environment. The deploy declares the base collections itself, so that the
+ * environment does not depend on which collections `init` declares.
  */
 export function deploy(options: DeployOptions): Deployment {
   const sha = run('git', ['-C', options.repoRoot, 'rev-parse', '--verify', `${options.ref}^0`]).trim();
@@ -66,7 +73,7 @@ export function deploy(options: DeployOptions): Deployment {
   );
   const declarationPath = path.join(home, '.agents', 'codeassembly.yaml');
   addToList(declarationPath, 'skills', [options.skill]);
-  addToList(declarationPath, 'collections', options.collections ?? []);
+  addToList(declarationPath, 'collections', [...BASE_COLLECTIONS, ...(options.collections ?? [])]);
   // `install` targets only the harnesses whose directory exists under `HOME`, which `sync` creates.
   codeassembly(['sync', '--global', '--harness', options.harness]);
   codeassembly(['install', '--harness', options.harness]);
@@ -83,14 +90,19 @@ export function restoreHome(deployment: Deployment): void {
 
 // region | Helpers
 
-/** Adds `names` to the `use` list of `kind` in the declaration at `filePath`, keeping its comments. */
+/**
+ * Adds each of `names` that the `use` list of `kind` does not already contain to that list in the declaration at
+ * `filePath`, keeping its comments.
+ */
 function addToList(filePath: string, kind: 'collections' | 'skills', names: string[]): void {
   if (names.length === 0) return;
   const document = parseDocument(readFileSync(filePath, 'utf8'));
   for (const name of names) {
     const existing: unknown = document.getIn([kind, 'use']);
     if (existing === undefined) document.setIn([kind, 'use'], [name]);
-    else document.addIn([kind, 'use'], name);
+    else if (!isSeq(existing) || existing.items.every((item) => !isScalar(item) || item.value !== name)) {
+      document.addIn([kind, 'use'], name);
+    }
   }
   writeFileSync(filePath, document.toString());
 }

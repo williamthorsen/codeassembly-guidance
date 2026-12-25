@@ -7,7 +7,8 @@ import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { LensReportSchema, RefutationSchema, type Score, severityOf } from '../input-schemas.ts';
 import { RecommendationsSchema } from '../queue-input-schemas.ts';
 import { readInput } from '../read-input.ts';
-import { DispositionsSchema, FindingTextsSchema, ReportNotesSchema } from '../report-input-schemas.ts';
+import { DispositionsSchema, FindingTextsSchema } from '../report-input-schemas.ts';
+import { ReportNotesSchema } from '../report-notes-schemas.ts';
 import { buildClosure, buildFinding, buildFlow, buildLensReport } from '../test-utils/build-lens-report.ts';
 import { buildReportNotes } from '../test-utils/build-report-notes.ts';
 

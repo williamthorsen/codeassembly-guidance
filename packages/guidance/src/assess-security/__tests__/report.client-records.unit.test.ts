@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ReportNotes } from '../report-input-schemas.ts';
+import type { ReportNotes } from '../report-notes-schemas.ts';
 import { ADDED_LIMIT, ADDING_REVIEWER } from '../test-utils/build-added-run.ts';
 import { buildDocumentFacts } from '../test-utils/build-report-notes.ts';
 import { readReport } from '../test-utils/read-run-file.ts';

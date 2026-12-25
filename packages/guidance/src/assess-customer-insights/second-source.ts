@@ -8,18 +8,18 @@ import path from 'node:path';
 import { CommandError } from '../assess-security/command-error.ts';
 import { describeAnswerEvidence, findAbsentPart, keyAnswer, readAnswered } from './answer-evidence.ts';
 import { AggregatePlanSchema } from './dump-schemas.ts';
-import type { NamedText } from './personal-data-texts.ts';
-import { getFileSourceDir, readInputs, readJsonFile } from './run-files.ts';
 import {
   type Evidence,
-  type Inputs,
   isThemeEvidence,
   type MergedFinding,
   type Refutation,
   type SecondSource,
   type SecondSourceEvidence,
   type ThemeReference,
-} from './schemas.ts';
+} from './finding-schemas.ts';
+import type { NamedText } from './personal-data-texts.ts';
+import { getFileSourceDir, readInputs, readJsonFile } from './run-files.ts';
+import type { Inputs } from './schemas.ts';
 import { describeCitedTheme, listThemeSources, readThemes, resolveThemeReference } from './theme-evidence.ts';
 
 /** What a comparison of one finding with the sources that it does not cite can read. */

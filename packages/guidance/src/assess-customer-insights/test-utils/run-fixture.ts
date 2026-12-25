@@ -5,8 +5,9 @@ import { stringify as stringifyYaml } from 'yaml';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import type { TestAccountMarker } from '../dump-schemas.ts';
+import type { Finding, ThemeEvidence } from '../finding-schemas.ts';
 import { getRoundDir, writeJsonFile } from '../run-files.ts';
-import type { Answers, FeatureArea, Finding, QuestionPlan, ThemeEvidence } from '../schemas.ts';
+import type { Answers, FeatureArea, QuestionPlan } from '../schemas.ts';
 
 type Answer = Answers['answers'][number];
 

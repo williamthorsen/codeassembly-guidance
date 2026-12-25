@@ -4,7 +4,7 @@ import { renderMarkdown } from '../lib/render-markdown.ts';
 import type { Score, Severity } from './input-schemas.ts';
 import type { ScoredSeverity } from './queue-schemas.ts';
 import type { ReportResult } from './report.ts';
-import type { DocumentFacts } from './report-input-schemas.ts';
+import type { DocumentFacts } from './report-notes-schemas.ts';
 import type { ReportBlock } from './report-template.ts';
 
 /** What a section renders from: the report, the cover's facts, and the brief's likelihood and impact definitions. */

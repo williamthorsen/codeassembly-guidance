@@ -2,8 +2,9 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
+import type { FigureEvidence, TableEvidence } from './finding-schemas.ts';
 import { getFileSourceDir, getRoundDir, listFileSources, listRounds, listSources, readJsonFile } from './run-files.ts';
-import { type Answers, AnswersSchema, type FigureEvidence, type TableEvidence } from './schemas.ts';
+import { type Answers, AnswersSchema } from './schemas.ts';
 
 export type Answer = Answers['answers'][number];
 

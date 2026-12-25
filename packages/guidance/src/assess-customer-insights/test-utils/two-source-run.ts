@@ -2,9 +2,10 @@
 import path from 'node:path';
 
 import type { Aggregate } from '../dump-schemas.ts';
+import type { Finding, SecondSource } from '../finding-schemas.ts';
 import { mergeFindings } from '../merge.ts';
 import { getFileSourceDir, writeJsonFile } from '../run-files.ts';
-import type { Answers, Finding, SecondSource } from '../schemas.ts';
+import type { Answers } from '../schemas.ts';
 import { buildAggregate, buildAggregatePlan } from './aggregate-plan.ts';
 import { FEATURE_AREAS, SUPPORT_SOURCE } from './prepared-source.ts';
 import { buildReportNotes } from './report-notes.ts';

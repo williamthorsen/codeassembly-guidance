@@ -1,28 +1,11 @@
-/** The schemas of the files that a customer-insights run writes, by the kind that `validate` and `schema` take. */
+/**
+ * The schemas of a customer-insights run's inputs, question plan, answers, coverage, flags, and run record, and the
+ * constants that its other schemas share.
+ */
 import { z } from 'zod';
 
-import { CodebookSchema, CodingAssignmentsSchema, CodingsSchema, ThemesSchema } from './coding-schemas.ts';
-import { PreparationSchema } from './conversation-schemas.ts';
-import {
-  AggregatePlanSchema,
-  ClassificationSchema,
-  ProfileSchema,
-  TestAccountMarkerSchema,
-  TestAccountsSchema,
-} from './dump-schemas.ts';
-import { ReportNotesSchema } from './report-notes-schemas.ts';
-import {
-  CONVERSATION_ID,
-  CURRENCY,
-  ENTRY_ID,
-  FIGURE_NAME,
-  FINDING_ID,
-  ISO_DATE,
-  QUESTION_ID,
-  SLUG,
-  TEXT,
-  THEME_ID,
-} from './schema-patterns.ts';
+import { TestAccountMarkerSchema } from './dump-schemas.ts';
+import { CURRENCY, ENTRY_ID, FIGURE_NAME, ISO_DATE, QUESTION_ID, SLUG, TEXT } from './schema-patterns.ts';
 
 /** What a figure or a metric counts, other than an amount of money. */
 export const COUNTS = ['customers', 'users', 'conversations'] as const;
@@ -32,9 +15,6 @@ export const PAYERS = ['customers', 'users'] as const;
 
 /** The `counts` values that a `unit` may not repeat, because each has a shape of its own. */
 const RESERVED_UNITS: ReadonlySet<string> = new Set([...COUNTS, 'amount', 'other']);
-
-/** The dimensions that two sources share, along which a second source is compared with a finding. */
-export const COMPARISON_DIMENSIONS = ['feature-area', 'period', 'plan'] as const;
 
 export const CONTEXT_ITEMS = [
   'research-questions',
@@ -80,9 +60,6 @@ export const REFUTATION_TESTS = [
   'coding-reliability',
 ] as const;
 
-/** What a source that a finding does not cite shows about the finding. */
-export const SECOND_SOURCE_RESULTS = ['supports', 'contradicts', 'cannot-test'] as const;
-
 /** What a source records, which decides the lens entries that it can answer. */
 export const SOURCE_DOMAINS = ['application', 'billing', 'support'] as const;
 
@@ -107,11 +84,11 @@ const FIGURE_REFERENCE = z
   .regex(/^[A-Z]{2,}-\d+-\d{2}\.[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a figure reference such as RC-1-03.paying');
 
 /** A stated unit other than customers, users, or an amount, such as `subscriptions`. */
-const UNIT = SLUG.refine((unit) => !RESERVED_UNITS.has(unit), {
+export const UNIT = SLUG.refine((unit) => !RESERVED_UNITS.has(unit), {
   error: 'expected a unit other than customers, users, amount, and other, each of which is a counts value',
 });
 
-const WindowSchema = z.strictObject({ from: ISO_DATE, to: ISO_DATE });
+export const WindowSchema = z.strictObject({ from: ISO_DATE, to: ISO_DATE });
 
 /**
  * A figure that a plan expects: a count of customers, users, or conversations, an amount of money in one currency, or a
@@ -343,235 +320,6 @@ export const FlagsSchema = z.strictObject({
   ),
 });
 
-/**
- * A finding's metric: a count of customers, users, or conversations, an amount of money in one currency, with `of`
- * naming the customers or users whose money it is, or a count in another stated unit.
- */
-const MetricSchema = z.union([
-  z.strictObject({ name: TEXT, counts: z.enum(COUNTS), window: WindowSchema, value: TEXT }),
-  z.strictObject({ name: TEXT, counts: z.literal('other'), unit: UNIT, window: WindowSchema, value: TEXT }),
-  z.strictObject({
-    name: TEXT,
-    counts: z.literal('amount'),
-    currency: CURRENCY,
-    of: z.enum(PAYERS),
-    window: WindowSchema,
-    value: TEXT,
-  }),
-]);
-
-export type Metric = z.infer<typeof MetricSchema>;
-
-/** Evidence that cites a figure of an answered question or aggregate. */
-const FigureEvidenceSchema = z.strictObject({ source: SLUG, question: QUESTION_ID, figure: FIGURE_NAME });
-
-/** Evidence that cites a table of an answered question: whole, by one row, by one column, or, with both, by one cell. */
-const TableEvidenceSchema = z.strictObject({
-  source: SLUG,
-  question: QUESTION_ID,
-  table: FIGURE_NAME,
-  row: TEXT.optional(),
-  column: TEXT.optional(),
-});
-
-/** Evidence that cites a theme of a support source's theme file and quotes excerpts of it, one per conversation. */
-const ThemeEvidenceSchema = z.strictObject({
-  source: SLUG,
-  theme: THEME_ID,
-  excerpts: z
-    .array(z.strictObject({ conversation: CONVERSATION_ID, text: TEXT }))
-    .min(1)
-    .refine((excerpts) => new Set(excerpts.map((excerpt) => excerpt.conversation)).size === excerpts.length, {
-      error: 'two excerpts quote one conversation',
-    }),
-});
-
-export type FigureEvidence = z.infer<typeof FigureEvidenceSchema>;
-
-export type TableEvidence = z.infer<typeof TableEvidenceSchema>;
-
-export type ThemeEvidence = z.infer<typeof ThemeEvidenceSchema>;
-
-export type Evidence = FigureEvidence | TableEvidence | ThemeEvidence;
-
-/** Returns whether an evidence item cites a theme rather than a part of an answer. */
-export function isThemeEvidence(item: Evidence): item is ThemeEvidence {
-  return 'theme' in item;
-}
-
-const FindingSchema = z.strictObject({
-  id: FINDING_ID,
-  lens: TEXT,
-  claim: TEXT,
-  meaning: TEXT,
-  metric: MetricSchema,
-  evidence: z.array(z.union([FigureEvidenceSchema, TableEvidenceSchema, ThemeEvidenceSchema])).min(1),
-  strength: z.enum(STRENGTHS),
-  impact: z.strictObject({ question: TEXT, level: z.enum(IMPACT_LEVELS) }),
-  testsConsidered: z.array(z.strictObject({ test: z.enum(REFUTATION_TESTS), result: TEXT })),
-  nextStep: TEXT,
-});
-
-export type Finding = z.infer<typeof FindingSchema>;
-
-/** One lens's findings, and the entries of the lens that the answers could not test, each with what is missing. */
-export const LensFindingsSchema = z.strictObject({
-  lens: TEXT,
-  findings: z.array(FindingSchema),
-  untested: z
-    .array(z.strictObject({ entry: ENTRY_ID, missing: TEXT }))
-    .default([])
-    .refine((untested) => new Set(untested.map((item) => item.entry)).size === untested.length, {
-      error: 'two untested items name one entry',
-    }),
-});
-
-/** The merged findings, each listing the lens findings that it joins. */
-export const FindingsSchema = z.strictObject({
-  findings: z.array(FindingSchema.extend({ sources: z.array(FINDING_ID).min(1) })),
-});
-
-export type MergedFinding = z.infer<typeof FindingsSchema>['findings'][number];
-
-/** A theme of a theme file that a second-source result cites for its count, without an excerpt. */
-const ThemeReferenceSchema = z.strictObject({ source: SLUG, theme: THEME_ID });
-
-const SecondSourceEvidenceSchema = z.union([FigureEvidenceSchema, TableEvidenceSchema, ThemeReferenceSchema]);
-
-export type ThemeReference = z.infer<typeof ThemeReferenceSchema>;
-
-export type SecondSourceEvidence = z.infer<typeof SecondSourceEvidenceSchema>;
-
-/**
- * What the sources that a finding does not cite show about it. A result that supports or contradicts names the
- * dimension of the comparison with its value, such as a feature area's ID, and cites what it read of the second
- * source; the argument of `cannot-test` states what a second source would need to record.
- */
-const SecondSourceSchema = z.discriminatedUnion('result', [
-  z.strictObject({
-    result: z.enum(SECOND_SOURCE_RESULTS).exclude(['cannot-test']),
-    dimension: z.enum(COMPARISON_DIMENSIONS),
-    value: TEXT,
-    evidence: z.array(SecondSourceEvidenceSchema).min(1),
-    argument: TEXT,
-  }),
-  z.strictObject({ result: z.literal('cannot-test'), argument: TEXT }),
-]);
-
-export type SecondSource = z.infer<typeof SecondSourceSchema>;
-
-/** The refuter's tests, verdict, evidence strength, and second-source result for each finding. */
-export const RefutationSchema = z.strictObject({
-  refutations: z.array(
-    z
-      .strictObject({
-        finding: FINDING_ID,
-        tests: z.array(
-          z.strictObject({
-            test: z.enum(REFUTATION_TESTS),
-            result: z.enum(['passes', 'fails', 'not-applied']),
-            argument: TEXT,
-          }),
-        ),
-        verdict: z.enum(['upheld', 'disputed']),
-        strength: z.enum(STRENGTHS),
-        argument: TEXT,
-        secondSource: SecondSourceSchema,
-      })
-      .refine((entry) => entry.secondSource.result !== 'contradicts' || entry.verdict === 'disputed', {
-        error: 'a finding that a second source contradicts is disputed',
-        path: ['verdict'],
-      }),
-  ),
-});
-
-const ChangeFields = {
-  strength: z.enum(STRENGTHS).optional(),
-  impact: z.enum(IMPACT_LEVELS).optional(),
-  claim: TEXT.optional(),
-  meaning: TEXT.optional(),
-};
-
-const CHANGE_ERROR = 'a changed disposition sets strength, impact, claim, or meaning';
-
-const MEANING_ERROR = 'a restated claim restates its meaning';
-
-/** Requires a changed disposition to change the evidence strength, the impact, the claim, or the meaning. */
-function hasChange(entry: {
-  disposition: string;
-  strength?: string | undefined;
-  impact?: string | undefined;
-  claim?: string | undefined;
-  meaning?: string | undefined;
-}): boolean {
-  return (
-    entry.disposition !== 'changed' ||
-    [entry.strength, entry.impact, entry.claim, entry.meaning].some((value) => value !== undefined)
-  );
-}
-
-/** One quoted excerpt, named by its finding, its source, its theme, and its conversation. */
-const ExcerptReferenceSchema = z.strictObject({
-  finding: FINDING_ID,
-  source: SLUG,
-  theme: THEME_ID,
-  conversation: CONVERSATION_ID,
-});
-
-export type ExcerptReference = z.infer<typeof ExcerptReferenceSchema>;
-
-/** A list of quoted excerpts in which an excerpt appears once. */
-const EXCERPT_REFERENCES = z
-  .array(ExcerptReferenceSchema)
-  .refine((excerpts) => new Set(excerpts.map(keyExcerpt)).size === excerpts.length, {
-    error: 'an excerpt appears twice in one list',
-  });
-
-/** Returns the key that identifies a quoted excerpt within a run. */
-export function keyExcerpt(excerpt: ExcerptReference): string {
-  return [excerpt.finding, excerpt.source, excerpt.theme, excerpt.conversation].join(':');
-}
-
-/** Requires an entry that restates the claim to restate the meaning, which explains the claim. */
-function hasMeaningForClaim(entry: { claim?: string | undefined; meaning?: string | undefined }): boolean {
-  return entry.claim === undefined || entry.meaning !== undefined;
-}
-
-/**
- * The run's recommended disposition of each finding, and the quoted excerpts that it recommends removing because they
- * contain a person's name.
- */
-export const RecommendationsSchema = z.strictObject({
-  recommendations: z.array(
-    z
-      .strictObject({ finding: FINDING_ID, disposition: z.enum(DISPOSITIONS), reason: TEXT, ...ChangeFields })
-      .refine(hasChange, { error: CHANGE_ERROR })
-      .refine(hasMeaningForClaim, { error: MEANING_ERROR, path: ['meaning'] }),
-  ),
-  removeExcerpts: EXCERPT_REFERENCES.default([]),
-});
-
-/**
- * The developer's disposition of each finding. `excerptReview` is present once the developer has read every quoted
- * excerpt for a person's name, and lists the excerpts that the developer removed.
- */
-export const DispositionsSchema = z.strictObject({
-  reviewer: TEXT,
-  excerptReview: z.strictObject({ removed: EXCERPT_REFERENCES }).optional(),
-  dispositions: z.array(
-    z
-      .strictObject({
-        finding: FINDING_ID,
-        disposition: z.enum(DISPOSITIONS),
-        reason: TEXT,
-        asRecommended: z.boolean(),
-        ...ChangeFields,
-      })
-      .refine(hasChange, { error: CHANGE_ERROR })
-      .refine(hasMeaningForClaim, { error: MEANING_ERROR, path: ['meaning'] }),
-  ),
-});
-
 /** The run record: the brief's version, the stage clock, each ingestion, and the report. */
 export const RunRecordSchema = z.strictObject({
   briefVersion: z.int().positive(),
@@ -586,37 +334,9 @@ export const RunRecordSchema = z.strictObject({
 
 export type RunRecord = z.infer<typeof RunRecordSchema>;
 
-/** The file kinds that `validate` and `schema` take. */
-export const FILE_KINDS = {
-  'aggregate-plan': AggregatePlanSchema,
-  answers: AnswersSchema,
-  classification: ClassificationSchema,
-  codebook: CodebookSchema,
-  'coding-assignments': CodingAssignmentsSchema,
-  codings: CodingsSchema,
-  coverage: CoverageSchema,
-  dispositions: DispositionsSchema,
-  findings: FindingsSchema,
-  flags: FlagsSchema,
-  inputs: InputsSchema,
-  'lens-findings': LensFindingsSchema,
-  preparation: PreparationSchema,
-  profile: ProfileSchema,
-  'question-plan': QuestionPlanSchema,
-  recommendations: RecommendationsSchema,
-  refutation: RefutationSchema,
-  'report-notes': ReportNotesSchema,
-  'test-accounts': TestAccountsSchema,
-  themes: ThemesSchema,
-} as const;
-
-export type FileKind = keyof typeof FILE_KINDS;
-
 export type Answers = z.infer<typeof AnswersSchema>;
 
 export type Coverage = z.infer<typeof CoverageSchema>;
-
-export type Dispositions = z.infer<typeof DispositionsSchema>;
 
 export type Flag = z.infer<typeof FlagsSchema>['flags'][number];
 
@@ -625,7 +345,3 @@ export type QuestionPlan = z.infer<typeof QuestionPlanSchema>;
 export type SourceDomain = (typeof SOURCE_DOMAINS)[number];
 
 export type SourceFormat = (typeof SOURCE_FORMATS)[number];
-
-export type Recommendations = z.infer<typeof RecommendationsSchema>;
-
-export type Refutation = z.infer<typeof RefutationSchema>['refutations'][number];

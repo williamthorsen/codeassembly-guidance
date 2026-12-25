@@ -3,10 +3,10 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import type { SecondSource } from '../finding-schemas.ts';
 import { writeRefuterInput } from '../merge.ts';
 import { readReview } from '../review.ts';
 import { readJsonFile } from '../run-files.ts';
-import type { SecondSource } from '../schemas.ts';
 import { countSecondSources, describeSecondSource } from '../second-source.ts';
 import { buildThemeFinding } from '../test-utils/themes-fixture.ts';
 import {

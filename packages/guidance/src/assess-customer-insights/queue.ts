@@ -7,9 +7,9 @@ import path from 'node:path';
 
 import { listOpenFlags, type OpenFlag } from './check-answers.ts';
 import { collapseWhitespace } from './check-codings.ts';
+import { isThemeEvidence } from './finding-schemas.ts';
 import { describeMetricUnit } from './metric-unit.ts';
 import { readReview, requireChange, type ReviewedFinding } from './review.ts';
-import { isThemeEvidence } from './schemas.ts';
 import { describeSecondSource } from './second-source.ts';
 import { describeCitedTheme, resolveThemeEvidence } from './theme-evidence.ts';
 

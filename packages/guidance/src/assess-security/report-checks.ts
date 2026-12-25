@@ -2,7 +2,7 @@
 import { CommandError } from './command-error.ts';
 import type { RecordedLimit } from './merge-schemas.ts';
 import type { ReportFinding } from './report-finding.ts';
-import type { ReportNotes } from './report-input-schemas.ts';
+import type { ReportNotes } from './report-notes-schemas.ts';
 import { listTemplateBlocks, listTemplateSections, type ReportBlock, type ReportTemplate } from './report-template.ts';
 import {
   CLIENT_RECORDS_BRIEF_VERSION,

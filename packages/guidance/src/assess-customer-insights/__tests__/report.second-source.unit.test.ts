@@ -3,9 +3,9 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { CLIENT_SECOND_SOURCE } from '../client-report.ts';
+import { CLIENT_SECOND_SOURCE } from '../client-second-source.ts';
+import type { SecondSource } from '../finding-schemas.ts';
 import { renderReport } from '../report.ts';
-import type { SecondSource } from '../schemas.ts';
 import { buildAnswer, buildQuestion, writeRound } from '../test-utils/run-fixture.ts';
 import { confirmFindings, makeTwoSourceRun, SUPPORTING_AGGREGATE } from '../test-utils/two-source-run.ts';
 
