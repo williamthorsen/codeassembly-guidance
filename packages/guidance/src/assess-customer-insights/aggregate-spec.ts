@@ -11,7 +11,6 @@ import type {
   Aggregate,
   AggregatePlan,
   Classification,
-  ClassifiedField,
   FieldReference,
   Filter,
   GroupMode,
@@ -20,6 +19,7 @@ import type {
   Profile,
 } from './dump-schemas.ts';
 import { checkArea, checkFeatureAreas } from './feature-areas.ts';
+import { buildCatalog, type Catalog, type CatalogField, findBridge, toKey } from './field-catalog.ts';
 import type { FeatureArea } from './schemas.ts';
 
 /**
@@ -112,19 +112,6 @@ export function resolveAggregates(input: {
 }
 
 // region | Helpers
-
-/** What the resolver knows about one column: its class, whether it is an identifier, and its type. */
-interface CatalogField {
-  field: ClassifiedField;
-  type: string;
-}
-
-/** The classified columns of a dump, its tables, and its confirmed keys. */
-interface Catalog {
-  fields: ReadonlyMap<string, CatalogField>;
-  tables: ReadonlySet<string>;
-  keys: Classification['keys'];
-}
 
 const NUMERIC_TYPES = new Set([
   'bigint',
@@ -365,41 +352,6 @@ class AggregateResolver {
   }
 }
 
-/** Indexes the classified fields with their profiled types. */
-function buildCatalog(classification: Classification, profile: Profile): Catalog {
-  const types = new Map<string, string>();
-  for (const table of profile.tables) {
-    for (const column of table.columns) types.set(toKey({ table: table.table, column: column.column }), column.type);
-  }
-  const fields = new Map<string, CatalogField>();
-  for (const field of classification.fields) {
-    const type = types.get(toKey(field));
-    if (type !== undefined) fields.set(toKey(field), { field, type });
-  }
-  return { fields, tables: new Set(classification.fields.map((field) => field.table)), keys: classification.keys };
-}
-
-/**
- * Returns the table that maps users to accounts: the user key's own table when it holds exactly one account key column,
- * and otherwise the single table that holds exactly one column of each key.
- */
-function findBridge(keys: Classification['keys']): { user: FieldReference; account: FieldReference } | undefined {
-  if (keys.user !== null) {
-    const accounts = listKeyColumns(keys, keys.user.table, 'account');
-    const [account] = accounts;
-    if (account !== undefined && accounts.length === 1) return { user: keys.user, account };
-  }
-  const tables = new Set(keys.references.map((reference) => reference.table));
-  if (keys.account !== null) tables.add(keys.account.table);
-  const bridges = [...tables]
-    .map((table) => ({ users: listKeyColumns(keys, table, 'user'), accounts: listKeyColumns(keys, table, 'account') }))
-    .filter((columns) => columns.users.length === 1 && columns.accounts.length === 1);
-  const [bridge] = bridges;
-  const user = bridge?.users[0];
-  const account = bridge?.accounts[0];
-  return bridges.length === 1 && user !== undefined && account !== undefined ? { user, account } : undefined;
-}
-
 /** Returns whether a filter reads only whether its field has a value, or its length. */
 function isPresenceFilter(
   filter: Filter,
@@ -415,11 +367,6 @@ function render(field: FieldReference): string {
 /** Returns whether two references name one column. */
 function sameField(a: FieldReference, b: FieldReference): boolean {
   return a.table === b.table && a.column === b.column;
-}
-
-/** Returns the catalog key of a field. */
-function toKey(field: FieldReference): string {
-  return `${field.table}\t${field.column}`;
 }
 
 // endregion | Helpers

@@ -1,4 +1,4 @@
-import type { DocumentFacts, ReportNotes } from '../report-input-schemas.ts';
+import type { DocumentFacts, ReportNotes } from '../report-notes-schemas.ts';
 
 /** Builds the one theme that lists each of the final findings, for notes in a run begun under brief 27. */
 export function buildCoveringThemes(findings: readonly string[]): NonNullable<ReportNotes['themes']> {

@@ -4,8 +4,8 @@ import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { type Themes, ThemesSchema } from './coding-schemas.ts';
+import type { ThemeEvidence } from './finding-schemas.ts';
 import { getFileSourceDir, listFileSources, readJsonFile } from './run-files.ts';
-import type { ThemeEvidence } from './schemas.ts';
 
 /** A theme that a finding cites, with its count and the customer conversations that are the count's base. */
 export interface CitedTheme {

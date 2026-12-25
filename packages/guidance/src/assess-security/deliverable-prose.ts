@@ -2,7 +2,7 @@
 import type { DeliverableProblem } from './deliverable-facts.ts';
 import { SEVERITIES } from './input-schemas.ts';
 import type { ReportResult } from './report.ts';
-import type { ReportNotes } from './report-input-schemas.ts';
+import type { ReportNotes } from './report-notes-schemas.ts';
 
 /** An engagement term that the deliverable cites, with the field of the report notes that cites it. */
 export interface TermCitation {

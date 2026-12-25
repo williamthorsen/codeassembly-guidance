@@ -4,7 +4,7 @@ import path from 'node:path';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
 import type { RecordedLimit } from '../merge-schemas.ts';
-import type { ReportNotes } from '../report-input-schemas.ts';
+import type { ReportNotes } from '../report-notes-schemas.ts';
 import { updateRunRecord } from '../run-record.ts';
 import { buildContext } from './build-context.ts';
 import { buildReportNotes } from './build-report-notes.ts';

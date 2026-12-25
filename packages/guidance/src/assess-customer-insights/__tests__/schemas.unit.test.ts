@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  AnswersSchema,
-  DispositionsSchema,
-  InputsSchema,
-  LensFindingsSchema,
-  QuestionPlanSchema,
-  RecommendationsSchema,
-} from '../schemas.ts';
+import { LensFindingsSchema } from '../finding-schemas.ts';
+import { DispositionsSchema, RecommendationsSchema } from '../recommendation-schemas.ts';
+import { AnswersSchema, InputsSchema, QuestionPlanSchema } from '../schemas.ts';
 import {
   buildAnswer,
   buildFinding,

@@ -5,7 +5,7 @@ import type { SectionContext } from './deliverable-markup.ts';
 import { SECTION_RENDERERS } from './deliverable-sections.ts';
 import { buildDeliverableStyles } from './deliverable-styles.ts';
 import type { ReportResult } from './report.ts';
-import type { DocumentFacts } from './report-input-schemas.ts';
+import type { DocumentFacts } from './report-notes-schemas.ts';
 import { listTemplateBlocks, type ReportBlock, type ReportTemplate } from './report-template.ts';
 
 /** What the deliverable is rendered from besides the report. */

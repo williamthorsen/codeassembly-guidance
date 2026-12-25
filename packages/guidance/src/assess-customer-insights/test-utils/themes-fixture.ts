@@ -2,9 +2,9 @@
 import path from 'node:path';
 
 import type { Themes } from '../coding-schemas.ts';
+import type { Finding } from '../finding-schemas.ts';
 import { mergeFindings } from '../merge.ts';
 import { getFileSourceDir, writeJsonFile } from '../run-files.ts';
-import type { Finding } from '../schemas.ts';
 import { INVOICE_EXCERPT } from './coding-fixture.ts';
 import { buildConversationLines, makePreparedRun, SOURCE_ID } from './prepared-source.ts';
 import { buildFinding, buildThemeEvidence, WINDOW } from './run-fixture.ts';

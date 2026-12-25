@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { runCli } from '../cli.ts';
 import { readJournal } from '../journal.ts';
-import type { ReportNotes } from '../report-input-schemas.ts';
+import type { ReportNotes } from '../report-notes-schemas.ts';
 import { buildContext } from '../test-utils/build-context.ts';
 import { buildCoveringThemes, buildDocumentFacts } from '../test-utils/build-report-notes.ts';
 import { BRIEF_FILE, resolveReportTemplate } from '../test-utils/library-content.ts';

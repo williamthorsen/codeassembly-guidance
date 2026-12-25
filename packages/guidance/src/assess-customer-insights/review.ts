@@ -5,22 +5,23 @@ import path from 'node:path';
 import type { z } from 'zod';
 
 import { CommandError } from '../assess-security/command-error.ts';
-import { readJsonFile } from './run-files.ts';
+import {
+  FindingsSchema,
+  isThemeEvidence,
+  type MergedFinding,
+  type Refutation,
+  RefutationSchema,
+} from './finding-schemas.ts';
 import {
   type Dispositions,
   DispositionsSchema,
   type ExcerptReference,
-  FindingsSchema,
-  IMPACT_LEVELS,
-  isThemeEvidence,
   keyExcerpt,
-  type MergedFinding,
   type Recommendations,
   RecommendationsSchema,
-  type Refutation,
-  RefutationSchema,
-  STRENGTHS,
-} from './schemas.ts';
+} from './recommendation-schemas.ts';
+import { readJsonFile } from './run-files.ts';
+import { IMPACT_LEVELS, STRENGTHS } from './schemas.ts';
 
 type Disposition = Dispositions['dispositions'][number];
 

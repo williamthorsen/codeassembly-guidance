@@ -4,8 +4,9 @@ import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { type CoverageEntry, listUncovered } from './coverage.ts';
+import { LensFindingsSchema } from './finding-schemas.ts';
 import { readJsonFile } from './run-files.ts';
-import { CoverageSchema, LensFindingsSchema } from './schemas.ts';
+import { CoverageSchema } from './schemas.ts';
 
 /** An entry that a lens could not test, with the lens's statement of what the answers lack. */
 export interface UntestedEntry {

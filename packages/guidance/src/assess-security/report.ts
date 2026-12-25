@@ -13,8 +13,8 @@ import type { QueueFile, QueueRow, QueueRowType } from './queue-schemas.ts';
 import type { StoredRecordOf } from './records-schemas.ts';
 import { checkNotes, checkTexts } from './report-checks.ts';
 import { buildFinding, type ReportFinding } from './report-finding.ts';
-import type { DocumentFacts, ReportNotes } from './report-input-schemas.ts';
 import { buildLimitations, type ReportLimitations } from './report-limitations.ts';
+import type { DocumentFacts, ReportNotes } from './report-notes-schemas.ts';
 import { applyFindingText, buildRetestFindings, type ResolvedFinding, toReportText } from './report-retest.ts';
 import {
   listTemplateBlocks,

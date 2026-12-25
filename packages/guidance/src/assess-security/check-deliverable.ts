@@ -11,7 +11,7 @@ import { extractDeliverableText } from './deliverable-text.ts';
 import { readLensReports } from './lens-reports.ts';
 import { readInput } from './read-input.ts';
 import { loadReport } from './report-command.ts';
-import { ReportNotesSchema } from './report-input-schemas.ts';
+import { ReportNotesSchema } from './report-notes-schemas.ts';
 import { listTemplateBlocks, type ReportBlock } from './report-template.ts';
 import {
   DELIVERABLE_CHECK_FILE,
