@@ -94,15 +94,20 @@ export function writeThemes(runDir: string, themes: Themes = buildThemes()): voi
 }
 
 /**
- * Creates a themed run whose one finding quotes two excerpts of the invoice theme, merged and refuted, with a
- * confirming recommendation. Returns the run directory.
+ * Creates a themed run whose one finding quotes two excerpts of the invoice theme, the second with the given text,
+ * merged and refuted, with a confirming recommendation. Returns the run directory.
  */
-export function makeRefutedThemedRun(): string {
+export function makeRefutedThemedRun(secondExcerpt = 'the invoice total is wrong again'): string {
   const excerpts = [
     { conversation: 'C0001', text: INVOICE_EXCERPT },
-    { conversation: 'C0002', text: 'the invoice total is wrong again' },
+    { conversation: 'C0002', text: secondExcerpt },
   ];
-  const runDir = makeThemedRun([buildThemeFinding({ evidence: [buildThemeEvidence({ excerpts })] })]);
+  const base = buildThemes();
+  const themes = {
+    ...base,
+    themes: base.themes.map((theme) => (theme.id === 'T01' ? { ...theme, excerpts } : theme)),
+  };
+  const runDir = makeThemedRun([buildThemeFinding({ evidence: [buildThemeEvidence({ excerpts })] })], themes);
   mergeFindings({ runDir, joins: [] });
   writeJsonFile(path.join(runDir, 'refutation.json'), {
     refutations: [

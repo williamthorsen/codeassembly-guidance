@@ -32,6 +32,12 @@ describe('renderReport with theme evidence', () => {
     expect(report).not.toContain('the invoice total is wrong again');
   });
 
+  it('quotes an excerpt of several paragraphs on one line, inside its block quote', () => {
+    const runDir = makeReportableRun([], undefined, 'the invoice total\n\n- is wrong again');
+
+    expect(render(runDir)).toContain('  > the invoice total - is wrong again (intercom T01, C0002)\n');
+  });
+
   it("states a theme's count against the customer conversations when every excerpt is removed", () => {
     const runDir = makeReportableRun([{ ...SECOND_EXCERPT, conversation: 'C0001' }, SECOND_EXCERPT]);
 
@@ -127,13 +133,14 @@ describe('the coded-themes block', () => {
 
 /**
  * Creates a themed run that is ready to report: its one finding confirmed, with the excerpt review that removes
- * `removed`, or without a review when `removed` is undefined.
+ * `removed`, or without a review when `removed` is undefined. `secondExcerpt` replaces the text of the second excerpt.
  */
 function makeReportableRun(
   removed: Array<typeof SECOND_EXCERPT> | undefined,
   reason = 'Matches the support inbox.',
+  secondExcerpt?: string,
 ): string {
-  const runDir = makeRefutedThemedRun();
+  const runDir = makeRefutedThemedRun(secondExcerpt);
   writeJsonFile(path.join(runDir, 'dispositions.json'), {
     reviewer: 'Robin',
     ...(removed !== undefined && { excerptReview: { removed } }),

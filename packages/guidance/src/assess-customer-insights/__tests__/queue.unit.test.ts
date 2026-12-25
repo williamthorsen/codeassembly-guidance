@@ -33,6 +33,14 @@ describe('writeQueue with theme evidence', () => {
     expect(queue).toContain('  - intercom T01 C0002: "the invoice total is wrong again"');
   });
 
+  it('lists an excerpt of several paragraphs on one line, inside its list item', () => {
+    const runDir = makeRefutedThemedRun('the invoice total\n\n- is wrong again');
+
+    writeQueue(runDir);
+
+    expect(readQueue(runDir)).toContain('  - intercom T01 C0002: "the invoice total - is wrong again"\n');
+  });
+
   it('marks an excerpt that the run recommends removing', () => {
     const runDir = makeRefutedThemedRun();
     writeJsonFile(path.join(runDir, 'recommendations.json'), {
