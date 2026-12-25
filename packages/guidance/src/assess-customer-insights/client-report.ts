@@ -204,11 +204,11 @@ function readTitle(template: ReportTemplate<string, string>): string {
 }
 
 /**
- * Renders one finding's article: its claim, its figure with what it counts and its period, and how far to rely on
- * it.
+ * Renders one finding's article: its claim, its meaning, its figure with what it counts and its period, and how far
+ * to rely on it.
  */
 function renderArticle(entry: RankedFinding, data: ClientReportData, layout: FindingLayout): string {
-  const { finding, claim, strength, impact } = entry;
+  const { finding, claim, meaning, strength, impact } = entry;
   const { metric } = finding;
   const caveat = data.notes.caveats.find((candidate) => candidate.finding === finding.id)?.caveat ?? null;
   const terms = listTermsOf(finding.id, data, layout);
@@ -223,6 +223,7 @@ function renderArticle(entry: RankedFinding, data: ClientReportData, layout: Fin
   ];
   return `<article class="box finding" id="finding-${layout.numbers.get(finding.id)}">
 <h4>${escapeHtml(claim)}</h4>
+<p>${escapeHtml(meaning)}</p>
 ${renderDefinitions(rows)}
 </article>`;
 }

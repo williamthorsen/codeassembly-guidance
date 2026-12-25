@@ -8,7 +8,7 @@ import { readReview, requireChange, type ReviewedFinding } from './review.ts';
 
 /**
  * Writes `queue.md` and returns the counts that it contains, refusing a changed recommendation that keeps the lens's
- * strength, impact, and claim with `unchanged-finding`.
+ * strength, impact, claim, and meaning with `unchanged-finding`.
  */
 export function writeQueue(runDir: string): { findings: number; openFlags: number; withoutRecommendation: number } {
   const review = readReview(runDir);
@@ -19,7 +19,7 @@ export function writeQueue(runDir: string): { findings: number; openFlags: numbe
   const lines = [
     '# Review queue',
     '',
-    'Dispose of each finding: `confirmed`, `rejected`, or `changed` (a new evidence strength, impact, or claim), with a reason. "As recommended" accepts every recommendation that the reply does not override.',
+    'Dispose of each finding: `confirmed`, `rejected`, or `changed` (a new evidence strength, impact, claim, or meaning), with a reason. A new claim needs a new meaning. "As recommended" accepts every recommendation that the reply does not override.',
     '',
     '## Findings',
     '',
@@ -49,12 +49,14 @@ function renderFinding(entry: ReviewedFinding): string[] {
           recommendation.strength === undefined ? '' : `strength ${recommendation.strength}`,
           recommendation.impact === undefined ? '' : `impact ${recommendation.impact}`,
           recommendation.claim === undefined ? '' : `claim "${recommendation.claim}"`,
+          recommendation.meaning === undefined ? '' : `meaning "${recommendation.meaning}"`,
         ]
           .filter((part) => part !== '')
           .join(', ') + `: ${recommendation.reason}`;
   return [
     `### ${finding.id}: ${finding.claim}`,
     '',
+    `- **Meaning**: ${finding.meaning}`,
     `- **Metric**: ${finding.metric.name} (${describeMetricUnit(finding.metric)}), ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
     `- **Evidence strength**: lens ${finding.strength}, refuter ${refutation.strength}`,
     `- **Impact**: ${finding.impact.level}; **research question**: ${finding.impact.question}`,

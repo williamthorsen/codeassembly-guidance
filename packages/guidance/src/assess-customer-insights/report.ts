@@ -6,6 +6,7 @@ import { CommandError } from '../assess-security/command-error.ts';
 import { extractSection } from '../lib/markdown-sections.ts';
 import {
   listTemplateBlocks,
+  listTemplateSections,
   readReportTemplate,
   renderTemplate,
   type ReportTemplate,
@@ -80,7 +81,8 @@ interface ReportData {
  * Renders the report of the template's variant and records it in the run record: `report.md` for `default`, and
  * `client-report.html` for `client`. Refuses a template that places a block of the other variant, a client template
  * without a required block, a finding without a refutation or a disposition, report notes that `checkReportNotes`
- * refuses, a template section that the report notes do not fill, and a client page that would contain a finding ID.
+ * refuses, a template section that the report notes do not fill, a notes section that the template does not place, and
+ * a client page that would contain a finding ID.
  */
 export function renderReport(input: { runDir: string; templatePath: string; briefPath: string; now: Date }): {
   path: string;
@@ -103,6 +105,7 @@ export function renderReport(input: { runDir: string; templatePath: string; brie
     now: input.now,
   };
   checkReportNotes(data.notes, { ranked, rejected });
+  checkSectionsPlaced(data.notes, template, input.templatePath);
   const client = template.variant === 'client';
   const report = client ? renderClientPage(template, data) : renderDefaultReport(template, data);
   const reportPath = path.join(input.runDir, client ? 'client-report.html' : 'report.md');
@@ -143,6 +146,22 @@ const BLOCK_RENDERERS: Readonly<Record<DefaultBlock, (data: ReportData) => strin
   'other-findings': renderRejected,
   'question-log': (data) => renderQuestionLog(data.runDir),
 };
+
+/** Refuses, with `invalid-input`, a section of the report notes that the template does not place. */
+function checkSectionsPlaced(
+  notes: ReportNotes,
+  template: ReportTemplate<ReportBlock, Variant>,
+  templatePath: string,
+): void {
+  const placed = new Set(listTemplateSections(template));
+  const unplaced = Object.keys(notes.sections).filter((key) => !placed.has(key));
+  if (unplaced.length > 0) {
+    throw new CommandError(
+      'invalid-input',
+      `${templatePath} does not place the sections ${unplaced.join(', ')} of report-notes.json`,
+    );
+  }
+}
 
 /**
  * Refuses, with `invalid-input`, a template that places a block of the other variant, and a client template that does
@@ -232,9 +251,11 @@ function renderDefaultReport(template: ReportTemplate<ReportBlock, Variant>, dat
 function renderDetails(data: ReportData): string {
   if (data.ranked.length === 0) return 'The review did not confirm any finding.';
   return data.ranked
-    .map(({ finding, claim, refutation, disposition, strength, impact }) =>
+    .map(({ finding, claim, meaning, refutation, disposition, strength, impact }) =>
       [
         `### ${finding.id}: ${claim}`,
+        '',
+        meaning,
         '',
         ...(claim === finding.claim ? [] : [`- **Lens's claim**: ${finding.claim}`]),
         `- **Metric**: ${finding.metric.name}, counting ${describeMetricUnit(finding.metric)}, ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
