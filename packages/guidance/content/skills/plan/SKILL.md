@@ -31,6 +31,8 @@ The body following the frontmatter uses the shared implementation-plan template,
 
 <!-- include: ../_partials/plan-template.md / -->
 
+<!-- guidance-hook: interface-preferences -->
+
 ## Guidance
 
 - Focus on clarity and actionability
