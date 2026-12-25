@@ -94,7 +94,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'visual-design-conventions',
-    { bodyHash: '27d570f7f4cddaa0bf1638d7039f95172257537188f56795aaf4d2a2f95f00fb', version: '10' },
+    { bodyHash: 'a02ddb17052a5659d753cd7e02bf883a536dd027bc8c65c88cc8ce8f725af28f', version: '10' },
   ],
   [
     'williamthorsen-code-layout-preferences',
