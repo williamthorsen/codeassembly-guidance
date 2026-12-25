@@ -8,7 +8,14 @@ import { runCli } from '../cli.ts';
 import type { ReportNotes } from '../report-notes-schemas.ts';
 import { getSourceFormat, parseInputsMarkdown, writeJsonFile } from '../run-files.ts';
 import { buildReportNotes } from '../test-utils/report-notes.ts';
-import { buildFinding, makeRunDir, writeInputs } from '../test-utils/run-fixture.ts';
+import {
+  buildAnswer,
+  buildFinding,
+  buildQuestion,
+  makeRunDir,
+  writeInputs,
+  writeRound,
+} from '../test-utils/run-fixture.ts';
 
 const BRIEF = path.join(import.meta.dirname, '../../../content/skills/_data/customer-insights/brief.md');
 const NOW = new Date('2026-12-18T12:00:00.000Z');
@@ -340,6 +347,34 @@ describe(runCli, () => {
     expect(await validateReportNotes(mutate(buildReportNotes(['RC-F01'])))).toMatchObject({
       ok: false,
       error: 'invalid-input',
+    });
+  });
+
+  it('lists the untestable entries, and merges them only when they are accepted', async () => {
+    const runDir = makeRunDir();
+    const context = { root: path.dirname(runDir), now: () => NOW };
+    const question = buildQuestion();
+    writeRound({ runDir, questions: [question], answers: [buildAnswer(question)] });
+    const untested = [{ entry: 'RC02', missing: 'Paying accounts per plan.' }];
+    writeJsonFile(path.join(runDir, 'lenses', 'retention-and-churn.json'), {
+      lens: 'Retention and churn',
+      findings: [buildFinding()],
+      untested,
+    });
+    await runCli(['coverage', '--run-dir', 'run', '--brief', BRIEF], context);
+
+    expect(await runCli(['check-lenses', '--run-dir', 'run'], context)).toEqual({
+      ok: true,
+      untestable: [{ lens: 'Retention and churn', ...untested[0] }],
+      uncovered: 0,
+    });
+    expect(await runCli(['merge', '--run-dir', 'run'], context)).toMatchObject({
+      ok: false,
+      error: 'untestable-entries',
+    });
+    expect(await runCli(['merge', '--run-dir', 'run', '--accept-untestable'], context)).toMatchObject({
+      ok: true,
+      findings: 1,
     });
   });
 

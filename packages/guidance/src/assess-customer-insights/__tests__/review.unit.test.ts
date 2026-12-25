@@ -3,11 +3,12 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { writeCoverage } from '../coverage.ts';
 import { mergeFindings, writeRefuterInput } from '../merge.ts';
 import { writeQueue } from '../queue.ts';
 import { renderReport } from '../report.ts';
-import { writeJsonFile } from '../run-files.ts';
-import type { Answers, Finding } from '../schemas.ts';
+import { readJsonFile, writeJsonFile } from '../run-files.ts';
+import { type Answers, type Finding, LensFindingsSchema } from '../schemas.ts';
 import { buildAggregate, buildAggregatePlan } from '../test-utils/aggregate-plan.ts';
 import { buildReportNotes } from '../test-utils/report-notes.ts';
 import {
@@ -28,6 +29,16 @@ const NOW = new Date('2026-12-18T12:00:00.000Z');
 const APP_DUMP =
   '{ id: app-dump, kind: file, domain: application, name: App database dump, access: ~/dumps/app.pgsql, format: postgres-plain }';
 const AGGREGATE_EVIDENCE = [{ source: 'app-dump', question: 'AC-1-01', figure: 'signed-up' }];
+const PLAN_TABLE = {
+  name: 'paying-by-plan',
+  rows: ['2026-01', '2026-02'],
+  columns: ['Monthly', 'Annual'],
+  values: [
+    [40, 12],
+    [38, null],
+  ],
+  counts: 'customers' as const,
+};
 
 describe(mergeFindings, () => {
   it('joins a named group under its lowest ID and keeps every source ID', () => {
@@ -69,6 +80,53 @@ describe(mergeFindings, () => {
     expect(() => mergeFindings({ runDir, joins: [] })).toThrow(
       expect.objectContaining({ code: 'unanswered-evidence', message: expect.stringContaining('app-dump AC-1-01') }),
     );
+  });
+
+  it('accepts a finding that cites a table, one of its rows, and one of its cells', () => {
+    const cite = { source: 'billing', question: 'RC-1-01', table: 'paying-by-plan' };
+    const runDir = makeAnsweredRun(
+      [buildFinding({ evidence: [cite, { ...cite, row: '2026-01' }, { ...cite, row: '2026-01', column: 'Annual' }] })],
+      [PLAN_TABLE],
+    );
+
+    expect(mergeFindings({ runDir, joins: [] })).toHaveLength(1);
+  });
+
+  it.each([
+    ['a figure', { figure: 'churned' }, 'the figure churned'],
+    ['a table', { table: 'churn-by-plan' }, 'the table churn-by-plan'],
+    ['a row', { table: 'paying-by-plan', row: '2026-03' }, 'the row "2026-03" of paying-by-plan'],
+    ['a column', { table: 'paying-by-plan', column: 'annual' }, 'the column "annual" of paying-by-plan'],
+  ])('refuses a finding that cites %s which its answer does not contain', (_case, part, named) => {
+    const runDir = makeAnsweredRun(
+      [buildFinding({ evidence: [{ source: 'billing', question: 'RC-1-01', ...part }] })],
+      [PLAN_TABLE],
+    );
+
+    expect(() => mergeFindings({ runDir, joins: [] })).toThrow(
+      expect.objectContaining({ code: 'unknown-evidence', message: expect.stringContaining(named) }),
+    );
+  });
+
+  it('refuses while a lens lists as untested an entry that the run routed to a source, unless that is accepted', () => {
+    const runDir = makeAnsweredRun([buildFinding()], [], [{ entry: 'RC02', missing: 'Paying accounts per plan.' }]);
+    writeCoverage({ runDir, briefPath: BRIEF });
+
+    expect(() => mergeFindings({ runDir, joins: [] })).toThrow(
+      expect.objectContaining({ code: 'untestable-entries', message: expect.stringContaining('RC02') }),
+    );
+    expect(mergeFindings({ runDir, joins: [], acceptUntestable: true })).toHaveLength(1);
+  });
+
+  it('refuses unknown evidence before it refuses an untested entry', () => {
+    const runDir = makeAnsweredRun(
+      [buildFinding({ evidence: [{ source: 'billing', question: 'RC-1-01', figure: 'churned' }] })],
+      [],
+      [{ entry: 'RC02', missing: 'Paying accounts per plan.' }],
+    );
+    writeCoverage({ runDir, briefPath: BRIEF });
+
+    expect(() => mergeFindings({ runDir, joins: [] })).toThrow(expect.objectContaining({ code: 'unknown-evidence' }));
   });
 
   it('refuses a join that names an ID that no lens reported', () => {
@@ -338,6 +396,25 @@ describe(renderReport, () => {
     );
   });
 
+  it('lists among the limitations each entry that a lens could not test although the run routed it to a source', () => {
+    const runDir = makeReviewedRun();
+    const lensPath = path.join(runDir, 'lenses', 'retention-and-churn.json');
+    writeJsonFile(lensPath, {
+      ...readJsonFile(lensPath, LensFindingsSchema, 'missing'),
+      untested: [{ entry: 'RC02', missing: 'Paying accounts per plan and month.' }],
+    });
+    confirmEveryFinding(runDir);
+
+    const report = readFileSync(
+      renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW }).path,
+      'utf8',
+    );
+
+    expect(report).toContain(
+      '### Lens entries that a lens could not test\n\n- RC02 (Retention and churn): Paying accounts per plan and month.',
+    );
+  });
+
   it('lists among the limitations each lens of the inputs without a findings file, and not a lens that reported', () => {
     const runDir = makeReviewedRun();
     const inputsPath = path.join(runDir, 'inputs.md');
@@ -425,12 +502,23 @@ function writeAggregates(
   writeJsonFile(path.join(dir, 'answers.json'), { answers: [answer] });
 }
 
-/** Writes a run with one clean relay round and one lens file containing the given findings. */
-function makeAnsweredRun(findings: Finding[]): string {
+/**
+ * Writes a run with one clean relay round, whose answer contains the given tables, and one lens file containing the
+ * given findings and untested entries.
+ */
+function makeAnsweredRun(
+  findings: Finding[],
+  tables: Answers['answers'][number]['tables'] = [],
+  untested: Array<{ entry: string; missing: string }> = [],
+): string {
   const runDir = makeRunDir();
   const question = buildQuestion();
-  writeRound({ runDir, questions: [question], answers: [buildAnswer(question)] });
-  writeJsonFile(path.join(runDir, 'lenses', 'retention-and-churn.json'), { lens: 'Retention and churn', findings });
+  writeRound({ runDir, questions: [question], answers: [buildAnswer(question, { tables })] });
+  writeJsonFile(path.join(runDir, 'lenses', 'retention-and-churn.json'), {
+    lens: 'Retention and churn',
+    findings,
+    untested,
+  });
   return runDir;
 }
 

@@ -6,6 +6,7 @@ import { CommandError } from '../assess-security/command-error.ts';
 import { extractSection } from '../lib/markdown-sections.ts';
 import { readReportTemplate, renderTemplate, type TemplateSpec } from '../lib/report-template.ts';
 import { listOpenFlags } from './check-answers.ts';
+import { listUntested, selectUntestable } from './check-lenses.ts';
 import { buildCoverage, listUncovered } from './coverage.ts';
 import { describeMetricUnit } from './metric-unit.ts';
 import { renderQuestionLog } from './question-log.ts';
@@ -201,7 +202,8 @@ function renderHeader(data: ReportData): string {
 
 /**
  * Renders the notes' study limitations, the sources set aside, the lenses and entries that the run did not cover, the
- * open flags, the unsettled checklist items, and the notes' open questions by addressee.
+ * entries that a lens could not test although the run routed them to a source, the open flags, the unsettled
+ * checklist items, and the notes' open questions by addressee.
  */
 function renderLimitations(data: ReportData): string {
   const flags = listOpenFlags(data.runDir).map(
@@ -227,11 +229,15 @@ function renderLimitations(data: ReportData): string {
   const uncovered = listUncovered(coverage).map(
     (entry) => `${entry.id} (${entry.lens}: ${entry.name}), which the domain ${entry.domains.join(' or ')} can answer.`,
   );
+  const untestable = selectUntestable(listUntested(data.runDir), coverage).map(
+    (item) => `${item.entry} (${item.lens}): ${item.missing}`,
+  );
   const sections = [
     ['Study limitations', data.notes.studyLimitations],
     ['Sources set aside', setAside],
     ['Lenses that did not report', unreported],
     ['Lens entries that the run could not ask or read any source about', uncovered],
+    ['Lens entries that a lens could not test', untestable],
     ['Open answer flags', flags],
     ['Unsettled context', unsettled],
     ['Open questions for the product owner', listOpenQuestions(data.notes, 'product-owner')],
