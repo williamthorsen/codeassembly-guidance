@@ -3,12 +3,13 @@ import path from 'node:path';
 
 import { createTempTree, type TempTree } from '@williamthorsen/toolbelt.testing/candidate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 import { deploy, type Deployment, restoreHome } from '../deploy.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../../../..');
 
-// One deploy of the library at `HEAD` serves every test; deploying the whole seeded catalog takes tens of seconds.
+// One deploy of the library at `HEAD` serves every test; deploying the whole declared catalog takes tens of seconds.
 describe(deploy, { timeout: 180_000 }, () => {
   let tree: TempTree;
   let deployment: Deployment;
@@ -19,7 +20,7 @@ describe(deploy, { timeout: 180_000 }, () => {
       repoRoot: REPO_ROOT,
       ref: 'HEAD',
       skill: 'create-ticket',
-      collections: ['atlassian'],
+      collections: ['atlassian', 'recommended'],
       harness: 'claude',
       workDir: tree.dir,
       nodePath: process.execPath,
@@ -54,9 +55,15 @@ describe(deploy, { timeout: 180_000 }, () => {
     expect(readdirSync(path.join(deployment.home, '.claude', 'skills'))).toContain('create-jira-ticket');
   });
 
-  it('deploys the global guidance and the seeded collections', () => {
+  it('deploys the global guidance and the declared collections', () => {
     expect(existsSync(path.join(deployment.home, '.claude', 'CLAUDE.md'))).toBe(true);
     expect(readdirSync(path.join(deployment.home, '.claude', 'skills'))).toContain('create-commit');
+  });
+
+  it('declares each collection once, with the base collections first', () => {
+    const declaration = parse(readFileSync(path.join(deployment.home, '.agents', 'codeassembly.yaml'), 'utf8'));
+
+    expect(declaration).toMatchObject({ collections: { use: ['recommended', 'triage', 'atlassian'] } });
   });
 
   it('restores the home that a trial wrote to', () => {
