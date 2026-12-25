@@ -62,7 +62,7 @@ describe(runCli, () => {
 
     expect(await runCli(['init-run', '--run-dir', 'run', '--brief', BRIEF], context)).toMatchObject({
       ok: true,
-      briefVersion: 9,
+      briefVersion: 10,
     });
     expect(await runCli(['clock', '--run-dir', 'run', '--stage', '0', '--event', 'start'], context)).toEqual({
       ok: true,

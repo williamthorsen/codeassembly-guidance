@@ -1,5 +1,5 @@
 ---
-version: 9
+version: 10
 ---
 
 # Customer-insights procedure
@@ -101,8 +101,8 @@ A support-conversation export is a file source that the run reads only as its th
 A relay source is one that only the developer can query, such as a billing provider's AI agent or a production database to which only the developer has access. The run cannot read it, but it decides what to ask it and checks what it answers:
 
 - The run writes a question plan per lens. The developer runs the plan against the source and saves the answers into the round's answer file.
-- Each question asks for aggregates, never for a record of one customer or user, names the fields that the answer must not contain, names its window, and asks the source to state the definitions and the filters that it used.
-- A relay source may limit the length of one message. The inputs record the limit in characters, or record that the source does not have one; the developer states which at stage 0.
+- Each question asks for aggregates, never for a record of one customer or user, and names its window. The plan states once, as its terms, the fields that an answer must not contain and the request that the source state the definitions and the filters that it used.
+- A relay source may limit the length of one message. The inputs record the limit in characters, or record that the source does not have one; the developer states which at stage 0. The helper renders each plan as messages within that limit: The first opens with the plan's terms, and each later one with a reminder of them.
 - The run scans the saved answers for personal data before an agent reads them, and transcribes every figure and every table that they state, recording a definition, a filter, a window, or a `counts` that the source did not state as unstated.
 
 ## Stages
@@ -133,7 +133,7 @@ A plan asks its source only about the entries that the coverage routes to it, an
 
 The first question of round 1 asks the source what it records: the kinds of record, the period that they cover, and which of the plan's topics it cannot answer. Its ID has the prefix `SRC`, and its answer is a description, not a figure. When the answer shows that the source does not record what a question of the plan needs, the run records that question as declined and does not ask it again.
 
-Each lens entry's `**Ask a source:**` field states the topics of its questions and its aggregates. Compose each question from those topics, the profile of the source's domain, and the required context: its window, the fields that its answer must not contain, the figures that it expects with their `counts`, and the request to state the definitions and the filters used. Each `open-question` item becomes a question of round 1 for the source that it names. Each deliverable becomes a question of round 1 for each relay source, and an aggregate for each file source, whose domain records its data. Its ID has the prefix `DLV`, and it does not name a lens entry. A plan also declares its reconciliation relations: each total, the parts that must sum to it, and the absolute tolerance within which they agree.
+Each lens entry's `**Ask a source:**` field states the topics of its questions and its aggregates. A plan states its terms once: the fields that an answer must not contain, the request to state the definitions and the filters used, and the rules that every answer follows. Compose each question from those topics, the profile of the source's domain, and the required context: its window and the figures that it expects with their `counts`. A question that splits customers into categories counts each customer once: It asks for a category of its own for a customer who fits more than one, such as a customer with several subscriptions, so that the parts sum to the total. Each `open-question` item becomes a question of round 1 for the source that it names. Each deliverable becomes a question of round 1 for each relay source, and an aggregate for each file source, whose domain records its data. Its ID has the prefix `DLV`, and it does not name a lens entry. A plan also declares its reconciliation relations: each total, the parts that must sum to it, and the absolute tolerance within which they agree.
 
 An aggregate plan likewise contains aggregates only for the entries that the coverage routes to its source, each naming its entry. Compose each aggregate from the entry's topics, the profile of the application domain, the dump's profile and classification, the feature areas, and the required context. An aggregate that reads a table of a feature area names an area whose tables include one that it reads; any other aggregate does not name an area. A figure about an absence, such as the users without a payment, is the difference of two aggregates.
 
