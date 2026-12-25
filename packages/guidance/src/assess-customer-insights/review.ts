@@ -50,6 +50,7 @@ export interface ReviewedFinding {
 export interface RankedFinding extends ReviewedFinding {
   disposition: Disposition;
   claim: string;
+  meaning: string;
   strength: MergedFinding['strength'];
   impact: MergedFinding['impact']['level'];
   priority: number;
@@ -98,7 +99,7 @@ export function readReview(runDir: string): ReviewedFinding[] {
 
 /**
  * Ranks the findings that the developer confirmed or changed, refusing a finding without a disposition with
- * `undisposed-finding`, and a changed disposition that keeps the lens's strength, impact, and claim with
+ * `undisposed-finding`, and a changed disposition that keeps the lens's strength, impact, claim, and meaning with
  * `unchanged-finding`. Priority is strength (strong 3, moderate 2, weak 1) times impact (high 3, medium 2, low 1);
  * a tie goes to the higher impact, then to the lower ID.
  */
@@ -114,8 +115,17 @@ export function rankFindings(review: readonly ReviewedFinding[]): {
     const strength = disposition.strength ?? entry.finding.strength;
     const impact = disposition.impact ?? entry.finding.impact.level;
     const claim = disposition.claim ?? entry.finding.claim;
+    const meaning = disposition.meaning ?? entry.finding.meaning;
     requireChange(entry.finding, disposition, 'disposition');
-    return { ...entry, disposition, claim, strength, impact, priority: scoreStrength(strength) * scoreImpact(impact) };
+    return {
+      ...entry,
+      disposition,
+      claim,
+      meaning,
+      strength,
+      impact,
+      priority: scoreStrength(strength) * scoreImpact(impact),
+    };
   });
   const ranked = all
     .filter((entry) => entry.disposition.disposition !== 'rejected')
@@ -130,7 +140,7 @@ export function rankFindings(review: readonly ReviewedFinding[]): {
 
 /**
  * Refuses, with `unchanged-finding`, a changed recommendation or disposition that keeps the lens's strength, impact,
- * and claim.
+ * claim, and meaning.
  */
 export function requireChange(
   finding: MergedFinding,
@@ -141,11 +151,12 @@ export function requireChange(
     change.disposition === 'changed' &&
     (change.strength ?? finding.strength) === finding.strength &&
     (change.impact ?? finding.impact.level) === finding.impact.level &&
-    (change.claim ?? finding.claim) === finding.claim
+    (change.claim ?? finding.claim) === finding.claim &&
+    (change.meaning ?? finding.meaning) === finding.meaning
   ) {
     throw new CommandError(
       'unchanged-finding',
-      `the changed ${kind} of ${finding.id} keeps the lens's strength, impact, and claim`,
+      `the changed ${kind} of ${finding.id} keeps the lens's strength, impact, claim, and meaning`,
     );
   }
 }

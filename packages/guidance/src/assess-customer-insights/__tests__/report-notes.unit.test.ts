@@ -93,6 +93,7 @@ function buildRanked(
     excerpts: [],
     excerptsReviewed: false,
     claim: finding.claim,
+    meaning: finding.meaning,
     strength: finding.strength,
     impact: finding.impact.level,
     priority: 6,

@@ -301,6 +301,7 @@ const FindingSchema = z.strictObject({
   id: FINDING_ID,
   lens: TEXT,
   claim: TEXT,
+  meaning: TEXT,
   metric: MetricSchema,
   evidence: z.array(z.union([FigureEvidenceSchema, ThemeEvidenceSchema])).min(1),
   strength: z.enum(STRENGTHS),
@@ -344,17 +345,24 @@ const ChangeFields = {
   strength: z.enum(STRENGTHS).optional(),
   impact: z.enum(IMPACT_LEVELS).optional(),
   claim: TEXT.optional(),
+  meaning: TEXT.optional(),
 };
 
-/** Requires a changed disposition to change the evidence strength, the impact, or the claim. */
+const CHANGE_ERROR = 'a changed disposition sets strength, impact, claim, or meaning';
+
+const MEANING_ERROR = 'a restated claim restates its meaning';
+
+/** Requires a changed disposition to change the evidence strength, the impact, the claim, or the meaning. */
 function hasChange(entry: {
   disposition: string;
   strength?: string | undefined;
   impact?: string | undefined;
   claim?: string | undefined;
+  meaning?: string | undefined;
 }): boolean {
   return (
-    entry.disposition !== 'changed' || [entry.strength, entry.impact, entry.claim].some((value) => value !== undefined)
+    entry.disposition !== 'changed' ||
+    [entry.strength, entry.impact, entry.claim, entry.meaning].some((value) => value !== undefined)
   );
 }
 
@@ -380,6 +388,11 @@ export function keyExcerpt(excerpt: ExcerptReference): string {
   return [excerpt.finding, excerpt.source, excerpt.theme, excerpt.conversation].join(':');
 }
 
+/** Requires an entry that restates the claim to restate the meaning, which explains the claim. */
+function hasMeaningForClaim(entry: { claim?: string | undefined; meaning?: string | undefined }): boolean {
+  return entry.claim === undefined || entry.meaning !== undefined;
+}
+
 /**
  * The run's recommended disposition of each finding, and the quoted excerpts that it recommends removing because they
  * contain a person's name.
@@ -388,7 +401,8 @@ export const RecommendationsSchema = z.strictObject({
   recommendations: z.array(
     z
       .strictObject({ finding: FINDING_ID, disposition: z.enum(DISPOSITIONS), reason: TEXT, ...ChangeFields })
-      .refine(hasChange, { error: 'a changed disposition sets strength, impact, or claim' }),
+      .refine(hasChange, { error: CHANGE_ERROR })
+      .refine(hasMeaningForClaim, { error: MEANING_ERROR, path: ['meaning'] }),
   ),
   removeExcerpts: EXCERPT_REFERENCES.default([]),
 });
@@ -409,7 +423,8 @@ export const DispositionsSchema = z.strictObject({
         asRecommended: z.boolean(),
         ...ChangeFields,
       })
-      .refine(hasChange, { error: 'a changed disposition sets strength, impact, or claim' }),
+      .refine(hasChange, { error: CHANGE_ERROR })
+      .refine(hasMeaningForClaim, { error: MEANING_ERROR, path: ['meaning'] }),
   ),
 });
 

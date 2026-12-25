@@ -125,6 +125,17 @@ describe('mergeFindings with theme evidence', () => {
     );
   });
 
+  it('refuses a meaning that contains an email', () => {
+    const runDir = makeThemedRun([buildThemeFinding({ meaning: 'The customer marigold@example.org reports it.' })]);
+
+    expect(() => mergeFindings({ runDir, joins: [] })).toThrow(
+      expect.objectContaining({
+        code: 'personal-data',
+        message: 'PN-F01 meaning matches the personal-data class email',
+      }),
+    );
+  });
+
   it('accepts a claim that states a date range and counts', () => {
     const claim = 'From 2026-01-01 to 2026-06-30, 412 of 2350 conversations (17.5%) report a wrong invoice total.';
     const runDir = makeThemedRun([buildThemeFinding({ claim })]);

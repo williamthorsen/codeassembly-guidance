@@ -154,7 +154,7 @@ describe('renderReport with a client template', () => {
     expect(listArticles(page).join('')).not.toContain('<dt>seat</dt>');
   });
 
-  it("shows a changed finding in the disposition's claim, strength, and impact alone", () => {
+  it("shows a changed finding in the disposition's claim, meaning, strength, and impact alone", () => {
     const runDir = makeReviewedRun();
     writeJsonFile(path.join(runDir, 'dispositions.json'), {
       reviewer: 'Reviewer',
@@ -163,6 +163,7 @@ describe('renderReport with a client template', () => {
           finding: 'RC-F01',
           disposition: 'changed',
           claim: 'Monthly customers leave sooner in their first year.',
+          meaning: 'Of 100 monthly customers, 38 left within a year.',
           strength: 'strong',
           impact: 'medium',
           reason: 'The figures cover the first year only.',
@@ -176,10 +177,13 @@ describe('renderReport with a client template', () => {
     const page = renderClientPage(runDir);
     const [article = ''] = listArticles(page);
 
-    expect(article).toContain('<h4>Monthly customers leave sooner in their first year.</h4>');
+    expect(article).toContain(
+      '<h4>Monthly customers leave sooner in their first year.</h4>\n<p>Of 100 monthly customers, 38 left within a year.</p>',
+    );
     expect(article).toContain('<dd>Well supported</dd>');
     expect(article).toContain('<dd>Qualifies an answer</dd>');
     expect(page).not.toContain('Monthly plans churn faster than annual plans.');
+    expect(page).not.toContain('62 still paid');
     expect(countArticles(page)).toBe(1);
     expect(page).not.toContain('The window is one season.');
     expect(page).not.toContain('The figures cover the first year only.');
@@ -245,6 +249,16 @@ describe('renderReport with a client template', () => {
     expect(page).not.toContain('<script');
     expect(page).toContain('&lt;script&gt;alert(1)&lt;/script&gt; retain <strong>better</strong>.');
     expect(readSection(page, 'Method')).toContain('<p>We read the <em>billing</em> export.</p>');
+  });
+
+  it('refuses a notes section that the template does not place, without writing the page', () => {
+    const runDir = makeConfirmedRun();
+    writeNotes(runDir, { sections: { method: 'We read the billing export.' } });
+
+    expect(() => renderReport({ runDir, templatePath: CLIENT_TEMPLATE, briefPath: BRIEF, now: NOW })).toThrow(
+      expect.objectContaining({ code: 'invalid-input', message: expect.stringContaining('method') }),
+    );
+    expect(existsSync(path.join(runDir, 'client-report.html'))).toBe(false);
   });
 
   it("shows the study's period, its sources, and the date in the header", () => {

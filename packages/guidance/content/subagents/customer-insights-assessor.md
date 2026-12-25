@@ -36,6 +36,7 @@ Check each entry of your lens against the answers and the theme files. A finding
 - states its metric's `counts` as the cited figures state it, with the currency and whose money it is for an amount, and never mixes a figure that counts customers with one that counts users, or amounts in two currencies, in one metric;
 - takes its window from the cited answers;
 - takes its evidence strength from the brief's scale, for a cited theme from the form of the scale that reads the theme file's `agreement`, lowered by each flag in `flags.json` whose `closedBy` is null on a cited answer and by each compared group below the sample threshold;
+- restates its claim in `meaning` for a reader who has not seen the analysis, in plain words, with every figure taken from the cited answers and stated with its base, such as "from 195 to 133, a loss of 62, of 67 lost across all plans", and without a finding ID or a question ID;
 - names the research question from `inputs` that it answers, and its impact;
 - claims only about the population that its cited sources record, per the profile of each source's domain;
 - records under `testsConsidered` each refutation test of the brief's stage 4 that you weighed, with its result.

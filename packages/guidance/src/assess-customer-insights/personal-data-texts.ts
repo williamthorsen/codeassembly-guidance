@@ -16,6 +16,7 @@ export interface NamedText {
 export function listFindingTexts(finding: Finding): NamedText[] {
   return [
     { where: `${finding.id} claim`, text: finding.claim },
+    { where: `${finding.id} meaning`, text: finding.meaning },
     { where: `${finding.id} metric.name`, text: finding.metric.name },
     { where: `${finding.id} metric.value`, text: finding.metric.value },
     { where: `${finding.id} impact.question`, text: finding.impact.question },
