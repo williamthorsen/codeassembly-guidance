@@ -8,6 +8,7 @@ import path from 'node:path';
 import { CommandError } from '../assess-security/command-error.ts';
 import { describeAnswerEvidence, findAbsentPart, keyAnswer, readAnswered } from './answer-evidence.ts';
 import { AggregatePlanSchema } from './dump-schemas.ts';
+import type { NamedText } from './personal-data-texts.ts';
 import { getFileSourceDir, readInputs, readJsonFile } from './run-files.ts';
 import {
   type Evidence,
@@ -145,6 +146,16 @@ export function listComparisonCandidates(runDir: string, inputs: Inputs, finding
     }))
     .filter((candidate) => candidate.aggregates.length > 0 || candidate.themes.length > 0);
   return { otherSources, areas, candidates };
+}
+
+/** Lists the texts of a second-source result that an agent wrote, for the personal-data check. */
+export function listSecondSourceTexts(findingId: string, secondSource: SecondSource): NamedText[] {
+  return [
+    { where: `${findingId} second-source argument`, text: secondSource.argument },
+    ...(secondSource.result === 'cannot-test'
+      ? []
+      : [{ where: `${findingId} second-source value`, text: secondSource.value }]),
+  ];
 }
 
 // region | Helpers

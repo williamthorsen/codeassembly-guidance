@@ -6,6 +6,7 @@ import { mergeFindings } from '../merge.ts';
 import { getFileSourceDir, writeJsonFile } from '../run-files.ts';
 import type { Answers, Finding, SecondSource } from '../schemas.ts';
 import { buildAggregate, buildAggregatePlan } from './aggregate-plan.ts';
+import { buildReportNotes } from './report-notes.ts';
 import { FEATURE_AREAS, SUPPORT_SOURCE } from './prepared-source.ts';
 import { buildFinding, UNTESTED_SECOND_SOURCE, writeInputs } from './run-fixture.ts';
 import { buildThemeFinding, makeThemedRun } from './themes-fixture.ts';
@@ -53,6 +54,21 @@ export function buildDumpFinding(overrides: Partial<Finding> = {}): Finding {
     evidence: [{ source: DUMP_SOURCE_ID, question: 'FA-1-01', figure: 'invoices-corrected' }],
     ...overrides,
   });
+}
+
+/** Writes dispositions that confirm each of `findings`, and report notes for them, so that the run can be reported. */
+export function confirmFindings(runDir: string, findings: readonly string[]): void {
+  writeJsonFile(path.join(runDir, 'dispositions.json'), {
+    reviewer: 'Robin',
+    excerptReview: { removed: [] },
+    dispositions: findings.map((finding) => ({
+      finding,
+      disposition: 'confirmed',
+      reason: 'Checked.',
+      asRecommended: true,
+    })),
+  });
+  writeJsonFile(path.join(runDir, 'report-notes.json'), buildReportNotes(findings));
 }
 
 /**

@@ -34,6 +34,7 @@ import {
   writeRunRecord,
 } from './run-files.ts';
 import { CONTEXT_ITEMS, type Inputs, isThemeEvidence } from './schemas.ts';
+import { describeSecondSource, listSecondSourceTexts } from './second-source.ts';
 import { escapeTableCell } from './table-cell.ts';
 import { describeCitedTheme, resolveThemeEvidence } from './theme-evidence.ts';
 
@@ -247,6 +248,7 @@ function listPrintedTexts(data: ReportData): NamedText[] {
       { where: `${finding.id} disposed meaning`, text: meaning },
       { where: `${finding.id} refutation argument`, text: refutation.argument },
       ...refutation.tests.map((test) => ({ where: `${finding.id} refutation of ${test.test}`, text: test.argument })),
+      ...listSecondSourceTexts(finding.id, refutation.secondSource),
       { where: `${finding.id} disposition reason`, text: disposition.reason },
     ];
   });
@@ -341,6 +343,7 @@ function renderDetails(data: ReportData): string {
         `- **Evidence strength**: ${strength}; **impact**: ${impact}; **research question**: ${finding.impact.question}`,
         `- **Refutation**: ${refutation.verdict}. ${refutation.argument}`,
         ...refutation.tests.map((test) => `  - ${test.test}: ${test.result}. ${test.argument}`),
+        `- **Second source**: ${describeSecondSource(data.runDir, finding.id, refutation.secondSource)}`,
         `- **Disposition**: ${disposition.disposition}. ${disposition.reason}`,
         `- **Caveat**: ${data.notes.caveats.find((entry) => entry.finding === finding.id)?.caveat ?? 'none'}`,
         `- **Next step**: ${finding.nextStep}`,

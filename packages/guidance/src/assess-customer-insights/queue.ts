@@ -1,6 +1,6 @@
 /**
- * Writes the review queue: every finding with its refutation, its recommendation, and the excerpts that it quotes, then
- * the open answer flags.
+ * Writes the review queue: every finding with its refutation, its second-source result, its recommendation, and the
+ * excerpts that it quotes, then the open answer flags.
  */
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -10,6 +10,7 @@ import { collapseWhitespace } from './check-codings.ts';
 import { describeMetricUnit } from './metric-unit.ts';
 import { readReview, requireChange, type ReviewedFinding } from './review.ts';
 import { isThemeEvidence } from './schemas.ts';
+import { describeSecondSource } from './second-source.ts';
 import { describeCitedTheme, resolveThemeEvidence } from './theme-evidence.ts';
 
 /**
@@ -88,6 +89,7 @@ function renderFinding(runDir: string, entry: ReviewedFinding): string[] {
     `- **Evidence strength**: lens ${finding.strength}, refuter ${refutation.strength}`,
     `- **Impact**: ${finding.impact.level}; **research question**: ${finding.impact.question}`,
     `- **Refutation**: ${refutation.verdict}; ${refutation.argument}`,
+    `- **Second source**: ${describeSecondSource(runDir, finding.id, refutation.secondSource)}`,
     `- **Recommendation**: ${recommended}`,
     `- **Joins**: ${finding.sources.join(', ')}`,
     '',
