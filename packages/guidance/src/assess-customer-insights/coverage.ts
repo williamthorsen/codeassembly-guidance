@@ -112,9 +112,7 @@ export function checkPlan(input: { runDir: string; source: string; round: number
     plan.round === 1
       ? []
       : plan.questions.flatMap((question) =>
-          question.entry !== null && question.follows === null
-            ? [{ question: question.id, entry: question.entry }]
-            : [],
+          question.entry !== null && question.follows === null ? { question: question.id, entry: question.entry } : [],
         );
   return { misrouted, unresolved, unreconciled, newQuestions, asksSource };
 }

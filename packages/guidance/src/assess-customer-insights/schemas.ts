@@ -16,7 +16,7 @@ import { CURRENCY, ENTRY_ID, FIGURE_NAME, FINDING_ID, ISO_DATE, QUESTION_ID, SLU
 export const COUNTS = ['customers', 'users'] as const;
 
 /** The `counts` values that a `unit` may not repeat, because each has a shape of its own. */
-const RESERVED_UNITS: readonly string[] = [...COUNTS, 'amount', 'other'];
+const RESERVED_UNITS: ReadonlySet<string> = new Set([...COUNTS, 'amount', 'other']);
 
 export const CONTEXT_ITEMS = [
   'research-questions',
@@ -81,7 +81,7 @@ const FIGURE_REFERENCE = z
   .regex(/^[A-Z]{2,}-\d+-\d{2}\.[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a figure reference such as RC-1-03.paying');
 
 /** A stated unit other than customers, users, or an amount, such as `subscriptions`. */
-const UNIT = SLUG.refine((unit) => !RESERVED_UNITS.includes(unit), {
+const UNIT = SLUG.refine((unit) => !RESERVED_UNITS.has(unit), {
   error: 'expected a unit other than customers, users, amount, and other, each of which is a counts value',
 });
 
