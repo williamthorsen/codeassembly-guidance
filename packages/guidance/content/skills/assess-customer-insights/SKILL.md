@@ -29,7 +29,7 @@ Every helper command prints one JSON result. When a result has `ok: false`, stop
 node {harness_home_dir}/skills/assess-customer-insights/assess-customer-insights.mjs {command} {flags}
 ```
 
-The helper's commands, flags, results, and file schemas are documented in the guidance package's `docs/assess-customer-insights-helper.md`. Every stage opens with `clock --stage {n} --event start` and closes with `clock --stage {n} --event end`.
+[The helper reference](../_data/customer-insights/helper.md) documents the helper's commands, flags, results, and file schemas. Every stage opens with `clock --stage {n} --event start` and closes with `clock --stage {n} --event end`.
 
 ## Process
 
@@ -135,9 +135,9 @@ Handle a reply without its `Phase:` line as at stage 3; when it still does not r
 
 ### Stage 5: Human review
 
-`clock` the start. Write `recommendations.json`, per `schema --kind recommendations`, with a recommended disposition and its reason for each finding. Weigh the refuter's verdict and evidence strength against the lens's: Recommend `changed` with the lower strength when a refutation test fails, with a restated `claim` when the evidence supports a narrower claim than the lens's, and `rejected` when the claim does not survive it. Never recommend `changed` without a strength, an impact, or a claim that differs from the lens's. Run `validate --kind recommendations`, then `queue --run-dir {run dir}`, give the developer the absolute path of `queue.md`, and halt.
+`clock` the start. Write `recommendations.json`, per `schema --kind recommendations`, with a recommended disposition and its reason for each finding. Weigh the refuter's verdict and evidence strength against the lens's: Recommend `changed` with the lower strength when a refutation test fails, with a restated `claim` when the evidence supports a narrower claim than the lens's, with a restated `meaning` when the lens's does not state the base of a figure or is not plain, and `rejected` when the claim does not survive it. Restate the `meaning` with every `claim` that you restate, as the brief's "Finding schema" defines it. Never recommend `changed` without a strength, an impact, a claim, or a meaning that differs from the lens's. Run `validate --kind recommendations`, then `queue --run-dir {run dir}`, give the developer the absolute path of `queue.md`, and halt.
 
-Take the developer's dispositions from the reply: "as recommended" accepts every recommendation that the reply does not override. Write `dispositions.json`, per `schema --kind dispositions`, with `reviewer` from `git config user.name` and `asRecommended` on each entry, run `validate --kind dispositions`, and `clock` the end.
+Take the developer's dispositions from the reply: "as recommended" accepts every recommendation that the reply does not override. When the reply restates a claim without its meaning, restate the meaning to fit the new claim, and show it to the developer before `report` runs. Write `dispositions.json`, per `schema --kind dispositions`, with `reviewer` from `git config user.name` and `asRecommended` on each entry, run `validate --kind dispositions`, and `clock` the end.
 
 ### Stage 6: Report
 
@@ -151,9 +151,10 @@ Take the developer's dispositions from the reply: "as recommended" accepts every
    - **Study limitations**: what the data could not show over the window, and what the report's limitations block lists (sources set aside, lenses that did not report, uncovered entries, open flags, and unsettled context), each in plain words.
    - **Recommendations**: each with the findings that it rests on, or none for a recommendation that rests on a limitation.
    - **Open questions**: one per `open-question` item that collection did not answer, per research question that an entry without a source leaves unanswered, per definition of `metric-definitions` that a plan could not apply, such as a filter on a field that the classification makes presence-only, and per unknown on which a finding depends, each listing the findings that depend on it. Give each an addressee: `source` when a source's data could answer it, and `product-owner` when the answer is a decision, a definition, or a business fact. An unanswered `open-question` item is `source`, because the item names the source that can answer it; a research question that an entry without a source leaves unanswered is `product-owner`, because only the product owner can supply a source; a definition that a plan could not apply is `product-owner`; decide an unknown on which a finding depends by the rule.
+   - **Sections**: only for a deliverable of the ticket that is not a finding, such as a comparison that the ticket asks for. Write its text under `sections`, with a kebab-case key. Copy each library template into the run directory, `report-templates/default.md` as `report-template.md` and `report-templates/client.md` as `client-report-template.md`, and add to each copy a heading and, on a line of its own, `<!-- report:section {key} -->` where the section belongs. Text that belongs in one report alone goes into that copy as prose, without a `sections` entry. [The helper reference](../_data/customer-insights/helper.md) states what `report` refuses about a section.
 2. Run `validate --kind report-notes`.
-3. Run `report --run-dir {run dir} --template {absolute path of report-templates/default.md beside the brief} --brief {absolute path of the brief}`, which writes the internal report, `report.md`.
-4. Run `report` again with `--template {absolute path of report-templates/client.md beside the brief}`, which writes the client report, `client-report.html`. When it refuses with `finding-id-in-text`, a finding's claim contains a finding ID: Report the finding to the developer, and render again once its disposition restates the claim.
+3. Run `report --run-dir {run dir} --template {template} --brief {absolute path of the brief}`, which writes the internal report, `report.md`. `{template}` is `{run dir}/report-template.md` when step 1 wrote it, and otherwise the absolute path of `report-templates/default.md` beside the brief.
+4. Run `report` again with `--template {run dir}/client-report-template.md` when step 1 wrote it, and otherwise with the absolute path of `report-templates/client.md` beside the brief, which writes the client report, `client-report.html`. When it refuses with `finding-id-in-text`, a finding's claim or meaning contains a finding ID: Report the finding to the developer, and render again once its disposition restates the text.
 
 `clock` the end. Give the developer the run directory, the path of each report, and one line of counts: findings confirmed or changed, findings rejected, and answer flags left open.
 

@@ -31,6 +31,7 @@ export function buildFinding(overrides: Partial<Finding> = {}): Finding {
     id: 'RC-F01',
     lens: 'Retention and churn',
     claim: 'Monthly plans churn faster than annual plans.',
+    meaning: 'Of 100 monthly customers, 62 still paid after six months; of 100 annual customers, 88 did.',
     metric: { name: 'six-month retention', counts: 'customers', window: WINDOW, value: '62% against 88%' },
     evidence: [{ source: 'billing', question: 'RC-1-01', figure: 'paying' }],
     strength: 'moderate',

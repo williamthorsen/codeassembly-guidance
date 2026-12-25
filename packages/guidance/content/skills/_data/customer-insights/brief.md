@@ -1,5 +1,5 @@
 ---
-version: 5
+version: 6
 ---
 
 # Customer-insights procedure
@@ -173,7 +173,7 @@ Refutation never removes a finding: A disputed finding goes to the review queue 
 ### 5. Human review
 
 - **Input**: the review queue.
-- **Output**: the developer's disposition of each finding: confirmed, rejected, or changed in evidence strength, impact, or claim, with a reason. The report states a changed claim in place of the lens's claim, and the lens's claim beneath it.
+- **Output**: the developer's disposition of each finding: confirmed, rejected, or changed in evidence strength, impact, claim, or meaning, with a reason. A disposition that restates the claim restates the meaning with it. The report states a changed claim in place of the lens's claim, with the lens's claim beneath it, and a changed meaning in place of the lens's meaning.
 - **Run record**: each recommendation, each disposition, and whether the developer accepted the recommendation.
 
 A person disposes of every finding. A finding is not final before that person confirms or changes it. The run may recommend a disposition for each finding, so that the developer can accept a batch as recommended.
@@ -184,21 +184,22 @@ A person disposes of every finding. A finding is not final before that person co
 - **Output**: the report notes, and the report.
 - **Run record**: the report's path, its template, and its notes.
 
-The report follows a template, a Markdown file of headings, fixed prose, and blocks that the helper fills from the run's data. The run renders two reports, each from a library template: the internal report, from the [default](report-templates/default.md) template, and the client report, from the [client](report-templates/client.md) template. The internal report includes only confirmed and changed findings, ranked per [Ranking](#ranking), and lists the rejected findings in an appendix, as disposed. The client report is an HTML page that prints to PDF, written for the product's owner: It groups the same findings by research question, each question with its direct answer, states each finding's evidence strength and impact as a plain phrase, and leaves out the finding IDs, the lenses, the review, the rejected findings, and the question log. The run records its judgments in the report notes before it renders the report, as client-facing text: the executive summary; the direct answer to each research question; a caveat on each confirmed or changed finding; the terms on which the figures depend; the limitations of the whole study; the recommendations; and each open question, such as an `open-question` item that collection did not answer, with its addressee, the product owner or a source. The notes name findings only through ID lists, never in their text: each answer's supporting findings, each term's, each recommendation's, and each open question's.
+The report follows a template, a Markdown file of headings, fixed prose, and blocks that the helper fills from the run's data. The run renders two reports, each from a library template: the internal report, from the [default](report-templates/default.md) template, and the client report, from the [client](report-templates/client.md) template. The internal report includes only confirmed and changed findings, ranked per [Ranking](#ranking), and lists the rejected findings in an appendix, as disposed. The client report is an HTML page that prints to PDF, written for the product's owner: It groups the same findings by research question, each question with its direct answer, states each finding's evidence strength and impact as a plain phrase, and leaves out the finding IDs, the lenses, the review, the rejected findings, and the question log. The run records its judgments in the report notes before it renders the report, as client-facing text: the executive summary; the direct answer to each research question; a caveat on each confirmed or changed finding; the terms on which the figures depend; the limitations of the whole study; the recommendations; and each open question, such as an `open-question` item that collection did not answer, with its addressee, the product owner or a source. The notes name findings only through ID lists, never in their text: each answer's supporting findings, each term's, each recommendation's, and each open question's. A template may also place sections, each of which the report notes fill by its key, for a deliverable of the ticket that is not a finding. A run with such a deliverable renders each report from its own copy of the library template, which places the section.
 
 ## Finding schema
 
-| Field             | Content                                                                                       |
-| ----------------- | --------------------------------------------------------------------------------------------- |
-| ID                | `{prefix}-F{NN}`, the lens's prefix and a number, such as `RC-F03`                            |
-| Lens              | The lens that raised it                                                                       |
-| Claim             | The insight in one sentence                                                                   |
-| Metric            | Its name, its `counts` (with `currency` and `of` for an amount), its window, and its value    |
-| Evidence          | Each answered question or aggregate that it cites, with the figure that it uses               |
-| Evidence strength | `strong`, `moderate`, or `weak`, per the scale below                                          |
-| Impact            | The research question that it answers, and `high`, `medium`, or `low`, per the scale below    |
-| Tests considered  | The refutation tests that the lens itself weighed, each with its result                       |
-| Next step         | An action that the finding supports, or a further question that would strengthen or settle it |
+| Field             | Content                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------- |
+| ID                | `{prefix}-F{NN}`, the lens's prefix and a number, such as `RC-F03`                                |
+| Lens              | The lens that raised it                                                                           |
+| Claim             | The insight in one sentence                                                                       |
+| Meaning           | The claim restated for a reader outside the analysis, with the base of each figure that it states |
+| Metric            | Its name, its `counts` (with `currency` and `of` for an amount), its window, and its value        |
+| Evidence          | Each answered question or aggregate that it cites, with the figure that it uses                   |
+| Evidence strength | `strong`, `moderate`, or `weak`, per the scale below                                              |
+| Impact            | The research question that it answers, and `high`, `medium`, or `low`, per the scale below        |
+| Tests considered  | The refutation tests that the lens itself weighed, each with its result                           |
+| Next step         | An action that the finding supports, or a further question that would strengthen or settle it     |
 
 ## Evidence strength
 

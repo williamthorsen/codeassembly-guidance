@@ -91,6 +91,7 @@ function buildRanked(
     recommendation: undefined,
     disposition: { finding: id, disposition, reason: 'Checked.', asRecommended: true },
     claim: finding.claim,
+    meaning: finding.meaning,
     strength: finding.strength,
     impact: finding.impact.level,
     priority: 6,

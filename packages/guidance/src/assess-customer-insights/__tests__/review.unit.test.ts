@@ -9,6 +9,7 @@ import { renderReport } from '../report.ts';
 import { writeJsonFile } from '../run-files.ts';
 import type { Answers } from '../schemas.ts';
 import { buildAggregate, buildAggregatePlan } from '../test-utils/aggregate-plan.ts';
+import { buildReportNotes } from '../test-utils/report-notes.ts';
 import { confirmEveryFinding, makeAnsweredRun, makeReviewedRun, writeReportNotes } from '../test-utils/reviewed-run.ts';
 import { buildFinding, writeInputs } from '../test-utils/run-fixture.ts';
 
@@ -101,11 +102,35 @@ describe(writeQueue, () => {
 
     expect(writeQueue(runDir)).toEqual({ findings: 2, openFlags: 0, withoutRecommendation: 0 });
     const queue = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
-    expect(queue).toContain('### RC-F01: Monthly plans churn faster than annual plans.');
+    expect(queue).toContain(
+      '### RC-F01: Monthly plans churn faster than annual plans.\n\n- **Meaning**: Of 100 monthly customers, 62 still paid after six months; of 100 annual customers, 88 did.\n',
+    );
     expect(queue).toContain('- **Evidence strength**: lens moderate, refuter weak');
   });
 
-  it("refuses a changed recommendation that keeps the lens's strength, impact, and claim", () => {
+  it('shows a recommended meaning beside the recommended claim', () => {
+    const runDir = makeReviewedRun();
+    writeJsonFile(path.join(runDir, 'recommendations.json'), {
+      recommendations: [
+        { finding: 'RC-F01', disposition: 'confirmed', reason: 'Plausible.' },
+        {
+          finding: 'MP-F01',
+          disposition: 'changed',
+          claim: 'Annual plans have a higher list price.',
+          meaning: 'An annual plan lists at 120, against 12 a month.',
+          reason: 'The figures show the price only.',
+        },
+      ],
+    });
+
+    writeQueue(runDir);
+
+    expect(readFileSync(path.join(runDir, 'queue.md'), 'utf8')).toContain(
+      'claim "Annual plans have a higher list price.", meaning "An annual plan lists at 120, against 12 a month.": The figures show the price only.',
+    );
+  });
+
+  it("refuses a changed recommendation that keeps the lens's strength, impact, claim, and meaning", () => {
     const runDir = makeReviewedRun();
     writeJsonFile(path.join(runDir, 'recommendations.json'), {
       recommendations: [
@@ -133,7 +158,7 @@ describe(renderReport, () => {
     );
   });
 
-  it("refuses a changed disposition that keeps the lens's strength, impact, and claim", () => {
+  it("refuses a changed disposition that keeps the lens's strength, impact, claim, and meaning", () => {
     const runDir = makeReviewedRun();
     writeJsonFile(path.join(runDir, 'dispositions.json'), {
       reviewer: 'Reviewer',
@@ -211,6 +236,7 @@ describe(renderReport, () => {
           finding: 'MP-F01',
           disposition: 'changed',
           claim: 'Annual plans have a higher list price.',
+          meaning: 'An annual plan lists at 120, against 12 a month.',
           reason: 'The figures compare prices, not revenue.',
           asRecommended: true,
         },
@@ -224,8 +250,52 @@ describe(renderReport, () => {
     );
 
     expect(report).toContain('| MP-F01 | Annual plans have a higher list price. |');
-    expect(report).toContain("### MP-F01: Annual plans have a higher list price.\n\n- **Lens's claim**: ");
-    expect(report).not.toContain("### RC-F01: Monthly plans churn faster than annual plans.\n\n- **Lens's claim**");
+    expect(report).toContain(
+      "### MP-F01: Annual plans have a higher list price.\n\nAn annual plan lists at 120, against 12 a month.\n\n- **Lens's claim**: ",
+    );
+    expect(report).toContain(
+      '### RC-F01: Monthly plans churn faster than annual plans.\n\nOf 100 monthly customers, 62 still paid after six months; of 100 annual customers, 88 did.\n\n- **Metric**: ',
+    );
+  });
+
+  it("shows a disposition's meaning in place of the lens's when the claim stays", () => {
+    const runDir = makeReviewedRun();
+    writeJsonFile(path.join(runDir, 'dispositions.json'), {
+      reviewer: 'Reviewer',
+      dispositions: [
+        {
+          finding: 'MP-F01',
+          disposition: 'changed',
+          meaning: 'Of 100 monthly customers, 38 stopped paying within six months.',
+          reason: 'The lens stated the base loosely.',
+          asRecommended: false,
+        },
+        { finding: 'RC-F01', disposition: 'confirmed', reason: 'Matches the billing export.', asRecommended: true },
+      ],
+    });
+
+    const report = readFileSync(
+      renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW }).path,
+      'utf8',
+    );
+
+    expect(report).toContain(
+      '### MP-F01: Monthly plans churn faster than annual plans.\n\nOf 100 monthly customers, 38 stopped paying within six months.\n\n- **Metric**: ',
+    );
+  });
+
+  it('refuses a notes section that the template does not place, without writing the report', () => {
+    const runDir = makeReviewedRun();
+    confirmEveryFinding(runDir);
+    writeJsonFile(
+      path.join(runDir, 'report-notes.json'),
+      buildReportNotes(['RC-F01', 'MP-F01'], { sections: { method: 'We read the billing export.' } }),
+    );
+
+    expect(() => renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW })).toThrow(
+      expect.objectContaining({ code: 'invalid-input', message: expect.stringContaining('method') }),
+    );
+    expect(existsSync(path.join(runDir, 'report.md'))).toBe(false);
   });
 
   it("shows the notes' client texts, each in its section", () => {
