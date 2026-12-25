@@ -1,9 +1,36 @@
-/** Checks the refuter's second-source results against the run, and describes them. */
+/**
+ * Checks the refuter's second-source results against the run, describes them, and lists what a comparison of a finding
+ * with the sources that it does not cite can read.
+ */
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
 import { CommandError } from '../assess-security/command-error.ts';
 import { describeAnswerEvidence, findAbsentPart, keyAnswer, readAnswered } from './answer-evidence.ts';
-import { readInputs } from './run-files.ts';
-import type { MergedFinding, Refutation, SecondSource, SecondSourceEvidence, ThemeReference } from './schemas.ts';
-import { describeCitedTheme, resolveThemeReference } from './theme-evidence.ts';
+import { AggregatePlanSchema } from './dump-schemas.ts';
+import { getFileSourceDir, readInputs, readJsonFile } from './run-files.ts';
+import {
+  type Evidence,
+  type Inputs,
+  isThemeEvidence,
+  type MergedFinding,
+  type Refutation,
+  type SecondSource,
+  type SecondSourceEvidence,
+  type ThemeReference,
+} from './schemas.ts';
+import { describeCitedTheme, listThemeSources, readThemes, resolveThemeReference } from './theme-evidence.ts';
+
+/** What a comparison of one finding with the sources that it does not cite can read. */
+export interface ComparisonCandidates {
+  otherSources: Array<Pick<Inputs['sources'][number], 'id' | 'domain' | 'kind'>>;
+  areas: string[];
+  candidates: Array<{
+    source: string;
+    aggregates: Array<{ question: string; area: string }>;
+    themes: Array<{ theme: string; area: string }>;
+  }>;
+}
 
 /**
  * Refuses the first second-source result that the run does not support. A result that supports or contradicts a
@@ -90,11 +117,58 @@ export function describeSecondSource(runDir: string, findingId: string, secondSo
   return `${secondSource.result}, by ${secondSource.dimension} ${secondSource.value}: ${evidence.join('; ')}. ${secondSource.argument}`;
 }
 
+/**
+ * Lists the sources of the run that a finding does not cite, the feature areas of what it cites, and, per other file
+ * source, the answered aggregates and the themes in those areas. A relay question does not name an area, so a relay
+ * source is listed without candidates.
+ */
+export function listComparisonCandidates(runDir: string, inputs: Inputs, finding: MergedFinding): ComparisonCandidates {
+  const cited = new Set(finding.evidence.map((item) => item.source));
+  const otherSources = inputs.sources
+    .filter((source) => !cited.has(source.id))
+    .map(({ id, domain, kind }) => ({ id, domain, kind }));
+  const areas = [...new Set(finding.evidence.flatMap((item) => findArea(runDir, item) ?? []))].toSorted();
+  const answered = readAnswered(runDir);
+  const themeSources = new Set(listThemeSources(runDir));
+  const candidates = otherSources
+    .filter((source) => source.kind === 'file')
+    .map((source) => ({
+      source: source.id,
+      aggregates: readAggregateAreas(runDir, source.id)
+        .filter(({ question, area }) => areas.includes(area) && answered.has(keyAnswer(source.id, question)))
+        .toSorted((a, b) => a.question.localeCompare(b.question)),
+      themes: themeSources.has(source.id)
+        ? readThemes(runDir, source.id).themes.flatMap((theme) =>
+            theme.area !== null && areas.includes(theme.area) ? { theme: theme.id, area: theme.area } : [],
+          )
+        : [],
+    }))
+    .filter((candidate) => candidate.aggregates.length > 0 || candidate.themes.length > 0);
+  return { otherSources, areas, candidates };
+}
+
 // region | Helpers
+
+/** Returns the feature area of a cited theme or a cited aggregate, or null for an item without one. */
+function findArea(runDir: string, item: Evidence): string | null {
+  if (isThemeEvidence(item)) {
+    return readThemes(runDir, item.source).themes.find((theme) => theme.id === item.theme)?.area ?? null;
+  }
+  return readAggregateAreas(runDir, item.source).find(({ question }) => question === item.question)?.area ?? null;
+}
 
 /** Returns whether a second-source evidence item cites a theme rather than a part of an answer. */
 function isThemeReference(item: SecondSourceEvidence): item is ThemeReference {
   return 'theme' in item;
+}
+
+/** Reads the aggregates of a file source's plan that name a feature area; a source without a plan has none. */
+function readAggregateAreas(runDir: string, source: string): Array<{ question: string; area: string }> {
+  const file = path.join(getFileSourceDir(runDir, source), 'plan.json');
+  if (!existsSync(file)) return [];
+  return readJsonFile(file, AggregatePlanSchema, 'missing-plan').aggregates.flatMap((aggregate) =>
+    aggregate.area === null ? [] : { question: aggregate.id, area: aggregate.area },
+  );
 }
 
 // endregion | Helpers

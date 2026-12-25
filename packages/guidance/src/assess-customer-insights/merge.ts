@@ -7,7 +7,7 @@ import { findAbsentPart, keyAnswer, readAnswered } from './answer-evidence.ts';
 import { listUntested, selectUntestable } from './check-lenses.ts';
 import { describeMetricUnit } from './metric-unit.ts';
 import { listFindingTexts, requireNoPersonalData } from './personal-data-texts.ts';
-import { readJsonFile, writeJsonFile } from './run-files.ts';
+import { readInputs, readJsonFile, writeJsonFile } from './run-files.ts';
 import {
   CoverageSchema,
   type Finding,
@@ -16,6 +16,7 @@ import {
   LensFindingsSchema,
   type MergedFinding,
 } from './schemas.ts';
+import { listComparisonCandidates } from './second-source.ts';
 import { resolveThemeEvidence } from './theme-evidence.ts';
 
 /**
@@ -80,10 +81,23 @@ export function mergeFindings(input: {
   return merged;
 }
 
-/** Writes `refuter-input.json`: each finding's claim, metric, and evidence, without its strength or reasoning. */
+/**
+ * Writes `refuter-input.json`: each finding's claim, metric, and evidence, without its strength or reasoning, and what
+ * a comparison with a second source can read.
+ */
 export function writeRefuterInput(runDir: string): number {
   const { findings } = readJsonFile(path.join(runDir, 'findings.json'), FindingsSchema, 'missing-findings');
-  const items = findings.map(({ id, claim, metric, evidence }) => ({ id, claim, metric, evidence }));
+  const inputs = readInputs(runDir);
+  const items = findings.map((finding) => {
+    const { id, claim, metric, evidence } = finding;
+    return {
+      id,
+      claim,
+      metric,
+      evidence,
+      ...listComparisonCandidates(runDir, inputs, finding),
+    };
+  });
   writeJsonFile(path.join(runDir, 'refuter-input.json'), { findings: items });
   return items.length;
 }
