@@ -12,6 +12,7 @@ import { scanFlags } from '../lib/parse-flags.ts';
 import { writeAggregates } from './aggregate.ts';
 import { checkAnswers } from './check-answers.ts';
 import { checkCodings } from './check-codings.ts';
+import { checkLenses } from './check-lenses.ts';
 import { confirmClassification } from './classification.ts';
 import { checkCodebook } from './codebook.ts';
 import { collectUnthemed } from './collect-unthemed.ts';
@@ -48,6 +49,7 @@ export interface CommandContext {
 }
 
 const FLAG_NAMES = [
+  'accept-untestable',
   'accept-visible',
   'batch-size',
   'brief',
@@ -74,7 +76,7 @@ type FlagName = (typeof FLAG_NAMES)[number];
 
 type ParsedFlags = ReadonlyMap<FlagName, readonly string[]>;
 
-const BOOLEAN_FLAGS: ReadonlySet<FlagName> = new Set(['accept-visible']);
+const BOOLEAN_FLAGS: ReadonlySet<FlagName> = new Set(['accept-untestable', 'accept-visible']);
 
 const REPEATABLE_FLAGS: ReadonlySet<FlagName> = new Set(['join']);
 
@@ -109,6 +111,7 @@ const COMMAND_HANDLERS: Readonly<
       file: path.resolve(context.root, readRequired(flags, 'file')),
     }),
   }),
+  'check-lenses': (flags, context) => ({ ok: true, ...checkLenses(resolveRunDir(flags, context)) }),
   'check-plan': (flags, context) => ({
     ok: true,
     ...checkPlan({
@@ -160,7 +163,11 @@ const COMMAND_HANDLERS: Readonly<
   }),
   merge: (flags, context) => {
     const joins = (flags.get('join') ?? []).map((value) => value.split(',').map((id) => id.trim()));
-    const findings = mergeFindings({ runDir: resolveRunDir(flags, context), joins });
+    const findings = mergeFindings({
+      runDir: resolveRunDir(flags, context),
+      joins,
+      acceptUntestable: flags.has('accept-untestable'),
+    });
     return {
       ok: true,
       findings: findings.length,

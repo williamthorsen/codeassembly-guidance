@@ -98,8 +98,25 @@ describe(checkPlan, () => {
       misrouted: [],
       unresolved: [],
       unreconciled: [],
+      newQuestions: [],
       asksSource: false,
     });
+  });
+
+  it('reports as new each question of a later round that names an entry and does not follow a flag', () => {
+    const runDir = makeRunDir();
+    writeCoverage({ runDir, briefPath: BRIEF });
+    writeRound({ runDir, questions: [buildQuestion()], answers: [] });
+    const questions = [
+      buildQuestion({ id: 'RC-2-01', follows: 'RC-1-01', addresses: 'window-unstated' }),
+      buildQuestion({ id: 'RC-2-02', entry: null }),
+      buildQuestion({ id: 'RC-2-03' }),
+    ];
+    writeRound({ runDir, round: 2, questions, answers: [] });
+
+    expect(checkPlan({ runDir, source: 'billing', round: 2 }).newQuestions).toEqual([
+      { question: 'RC-2-03', entry: 'RC01' },
+    ]);
   });
 
   it('reports a question about an entry outside the domain of its source', () => {

@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { mergeFindings } from '../merge.ts';
 import { writeJsonFile } from '../run-files.ts';
-import type { Finding } from '../schemas.ts';
+import type { Answers, Finding } from '../schemas.ts';
 import { buildReportNotes } from './report-notes.ts';
 import { buildAnswer, buildFinding, buildQuestion, makeRunDir, writeRound } from './run-fixture.ts';
 
@@ -19,12 +19,23 @@ export function confirmEveryFinding(runDir: string): void {
   });
 }
 
-/** Writes a run with one clean relay round and one lens file containing the given findings. */
-export function makeAnsweredRun(findings: Finding[]): string {
+/**
+ * Writes a run with one clean relay round, whose answer contains the given tables, and one lens file containing the
+ * given findings and untested entries.
+ */
+export function makeAnsweredRun(
+  findings: Finding[],
+  tables: Answers['answers'][number]['tables'] = [],
+  untested: Array<{ entry: string; missing: string }> = [],
+): string {
   const runDir = makeRunDir();
   const question = buildQuestion();
-  writeRound({ runDir, questions: [question], answers: [buildAnswer(question)] });
-  writeJsonFile(path.join(runDir, 'lenses', 'retention-and-churn.json'), { lens: 'Retention and churn', findings });
+  writeRound({ runDir, questions: [question], answers: [buildAnswer(question, { tables })] });
+  writeJsonFile(path.join(runDir, 'lenses', 'retention-and-churn.json'), {
+    lens: 'Retention and churn',
+    findings,
+    untested,
+  });
   return runDir;
 }
 

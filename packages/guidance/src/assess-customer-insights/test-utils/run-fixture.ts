@@ -47,6 +47,7 @@ export function buildAnswer(question: Question, overrides: Partial<Answer> = {})
     definitions: 'A paying account has an active subscription.',
     filters: 'Test accounts excluded.',
     figures: question.expected.map((figure, index) => ({ ...figure, value: 10 * (index + 1) })),
+    tables: [],
     ...overrides,
   };
 }
