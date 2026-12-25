@@ -35,13 +35,25 @@ describe('AnswersSchema', () => {
     expect(result.error?.issues).toEqual([expect.objectContaining({ path: ['answers', 0, 'tables', 0, 'columns'] })]);
   });
 
-  it('refuses a table that has the name of a figure of the same answer', () => {
+  it.each([
+    ['a figure of the same answer', [buildTable({ name: 'paying' })]],
+    ['another table of the same answer', [buildTable(), buildTable()]],
+  ])('refuses a table that has the name of %s', (_label, tables) => {
+    const result = AnswersSchema.safeParse({ answers: [buildAnswer(buildQuestion(), { tables })] });
+
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({ message: 'a table of one answer shares its name with a figure or another table' }),
+    ]);
+  });
+
+  it('refuses two figures of one answer that share a name', () => {
+    const answer = buildAnswer(buildQuestion());
     const result = AnswersSchema.safeParse({
-      answers: [buildAnswer(buildQuestion(), { tables: [buildTable({ name: 'paying' })] })],
+      answers: [{ ...answer, figures: [...answer.figures, ...answer.figures] }],
     });
 
     expect(result.error?.issues).toEqual([
-      expect.objectContaining({ message: 'a figure and a table of one answer share a name' }),
+      expect.objectContaining({ message: 'two figures of one answer share a name' }),
     ]);
   });
 

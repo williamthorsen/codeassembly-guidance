@@ -247,10 +247,16 @@ export const AnswersSchema = z.strictObject({
         figures: z.array(AnswerFigureSchema),
         tables: z.array(AnswerTableSchema).default([]),
       })
+      .refine((answer) => new Set(answer.figures.map((figure) => figure.name)).size === answer.figures.length, {
+        error: 'two figures of one answer share a name',
+        path: ['figures'],
+      })
       .refine(
-        (answer) => answer.tables.every((table) => answer.figures.every((figure) => figure.name !== table.name)),
+        (answer) =>
+          new Set([...answer.figures, ...answer.tables].map((item) => item.name)).size ===
+          new Set(answer.figures.map((figure) => figure.name)).size + answer.tables.length,
         {
-          error: 'a figure and a table of one answer share a name',
+          error: 'a table of one answer shares its name with a figure or another table',
           path: ['tables'],
         },
       ),

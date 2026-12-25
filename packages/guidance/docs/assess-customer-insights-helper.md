@@ -105,7 +105,7 @@ assess-customer-insights.mjs report --run-dir <dir> --template <path> --brief <p
 Three shapes of those kinds recur:
 
 - **Unit.** An expected figure, an answer's figure or table, and a finding's metric state `counts` as `customers`, `users`, `amount` with a `currency`, or `other` with a kebab-case `unit`, such as `subscriptions`. A `unit` is never `customers`, `users`, `amount`, or `other`. Only an answer's figure or table accepts `counts: null`, or `currency: null` on an amount, for what the source did not state.
-- **Table.** An answer's `tables`, none by default, each have a `name`, `rows` and `columns` of unique labels, one unit, and `values`: one list per row label, each with one number or `null` per column label. A series is a table with one column. A table and a figure of one answer never share a name.
+- **Table.** An answer's `tables`, none by default, each have a `name`, `rows` and `columns` of unique labels, one unit, and `values`: one list per row label, each with one number or `null` per column label. A series is a table with one column. Within one answer, each figure and each table has a name of its own.
 - **Evidence.** A finding's evidence item names its `source` and `question`, and either a `figure`, or a `table` with an optional `row` and `column`: the table alone cites it whole, one of the two a row or a column, and both a cell.
 
 A lens findings file also lists under `untested`, none by default, each entry that the lens could not test, with a `missing` text, once per entry.

@@ -114,6 +114,11 @@ function closeResolvedFlags(runDir: string, source: string): void {
   }
 }
 
+/** Returns what a figure counts: its `unit` when it states one, and otherwise its `counts`. */
+function describeUnit(figure: { counts: string | null; unit?: string }): string {
+  return figure.unit ?? figure.counts ?? 'an unstated unit';
+}
+
 /**
  * Returns the last follow-up that addresses a flag, once every follow-up that addresses it is resolved, and null
  * otherwise. Two flags of one kind on one question, such as two missing figures, share their follow-ups, so the flag
@@ -130,11 +135,6 @@ function findResolver(
     (follower) => !seen.has(follower) && isResolved(graph, follower, new Set([...seen, follower])),
   );
   return isEveryFollowerResolved ? (followers.at(-1) ?? null) : null;
-}
-
-/** Returns what a figure counts: its `unit` when it states one, and otherwise its `counts`. */
-function describeUnit(figure: { counts: string | null; unit?: string }): string {
-  return figure.unit ?? figure.counts ?? 'an unstated unit';
 }
 
 /** Returns the key of one flag kind of one question in a follow-up graph. */
