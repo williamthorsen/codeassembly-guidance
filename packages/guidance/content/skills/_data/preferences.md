@@ -1,6 +1,18 @@
 # Preferences
 
-The reference for the keys of `.agents/preferences.yaml`. The [README](../README.md#preferences) describes the resolution cascade that applies to every key, and [Schemas](schemas.md) describes the published schema that validates the file.
+The reference for the keys of `.agents/preferences.yaml`. [Resolution](#resolution) states the cascade that applies to every key, and [Schemas](https://github.com/williamthorsen/codeassembly-guidance/blob/main/packages/guidance/docs/schemas.md) describes the published schema that validates the file.
+
+## Resolution
+
+A key resolves from the first of these sources that sets it:
+
+1. **Project**: `.agents/preferences.yaml` in the repository root (committed, shared with team)
+2. **Global**: `~/.agents/preferences.yaml` in the user's home directory (personal defaults)
+3. **Default**: built-in fallback, stated per key under [Schema](#schema)
+
+Project-level values take precedence over global, key by key within each section: A project `ticket` section that sets only `title_format` keeps the global `ticket.base_url`. A map-valued key inside a section, such as `artifacts.paths` or `repository.default_remote`, is one value, which a project value replaces whole. An explicitly empty value at the project level (e.g., `title_format: ''`) overrides a non-empty global value.
+
+A section that reads the project file alone says so.
 
 ## Schema
 
@@ -15,7 +27,7 @@ The reference for the keys of `.agents/preferences.yaml`. The [README](../README
 | `project.stages`            | list of `{ path, maturity?, sensitivity?, audience? }` | `[]`                                         | Stages that subdirectories declare. `path` is a directory relative to the repository root, and each entry declares at least one of the three stage keys, with the values that `project.maturity`, `project.sensitivity`, and `project.audience` allow. A key that an entry leaves undeclared is inherited from the project.                                                  |
 | `project.ticket_ref_prefix` | string                                                 | `''`                                         | Prefix that appears at the start of `ticket_ref`. Use `#` for GitHub issues (added at render time, omitted from file paths) or a Jira project key or Linear team key like `MAC-` (part of the canonical ticket ID, included in file paths and templates).                                                                                                                    |
 
-`project.maturity`, `project.sensitivity`, and `project.audience` declare the project's stage, and `project.stages` declares the stage of a subdirectory, such as one experiment in a repository of experiments. The design skills treat the stage that governs the work's paths as the premise of every security, availability, infrastructure, and verification decision; `content/skills/_data/project-stage.md` states what each value implies and how the governing stage is chosen. They are read from the project file only, never from `~/.agents/preferences.yaml`, and `derive-session-context` reports each as `project_maturity`, `project_sensitivity`, or `project_audience`, `null` when undeclared, and the entries of `project.stages` as `project_stages`, with inherited values filled in.
+`project.maturity`, `project.sensitivity`, and `project.audience` declare the project's stage, and `project.stages` declares the stage of a subdirectory, such as one experiment in a repository of experiments. The design skills treat the stage that governs the work's paths as the premise of every security, availability, infrastructure, and verification decision; [project stage](project-stage.md) states what each value implies and how the governing stage is chosen. They are read from the project file only, never from `~/.agents/preferences.yaml`, and `derive-session-context` reports each as `project_maturity`, `project_sensitivity`, or `project_audience`, `null` when undeclared, and the entries of `project.stages` as `project_stages`, with inherited values filled in.
 
 ### `artifacts`
 
@@ -66,7 +78,7 @@ Quote `title_format` values in YAML (single or double quotes are both fine). Quo
 
 A `[...]` group renders verbatim if every token directly inside it resolves non-empty. If one is empty, the entire group (literals included) drops. `{breaking}` never decides a group, so a non-breaking change keeps the prefix that would include the marker. Groups nest, and a nested group is kept or dropped on its own: Under `[[{scope}|]{type}: ]{title}`, a change without a scope still renders `feat: Add foo`. A flat group containing both tokens drops the type along with an absent scope instead, and a `*` scope is absent by the time the group decides; `describe-change.mjs` warns of such a template when preferences load. A template that should keep its type nests the scope in a group of its own. Write `\[` and `\]` for a literal bracket.
 
-`describe-change.mjs` doesn't run a whitespace pass after substitution, so each group contains its own separators: `[{ticket_ref} ]{title}`, not `[{ticket_ref}] {title}`. That lets `describe-change.mjs` read a rendered title back into the record that produced it, and read a whole commit range back through `commit.title_format`. See [title-templates.md](../content/skills/_data/title-templates.md) for how to invoke `describe-change.mjs` and what each of its subcommands reports, and [change-record.md](../content/skills/_data/change-record.md) for how a consolidated record is written down and read back.
+`describe-change.mjs` doesn't run a whitespace pass after substitution, so each group contains its own separators: `[{ticket_ref} ]{title}`, not `[{ticket_ref}] {title}`. That lets `describe-change.mjs` read a rendered title back into the record that produced it, and read a whole commit range back through `commit.title_format`. See [title-templates.md](title-templates.md) for how to invoke `describe-change.mjs` and what each of its subcommands reports, and [change-record.md](change-record.md) for how a consolidated record is written down and read back.
 
 A template that cannot round-trip is refused when preferences load, naming the surface, the template, and the defect: two adjacent tokens without a literal between them, a token named twice, an optional group whose opening literal repeats the text before it, or a `{breaking}` placed where the `!` cannot be told from its neighbour. A template that round-trips but loses a token for some record shape that has a type, such as a flat scope group that drops the type, makes `describe-change.mjs` print a warning on stderr naming the surface, the template, and the record shape, and the run continues.
 
@@ -166,7 +178,7 @@ The state in which `create-pr` opens a pull request. It applies only when the pu
 | ------------------ | ------------------ | ------- | ----------------------------------------------------------------------------- |
 | `pr.initial_state` | `draft` \| `ready` | `draft` | `draft` opens the pull request as a draft; `ready` opens it ready for review. |
 
-The project and global values resolve per the [cascade](../README.md#preferences). `derive-session-context` reports the resolved value as `pr_initial_state`.
+The project and global values resolve per the [cascade](#resolution). `derive-session-context` reports the resolved value as `pr_initial_state`.
 
 ### `merge.approval`
 
@@ -176,7 +188,7 @@ Whether `merge-pr` asks before merging. Under `auto`, it merges without asking o
 | ---------------- | --------------- | ------- | --------------------------------------------------------------------------------------------------- |
 | `merge.approval` | `ask` \| `auto` | `ask`   | `ask` shows the approval gate on every merge; `auto` merges without asking when the gate allows it. |
 
-The project and global values resolve per the [cascade](../README.md#preferences). `derive-session-context` reports the resolved value as `merge_approval`.
+The project and global values resolve per the [cascade](#resolution). `derive-session-context` reports the resolved value as `merge_approval`.
 
 ### `merge.strategy`
 
@@ -186,7 +198,7 @@ How `merge-pr` merges a pull request. Its `--strategy` flag outranks the value f
 | ---------------- | ------------------------------- | -------- | --------------------------------------------------------------------------------------------------- |
 | `merge.strategy` | `squash` \| `merge` \| `rebase` | `squash` | `squash` writes one commit from the composed title and body; `merge` and `rebase` keep the commits. |
 
-The project and global values resolve per the [cascade](../README.md#preferences). `derive-session-context` reports the resolved value as `merge_strategy`.
+The project and global values resolve per the [cascade](#resolution). `derive-session-context` reports the resolved value as `merge_strategy`.
 
 ### `merge.deletion_strategy`
 
@@ -196,11 +208,11 @@ Which branches `merge-pr` deletes after merging. Its `--delete` flag outranks th
 | ------------------------- | ---------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `merge.deletion_strategy` | `both` \| `remote` \| `none` | `remote` | `both` deletes the local and the remote branch, and is GitHub-only; `remote` deletes the remote branch; `none` keeps both. |
 
-The project and global values resolve per the [cascade](../README.md#preferences). `derive-session-context` reports the resolved value as `merge_deletion_strategy`.
+The project and global values resolve per the [cascade](#resolution). `derive-session-context` reports the resolved value as `merge_deletion_strategy`.
 
 ### `ticket.pull`
 
-Settings of the `pull-from-backlog` skill, read from the project preferences file only. See the [next-ticket helper](pull-from-backlog-helper.md).
+Settings of the `pull-from-backlog` skill, read from the project preferences file only. See the [next-ticket helper](https://github.com/williamthorsen/codeassembly-guidance/blob/main/packages/guidance/docs/pull-from-backlog-helper.md).
 
 | Key                                | Type     | Default                                | Description                                                                                                                                                                                                         |
 | ---------------------------------- | -------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -214,13 +226,13 @@ Settings of the `pull-from-backlog` skill, read from the project preferences fil
 
 ### `triage_feedback`
 
-Settings of the `triage-feedback` skill. See the [feedback triage helpers](triage-feedback-helper.md).
+Settings of the `triage-feedback` skill. See the [feedback triage helpers](https://github.com/williamthorsen/codeassembly-guidance/blob/main/packages/guidance/docs/triage-feedback-helper.md).
 
 | Key                          | Type    | Default | Description                                                                                                                         |
 | ---------------------------- | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `triage_feedback.defer_days` | integer | `30`    | Days for which a deferred feedback cluster stays out of a triage, unless it gains an undeferred event. `--defer-days` overrides it. |
 
-The project and global values resolve per the [cascade](../README.md#preferences).
+The project and global values resolve per the [cascade](#resolution).
 
 ### `correspondence`
 

@@ -69,15 +69,9 @@ The package's `check` runs the tests, then `codeassembly validate` and `codeasse
 
 ## Preferences
 
-Agent behavior is configured through `.agents/preferences.yaml` files. The resolution cascade is:
+Agent behavior is configured through `.agents/preferences.yaml` files. [Preferences](content/skills/_data/preferences.md) is the reference for their keys and defaults, and its [Resolution](content/skills/_data/preferences.md#resolution) section states how a project value, a global value, and a default combine. The reference is deployed with the skills, so a session in a consuming project can read it.
 
-1. **Project**: `.agents/preferences.yaml` in the repository root (committed, shared with team)
-2. **Global**: `~/.agents/preferences.yaml` in the user's home directory (personal defaults)
-3. **Default**: built-in fallback (documented per key in [Preferences](docs/preferences.md))
-
-Project-level values take precedence over global, key by key within each section: A project `ticket` section that sets only `title_format` keeps the global `ticket.base_url`. A map-valued key inside a section, such as `artifacts.paths` or `repository.default_remote`, is one value, which a project value replaces whole. An explicitly empty value at the project level (e.g., `title_format: ''`) overrides a non-empty global value.
-
-The package publishes a JSON Schema for the file; [Schemas](docs/schemas.md) gives its identifier and versioning. To validate preferences files in a repository's own checks, install this package and run its bin on them; [Validation](docs/preferences.md#validation) states its options and rules.
+The package publishes a JSON Schema for the file; [Schemas](docs/schemas.md) gives its identifier and versioning. To validate preferences files in a repository's own checks, install this package and run its bin on them; [Validation](content/skills/_data/preferences.md#validation) states its options and rules.
 
 ```sh
 codeassembly-validate-preferences --strict .agents/preferences.yaml
