@@ -27,6 +27,7 @@ import { writeProfile } from './profile.ts';
 import { writeQueue } from './queue.ts';
 import { renderPlan } from './render-plan.ts';
 import { renderReport } from './report.ts';
+import { readReview } from './review.ts';
 import {
   listPendingInputs,
   parseInputsMarkdown,
@@ -39,6 +40,7 @@ import {
   writeRunRecord,
 } from './run-files.ts';
 import { FILE_KINDS, type FileKind, RunRecordSchema, STAGE_NUMBERS } from './schemas.ts';
+import { countSecondSources } from './second-source.ts';
 import { tallyThemes } from './tally-themes.ts';
 
 /** A command's JSON result. */
@@ -122,6 +124,10 @@ const COMMAND_HANDLERS: Readonly<
       round: parseRound(flags),
     }),
   }),
+  'check-refutation': (flags, context) => {
+    const refutations = readReview(resolveRunDir(flags, context)).map((entry) => entry.refutation);
+    return { ok: true, findings: refutations.length, ...countSecondSources(refutations) };
+  },
   clock: runClock,
   'coding-status': (flags, context) => ({
     ok: true,

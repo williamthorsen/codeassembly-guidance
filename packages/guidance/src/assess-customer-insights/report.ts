@@ -12,6 +12,7 @@ import {
   type ReportTemplate,
   type TemplateSpec,
 } from '../lib/report-template.ts';
+import { describeAnswerEvidence } from './answer-evidence.ts';
 import { listOpenFlags } from './check-answers.ts';
 import { collapseWhitespace } from './check-codings.ts';
 import { listUntested, selectUntestable } from './check-lenses.ts';
@@ -32,7 +33,7 @@ import {
   readRunRecord,
   writeRunRecord,
 } from './run-files.ts';
-import { CONTEXT_ITEMS, type FigureEvidence, type Inputs, isThemeEvidence, type TableEvidence } from './schemas.ts';
+import { CONTEXT_ITEMS, type Inputs, isThemeEvidence } from './schemas.ts';
 import { escapeTableCell } from './table-cell.ts';
 import { describeCitedTheme, resolveThemeEvidence } from './theme-evidence.ts';
 
@@ -206,16 +207,6 @@ function checkTemplateBlocks(template: ReportTemplate<ReportBlock, Variant>): vo
   }
 }
 
-/**
- * Describes what a finding cites of an answer: a figure by its name, and a table by its name with the row and the
- * column that the finding cites of it, when it cites one.
- */
-function describeEvidence(item: FigureEvidence | TableEvidence): string {
-  if ('figure' in item) return `${item.source} ${item.question} (${item.figure})`;
-  const cell = [item.row, item.column].filter((label) => label !== undefined).join(', ');
-  return `${item.source} ${item.question} (table ${item.table}${cell === '' ? '' : `: ${cell}`})`;
-}
-
 /** Returns the block when it is a block of the internal report. */
 function findDefaultBlock(block: ReportBlock): DefaultBlock | undefined {
   return DEFAULT_BLOCKS.find((candidate) => candidate === block);
@@ -338,7 +329,7 @@ function renderDetails(data: ReportData): string {
           .map((item) =>
             isThemeEvidence(item)
               ? describeCitedTheme(resolveThemeEvidence(data.runDir, finding.id, item))
-              : describeEvidence(item),
+              : describeAnswerEvidence(item),
           )
           .join('; ')}`,
         ...excerpts

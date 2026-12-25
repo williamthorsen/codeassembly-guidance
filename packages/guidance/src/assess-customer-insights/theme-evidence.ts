@@ -5,7 +5,7 @@ import path from 'node:path';
 import { CommandError } from '../assess-security/command-error.ts';
 import { type Themes, ThemesSchema } from './coding-schemas.ts';
 import { getFileSourceDir, listFileSources, readJsonFile } from './run-files.ts';
-import type { ThemeEvidence } from './schemas.ts';
+import type { ThemeEvidence, ThemeReference } from './schemas.ts';
 
 /** A theme that a finding cites, with its count and the customer conversations that are the count's base. */
 export interface CitedTheme {
@@ -41,14 +41,7 @@ export function readThemes(runDir: string, source: string): Themes {
  * `check-codings` passed. A refusal names the excerpt's conversation, never its text.
  */
 export function resolveThemeEvidence(runDir: string, findingId: string, item: ThemeEvidence): CitedTheme {
-  const themes = readThemes(runDir, item.source);
-  const theme = themes.themes.find((candidate) => candidate.id === item.theme);
-  if (theme === undefined) {
-    throw new CommandError(
-      'unknown-theme',
-      `${findingId} cites ${item.source} ${item.theme}, which the theme file does not contain`,
-    );
-  }
+  const { theme, customerConversations } = findTheme(runDir, findingId, item);
   for (const excerpt of item.excerpts) {
     const checked = theme.excerpts.some(
       (candidate) => candidate.conversation === excerpt.conversation && candidate.text === excerpt.text,
@@ -60,19 +53,52 @@ export function resolveThemeEvidence(runDir: string, findingId: string, item: Th
       );
     }
   }
+  return citeTheme(item.source, theme, customerConversations);
+}
+
+/**
+ * Resolves a theme that a finding or its second-source result cites against its source's theme file. Refuses a source
+ * without a theme file with `missing-themes`, and a theme that the file does not contain with `unknown-theme`.
+ */
+export function resolveThemeReference(runDir: string, findingId: string, item: ThemeReference): CitedTheme {
+  const { theme, customerConversations } = findTheme(runDir, findingId, item);
+  return citeTheme(item.source, theme, customerConversations);
+}
+
+// region | Helpers
+
+type Theme = Themes['themes'][number];
+
+/** Returns a theme with the base of its count, in the form that a description of it reads. */
+function citeTheme(source: string, theme: Theme, customerConversations: number): CitedTheme {
   return {
-    source: item.source,
+    source,
     id: theme.id,
     name: theme.name,
     kind: theme.kind,
     area: theme.area,
     conversations: theme.conversations,
     percentOfCustomer: theme.percentOfCustomer,
-    customerConversations: themes.customerConversations,
+    customerConversations,
   };
 }
 
-// region | Helpers
+/** Finds a cited theme in its source's theme file, with the customer conversations that are the base of its count. */
+function findTheme(
+  runDir: string,
+  findingId: string,
+  item: ThemeReference,
+): { theme: Theme; customerConversations: number } {
+  const themes = readThemes(runDir, item.source);
+  const theme = themes.themes.find((candidate) => candidate.id === item.theme);
+  if (theme === undefined) {
+    throw new CommandError(
+      'unknown-theme',
+      `${findingId} cites ${item.source} ${item.theme}, which the theme file does not contain`,
+    );
+  }
+  return { theme, customerConversations: themes.customerConversations };
+}
 
 /** Returns the path of a source's theme file. */
 function getThemesPath(runDir: string, source: string): string {

@@ -21,6 +21,7 @@ import {
   RefutationSchema,
   STRENGTHS,
 } from './schemas.ts';
+import { checkSecondSources } from './second-source.ts';
 
 type Disposition = Dispositions['dispositions'][number];
 
@@ -57,9 +58,10 @@ export interface RankedFinding extends ReviewedFinding {
 }
 
 /**
- * Reads the findings with their refutations, refusing a finding that lacks one with `missing-refutation`, and attaches
- * each recommendation and disposition that exists, and each quoted excerpt with its review. Refuses, with
- * `unknown-excerpt`, a recommended or a recorded removal of an excerpt that its finding does not quote.
+ * Reads the findings with their refutations, refusing a finding that lacks one with `missing-refutation` and a
+ * second-source result that the run does not support as `checkSecondSources` states, and attaches each recommendation
+ * and disposition that exists, and each quoted excerpt with its review. Refuses, with `unknown-excerpt`, a recommended
+ * or a recorded removal of an excerpt that its finding does not quote.
  */
 export function readReview(runDir: string): ReviewedFinding[] {
   const { findings } = readJsonFile(path.join(runDir, 'findings.json'), FindingsSchema, 'missing-findings');
@@ -75,11 +77,15 @@ export function readReview(runDir: string): ReviewedFinding[] {
   const quoted = findings.flatMap(listQuotedExcerpts);
   const toRemove = keyRemovals(recommended?.removeExcerpts ?? [], quoted, 'recommendations.json');
   const removed = keyRemovals(disposed?.excerptReview?.removed ?? [], quoted, 'dispositions.json');
-  return findings.map((finding) => {
+  const refuted = findings.map((finding) => {
     const refutation = refutations.find((entry) => entry.finding === finding.id);
     if (refutation === undefined) {
       throw new CommandError('missing-refutation', `refutation.json does not refute ${finding.id}`);
     }
+    return { finding, refutation };
+  });
+  checkSecondSources(runDir, refuted);
+  return refuted.map(({ finding, refutation }) => {
     return {
       finding,
       refutation,
