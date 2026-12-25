@@ -40,7 +40,11 @@ export const CONTEXT_ITEMS = [
   'metric-definitions',
 ] as const;
 
-export const CONTEXT_SOURCES = ['ticket', 'developer', 'brief', 'open-question'] as const;
+/** Where a context item's value comes from; `pending` marks an item that awaits the developer's answer. */
+export const CONTEXT_SOURCES = ['ticket', 'developer', 'brief', 'open-question', 'pending'] as const;
+
+/** The prefix of the question IDs that ask a source for a deliverable's data. A lens never uses it. */
+export const DELIVERABLE_QUESTION_PREFIX = 'DLV';
 
 export const DISPOSITIONS = ['confirmed', 'rejected', 'changed'] as const;
 
@@ -118,16 +122,23 @@ const ContextItemSchema = z
   .refine((item) => (item.source === 'open-question') === (item.openQuestion !== null), {
     error: 'an open-question item names its openQuestion, and only such an item does',
   })
-  .refine((item) => item.source === 'open-question' || item.value !== null, {
+  .refine((item) => item.source === 'open-question' || item.source === 'pending' || item.value !== null, {
     error: 'an item settled by the ticket, the developer, or the brief has a value',
+  })
+  .refine((item) => item.source !== 'pending' || item.value === null, {
+    error: 'a pending item does not have a value',
   });
+
+/** A deliverable of the ticket that is not a finding, such as an inventory. */
+const DeliverableSchema = z.strictObject({ id: SLUG, description: TEXT });
 
 /** A feature area of the product, with the dump tables that record its use, which the developer confirms. */
 const FeatureAreaSchema = z.strictObject({ id: SLUG, name: TEXT, tables: z.array(TEXT).default([]) });
 
 /**
- * The YAML block of `inputs.md`: the required context, each item with its source, the run's settings, the feature
- * areas, and the test-account markers.
+ * The YAML block of `inputs.md`: the required context, each item with its source, the run's settings, the
+ * deliverables, the feature areas, and the test-account markers. A relay source's `messageLimit` is the length limit
+ * of one message to it, in characters, or `null` for a source without one; the key is absent until the limit is known.
  */
 export const InputsSchema = z.strictObject({
   ticket: TEXT,
@@ -143,10 +154,15 @@ export const InputsSchema = z.strictObject({
           name: TEXT,
           access: TEXT,
           format: z.enum(SOURCE_FORMATS).optional(),
+          messageLimit: z.int().positive().nullable().optional(),
         })
         .refine((source) => source.kind === 'file' || source.format === undefined, {
           error: 'only a file source has a format',
           path: ['format'],
+        })
+        .refine((source) => source.kind === 'relay' || source.messageLimit === undefined, {
+          error: 'only a relay source has a message limit',
+          path: ['messageLimit'],
         }),
     )
     .min(1),
@@ -159,6 +175,12 @@ export const InputsSchema = z.strictObject({
     'protected-fields': ContextItemSchema,
     'metric-definitions': ContextItemSchema,
   }),
+  deliverables: z
+    .array(DeliverableSchema)
+    .default([])
+    .refine((deliverables) => new Set(deliverables.map((deliverable) => deliverable.id)).size === deliverables.length, {
+      error: 'two deliverables share an ID',
+    }),
   featureAreas: z
     .array(FeatureAreaSchema)
     .default([])
@@ -172,6 +194,8 @@ export const InputsSchema = z.strictObject({
       error: 'two test-account markers share an ID',
     }),
 });
+
+export type ContextItem = (typeof CONTEXT_ITEMS)[number];
 
 export type FeatureArea = z.infer<typeof FeatureAreaSchema>;
 

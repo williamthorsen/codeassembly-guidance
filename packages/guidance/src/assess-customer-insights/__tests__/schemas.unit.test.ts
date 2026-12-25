@@ -1,7 +1,87 @@
 import { describe, expect, it } from 'vitest';
 
-import { DispositionsSchema, LensFindingsSchema, RecommendationsSchema } from '../schemas.ts';
-import { buildFinding, buildThemeEvidence, WINDOW } from '../test-utils/run-fixture.ts';
+import { DispositionsSchema, InputsSchema, LensFindingsSchema, RecommendationsSchema } from '../schemas.ts';
+import {
+  buildFinding,
+  buildInputsData,
+  buildThemeEvidence,
+  PENDING_ITEM,
+  RELAY_SOURCE,
+  SETTLED_CONTEXT,
+  WINDOW,
+} from '../test-utils/run-fixture.ts';
+
+const FILE_SOURCE = { id: 'app-dump', kind: 'file', domain: 'application', name: 'App dump', access: '~/app.pgsql' };
+
+describe('InputsSchema', () => {
+  it('accepts a pending context item that has neither a value nor an open question', () => {
+    const result = InputsSchema.safeParse(buildInputsWithItem(PENDING_ITEM));
+
+    expect(result.success).toBe(true);
+  });
+
+  it('refuses a pending context item that has a value', () => {
+    const result = InputsSchema.safeParse(buildInputsWithItem({ value: 'Calendar year 2026', source: 'pending' }));
+
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({ path: ['context', 'window'], message: 'a pending item does not have a value' }),
+    ]);
+  });
+
+  it('refuses a pending context item that names an open question', () => {
+    const result = InputsSchema.safeParse(
+      buildInputsWithItem({ ...PENDING_ITEM, openQuestion: { source: 'billing', question: 'RC-1-01' } }),
+    );
+
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({
+        path: ['context', 'window'],
+        message: 'an open-question item names its openQuestion, and only such an item does',
+      }),
+    ]);
+  });
+
+  it.each([
+    ['a count of characters', 4000],
+    ['null, for a source without a limit', null],
+  ])('accepts a relay source whose message limit is %s', (_label, messageLimit) => {
+    const result = InputsSchema.safeParse(buildInputsData({ sources: [{ ...RELAY_SOURCE, messageLimit }] }));
+
+    expect(result.data?.sources[0]?.messageLimit).toBe(messageLimit);
+  });
+
+  it('refuses a message limit on a file source', () => {
+    const result = InputsSchema.safeParse(
+      buildInputsData({ sources: [RELAY_SOURCE, { ...FILE_SOURCE, messageLimit: 4000 }] }),
+    );
+
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({
+        path: ['sources', 1, 'messageLimit'],
+        message: 'only a relay source has a message limit',
+      }),
+    ]);
+  });
+
+  it('reads inputs without deliverables as an empty list', () => {
+    expect(InputsSchema.parse(buildInputsData()).deliverables).toEqual([]);
+  });
+
+  it('refuses two deliverables that share an ID', () => {
+    const result = InputsSchema.safeParse(
+      buildInputsData({
+        deliverables: [
+          { id: 'plan-inventory', description: 'Every plan on sale' },
+          { id: 'plan-inventory', description: 'Every retired plan' },
+        ],
+      }),
+    );
+
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({ path: ['deliverables'], message: 'two deliverables share an ID' }),
+    ]);
+  });
+});
 
 describe('LensFindingsSchema', () => {
   it('refuses a finding whose ID has the entry format, stating the finding format', () => {
@@ -133,3 +213,12 @@ describe('DispositionsSchema', () => {
 });
 
 const MEANING_ERROR = 'a restated claim restates its meaning';
+
+// region | Helpers
+
+/** Returns fixture inputs whose `window` item is replaced. */
+function buildInputsWithItem(window: Record<string, unknown>): Record<string, unknown> {
+  return buildInputsData({ context: { ...SETTLED_CONTEXT, window } });
+}
+
+// endregion | Helpers

@@ -25,8 +25,10 @@ import { writeProfile } from './profile.ts';
 import { writeQueue } from './queue.ts';
 import { renderReport } from './report.ts';
 import {
+  listPendingInputs,
   parseInputsMarkdown,
   readBriefVersion,
+  readInputs,
   readJsonFile,
   readRunRecord,
   stampStage,
@@ -326,6 +328,21 @@ function readRequired(flags: ParsedFlags, name: FlagName): string {
   return value;
 }
 
+/** Throws while stage 0 has not settled a context item or a relay source's message limit, naming each one. */
+function requireSettledInputs(runDir: string): void {
+  const { items, messageLimits } = listPendingInputs(readInputs(runDir));
+  const unsettled = [
+    ...items.map((item) => `the context item ${item}`),
+    ...messageLimits.map((source) => `the message limit of the relay source "${source}"`),
+  ];
+  if (unsettled.length > 0) {
+    throw new CommandError(
+      'pending-inputs',
+      `stage 0 cannot end while inputs.md leaves pending: ${unsettled.join('; ')}`,
+    );
+  }
+}
+
 /** Resolves `--run-dir` against the working directory. */
 function resolveRunDir(flags: ParsedFlags, context: CommandContext): string {
   return path.resolve(context.root, readRequired(flags, 'run-dir'));
@@ -341,6 +358,7 @@ function runClock(flags: ParsedFlags, context: CommandContext): CommandResult {
   if (event !== 'start' && event !== 'end') {
     throw new CommandError('invalid-args', `--event expects start or end, got "${event}"`);
   }
+  if (stage === '0' && event === 'end') requireSettledInputs(runDir);
   const now = context.now();
   writeRunRecord(runDir, stampStage(readRunRecord(runDir), stage, event, now));
   return { ok: true, stage, event, time: now.toISOString() };
@@ -375,16 +393,19 @@ function runLocateRun(flags: ParsedFlags, context: CommandContext): CommandResul
   return { ok: true, found: true, runDir, finished: record.report !== undefined };
 }
 
-/** Validates a file against its kind's schema; `inputs` reads the fenced yaml block of `inputs.md`. */
+/**
+ * Validates a file against its kind's schema; `inputs` reads the fenced yaml block of `inputs.md`, and also reports
+ * what stage 0 has not settled.
+ */
 function runValidate(flags: ParsedFlags, context: CommandContext): CommandResult {
   const kind = parseKind(readRequired(flags, 'kind'));
   const file = path.resolve(context.root, readRequired(flags, 'file'));
   if (kind === 'inputs') {
     if (!existsSync(file)) throw new CommandError('invalid-args', `${file} does not exist`);
-    parseInputsMarkdown(readFileSync(file, 'utf8'), file);
-  } else {
-    readJsonFile(file, FILE_KINDS[kind], 'invalid-args');
+    const pending = listPendingInputs(parseInputsMarkdown(readFileSync(file, 'utf8'), file));
+    return { ok: true, kind, file, pending };
   }
+  readJsonFile(file, FILE_KINDS[kind], 'invalid-args');
   return { ok: true, kind, file };
 }
 
