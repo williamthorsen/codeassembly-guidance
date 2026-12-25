@@ -17,7 +17,7 @@ A mark, such as bold, italics, a colour, a highlight, or a badge, is for the exc
 
 Every mark that encodes something is explained where it is drawn, by a label or a legend entry that states what it means. A value drawn as a graphic, such as a meter or a bar, is also shown as text. Example: ❌ A meter shows its fill and a threshold tick, and neither is labelled. ✅ The meter reads "72% of quota", and the tick is labelled "Limit 80%".
 
-Every exceptional state is marked where it is shown, such as a setting that overrides its default or an effect that lasts only for a time. The common state stays unmarked, so a reader who sees no mark can trust that the value is the default. Example: ❌ A player's daily limit, raised by an administrator, looks like every default limit. ✅ It has an "Overridden" tag, and a temporary grant has an "Ends Friday" tag.
+Every exceptional state is marked where it is shown, such as a setting that overrides its default or an effect that lasts only for a time. The common state stays unmarked, so a reader who does not see a mark can trust that the value is the default. Example: ❌ A player's daily limit, raised by an administrator, looks like every default limit. ✅ It has an "Overridden" tag, and a temporary grant has an "Ends Friday" tag.
 
 ## Colour as encoding
 
@@ -98,13 +98,13 @@ Look at each new or changed view in a screenshot, at a wide width of at least 19
 - Each block aligns with another block, and each block that does not fill its region starts where the region's content starts.
 - Text and the elements within each block are start-aligned, a column of numbers is end-aligned, and centred text appears only in a button's or a tag's single-line label.
 - Each icon control draws a centred SVG icon, and each icon beside text that wraps aligns with its first line.
-- On a wide screen, each surface that is scanned and operated uses the available width, a line-length cap applies only to running text, no capped text block leaves its container partly empty, and no text is truncated while its container has room for it.
+- On a wide screen, each surface that is scanned and operated uses the available width, a line-length cap applies only to running text, each capped text block uses its container's width, and text is never truncated while its container has room for it.
 - Each group's heading differs visibly from the labels that it groups.
 - Marks fall on exceptions only, each exceptional state has a mark, each mark is explained where it is drawn, and each value drawn as a graphic is also shown as text.
 - Each severity style matches its meaning, and each kind or stage takes a neutral mark.
 - Hues that encode categories can be told apart at a glance, and each control's hover colour derives from its own colour.
 - Each action is drawn as its rank: at most one filled primary action per view or form, bordered secondary actions, each destructive action in the danger style and set apart, each uncommon action quiet or in a menu, and each per-item action compact.
-- Each link, navigation item, button, and tag looks like its role, each button is as wide as its label unless the platform calls for full width, no button's hover underlines its label, every tag on the page shares one shape with a modest radius rather than a pill's ends, each selected or on state is set apart from the primary action without taking its fill, and controls side by side share size, shape, and type.
+- Each link, navigation item, button, and tag looks like its role, each button is as wide as its label unless the platform calls for full width, a button's hover never underlines its label, every tag on the page shares one shape with a modest radius rather than a pill's ends, each selected or on state is set apart from the primary action without taking its fill, and controls side by side share size, shape, and type.
 - The product's name and home link are visible, and the favicon is the product's own.
 - In an app that a build produces, the header's Help button is visible at every width and opens the About view, which shows the version, the commit, the build time, and the environment, and each signed-out view shows the build label.
 
