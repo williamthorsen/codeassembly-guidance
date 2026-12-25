@@ -4,7 +4,7 @@ import path from 'node:path';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import type { TestAccountMarker } from '../dump-schemas.ts';
 import { getRoundDir, writeJsonFile } from '../run-files.ts';
-import type { Answers, FeatureArea, Finding, QuestionPlan } from '../schemas.ts';
+import type { Answers, FeatureArea, Finding, QuestionPlan, ThemeEvidence } from '../schemas.ts';
 
 type Answer = Answers['answers'][number];
 
@@ -53,6 +53,16 @@ export function buildQuestion(overrides: Partial<Question> = {}): Question {
     addresses: null,
     window: WINDOW,
     expected: [{ name: 'paying', counts: 'customers' }],
+    ...overrides,
+  };
+}
+
+/** Returns evidence that cites the theme `T01` of the source `intercom` and quotes one excerpt. */
+export function buildThemeEvidence(overrides: Partial<ThemeEvidence> = {}): ThemeEvidence {
+  return {
+    source: 'intercom',
+    theme: 'T01',
+    excerpts: [{ conversation: 'C0001', text: 'shows the wrong total' }],
     ...overrides,
   };
 }

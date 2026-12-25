@@ -22,6 +22,8 @@ export const SLUG = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a k
 
 export const TEXT = z.string().trim().min(1);
 
+export const THEME_ID = z.string().regex(/^T\d{2,}$/, 'expected a theme ID such as T01');
+
 /** Orders run-local conversation IDs by their number, so that `C10000` follows `C9999`. */
 export function compareConversationIds(a: string, b: string): number {
   return Number(a.slice(1)) - Number(b.slice(1));

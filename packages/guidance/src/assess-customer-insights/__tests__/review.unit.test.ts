@@ -100,7 +100,7 @@ describe(writeQueue, () => {
   it('lists each finding with its refutation and recommendation', () => {
     const runDir = makeReviewedRun();
 
-    expect(writeQueue(runDir)).toEqual({ findings: 2, openFlags: 0, withoutRecommendation: 0 });
+    expect(writeQueue(runDir)).toEqual({ findings: 2, openFlags: 0, withoutRecommendation: 0, excerpts: 0 });
     const queue = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
     expect(queue).toContain(
       '### RC-F01: Monthly plans churn faster than annual plans.\n\n- **Meaning**: Of 100 monthly customers, 62 still paid after six months; of 100 annual customers, 88 did.\n',
