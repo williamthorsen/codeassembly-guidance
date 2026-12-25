@@ -7,7 +7,7 @@ Consumer-facing.
 - `feat` (🎉 Features, **`!` allowed**): A change that gives consumers a new capability or extends an existing one.
 - `drop` (🪦 Removed, **`!` allowed**): A change that removes a capability or surface on which consumers depend.
 - `deprecate` (🗑️ Deprecated): A change that marks a capability or surface for removal while the capability or surface keeps working.
-- `fix` (🐛 Bug fixes, **`!` allowed**): A change that corrects behavior that consumers meet and that differs from what was intended.
+- `fix` (🐛 Bug fixes, **`!` allowed**): A change that corrects a defect in the repository's own content that makes the behavior that consumers meet differ from what was intended, and not a failure caused by the environment, such as a dependency, runtime, or tool that a machine has not installed.
 - `sec` (🔒 Security, **`!` allowed**): A change that closes a vulnerability or hardens a consumer-facing surface against attack.
 - `perf` (⚡ Performance, **`!` allowed**): A change that reduces the time, memory, or other resources that consumer-facing work uses, without changing its result.
 
