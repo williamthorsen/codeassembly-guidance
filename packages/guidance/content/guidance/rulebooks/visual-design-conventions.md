@@ -88,7 +88,9 @@ A view for a signed-out person, such as a sign-in page, shows the build label, t
 
 ## Checking in a browser
 
-Check every change to a visible component in a browser before reporting it finished or reviewed, alongside the check in {rulebook:accessibility-conventions}. On each new or changed view, confirm each of these:
+Check every change to a visible component in a browser before reporting it finished or reviewed, alongside the check in {rulebook:accessibility-conventions}. A run of the page's flows, a walk through the acceptance criteria, and a check of interaction states alone are not this check.
+
+Look at each new or changed view in a screenshot, at a wide width of at least 1920 CSS pixels and a narrow width of 360 CSS pixels, not in the DOM alone. Start from an inventory of what the view renders: each action with its rank (primary, secondary, destructive, uncommon, or per-item), each group of controls, and each exceptional state. Then check every item below against the view and its inventory:
 
 - The text in each bordered or filled container has padding on every side.
 - The space between groups exceeds the space within one, and fields that a choice reveals sit inside that choice.
@@ -106,4 +108,6 @@ Check every change to a visible component in a browser before reporting it finis
 - The product's name and home link are visible, and the favicon is the product's own.
 - In an app that a build produces, the header's Help button is visible at every width and opens the About view, which shows the version, the commit, the build time, and the environment, and each signed-out view shows the build label.
 
-A reading of the diff does not replace this check: Padding and alignment show only once the page renders. When a browser is not available, report that the check did not run and name the views that it would have covered. Never report it as passed.
+A reading of the diff does not replace this check: Padding and alignment show only once the page renders.
+
+The check ends in a record: for each view, one line per item above, as passed, failed and fixed, with what was fixed, or not applicable. A report of the check contains the record, and a report without it reports the check as not run. When a browser is not available, report that the check did not run and name the views that it would have covered. Never report it as passed.
