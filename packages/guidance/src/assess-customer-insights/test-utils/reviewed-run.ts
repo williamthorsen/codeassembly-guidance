@@ -1,8 +1,9 @@
 import path from 'node:path';
 
+import type { Finding } from '../finding-schemas.ts';
 import { mergeFindings } from '../merge.ts';
 import { writeJsonFile } from '../run-files.ts';
-import type { Answers, Finding } from '../schemas.ts';
+import type { Answers } from '../schemas.ts';
 import { buildReportNotes } from './report-notes.ts';
 import { buildAnswer, buildFinding, buildQuestion, makeRunDir, writeRound } from './run-fixture.ts';
 

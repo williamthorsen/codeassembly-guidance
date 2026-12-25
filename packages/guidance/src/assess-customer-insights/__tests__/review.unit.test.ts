@@ -4,11 +4,12 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { writeCoverage } from '../coverage.ts';
+import { LensFindingsSchema } from '../finding-schemas.ts';
 import { mergeFindings, writeRefuterInput } from '../merge.ts';
 import { writeQueue } from '../queue.ts';
 import { renderReport } from '../report.ts';
 import { readJsonFile, writeJsonFile } from '../run-files.ts';
-import { type Answers, LensFindingsSchema } from '../schemas.ts';
+import type { Answers } from '../schemas.ts';
 import { buildAggregate, buildAggregatePlan } from '../test-utils/aggregate-plan.ts';
 import { buildReportNotes } from '../test-utils/report-notes.ts';
 import { confirmEveryFinding, makeAnsweredRun, makeReviewedRun, writeReportNotes } from '../test-utils/reviewed-run.ts';

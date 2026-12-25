@@ -4,6 +4,15 @@ import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { listUntested, selectUntestable } from './check-lenses.ts';
+import {
+  type FigureEvidence,
+  type Finding,
+  FindingsSchema,
+  isThemeEvidence,
+  LensFindingsSchema,
+  type MergedFinding,
+  type TableEvidence,
+} from './finding-schemas.ts';
 import { describeMetricUnit } from './metric-unit.ts';
 import { listFindingTexts, requireNoPersonalData } from './personal-data-texts.ts';
 import {
@@ -15,18 +24,7 @@ import {
   readJsonFile,
   writeJsonFile,
 } from './run-files.ts';
-import {
-  type Answers,
-  AnswersSchema,
-  CoverageSchema,
-  type FigureEvidence,
-  type Finding,
-  FindingsSchema,
-  isThemeEvidence,
-  LensFindingsSchema,
-  type MergedFinding,
-  type TableEvidence,
-} from './schemas.ts';
+import { type Answers, AnswersSchema, CoverageSchema } from './schemas.ts';
 import { resolveThemeEvidence } from './theme-evidence.ts';
 
 type Answer = Answers['answers'][number];

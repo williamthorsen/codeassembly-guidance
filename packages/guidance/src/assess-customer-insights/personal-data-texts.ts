@@ -1,7 +1,7 @@
 /** Scans the texts that a run's agents wrote, and the excerpts that its findings quote, for personal data. */
 import { CommandError } from '../assess-security/command-error.ts';
 import { findClasses, PERSONAL_DATA_CLASSES } from '../assess-security/personal-data.ts';
-import { type Finding, isThemeEvidence } from './schemas.ts';
+import { type Finding, isThemeEvidence } from './finding-schemas.ts';
 
 /** A text with the place that a refusal names for it. */
 export interface NamedText {
