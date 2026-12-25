@@ -62,7 +62,7 @@ describe(runCli, () => {
 
     expect(await runCli(['init-run', '--run-dir', 'run', '--brief', BRIEF], context)).toMatchObject({
       ok: true,
-      briefVersion: 10,
+      briefVersion: 11,
     });
     expect(await runCli(['clock', '--run-dir', 'run', '--stage', '0', '--event', 'start'], context)).toEqual({
       ok: true,
@@ -448,6 +448,18 @@ describe(runCli, () => {
       ok: true,
       findings: 1,
     });
+  });
+
+  it('renders the plan of a round as messages', async () => {
+    const runDir = makeRunDir();
+    writeRound({ runDir, questions: [buildQuestion()], answers: [] });
+
+    const result = await runCli(['render-plan', '--run-dir', runDir, '--source', 'billing', '--round', '1'], {
+      root: '/',
+      now: () => NOW,
+    });
+
+    expect(result).toMatchObject({ ok: true, limit: 4000, messages: [{ number: 1, questions: ['RC-1-01'] }] });
   });
 
   it('names the commands when the command is unknown', async () => {

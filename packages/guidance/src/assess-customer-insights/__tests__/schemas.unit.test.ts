@@ -325,9 +325,9 @@ describe('QuestionPlanSchema', () => {
   it('accepts an expected figure in another stated unit', () => {
     const question = buildQuestion({ expected: [{ name: 'active', counts: 'other', unit: 'subscriptions' }] });
 
-    expect(
-      QuestionPlanSchema.safeParse({ source: 'billing', round: 1, questions: [question], reconcile: [] }).success,
-    ).toBe(true);
+    const plan = { source: 'billing', round: 1, terms: 'Aggregates only.', questions: [question], reconcile: [] };
+
+    expect(QuestionPlanSchema.safeParse(plan).success).toBe(true);
   });
 });
 

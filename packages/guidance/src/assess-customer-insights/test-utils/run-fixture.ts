@@ -176,6 +176,7 @@ export function writeRound(input: {
   questions: Question[];
   answers: Answer[];
   reconcile?: QuestionPlan['reconcile'];
+  terms?: string;
 }): string {
   const source = input.source ?? 'billing';
   const round = input.round ?? 1;
@@ -183,6 +184,7 @@ export function writeRound(input: {
   writeJsonFile(path.join(roundDir, 'plan.json'), {
     source,
     round,
+    terms: input.terms ?? 'State the window, the definitions, and the filters of each answer.',
     questions: input.questions,
     reconcile: input.reconcile ?? [],
   });

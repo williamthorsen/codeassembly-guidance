@@ -22,6 +22,7 @@ A billing source records what customers pay for and when: a billing provider, it
 
 ## Definitions to ask for
 
+- **Customer**: A customer can hold several subscriptions. Ask whether a figure counts customers or subscriptions, and under which category a split counts a customer with several.
 - **Active**: whether a subscription in a trial, past due, or paused counts as active.
 - **Recurring revenue**: whether it includes tax, discounts, and one-time charges, and how it normalizes an annual plan to a month.
 - **Churn**: whether it counts a cancellation when the customer requests it or when the paid period ends, and whether a failed payment counts before its retries end.

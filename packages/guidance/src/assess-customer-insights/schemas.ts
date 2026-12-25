@@ -242,10 +242,14 @@ export type Inputs = z.infer<typeof InputsSchema>;
 
 export type InputSource = Inputs['sources'][number];
 
-/** One round's question plan for one relay source. */
+/**
+ * One round's question plan for one relay source. Its `terms` are the terms and the answer rules that every question
+ * of the plan shares, which a question's `text` does not repeat.
+ */
 export const QuestionPlanSchema = z.strictObject({
   source: SLUG,
   round: z.int().positive(),
+  terms: TEXT,
   questions: z
     .array(
       z

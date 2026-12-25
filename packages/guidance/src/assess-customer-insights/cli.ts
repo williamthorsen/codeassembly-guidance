@@ -25,6 +25,7 @@ import { planCoding } from './plan-coding.ts';
 import { prepareConversations } from './prepare-conversations.ts';
 import { writeProfile } from './profile.ts';
 import { writeQueue } from './queue.ts';
+import { renderPlan } from './render-plan.ts';
 import { renderReport } from './report.ts';
 import {
   listPendingInputs,
@@ -219,6 +220,14 @@ const COMMAND_HANDLERS: Readonly<
     const runDir = resolveRunDir(flags, context);
     return { ok: true, path: path.join(runDir, 'refuter-input.json'), findings: writeRefuterInput(runDir) };
   },
+  'render-plan': (flags, context) => ({
+    ok: true,
+    ...renderPlan({
+      runDir: resolveRunDir(flags, context),
+      source: readRequired(flags, 'source'),
+      round: parseRound(flags),
+    }),
+  }),
   report: (flags, context) => ({
     ok: true,
     ...renderReport({
