@@ -450,6 +450,18 @@ describe(runCli, () => {
     });
   });
 
+  it('renders the plan of a round as messages', async () => {
+    const runDir = makeRunDir();
+    writeRound({ runDir, questions: [buildQuestion()], answers: [] });
+
+    const result = await runCli(['render-plan', '--run-dir', runDir, '--source', 'billing', '--round', '1'], {
+      root: '/',
+      now: () => NOW,
+    });
+
+    expect(result).toMatchObject({ ok: true, limit: 4000, messages: [{ number: 1, questions: ['RC-1-01'] }] });
+  });
+
   it('names the commands when the command is unknown', async () => {
     const result = await runCli(['frobnicate'], { root: '/', now: () => NOW });
 
