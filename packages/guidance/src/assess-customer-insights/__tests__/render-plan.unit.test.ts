@@ -122,7 +122,9 @@ describe(renderPlan, () => {
 
 // region | Helpers
 
-/** Returns a plan of `count` questions of round 1, each with a text of about 60 characters unless `texts` replaces it. */
+/**
+ * Returns a plan of `count` questions of round 1, each with a text of about 60 characters unless `texts` replaces it.
+ */
 function buildPlan(count: number, texts: Record<number, string> = {}): QuestionPlan {
   return {
     source: 'billing',
