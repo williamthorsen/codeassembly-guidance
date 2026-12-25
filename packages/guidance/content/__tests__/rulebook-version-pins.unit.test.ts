@@ -40,7 +40,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'checkout-conventions',
-    { bodyHash: 'cd714342efbcf2027e040f11fd6a917b3794e09f2d12b11f5e12f18303c717d1', version: '2' },
+    { bodyHash: 'c20ddae2ddac8e707b9b2f891f941f8612aca85cb807a2990627a49befc73ad4', version: '3' },
   ],
   ['cli-conventions', { bodyHash: '99a0e8a1771bbbb63ac6424dd63187bbe0a039f51a88ff35215938705771782c', version: '8' }],
   [
@@ -53,7 +53,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'commit-conventions',
-    { bodyHash: '8cea6e68efc5e006321ba078c41804b86203c38f0865313443f076fa17af3c7f', version: '14' },
+    { bodyHash: '3a0dedca6e627781930b1b42100f19152ddf18d093efe8fce776418a46576830', version: '15' },
   ],
   [
     'cross-repo-migration-conventions',

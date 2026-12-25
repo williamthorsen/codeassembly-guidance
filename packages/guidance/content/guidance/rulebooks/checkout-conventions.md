@@ -2,7 +2,7 @@
 slug: checkout-conventions
 description: Commit and pull-request conventions for an agent that has only a repository checkout, such as a hosted coding agent -- the title formats, the scope, the work types, the commit body, the pull-request body, and the writing rules. Consult before writing a commit message or a pull request.
 delivery: skill
-version: '2'
+version: '3'
 ---
 
 # Commit and pull-request conventions
