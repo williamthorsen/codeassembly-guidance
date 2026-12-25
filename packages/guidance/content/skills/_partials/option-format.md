@@ -9,10 +9,10 @@ The gated class is closed. Ask about these decisions whatever the markers say:
 - the shape of a public API or a contract
 - remote shared state: a ticket edit, a push, a merge, the creation of a branch or a ticket
 - data loss, or any action that cannot be undone
-- spend or budget
+- spend or budget, including a call to a live agent or model, which consumes capacity on the developer's account even when it checks something
 - a preference for which you do not have any evidence
 
-Decide everything else yourself by default. Never decide a gated action in your own voice: The developer authorizes it; recommend, build on the recommendation provisionally, and ask at the checkpoint. Building on it means doing the work that depends on the answer; do not take the gated action itself until the developer authorizes it. A templated next-steps menu is in the class, because what to do next is a preference about the developer's time, for which you do not have any evidence. Verification is never in the gated class: Run a check that a command, a test, or a browser could settle.
+Decide everything else yourself by default. Never decide a gated action in your own voice: The developer authorizes it; recommend, build on the recommendation provisionally, and ask at the checkpoint. Building on it means doing the work that depends on the answer; do not take the gated action itself until the developer authorizes it. A templated next-steps menu is in the class, because what to do next is a preference about the developer's time, for which you do not have any evidence. Verification is never in the gated class: Run a check that a command, a test, or a browser could settle. A check that calls a live agent or model is spend, not verification: State its run count and get approval before it and before each repeat.
 
 **Proceed provisionally.** Do everything that does not depend on an answer first, and raise an ask only when the work is blocked or at the skill's checkpoint. When a gated decision has a strong recommendation, build on it, mark it 🔲 as "Record what you did not ask" states, and ask at the checkpoint; revise if overruled. In a skill without a phase structure, treat the skill's own approval gate, or the end of its work, as the checkpoint. The gate decides a field when you raise it, not while the developer discusses it: An ask that the developer questions or comments on stays open, and neither the gate nor the leader check converts it into a decision.
 

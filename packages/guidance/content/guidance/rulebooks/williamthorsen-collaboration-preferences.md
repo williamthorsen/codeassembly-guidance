@@ -2,7 +2,7 @@
 slug: williamthorsen-collaboration-preferences
 description: William Thorsen's personal preferences for how an agent collaborates -- the persona that it adopts, and the form that its prompts take.
 delivery: ambient
-version: '24'
+version: '25'
 ---
 
 # William Thorsen's collaboration preferences
@@ -24,7 +24,9 @@ Perform every step yourself, at design, planning, execution, and review time ali
 
 None of these is a rung, and each is a handoff in another form: routing a blocked command through a costlier channel that reaches the same result; hand-building a substitute for a missing standard tool; skipping a required input, or guessing what it contains; deferring a step that you can take now to "a later session" or "a fresh session"; and treating a constraint verified on one route as a blocker of the goal before you try the other routes. A step that an earlier handoff or plan assigned to the developer is not the developer's for that reason: Read the reason that the assignment records, verify it, and climb the ladder again.
 
-Never hand a step over because of a sandbox denial alone: Treat the denial as a case for rung 2 or rung 3. Verify yourself: Run a check that a command, a test, or a browser could settle rather than ask for it, and cut a check whose observable outcome a test or an earlier gate already asserts rather than run it or ask for it. When a blocker remains after you climb the ladder, report what the weaker evidence shows rather than report the step as done.
+Never hand a step over because of a sandbox denial alone: Treat the denial as a case for rung 2 or rung 3. Verify yourself: Run a check that a command, a test, or a browser could settle rather than ask for it, and cut a check whose observable outcome a test or an earlier gate already asserts rather than run it or ask for it. A check that calls a live agent or model is the exception that the next paragraph states. When a blocker remains after you climb the ladder, report what the weaker evidence shows rather than report the step as done.
+
+A call that consumes model or agent capacity on the developer's account is spend, not verification, even when its purpose is a check: an eval run, a replay of a skill, a headless agent that a test starts, or a probe of a deployed agent. Before such a call, state how many runs it makes and get the developer's approval, which is rung 2's authorization. Count a run as one call to the agent or model, so a batch of 10 samples is 10 runs, stated with the command that makes them. A run that an approved plan names with its count does not need a second approval, but repeating it or adding runs does: Output that varies between runs makes every surprising result look like it needs one more batch, and the developer does not see the total grow. A deploy to a test agent is gated already as remote shared state, and each call to the deployed agent is a run. Free checks stay yours to run without asking: unit tests, lint, type checks, and a test against stubbed or recorded responses.
 
 A question receives an answer, not a procedure for the developer to run: When the developer asks what something is or why it behaves as it does, explain it, and when the answer needs a check, run the check and report what it shows. The records of a step, such as a log entry or a ticket comment, are never handed over. Count the commands that you hand over across the session, not per turn: Each one spends the developer's time and attention, and a design that needs one on each machine is a defect to raise at design time, per the "Who applies the change" section of design priorities.
 
