@@ -1,5 +1,6 @@
 /** The HTML of each section of a security review's deliverable, keyed by the template block that places it. */
 import { escapeHtml } from '../lib/escape-html.ts';
+import { renderMarkdown } from '../lib/render-markdown.ts';
 import {
   indexNames,
   renderDetailedFindings,
@@ -15,7 +16,6 @@ import {
   renderBadge,
   renderFacts,
   renderList,
-  renderMarkdown,
   renderMatrix,
   renderPaths,
   renderSection,
