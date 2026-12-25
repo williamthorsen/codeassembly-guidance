@@ -6,8 +6,8 @@ import { mergeFindings } from '../merge.ts';
 import { getFileSourceDir, writeJsonFile } from '../run-files.ts';
 import type { Answers, Finding, SecondSource } from '../schemas.ts';
 import { buildAggregate, buildAggregatePlan } from './aggregate-plan.ts';
-import { buildReportNotes } from './report-notes.ts';
 import { FEATURE_AREAS, SUPPORT_SOURCE } from './prepared-source.ts';
+import { buildReportNotes } from './report-notes.ts';
 import { buildFinding, UNTESTED_SECOND_SOURCE, writeInputs } from './run-fixture.ts';
 import { buildThemeFinding, makeThemedRun } from './themes-fixture.ts';
 
