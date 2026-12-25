@@ -60,6 +60,19 @@ describe(checkAnswers, () => {
     expect(checkAnswers({ runDir, source: 'billing', round: 1 }).flags.map((flag) => flag.kind)).toEqual(kinds);
   });
 
+  it('flags a figure in another unit only when its unit differs from the expected one', () => {
+    const runDir = makeRunDir();
+    const question = buildQuestion({ expected: [{ name: 'active', counts: 'other', unit: 'subscriptions' }] });
+    writeRound({ runDir, questions: [question], answers: [buildAnswer(question)] });
+    expect(checkAnswers({ runDir, source: 'billing', round: 1 }).flags).toEqual([]);
+
+    const figures = [{ name: 'active', value: 212, counts: 'other' as const, unit: 'invoices' }];
+    writeRound({ runDir, questions: [question], answers: [buildAnswer(question, { figures })] });
+    expect(checkAnswers({ runDir, source: 'billing', round: 1 }).flags).toEqual([
+      expect.objectContaining({ kind: 'counts-differ', detail: 'active counts invoices, asked for subscriptions' }),
+    ]);
+  });
+
   it('flags a question that the transcription does not answer', () => {
     const runDir = makeRunDir();
     writeRound({ runDir, questions: [buildQuestion()], answers: [] });

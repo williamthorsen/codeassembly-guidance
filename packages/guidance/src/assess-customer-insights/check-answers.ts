@@ -132,6 +132,11 @@ function findResolver(
   return isEveryFollowerResolved ? (followers.at(-1) ?? null) : null;
 }
 
+/** Returns what a figure counts: its `unit` when it states one, and otherwise its `counts`. */
+function describeUnit(figure: { counts: string | null; unit?: string }): string {
+  return figure.unit ?? figure.counts ?? 'an unstated unit';
+}
+
 /** Returns the key of one flag kind of one question in a follow-up graph. */
 function flagKey(question: string, kind: Flag['kind']): string {
   return `${question}:${kind}`;
@@ -166,10 +171,15 @@ function flagQuestion(question: Question, answer: Answer | undefined): Flag[] {
       flags.push(flag('figure-missing', `the answer lacks the figure ${expected.name}`));
     } else if (figure.counts === null) {
       flags.push(
-        flag('counts-unstated', `${expected.name} does not state whether it counts customers, users, or an amount`),
+        flag(
+          'counts-unstated',
+          `${expected.name} does not state whether it counts customers, users, an amount, or another unit`,
+        ),
       );
-    } else if (figure.counts !== expected.counts) {
-      flags.push(flag('counts-differ', `${expected.name} counts ${figure.counts}, asked for ${expected.counts}`));
+    } else if (describeUnit(figure) !== describeUnit(expected)) {
+      flags.push(
+        flag('counts-differ', `${expected.name} counts ${describeUnit(figure)}, asked for ${describeUnit(expected)}`),
+      );
     } else if (figure.counts === 'amount' && expected.counts === 'amount') {
       if (figure.currency === null) {
         flags.push(flag('currency-unstated', `${expected.name} does not state its currency`));
