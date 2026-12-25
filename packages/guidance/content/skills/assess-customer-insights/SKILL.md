@@ -143,7 +143,7 @@ Take the developer's dispositions from the reply: "as recommended" accepts every
 
 `clock` the start, then:
 
-1. Write `report-notes.json`, per `schema --kind report-notes`. Every text in it is client-facing, the `sections` included: Write it in plain language, and never put a finding ID in it. Name findings only through the ID lists, in which a finding is one that the developer confirmed or changed. Step 3's `report` refuses a text that contains one of the run's finding IDs, and a list that names a rejected or unknown finding.
+1. Write `report-notes.json`, per `schema --kind report-notes`. Every text in it is client-facing, the `sections` included: Write it in plain language, and never put a finding ID in it. Name findings only through the ID lists, in which a finding is one that the developer confirmed or changed. Step 3's and step 4's `report` refuse a text that contains one of the run's finding IDs, and a list that names a rejected or unknown finding.
    - **Executive summary**: the study's result in a few sentences.
    - **Research questions**: one entry per question of the `research-questions` item, each with the question in plain words, its direct answer in a sentence or two, drawn from the confirmed and changed findings, and the findings that support the answer. When none supports an answer, keep the entry, say in the answer that the data could not answer the question, and leave the list empty. A finding may support more than one question, or none.
    - **Caveats**: one entry per confirmed or changed finding, with the limitation that weakens it, drawn from the refutation's argument and the disposition's reason and restated for a client, or null when none does.
@@ -152,9 +152,10 @@ Take the developer's dispositions from the reply: "as recommended" accepts every
    - **Recommendations**: each with the findings that it rests on, or none for a recommendation that rests on a limitation.
    - **Open questions**: one per `open-question` item that collection did not answer, per research question that an entry without a source leaves unanswered, per definition of `metric-definitions` that a plan could not apply, such as a filter on a field that the classification makes presence-only, and per unknown on which a finding depends, each listing the findings that depend on it. Give each an addressee: `source` when a source's data could answer it, and `product-owner` when the answer is a decision, a definition, or a business fact. An unanswered `open-question` item is `source`, because the item names the source that can answer it; a research question that an entry without a source leaves unanswered is `product-owner`, because only the product owner can supply a source; a definition that a plan could not apply is `product-owner`; decide an unknown on which a finding depends by the rule.
 2. Run `validate --kind report-notes`.
-3. Run `report --run-dir {run dir} --template {absolute path of report-templates/default.md beside the brief} --brief {absolute path of the brief}`.
+3. Run `report --run-dir {run dir} --template {absolute path of report-templates/default.md beside the brief} --brief {absolute path of the brief}`, which writes the internal report, `report.md`.
+4. Run `report` again with `--template {absolute path of report-templates/client.md beside the brief}`, which writes the client report, `client-report.html`. When it refuses with `finding-id-in-text`, a finding's claim contains a finding ID: Report the finding to the developer, and render again once its disposition restates the claim.
 
-`clock` the end. Give the developer the run directory, the report's path, and one line of counts: findings confirmed or changed, findings rejected, and answer flags left open.
+`clock` the end. Give the developer the run directory, the path of each report, and one line of counts: findings confirmed or changed, findings rejected, and answer flags left open.
 
 Then run {skill:review-skill-run} with `--skill assess-customer-insights --exclude "the product's customer data: its figures, answers, and findings"`.
 
