@@ -55,7 +55,7 @@ Determine which platform a ticket belongs to:
 2. Check `git remote get-url origin` (e.g., `github.com` → GitHub)
 3. Ask the user
 
-An enabled integration decides the platform before the git remote is read, so a project whose code is on GitHub and whose only enabled integration is `linear` resolves its tickets on Linear. The guidance package's `docs/preferences.md` documents the keys of each integration.
+An enabled integration decides the platform before the git remote is read, so a project whose code is on GitHub and whose only enabled integration is `linear` resolves its tickets on Linear. [Preferences](preferences.md#integrations) documents the keys of each integration.
 
 This cascade is used by both [shorthand reference resolution](#shorthand-reference-resolution) and [auto-resolve](#auto-resolve).
 

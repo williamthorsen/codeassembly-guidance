@@ -19,7 +19,7 @@ A bundled helper does every read and write against the knowledge base: It reads 
 
 ## Configuration
 
-The repository's `.agents/preferences.yaml` declares the feeds under `correspondence.feeds`, each with a `name`, a `channel`, a `query` in the channel connector's own search syntax, and a destination `kb` from the `kb.yaml` registry; `docs/preferences.md` in the `codeassembly-guidance` package documents the keys. The helper reads the repository's file alone, never `~/.agents/preferences.yaml`. When the repository does not declare any feed, say so and stop.
+The repository's `.agents/preferences.yaml` declares the feeds under `correspondence.feeds`, each with a `name`, a `channel`, a `query` in the channel connector's own search syntax, and a destination `kb` from the `kb.yaml` registry; [Preferences](../_data/preferences.md#correspondence) documents the keys. The helper reads the repository's file alone, never `~/.agents/preferences.yaml`. When the repository does not declare any feed, say so and stop.
 
 ## Untrusted input
 
