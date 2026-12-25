@@ -6,6 +6,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { listOpenFlags, type OpenFlag } from './check-answers.ts';
+import { collapseWhitespace } from './check-codings.ts';
 import { describeMetricUnit } from './metric-unit.ts';
 import { readReview, requireChange, type ReviewedFinding } from './review.ts';
 import { isThemeEvidence } from './schemas.ts';
@@ -80,7 +81,7 @@ function renderFinding(runDir: string, entry: ReviewedFinding): string[] {
     ...(excerpts.length === 0 ? [] : ['- **Excerpts**:']),
     ...excerpts.map(
       (excerpt) =>
-        `  - ${excerpt.source} ${excerpt.theme} ${excerpt.conversation}: "${excerpt.text}"${excerpt.removalRecommended ? ' (recommended for removal)' : ''}`,
+        `  - ${excerpt.source} ${excerpt.theme} ${excerpt.conversation}: "${collapseWhitespace(excerpt.text)}"${excerpt.removalRecommended ? ' (recommended for removal)' : ''}`,
     ),
     `- **Evidence strength**: lens ${finding.strength}, refuter ${refutation.strength}`,
     `- **Impact**: ${finding.impact.level}; **research question**: ${finding.impact.question}`,

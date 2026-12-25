@@ -6,6 +6,7 @@ import { CommandError } from '../assess-security/command-error.ts';
 import { extractSection } from '../lib/markdown-sections.ts';
 import { readReportTemplate, renderTemplate, type TemplateSpec } from '../lib/report-template.ts';
 import { listOpenFlags } from './check-answers.ts';
+import { collapseWhitespace } from './check-codings.ts';
 import { renderCodedThemes } from './coded-themes.ts';
 import { buildCoverage, listUncovered } from './coverage.ts';
 import { describeMetricUnit } from './metric-unit.ts';
@@ -236,7 +237,10 @@ function renderDetails(data: ReportData): string {
           .join('; ')}`,
         ...excerpts
           .filter((excerpt) => !excerpt.removed)
-          .map((excerpt) => `  > ${excerpt.text} (${excerpt.source} ${excerpt.theme}, ${excerpt.conversation})\n`),
+          .map(
+            (excerpt) =>
+              `  > ${collapseWhitespace(excerpt.text)} (${excerpt.source} ${excerpt.theme}, ${excerpt.conversation})\n`,
+          ),
         `- **Evidence strength**: ${strength}; **impact**: ${impact}; **research question**: ${finding.impact.question}`,
         `- **Refutation**: ${refutation.verdict}. ${refutation.argument}`,
         ...refutation.tests.map((test) => `  - ${test.test}: ${test.result}. ${test.argument}`),

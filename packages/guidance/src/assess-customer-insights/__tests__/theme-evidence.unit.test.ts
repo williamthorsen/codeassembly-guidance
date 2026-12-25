@@ -6,7 +6,14 @@ import { describe, expect, it } from 'vitest';
 import { mergeFindings } from '../merge.ts';
 import { getFileSourceDir } from '../run-files.ts';
 import { SOURCE_ID } from '../test-utils/prepared-source.ts';
-import { buildThemeEvidence, makeRunDir, WINDOW } from '../test-utils/run-fixture.ts';
+import {
+  buildAnswer,
+  buildQuestion,
+  buildThemeEvidence,
+  makeRunDir,
+  WINDOW,
+  writeRound,
+} from '../test-utils/run-fixture.ts';
 import { buildThemeFinding, makeThemedRun } from '../test-utils/themes-fixture.ts';
 import { describeCitedTheme, listThemeSources, resolveThemeEvidence } from '../theme-evidence.ts';
 
@@ -79,8 +86,14 @@ describe(listThemeSources, () => {
 
 describe('mergeFindings with theme evidence', () => {
   it('merges a finding that cites a theme, and one that also cites a figure', () => {
-    const mixed = buildThemeFinding({ id: 'PN-F02', evidence: [buildThemeEvidence()] });
+    const question = buildQuestion();
+    const mixed = buildThemeFinding({
+      id: 'PN-F02',
+      metric: { name: 'paying customers with a wrong invoice', counts: 'customers', window: WINDOW, value: '12' },
+      evidence: [buildThemeEvidence(), { source: 'billing', question: question.id, figure: 'paying' }],
+    });
     const runDir = makeThemedRun([buildThemeFinding(), mixed]);
+    writeRound({ runDir, questions: [question], answers: [buildAnswer(question)] });
 
     expect(mergeFindings({ runDir, joins: [] }).map((finding) => finding.id)).toEqual(['PN-F01', 'PN-F02']);
   });
