@@ -298,6 +298,7 @@ function computeAnswer(
       }),
       filters: describeFilters(query),
       figures,
+      tables: [],
     },
     suppressed,
   };

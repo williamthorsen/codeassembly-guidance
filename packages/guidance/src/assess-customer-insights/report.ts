@@ -20,7 +20,7 @@ import {
   readRunRecord,
   writeRunRecord,
 } from './run-files.ts';
-import { CONTEXT_ITEMS, type Inputs } from './schemas.ts';
+import { CONTEXT_ITEMS, type Evidence, type Inputs } from './schemas.ts';
 import { escapeTableCell } from './table-cell.ts';
 
 export const REPORT_BLOCKS = [
@@ -128,6 +128,16 @@ const BLOCK_RENDERERS: Readonly<Record<ReportBlock, (data: ReportData) => string
   'question-log': (data) => renderQuestionLog(data.runDir),
 };
 
+/**
+ * Describes what a finding cites of an answer: a figure by its name, and a table by its name with the row and the
+ * column that the finding cites of it, when it cites one.
+ */
+function describeEvidence(item: Evidence): string {
+  if ('figure' in item) return `${item.source} ${item.question} (${item.figure})`;
+  const cell = [item.row, item.column].filter((label) => label !== undefined).join(', ');
+  return `${item.source} ${item.question} (table ${item.table}${cell === '' ? '' : `: ${cell}`})`;
+}
+
 /** Lists the notes' open questions for one addressee, each with the findings that it affects. */
 function listOpenQuestions(notes: ReportNotes, addressee: (typeof ADDRESSEES)[number]): string[] {
   return notes.openQuestions
@@ -165,7 +175,7 @@ function renderDetails(data: ReportData): string {
         '',
         ...(claim === finding.claim ? [] : [`- **Lens's claim**: ${finding.claim}`]),
         `- **Metric**: ${finding.metric.name}, counting ${describeMetricUnit(finding.metric)}, ${finding.metric.window.from} to ${finding.metric.window.to}: ${finding.metric.value}`,
-        `- **Evidence**: ${finding.evidence.map((item) => `${item.source} ${item.question} (${item.figure})`).join('; ')}`,
+        `- **Evidence**: ${finding.evidence.map(describeEvidence).join('; ')}`,
         `- **Evidence strength**: ${strength}; **impact**: ${impact}; **research question**: ${finding.impact.question}`,
         `- **Refutation**: ${refutation.verdict}. ${refutation.argument}`,
         ...refutation.tests.map((test) => `  - ${test.test}: ${test.result}. ${test.argument}`),

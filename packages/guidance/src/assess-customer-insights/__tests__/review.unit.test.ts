@@ -420,6 +420,7 @@ function writeAggregates(
     definitions: 'Distinct users.',
     filters: 'None.',
     figures: status === 'answered' ? [{ name: 'signed-up', value: 12, counts: 'users' }] : [],
+    tables: [],
   };
   writeJsonFile(path.join(dir, 'answers.json'), { answers: [answer] });
 }

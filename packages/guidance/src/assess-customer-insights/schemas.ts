@@ -15,6 +15,9 @@ import { CURRENCY, ENTRY_ID, FIGURE_NAME, FINDING_ID, ISO_DATE, QUESTION_ID, SLU
 
 export const COUNTS = ['customers', 'users'] as const;
 
+/** The `counts` values that a `unit` may not repeat, because each has a shape of its own. */
+const RESERVED_UNITS: readonly string[] = [...COUNTS, 'amount', 'other'];
+
 export const CONTEXT_ITEMS = [
   'research-questions',
   'business-model',
@@ -77,19 +80,57 @@ const FIGURE_REFERENCE = z
   .string()
   .regex(/^[A-Z]{2,}-\d+-\d{2}\.[a-z0-9]+(?:-[a-z0-9]+)*$/, 'expected a figure reference such as RC-1-03.paying');
 
+/** A stated unit other than customers, users, or an amount, such as `subscriptions`. */
+const UNIT = SLUG.refine((unit) => !RESERVED_UNITS.includes(unit), {
+  error: 'expected a unit other than customers, users, amount, and other, each of which is a counts value',
+});
+
 const WindowSchema = z.strictObject({ from: ISO_DATE, to: ISO_DATE });
 
-/** A figure that a plan expects: a count of customers or users, or an amount of money in one currency. */
+/**
+ * A figure that a plan expects: a count of customers or users, an amount of money in one currency, or a count in
+ * another stated unit.
+ */
 const ExpectedFigureSchema = z.union([
   z.strictObject({ name: FIGURE_NAME, counts: z.enum(COUNTS) }),
   z.strictObject({ name: FIGURE_NAME, counts: z.literal('amount'), currency: CURRENCY }),
+  z.strictObject({ name: FIGURE_NAME, counts: z.literal('other'), unit: UNIT }),
 ]);
 
 /** A transcribed figure, with `null` for a unit or a currency that the source did not state. */
 const AnswerFigureSchema = z.union([
   z.strictObject({ name: FIGURE_NAME, value: z.number(), counts: z.enum(COUNTS).nullable() }),
   z.strictObject({ name: FIGURE_NAME, value: z.number(), counts: z.literal('amount'), currency: CURRENCY.nullable() }),
+  z.strictObject({ name: FIGURE_NAME, value: z.number(), counts: z.literal('other'), unit: UNIT }),
 ]);
+
+const TABLE_LABELS = z
+  .array(TEXT)
+  .min(1)
+  .refine((labels) => new Set(labels).size === labels.length, { error: 'two labels of a table are the same' });
+
+const TableFields = {
+  name: FIGURE_NAME,
+  rows: TABLE_LABELS,
+  columns: TABLE_LABELS,
+  values: z.array(z.array(z.number().nullable())),
+};
+
+/**
+ * A transcribed table in one unit: `values` has one list per row label, each with one cell per column label, and `null`
+ * for a cell that the source left empty. A series with one dimension is a table with one column.
+ */
+const AnswerTableSchema = z
+  .union([
+    z.strictObject({ ...TableFields, counts: z.enum(COUNTS).nullable() }),
+    z.strictObject({ ...TableFields, counts: z.literal('amount'), currency: CURRENCY.nullable() }),
+    z.strictObject({ ...TableFields, counts: z.literal('other'), unit: UNIT }),
+  ])
+  .refine(
+    (table) =>
+      table.values.length === table.rows.length && table.values.every((row) => row.length === table.columns.length),
+    { error: 'a table has one list of values per row label, each with one cell per column label', path: ['values'] },
+  );
 
 const ContextItemSchema = z
   .strictObject({
@@ -196,14 +237,23 @@ export const QuestionPlanSchema = z.strictObject({
 /** One round's transcribed answers: what the source stated, with `null` for anything that it did not state. */
 export const AnswersSchema = z.strictObject({
   answers: z.array(
-    z.strictObject({
-      id: QUESTION_ID,
-      status: z.enum(['answered', 'declined', 'unanswered']),
-      window: WindowSchema.nullable(),
-      definitions: TEXT.nullable(),
-      filters: TEXT.nullable(),
-      figures: z.array(AnswerFigureSchema),
-    }),
+    z
+      .strictObject({
+        id: QUESTION_ID,
+        status: z.enum(['answered', 'declined', 'unanswered']),
+        window: WindowSchema.nullable(),
+        definitions: TEXT.nullable(),
+        filters: TEXT.nullable(),
+        figures: z.array(AnswerFigureSchema),
+        tables: z.array(AnswerTableSchema).default([]),
+      })
+      .refine(
+        (answer) => answer.tables.every((table) => answer.figures.every((figure) => figure.name !== table.name)),
+        {
+          error: 'a figure and a table of one answer share a name',
+          path: ['tables'],
+        },
+      ),
   ),
 });
 
@@ -238,11 +288,12 @@ export const FlagsSchema = z.strictObject({
 });
 
 /**
- * A finding's metric: a count of customers or users, or an amount of money in one currency, with `of` naming the
- * customers or users whose money it is.
+ * A finding's metric: a count of customers or users, an amount of money in one currency, with `of` naming the
+ * customers or users whose money it is, or a count in another stated unit.
  */
 const MetricSchema = z.union([
   z.strictObject({ name: TEXT, counts: z.enum(COUNTS), window: WindowSchema, value: TEXT }),
+  z.strictObject({ name: TEXT, counts: z.literal('other'), unit: UNIT, window: WindowSchema, value: TEXT }),
   z.strictObject({
     name: TEXT,
     counts: z.literal('amount'),
@@ -255,12 +306,29 @@ const MetricSchema = z.union([
 
 export type Metric = z.infer<typeof MetricSchema>;
 
+/**
+ * What a finding cites of an answer: a named figure, or a table, whole, by one row, by one column, or, with both, by
+ * one cell.
+ */
+const EvidenceSchema = z.union([
+  z.strictObject({ source: SLUG, question: QUESTION_ID, figure: FIGURE_NAME }),
+  z.strictObject({
+    source: SLUG,
+    question: QUESTION_ID,
+    table: FIGURE_NAME,
+    row: TEXT.optional(),
+    column: TEXT.optional(),
+  }),
+]);
+
+export type Evidence = z.infer<typeof EvidenceSchema>;
+
 const FindingSchema = z.strictObject({
   id: FINDING_ID,
   lens: TEXT,
   claim: TEXT,
   metric: MetricSchema,
-  evidence: z.array(z.strictObject({ source: SLUG, question: QUESTION_ID, figure: FIGURE_NAME })).min(1),
+  evidence: z.array(EvidenceSchema).min(1),
   strength: z.enum(STRENGTHS),
   impact: z.strictObject({ question: TEXT, level: z.enum(IMPACT_LEVELS) }),
   testsConsidered: z.array(z.strictObject({ test: z.enum(REFUTATION_TESTS), result: TEXT })),
@@ -269,8 +337,17 @@ const FindingSchema = z.strictObject({
 
 export type Finding = z.infer<typeof FindingSchema>;
 
-/** One lens's findings. */
-export const LensFindingsSchema = z.strictObject({ lens: TEXT, findings: z.array(FindingSchema) });
+/** One lens's findings, and the entries of the lens that the answers could not test, each with what is missing. */
+export const LensFindingsSchema = z.strictObject({
+  lens: TEXT,
+  findings: z.array(FindingSchema),
+  untested: z
+    .array(z.strictObject({ entry: ENTRY_ID, missing: TEXT }))
+    .default([])
+    .refine((untested) => new Set(untested.map((item) => item.entry)).size === untested.length, {
+      error: 'two untested items name one entry',
+    }),
+});
 
 /** The merged findings, each listing the lens findings that it joins. */
 export const FindingsSchema = z.strictObject({
