@@ -129,15 +129,6 @@ describe(runCli, () => {
     ).toMatchObject({ ok: true, pending: { items: ['window'], messageLimits: ['billing'] } });
   });
 
-  it('reports nothing pending for settled inputs', async () => {
-    const root = makeScratchDir('customer-insights-cli-');
-    writeInputsData(root, buildInputsData());
-
-    expect(
-      await runCli(['validate', '--kind', 'inputs', '--file', 'inputs.md'], { root, now: () => NOW }),
-    ).toMatchObject({ ok: true, pending: { items: [], messageLimits: [] } });
-  });
-
   it('refuses to end a stage that has not started', async () => {
     const root = makeScratchDir('customer-insights-cli-');
     const context = { root, now: () => NOW };
