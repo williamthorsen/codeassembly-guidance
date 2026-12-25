@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { stringify as stringifyYaml } from 'yaml';
+
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import type { TestAccountMarker } from '../dump-schemas.ts';
 import { getRoundDir, writeJsonFile } from '../run-files.ts';
@@ -10,6 +12,9 @@ type Answer = Answers['answers'][number];
 
 type Question = QuestionPlan['questions'][number];
 
+/** A context item that awaits the developer's answer. */
+export const PENDING_ITEM = { value: null, source: 'pending' } as const;
+
 /** The relay source that the fixture inputs list, with a message limit so that the inputs pass the stage 0 gate. */
 export const RELAY_SOURCE = {
   id: 'billing',
@@ -18,6 +23,17 @@ export const RELAY_SOURCE = {
   name: 'Billing agent',
   access: 'The developer asks it in chat',
   messageLimit: 4000,
+} as const;
+
+/** The context of fixture inputs, with every item settled. */
+export const SETTLED_CONTEXT = {
+  'research-questions': { value: 'Whether to push annual plans', source: 'ticket' },
+  'business-model': { value: 'Monthly and annual plans', source: 'developer' },
+  window: { value: '2026-01-01 to 2026-06-30', source: 'ticket' },
+  sources: { value: 'The billing agent', source: 'ticket' },
+  'terms-and-consent': { value: 'Aggregates only', source: 'developer' },
+  'protected-fields': { value: 'Emails and names', source: 'developer' },
+  'metric-definitions': { value: 'An active account has a paid subscription', source: 'ticket' },
 } as const;
 
 export const WINDOW = { from: '2026-01-01', to: '2026-06-30' };
@@ -62,15 +78,7 @@ export function buildInputsData(overrides: Record<string, unknown> = {}): Record
     lenses: ['lenses/retention-and-churn.md'],
     sampleThreshold: 30,
     sources: [{ ...RELAY_SOURCE }],
-    context: {
-      'research-questions': { value: 'Whether to push annual plans', source: 'ticket' },
-      'business-model': { value: 'Monthly and annual plans', source: 'developer' },
-      window: { value: '2026-01-01 to 2026-06-30', source: 'ticket' },
-      sources: { value: 'The billing agent', source: 'ticket' },
-      'terms-and-consent': { value: 'Aggregates only', source: 'developer' },
-      'protected-fields': { value: 'Emails and names', source: 'developer' },
-      'metric-definitions': { value: 'An active account has a paid subscription', source: 'ticket' },
-    },
+    context: SETTLED_CONTEXT,
     ...overrides,
   };
 }
@@ -145,6 +153,14 @@ export function writeInputs(
       '```',
       '',
     ].join('\n'),
+  );
+}
+
+/** Writes an `inputs.md` whose YAML block is `data`, such as the result of `buildInputsData`. */
+export function writeInputsData(runDir: string, data: Record<string, unknown>): void {
+  writeFileSync(
+    path.join(runDir, 'inputs.md'),
+    ['# Inputs', '', '```yaml', stringifyYaml(data).trimEnd(), '```', ''].join('\n'),
   );
 }
 

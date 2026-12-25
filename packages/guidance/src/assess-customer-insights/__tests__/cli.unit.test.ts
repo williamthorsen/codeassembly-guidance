@@ -8,7 +8,16 @@ import { runCli } from '../cli.ts';
 import type { ReportNotes } from '../report-notes-schemas.ts';
 import { getSourceFormat, parseInputsMarkdown, writeJsonFile } from '../run-files.ts';
 import { buildReportNotes } from '../test-utils/report-notes.ts';
-import { buildFinding, makeRunDir, writeInputs } from '../test-utils/run-fixture.ts';
+import {
+  buildFinding,
+  buildInputsData,
+  makeRunDir,
+  PENDING_ITEM,
+  RELAY_SOURCE,
+  SETTLED_CONTEXT,
+  writeInputs,
+  writeInputsData,
+} from '../test-utils/run-fixture.ts';
 
 const BRIEF = path.join(import.meta.dirname, '../../../content/skills/_data/customer-insights/brief.md');
 const NOW = new Date('2026-12-18T12:00:00.000Z');
@@ -62,6 +71,71 @@ describe(runCli, () => {
       ok: false,
       error: 'run-exists',
     });
+  });
+
+  it('refuses to end stage 0 while an item is pending or a relay source lacks its limit, naming each', async () => {
+    const { context, runDir } = await startStageZero();
+    const { messageLimit: _messageLimit, ...withoutLimit } = RELAY_SOURCE;
+    writeInputsData(
+      runDir,
+      buildInputsData({ sources: [withoutLimit], context: { ...SETTLED_CONTEXT, window: PENDING_ITEM } }),
+    );
+
+    const result = await runCli(['clock', '--run-dir', 'run', '--stage', '0', '--event', 'end'], context);
+
+    expect(result).toMatchObject({ ok: false, error: 'pending-inputs' });
+    expect(result['message']).toContain('the context item window');
+    expect(result['message']).toContain('the message limit of the relay source "billing"');
+  });
+
+  it('ends stage 0 once every item is settled and every relay source states its limit', async () => {
+    const { context, runDir } = await startStageZero();
+    writeInputsData(runDir, buildInputsData());
+
+    expect(await runCli(['clock', '--run-dir', 'run', '--stage', '0', '--event', 'end'], context)).toMatchObject({
+      ok: true,
+      event: 'end',
+    });
+  });
+
+  it('refuses to end stage 0 of a run without inputs', async () => {
+    const { context } = await startStageZero();
+
+    expect(await runCli(['clock', '--run-dir', 'run', '--stage', '0', '--event', 'end'], context)).toMatchObject({
+      ok: false,
+      error: 'missing-inputs',
+    });
+  });
+
+  it('ends a later stage without reading the inputs', async () => {
+    const { context } = await startStageZero();
+    await runCli(['clock', '--run-dir', 'run', '--stage', '1', '--event', 'start'], context);
+
+    expect(await runCli(['clock', '--run-dir', 'run', '--stage', '1', '--event', 'end'], context)).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it('reports the pending items and the relay sources without a limit of valid inputs', async () => {
+    const root = makeScratchDir('customer-insights-cli-');
+    const { messageLimit: _messageLimit, ...withoutLimit } = RELAY_SOURCE;
+    writeInputsData(
+      root,
+      buildInputsData({ sources: [withoutLimit], context: { ...SETTLED_CONTEXT, window: PENDING_ITEM } }),
+    );
+
+    expect(
+      await runCli(['validate', '--kind', 'inputs', '--file', 'inputs.md'], { root, now: () => NOW }),
+    ).toMatchObject({ ok: true, pending: { items: ['window'], messageLimits: ['billing'] } });
+  });
+
+  it('reports nothing pending for settled inputs', async () => {
+    const root = makeScratchDir('customer-insights-cli-');
+    writeInputsData(root, buildInputsData());
+
+    expect(
+      await runCli(['validate', '--kind', 'inputs', '--file', 'inputs.md'], { root, now: () => NOW }),
+    ).toMatchObject({ ok: true, pending: { items: [], messageLimits: [] } });
   });
 
   it('refuses to end a stage that has not started', async () => {
@@ -380,6 +454,15 @@ function buildInputs(openQuestionSource: string, extraSources: readonly string[]
     '```',
     '',
   ].join('\n');
+}
+
+/** Creates a run in a scratch directory and starts its stage 0, returning the CLI context and the run directory. */
+async function startStageZero(): Promise<{ context: { root: string; now: () => Date }; runDir: string }> {
+  const root = makeScratchDir('customer-insights-cli-');
+  const context = { root, now: () => NOW };
+  await runCli(['init-run', '--run-dir', 'run', '--brief', BRIEF], context);
+  await runCli(['clock', '--run-dir', 'run', '--stage', '0', '--event', 'start'], context);
+  return { context, runDir: path.join(root, 'run') };
 }
 
 /** Writes report notes to a scratch directory and validates them through the CLI. */

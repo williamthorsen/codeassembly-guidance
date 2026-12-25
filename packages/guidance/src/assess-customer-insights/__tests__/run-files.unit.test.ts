@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { listPendingInputs } from '../run-files.ts';
 import { InputsSchema } from '../schemas.ts';
-import { buildInputsData, RELAY_SOURCE } from '../test-utils/run-fixture.ts';
+import { buildInputsData, PENDING_ITEM, RELAY_SOURCE, SETTLED_CONTEXT } from '../test-utils/run-fixture.ts';
 
 describe(listPendingInputs, () => {
   it('lists nothing for inputs whose every item is settled and whose relay source states its limit', () => {
@@ -10,15 +10,9 @@ describe(listPendingInputs, () => {
   });
 
   it('lists each pending context item, in checklist order', () => {
-    const data = buildInputsData();
-    const inputs = InputsSchema.parse({
-      ...data,
-      context: {
-        ...InputsSchema.parse(data).context,
-        window: { value: null, source: 'pending' },
-        'business-model': { value: null, source: 'pending' },
-      },
-    });
+    const inputs = InputsSchema.parse(
+      buildInputsData({ context: { ...SETTLED_CONTEXT, window: PENDING_ITEM, 'business-model': PENDING_ITEM } }),
+    );
 
     expect(listPendingInputs(inputs).items).toEqual(['business-model', 'window']);
   });

@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
-import { isRecord } from '../../lib/type-guards.ts';
 import { DispositionsSchema, InputsSchema, LensFindingsSchema, RecommendationsSchema } from '../schemas.ts';
-import { buildFinding, buildInputsData, buildThemeEvidence, RELAY_SOURCE, WINDOW } from '../test-utils/run-fixture.ts';
+import {
+  buildFinding,
+  buildInputsData,
+  buildThemeEvidence,
+  PENDING_ITEM,
+  RELAY_SOURCE,
+  SETTLED_CONTEXT,
+  WINDOW,
+} from '../test-utils/run-fixture.ts';
 
 const FILE_SOURCE = { id: 'app-dump', kind: 'file', domain: 'application', name: 'App dump', access: '~/app.pgsql' };
 
-const SETTLED_CONTEXT = buildInputsData()['context'];
-
 describe('InputsSchema', () => {
   it('accepts a pending context item that has neither a value nor an open question', () => {
-    const result = InputsSchema.safeParse(buildInputsWithItem({ value: null, source: 'pending' }));
+    const result = InputsSchema.safeParse(buildInputsWithItem(PENDING_ITEM));
 
     expect(result.success).toBe(true);
   });
@@ -25,7 +30,7 @@ describe('InputsSchema', () => {
 
   it('refuses a pending context item that names an open question', () => {
     const result = InputsSchema.safeParse(
-      buildInputsWithItem({ value: null, source: 'pending', openQuestion: { source: 'billing', question: 'RC-1-01' } }),
+      buildInputsWithItem({ ...PENDING_ITEM, openQuestion: { source: 'billing', question: 'RC-1-01' } }),
     );
 
     expect(result.error?.issues).toEqual([
@@ -213,7 +218,7 @@ const MEANING_ERROR = 'a restated claim restates its meaning';
 
 /** Returns fixture inputs whose `window` item is replaced. */
 function buildInputsWithItem(window: Record<string, unknown>): Record<string, unknown> {
-  return buildInputsData({ context: { ...(isRecord(SETTLED_CONTEXT) && SETTLED_CONTEXT), window } });
+  return buildInputsData({ context: { ...SETTLED_CONTEXT, window } });
 }
 
 // endregion | Helpers
