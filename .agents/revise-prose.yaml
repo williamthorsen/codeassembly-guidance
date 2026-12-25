@@ -3473,6 +3473,26 @@ files:
           where,
         ],
     }
+  packages/guidance/content/skills/_data/preferences.md:
+    {
+      hash: 493792a3794c3f4b,
+      rules:
+        [
+          apostrophes,
+          capitalization-after-colon,
+          doc-descriptions,
+          em-dash,
+          inline-comments,
+          line-wrapping,
+          negative-quantifier,
+          plain-speech,
+          reduced-object-relative,
+          second-person,
+          sentence-case,
+          so,
+          where,
+        ],
+    }
   packages/guidance/content/skills/_data/project-stage.md:
     {
       hash: 3e8f304c24f0496b,
@@ -5982,26 +6002,6 @@ files:
   packages/guidance/docs/index-prototypes-helper.md:
     {
       hash: 7f3ddfe54075134a,
-      rules:
-        [
-          apostrophes,
-          capitalization-after-colon,
-          doc-descriptions,
-          em-dash,
-          inline-comments,
-          line-wrapping,
-          negative-quantifier,
-          plain-speech,
-          reduced-object-relative,
-          second-person,
-          sentence-case,
-          so,
-          where,
-        ],
-    }
-  packages/guidance/docs/preferences.md:
-    {
-      hash: 493792a3794c3f4b,
       rules:
         [
           apostrophes,
@@ -20282,22 +20282,22 @@ rejections:
     ground: a data literal (RULE_HEADLINE) that quotes the partial's heading, not prose
   - rule: negative-quantifier
     rule-version: '2'
-    file: packages/guidance/docs/preferences.md
+    file: packages/guidance/content/skills/_data/preferences.md
     phrase: 'Bare title (no prefix):'
     ground: verbless label
   - rule: negative-quantifier
     rule-version: '2'
-    file: packages/guidance/docs/preferences.md
+    file: packages/guidance/content/skills/_data/preferences.md
     phrase: No `{pr_number}`
     ground: verbless table cell
   - rule: negative-quantifier
     rule-version: '2'
-    file: packages/guidance/docs/preferences.md
+    file: packages/guidance/content/skills/_data/preferences.md
     phrase: No `{scope}`
     ground: verbless table cell
   - rule: negative-quantifier
     rule-version: '2'
-    file: packages/guidance/docs/preferences.md
+    file: packages/guidance/content/skills/_data/preferences.md
     phrase: No `{ticket_ref}`
     ground: verbless table cell
   - rule: negative-quantifier
@@ -23362,22 +23362,22 @@ rejections:
     ground: 'not the construction: "renders" is the main verb of its clause'
   - rule: reduced-object-relative
     rule-version: '1'
-    file: packages/guidance/docs/preferences.md
+    file: packages/guidance/content/skills/_data/preferences.md
     phrase: design skills treat
     ground: 'not the construction: the relativizer is present'
   - rule: reduced-object-relative
     rule-version: '1'
-    file: packages/guidance/docs/preferences.md
+    file: packages/guidance/content/skills/_data/preferences.md
     phrase: keep a process-tier entry's
     ground: 'not the construction: keep is the main verb with a direct object'
   - rule: reduced-object-relative
     rule-version: '1'
-    file: packages/guidance/docs/preferences.md
+    file: packages/guidance/content/skills/_data/preferences.md
     phrase: make a ticket ineligible
     ground: 'not the construction: the relativizer is present'
   - rule: reduced-object-relative
     rule-version: '1'
-    file: packages/guidance/docs/preferences.md
+    file: packages/guidance/content/skills/_data/preferences.md
     phrase: supported tokens listed
     ground: 'not the construction: listed is a participle'
   - rule: reduced-object-relative
@@ -26439,7 +26439,7 @@ rejections:
     ground: '`where` names a place: the position inside those blocks'
   - rule: where
     rule-version: '2'
-    file: packages/guidance/docs/preferences.md
+    file: packages/guidance/content/skills/_data/preferences.md
     phrase: placed where the `!` cannot be told from its neighbour
     ground: 'where names a place: a position in the template'
   - rule: where
