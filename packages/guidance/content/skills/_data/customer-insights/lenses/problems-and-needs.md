@@ -8,7 +8,7 @@ prefix: PN
 
 This lens reads what customers report, try to do, and ask for when they write to support, per feature area of the run's list. It is the lens that informs a decision about what to fix and what to build. Its counts are of conversations: Read the population of the [support domain](../domains/support.md) before claiming anything about customers.
 
-For a coded export, each entry reads the themes of one kind in the source's theme file. [The coding guide](../coding.md#theme-kinds) defines the kinds.
+For a coded export, each entry reads the themes of one kind in the source's theme file. [The coding guide](../coding.md#theme-kinds) defines the kinds. When the theme file's customer conversations are fewer than the sample threshold, state each theme's count and share without ranking the themes or the feature areas: A lead of a few conversations on such a base does not show an order.
 
 ## PN01: Problems per feature area
 
@@ -32,7 +32,7 @@ For a coded export, each entry reads the themes of one kind in the source's them
 
 ## PN03: Requests per feature area
 
-**Look for:** The themes of the kind `request`, per feature area: the changes that customers ask for, and a request that recurs across months rather than in one.
+**Look for:** The themes of the kind `request`, per feature area: the changes that customers ask for, and a request that a large share of the customer conversations makes.
 
 **Ask a source:** Per feature area, the conversations in the window in which a customer asks for a change to the product or its price, grouped by request; what the source counts as a conversation and how it grouped them.
 
