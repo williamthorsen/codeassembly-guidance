@@ -106,6 +106,25 @@ const HOOK_GUARDS: ReadonlyArray<HookGuard> = [
     },
   },
   {
+    hook: 'interface-preferences',
+    role: 'plans, builds, or reviews an interface',
+    declaringBodies: [
+      { label: 'design-and-plan', relativePath: 'skills/design-and-plan/SKILL.md' },
+      { label: 'implement-plan', relativePath: 'skills/implement-plan/SKILL.md' },
+      { label: 'plan', relativePath: 'skills/plan/SKILL.md' },
+      { label: 'prepare-prototype-brief', relativePath: 'skills/prepare-prototype-brief/SKILL.md' },
+      { label: 'prototype-builder', relativePath: 'subagents/prototype-builder.md' },
+      { label: 'refine-prototype', relativePath: 'skills/refine-prototype/SKILL.md' },
+      { label: 'review-branch', relativePath: 'skills/review-branch/SKILL.md' },
+      { label: 'review-criteria', relativePath: 'skills/review-criteria/SKILL.md' },
+    ],
+    boundRulebooks: [],
+    spliceProbe: {
+      body: { label: 'refine-prototype', relativePath: 'skills/refine-prototype/SKILL.md' },
+      coexisting: ['## Rules of the sketch'],
+    },
+  },
+  {
     hook: 'jira-clients',
     role: 'identifies the Jira client for a read or a write',
     declaringBodies: [{ label: 'update-jira-ticket', relativePath: 'skills/update-jira-ticket/SKILL.md' }],
