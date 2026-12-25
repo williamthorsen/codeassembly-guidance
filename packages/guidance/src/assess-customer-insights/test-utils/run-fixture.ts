@@ -10,6 +10,16 @@ type Answer = Answers['answers'][number];
 
 type Question = QuestionPlan['questions'][number];
 
+/** The relay source that the fixture inputs list, with a message limit so that the inputs pass the stage 0 gate. */
+export const RELAY_SOURCE = {
+  id: 'billing',
+  kind: 'relay',
+  domain: 'billing',
+  name: 'Billing agent',
+  access: 'The developer asks it in chat',
+  messageLimit: 4000,
+} as const;
+
 export const WINDOW = { from: '2026-01-01', to: '2026-06-30' };
 
 /** Returns a clean answer to a question: answered in its window, with stated definitions, filters, and units. */
@@ -38,6 +48,29 @@ export function buildFinding(overrides: Partial<Finding> = {}): Finding {
     impact: { question: 'Whether to push annual plans', level: 'high' },
     testsConsidered: [{ test: 'seasonality', result: 'The window spans two quarters.' }],
     nextStep: 'Ask for the same split over 12 months.',
+    ...overrides,
+  };
+}
+
+/**
+ * Returns the data of an `inputs.md` YAML block that settles every context item and lists the relay source `billing`
+ * with its message limit, with any top-level key replaced by `overrides`.
+ */
+export function buildInputsData(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    ticket: '#1',
+    lenses: ['lenses/retention-and-churn.md'],
+    sampleThreshold: 30,
+    sources: [{ ...RELAY_SOURCE }],
+    context: {
+      'research-questions': { value: 'Whether to push annual plans', source: 'ticket' },
+      'business-model': { value: 'Monthly and annual plans', source: 'developer' },
+      window: { value: '2026-01-01 to 2026-06-30', source: 'ticket' },
+      sources: { value: 'The billing agent', source: 'ticket' },
+      'terms-and-consent': { value: 'Aggregates only', source: 'developer' },
+      'protected-fields': { value: 'Emails and names', source: 'developer' },
+      'metric-definitions': { value: 'An active account has a paid subscription', source: 'ticket' },
+    },
     ...overrides,
   };
 }
@@ -97,7 +130,7 @@ export function writeInputs(
       'lenses: [lenses/retention-and-churn.md]',
       'sampleThreshold: 30',
       'sources:',
-      '  - { id: billing, kind: relay, domain: billing, name: Billing agent, access: The developer asks it in chat }',
+      `  - ${JSON.stringify(RELAY_SOURCE)}`,
       ...extraSources.map((source) => `  - ${source}`),
       'context:',
       '  research-questions: { value: Whether to push annual plans, source: ticket }',
