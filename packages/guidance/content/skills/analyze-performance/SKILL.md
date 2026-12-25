@@ -23,7 +23,7 @@ The Lighthouse CLI needs Node 22.19 or later, `pnpm`, and a local Chrome. Every 
 node {harness_home_dir}/skills/analyze-performance/analyze-performance.mjs {command} {flags}
 ```
 
-The helper's commands, its tool-selection rule, its thresholds, and its output shapes are documented in the guidance package's `docs/analyze-performance-helper.md`.
+[The helper reference](../_data/performance/helper.md) documents the helper's commands, its tool-selection rule, its thresholds, and its output shapes.
 
 ## Tools
 

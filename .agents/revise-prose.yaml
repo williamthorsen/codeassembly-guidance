@@ -3252,6 +3252,26 @@ files:
           where,
         ],
     }
+  packages/guidance/content/skills/_data/code-health/helper.md:
+    {
+      hash: e1963bef544dd2af,
+      rules:
+        [
+          apostrophes,
+          capitalization-after-colon,
+          doc-descriptions,
+          em-dash,
+          inline-comments,
+          line-wrapping,
+          negative-quantifier,
+          plain-speech,
+          reduced-object-relative,
+          second-person,
+          sentence-case,
+          so,
+          where,
+        ],
+    }
   packages/guidance/content/skills/_data/complexity-classification.md:
     {
       hash: 800a201d7aca2df7,
@@ -3376,6 +3396,26 @@ files:
   packages/guidance/content/skills/_data/naming-conventions.md:
     {
       hash: 439f78c98419c85f,
+      rules:
+        [
+          apostrophes,
+          capitalization-after-colon,
+          doc-descriptions,
+          em-dash,
+          inline-comments,
+          line-wrapping,
+          negative-quantifier,
+          plain-speech,
+          reduced-object-relative,
+          second-person,
+          sentence-case,
+          so,
+          where,
+        ],
+    }
+  packages/guidance/content/skills/_data/performance/helper.md:
+    {
+      hash: 4e43e2a41efee526,
       rules:
         [
           apostrophes,
@@ -5902,46 +5942,6 @@ files:
   packages/guidance/content/test-utils/test-directories.ts:
     {
       hash: 3e90748727f3de6c,
-      rules:
-        [
-          apostrophes,
-          capitalization-after-colon,
-          doc-descriptions,
-          em-dash,
-          inline-comments,
-          line-wrapping,
-          negative-quantifier,
-          plain-speech,
-          reduced-object-relative,
-          second-person,
-          sentence-case,
-          so,
-          where,
-        ],
-    }
-  packages/guidance/docs/analyze-performance-helper.md:
-    {
-      hash: 4e43e2a41efee526,
-      rules:
-        [
-          apostrophes,
-          capitalization-after-colon,
-          doc-descriptions,
-          em-dash,
-          inline-comments,
-          line-wrapping,
-          negative-quantifier,
-          plain-speech,
-          reduced-object-relative,
-          second-person,
-          sentence-case,
-          so,
-          where,
-        ],
-    }
-  packages/guidance/docs/assess-code-health-helper.md:
-    {
-      hash: e1963bef544dd2af,
       rules:
         [
           apostrophes,

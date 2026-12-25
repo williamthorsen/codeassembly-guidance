@@ -939,8 +939,8 @@ would fix, the ideas, the unknowns, the method, an optional client section of th
 client (summary, scope, and limits), and an append-only list of stage records. A disposition
 record is written at triage; a solution record at triage, prototyping, or development. A record names a
 grouping, an idea, or a finding outside every grouping as its subject. The stage of a
-report is the stage of its latest-staged record, or assessed without any. The helper's doc,
-docs/assess-usability-helper.md, describes every field.
+report is the stage of its latest-staged record, or assessed without any. The helper reference,
+_data/usability/helper.md beside the deployed skills, describes every field.
 
 Every command prints one JSON result on stdout and exits 1 on a failure, naming each failing field of an
 invalid file in "errors". --help or -h, on the helper or on a command, prints this text.

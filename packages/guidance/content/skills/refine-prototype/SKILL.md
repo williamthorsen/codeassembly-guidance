@@ -115,7 +115,7 @@ A ticket that triage filed for a usability change names its **report subjects** 
    node {harness_home_dir}/skills/assess-usability/assess-usability.mjs record {report file} --records {ticket_dir}/prototype-report-records.json
    ```
 
-   `record` skips each record that the report already contains; `docs/assess-usability-helper.md` in the guidance package states how a record sets a subject's status.
+   `record` skips each record that the report already contains; [the usability helper reference](../_data/usability/helper.md#stages-and-records) states how a record sets a subject's status.
 
 3. Render `report.html` and `client-report.html` in the report file's directory, replacing the earlier ones, with the two `render` commands of {skill?:assess-usability} step 6. When the `usability-findings` artifact in the report's ticket directory, the parent of the report file's directory, names a URL on its `Page URL:` line and the Artifact tool is loaded, republish `report.html` to it; never publish the client report.
 4. Remove any `<script src>` that loads a drawer from the working file, then inline the drawer at the report's latest stage:

@@ -1,7 +1,7 @@
 /**
  * Converts a finished first review that predates the records into a run directory that contains only
- * `records.jsonl`, which a retest names as its predecessor. `docs/security-retest-design.md`, under "Earlier runs",
- * states the design.
+ * `records.jsonl`, which a retest names as its predecessor. `content/skills/_data/security-review/retest-design.md`,
+ * under "Earlier runs", states the design.
  */
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';

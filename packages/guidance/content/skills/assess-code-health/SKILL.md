@@ -24,7 +24,7 @@ Every helper command prints one JSON result. When a result has `ok: false`, stop
 node {harness_home_dir}/skills/assess-code-health/assess-code-health.mjs {command} {flags}
 ```
 
-The helper's commands, flags, and output shapes are documented in the guidance package's `docs/assess-code-health-helper.md`.
+[The helper reference](../_data/code-health/helper.md) documents the helper's commands, flags, and output shapes.
 
 ## Process
 

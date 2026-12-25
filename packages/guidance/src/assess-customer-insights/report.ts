@@ -14,6 +14,7 @@ import {
 } from '../lib/report-template.ts';
 import { listOpenFlags } from './check-answers.ts';
 import { collapseWhitespace } from './check-codings.ts';
+import { listUntested, selectUntestable } from './check-lenses.ts';
 import { CLIENT_BLOCKS, type ClientBlock, renderClientReport, REQUIRED_CLIENT_BLOCKS } from './client-report.ts';
 import { renderCodedThemes } from './coded-themes.ts';
 import { buildCoverage, listUncovered } from './coverage.ts';
@@ -31,7 +32,7 @@ import {
   readRunRecord,
   writeRunRecord,
 } from './run-files.ts';
-import { CONTEXT_ITEMS, type Inputs, isThemeEvidence } from './schemas.ts';
+import { CONTEXT_ITEMS, type FigureEvidence, type Inputs, isThemeEvidence, type TableEvidence } from './schemas.ts';
 import { escapeTableCell } from './table-cell.ts';
 import { describeCitedTheme, resolveThemeEvidence } from './theme-evidence.ts';
 
@@ -205,6 +206,16 @@ function checkTemplateBlocks(template: ReportTemplate<ReportBlock, Variant>): vo
   }
 }
 
+/**
+ * Describes what a finding cites of an answer: a figure by its name, and a table by its name with the row and the
+ * column that the finding cites of it, when it cites one.
+ */
+function describeEvidence(item: FigureEvidence | TableEvidence): string {
+  if ('figure' in item) return `${item.source} ${item.question} (${item.figure})`;
+  const cell = [item.row, item.column].filter((label) => label !== undefined).join(', ');
+  return `${item.source} ${item.question} (table ${item.table}${cell === '' ? '' : `: ${cell}`})`;
+}
+
 /** Returns the block when it is a block of the internal report. */
 function findDefaultBlock(block: ReportBlock): DefaultBlock | undefined {
   return DEFAULT_BLOCKS.find((candidate) => candidate === block);
@@ -327,7 +338,7 @@ function renderDetails(data: ReportData): string {
           .map((item) =>
             isThemeEvidence(item)
               ? describeCitedTheme(resolveThemeEvidence(data.runDir, finding.id, item))
-              : `${item.source} ${item.question} (${item.figure})`,
+              : describeEvidence(item),
           )
           .join('; ')}`,
         ...excerpts
@@ -361,7 +372,8 @@ function renderHeader(data: ReportData): string {
 
 /**
  * Renders the notes' study limitations, the sources set aside, the lenses and entries that the run did not cover, the
- * open flags, the unsettled checklist items, and the notes' open questions by addressee.
+ * entries that a lens could not test although the run routed them to a source, the open flags, the unsettled
+ * checklist items, and the notes' open questions by addressee.
  */
 function renderLimitations(data: ReportData): string {
   const flags = listOpenFlags(data.runDir).map(
@@ -387,11 +399,15 @@ function renderLimitations(data: ReportData): string {
   const uncovered = listUncovered(coverage).map(
     (entry) => `${entry.id} (${entry.lens}: ${entry.name}), which the domain ${entry.domains.join(' or ')} can answer.`,
   );
+  const untestable = selectUntestable(listUntested(data.runDir), coverage).map(
+    (item) => `${item.entry} (${item.lens}): ${item.missing}`,
+  );
   const sections = [
     ['Study limitations', data.notes.studyLimitations],
     ['Sources set aside', setAside],
     ['Lenses that did not report', unreported],
     ['Lens entries that the run could not ask or read any source about', uncovered],
+    ['Lens entries that a lens could not test', untestable],
     ['Open answer flags', flags],
     ['Unsettled context', unsettled],
     ['Open questions for the product owner', listOpenQuestions(data.notes, 'product-owner')],

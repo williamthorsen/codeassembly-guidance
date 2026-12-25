@@ -1,5 +1,5 @@
 ---
-version: 8
+version: 10
 ---
 
 # Customer-insights procedure
@@ -14,7 +14,7 @@ A run records the version of this brief that it followed, from the frontmatter a
 - **User**: a person who uses the product, such as one seat of a team account.
 - **Conversation**: a customer conversation of a support source, as [the coding guide](coding.md#customer-conversations) defines it. One customer may have several.
 
-A figure in an answer and a metric in a finding state which one they count, as `counts: customers`, `counts: users`, or `counts: conversations`, or `counts: amount` for a sum of money, with its currency as an ISO 4217 code such as `CAD`. A metric that is an amount also names whose money it is, as `of: customers` or `of: users`. A figure whose source does not state its unit or its currency keeps it unstated; the run never infers either.
+A figure in an answer and a metric in a finding state what they count: `counts: customers`, `counts: users`, or `counts: conversations`; `counts: amount` for a sum of money, with its currency as an ISO 4217 code such as `CAD`; or `counts: other` with a `unit` for anything else that the source states, such as `subscriptions`, `invoices`, or `seats`. A table in an answer states one unit for all of its cells. A metric that is an amount also names whose money it is, as `of: customers` or `of: users`. A figure whose source does not state its unit or its currency keeps it unstated; the run never infers either.
 
 ## Inputs
 
@@ -22,20 +22,21 @@ A figure in an answer and a metric in a finding state which one they count, as `
 - **Required context**: the checklist below. Each item that the run uses records its value and its source.
 - **Lenses**: a list of lens files, each named by its path relative to this brief, by default every lens that the library provides.
 - **Sample threshold**: the count of customers or users below which a compared group is small, 30 by default. The group is the population over which a share or a rate is computed, not the members who show the behavior: A small share of a group that meets the threshold is not a small sample.
+- **Deliverables**: each deliverable of the ticket that is not a finding, such as an inventory of the plans on sale, with an ID and a description. A lens entry does not ask for a deliverable's data, so a plan asks for it on purpose (stage 1).
 - **Feature areas**: the product's feature areas, each with an ID, a name, and, for a database dump, the tables that record its use, which the developer confirms at stage 0.
 - **Test accounts**: the markers that identify the product's own test accounts in a database dump, each a field and the values that mark an account, such as a billing coupon reserved for test accounts or a staff login alias. A marker may name a field of any class, because only the helper reads it. A dump source without markers excludes no account.
 
 ### Required-context checklist
 
-| Item                 | Content                                                                        |
-| -------------------- | ------------------------------------------------------------------------------ |
-| `research-questions` | The questions that the research answers, and any decision that each informs    |
-| `business-model`     | The account types, the plans, and whether billing is per seat                  |
-| `window`             | The time window that the research covers                                       |
-| `sources`            | Each source, its domain, its kind (file or relay), and how it is accessed      |
-| `terms-and-consent`  | The terms and the consent that govern the data, such as a provider's agreement |
-| `protected-fields`   | The fields that must not appear in any answer or output, such as an email      |
-| `metric-definitions` | The definitions already in use, such as what counts as an active account       |
+| Item                 | Content                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------- |
+| `research-questions` | The questions that the research answers, and any decision that each informs                               |
+| `business-model`     | The account types, the plans, and whether billing is per seat                                             |
+| `window`             | The time window that the research covers                                                                  |
+| `sources`            | Each source, its domain, its kind (file or relay), how it is accessed, and a relay source's message limit |
+| `terms-and-consent`  | The terms and the consent that govern the data, such as a provider's agreement                            |
+| `protected-fields`   | The fields that must not appear in any answer or output, such as an email                                 |
+| `metric-definitions` | The definitions already in use, such as what counts as an active account                                  |
 
 Each recorded item names its source:
 
@@ -43,6 +44,7 @@ Each recorded item names its source:
 - `developer`: the developer stated it when the run asked.
 - `brief`: this brief's default, such as the sample threshold.
 - `open-question`: neither the ticket nor the developer settled it. The item names the source that can answer it and the question that asks it (stage 1).
+- `pending`: the ticket does not state it, and the developer has not yet answered the run's question about it. Stage 0 does not end while an item is pending.
 
 When the developer's answer and the ticket disagree, the developer's answer wins, and the run records the conflict. Both win over this brief's defaults.
 
@@ -100,23 +102,28 @@ A relay source is one that only the developer can query, such as a billing provi
 
 - The run writes a question plan per lens. The developer runs the plan against the source and saves the answers into the round's answer file.
 - Each question asks for aggregates, never for a record of one customer or user, names the fields that the answer must not contain, names its window, and asks the source to state the definitions and the filters that it used.
-- The run scans the saved answers for personal data before an agent reads them, and transcribes them, recording a definition, a filter, a window, or a `counts` that the source did not state as unstated.
+- A relay source may limit the length of one message. The inputs record the limit in characters, or record that the source does not have one; the developer states which at stage 0.
+- The run scans the saved answers for personal data before an agent reads them, and transcribes every figure and every table that they state, recording a definition, a filter, a window, or a `counts` that the source did not state as unstated.
 
 ## Stages
 
 ### 0. Reconcile the inputs
 
 - **Input**: the ticket, the developer's answers, the profile of each database dump, and each support export.
-- **Output**: the required context, each item with its value and its source, the confirmed classification of each dump, the feature areas, the test-account markers with the count of accounts that each matched, the prepared conversations of each support export with their split among the coders, and the coverage.
+- **Output**: the required context, each item with its value and its source, the deliverables, each relay source's message limit, the confirmed classification of each dump, the feature areas, the test-account markers with the count of accounts that each matched, the prepared conversations of each support export with their split among the coders, and the coverage.
 - **Run record**: the inputs, each conflict with the side that won, each profile and classification, each count of test accounts, each preparation and its coding assignments, and the coverage.
 
-Read each checklist item, and the test-account markers of each database dump, from the ticket. Ask the developer once, in one batch, for each item and each marker set that the ticket lacks, and only for those. Record each item that neither settles as an `open-question`.
+Read each checklist item, the deliverables, and the test-account markers of each database dump, from the ticket. Record each item that the ticket lacks as `pending`. A source whose domain or kind the ticket does not state is not routed until the developer states both.
+
+Evaluate each research question against the domain profile of each source and the business model: whether a source of the run can answer it, and whether it counts customers, users, or records. Propose a rewording of a question that the sources cannot answer as stated, or that counts records, and propose a question for a topic that a source can answer and that the ticket does not ask. A question changes only on the developer's decision, and a decision that replaces the ticket's list is a conflict.
 
 Then profile each database dump, and propose its classification and the feature areas, each with the tables that record its use. The developer corrects both; the classification counts as confirmed only on the developer's word. Bind each test-account marker to a field of the profile, and have the helper count the accounts that each marker matches; the developer checks each count, because a marker that matches too broadly or not at all misstates every figure.
 
 A support export is not profiled or classified. Once the window is settled, the helper prepares each one, as [File](#file) states, and splits the prepared conversations into the pilot subset and each coder's batches, per [the coding guide](coding.md).
 
-The coverage routes each entry of each lens to the sources whose domain the entry names: the relay sources that a plan asks about it, the file sources that the run reads for it, and the file sources set aside. An entry with a source of either of the first two kinds is covered. The developer sees the coverage, the classifications, the feature areas, the test-account counts, and each preparation's counts together, before the first plan. The report lists each entry that is not covered in its limitations.
+The coverage routes each entry of each lens to the sources whose domain the entry names: the relay sources that a plan asks about it, the file sources that the run reads for it, and the file sources set aside. An entry with a source of either of the first two kinds is covered. The report lists each entry that is not covered in its limitations.
+
+The developer sees the settled items, the deliverables, the evaluation of the research questions, the coverage, the classifications, the feature areas, the test-account counts, and each preparation's counts together, before the first plan. At the same point, the run asks the developer once, in one batch, for each item, each marker set, and each relay source's message limit that the ticket lacks, and only for those. After the answers, the run repeats only the steps whose inputs an answer changed, and shows what changed. Record each item that neither the ticket nor the developer settles as an `open-question`.
 
 ### 1. Question plans
 
@@ -128,7 +135,7 @@ A plan asks its source only about the entries that the coverage routes to it, an
 
 The first question of round 1 asks the source what it records: the kinds of record, the period that they cover, and which of the plan's topics it cannot answer. Its ID has the prefix `SRC`, and its answer is a description, not a figure. When the answer shows that the source does not record what a question of the plan needs, the run records that question as declined and does not ask it again.
 
-Each lens entry's `**Ask a source:**` field states the topics of its questions and its aggregates. Compose each question from those topics, the profile of the source's domain, and the required context: its window, the fields that its answer must not contain, the figures that it expects with their `counts`, and the request to state the definitions and the filters used. Each `open-question` item becomes a question of round 1 for the source that it names. A plan also declares its reconciliation relations: each total, the parts that must sum to it, and the absolute tolerance within which they agree.
+Each lens entry's `**Ask a source:**` field states the topics of its questions and its aggregates. Compose each question from those topics, the profile of the source's domain, and the required context: its window, the fields that its answer must not contain, the figures that it expects with their `counts`, and the request to state the definitions and the filters used. Each `open-question` item becomes a question of round 1 for the source that it names. Each deliverable becomes a question of round 1 for each relay source, and an aggregate for each file source, whose domain records its data. Its ID has the prefix `DLV`, and it does not name a lens entry. A plan also declares its reconciliation relations: each total, the parts that must sum to it, and the absolute tolerance within which they agree.
 
 An aggregate plan likewise contains aggregates only for the entries that the coverage routes to its source, each naming its entry. Compose each aggregate from the entry's topics, the profile of the application domain, the dump's profile and classification, the feature areas, and the required context. An aggregate that reads a table of a feature area names an area whose tables include one that it reads; any other aggregate does not name an area. A figure about an absence, such as the users without a payment, is the difference of two aggregates.
 
@@ -154,15 +161,19 @@ For each round of a relay source, the developer relays the plan and saves the an
 - an amount without a stated currency, or in a currency that differs from the one expected;
 - part of a reconciliation relation whose parts do not sum to its total within the tolerance.
 
-Each flag becomes a follow-up question in the next round's plan, which names the flag that it addresses, and an answer to it that clears the flag closes that flag and leaves the question's other flags open. Two figures from different answers that should agree or add up, and that no relation covers, become a question in the same plan for the figure that lets a relation check them. Collection ends when every flag is closed or the developer ends it; a flag that remains open goes to the review queue and limits the evidence strength of every finding that cites its answer.
+Each flag becomes a follow-up question in the next round's plan, which names the flag that it addresses, and an answer to it that clears the flag closes that flag and leaves the question's other flags open. Two figures from different answers that should agree or add up, and that no relation covers, become a question in the same plan for the figure that lets a relation check them. An answer that shows that an entry's question missed a split on which a research question depends permits a new question on that entry in the same plan, and the round's checkpoint names each such question as new. Collection ends when every flag is closed or the developer ends it; a flag that remains open goes to the review queue and limits the evidence strength of every finding that cites its answer.
 
 ### 3. Lens passes
 
 - **Input**: the required context, every transcribed answer and its flags, every computed aggregate, and one lens.
-- **Output**: one findings file per lens, then the merged findings.
+- **Output**: one findings file per lens, with the entries that the lens could not test, then the merged findings.
 - **Run record**: each lens's findings, and the merge.
 
-Dispatch one read-only reader per lens. Each reads every answer of every round, every computed aggregate, and every theme file, not only its own lens's, against its lens, entry by entry. A lens does not see another lens's findings, and never reads a dump or a conversation. A finding cites only answered questions, answered aggregates, and themes of a theme file. A finding that cites a theme quotes at least one of that theme's excerpts from the theme file, and never another part of a conversation. Before stage 4, the run joins the findings that report one insight into one, which keeps every source finding's ID.
+Dispatch one read-only reader per lens. Each reads every answer of every round, every computed aggregate, and every theme file, not only its own lens's, against its lens, entry by entry. A lens does not see another lens's findings, and never reads a dump or a conversation. A finding cites only answered questions, answered aggregates, and themes of a theme file. It cites an answer by a named figure or by a table, whole or by one row, column, or cell. A finding that cites a theme quotes at least one of that theme's excerpts from the theme file, and never another part of a conversation.
+
+A lens records each of its entries that the answers could not test, with what is missing. When the run routed such an entry to a source, the run stops before the merge: It returns to collection and then runs every lens again, or the developer accepts the entries as untested, and the report lists them in its limitations.
+
+Before stage 4, the run joins the findings that report one insight into one, which keeps every source finding's ID.
 
 ### 4. Refutation
 
@@ -202,18 +213,18 @@ The report follows a template, a Markdown file of headings, fixed prose, and blo
 
 ## Finding schema
 
-| Field             | Content                                                                                                                                                         |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ID                | `{prefix}-F{NN}`, the lens's prefix and a number, such as `RC-F03`                                                                                              |
-| Lens              | The lens that raised it                                                                                                                                         |
-| Claim             | The insight in one sentence                                                                                                                                     |
-| Meaning           | The claim restated for a reader outside the analysis, with the base of each figure that it states                                                               |
-| Metric            | Its name, its `counts` (with `currency` and `of` for an amount), its window, and its value                                                                      |
-| Evidence          | Each answered question or aggregate that it cites, with the figure that it uses, and each theme of a theme file that it cites, with the excerpts that it quotes |
-| Evidence strength | `strong`, `moderate`, or `weak`, per the scale below                                                                                                            |
-| Impact            | The research question that it answers, and `high`, `medium`, or `low`, per the scale below                                                                      |
-| Tests considered  | The refutation tests that the lens itself weighed, each with its result                                                                                         |
-| Next step         | An action that the finding supports, or a further question that would strengthen or settle it                                                                   |
+| Field             | Content                                                                                                                                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ID                | `{prefix}-F{NN}`, the lens's prefix and a number, such as `RC-F03`                                                                                                                                         |
+| Lens              | The lens that raised it                                                                                                                                                                                    |
+| Claim             | The insight in one sentence                                                                                                                                                                                |
+| Meaning           | The claim restated for a reader outside the analysis, with the base of each figure that it states                                                                                                          |
+| Metric            | Its name, its `counts` (with `currency` and `of` for an amount, or `unit` for another unit), its window, and its value                                                                                     |
+| Evidence          | Each answered question or aggregate that it cites, with the figure, or the table and the row or column of it, that it uses, and each theme of a theme file that it cites, with the excerpts that it quotes |
+| Evidence strength | `strong`, `moderate`, or `weak`, per the scale below                                                                                                                                                       |
+| Impact            | The research question that it answers, and `high`, `medium`, or `low`, per the scale below                                                                                                                 |
+| Tests considered  | The refutation tests that the lens itself weighed, each with its result                                                                                                                                    |
+| Next step         | An action that the finding supports, or a further question that would strengthen or settle it                                                                                                              |
 
 ## Evidence strength
 
@@ -251,7 +262,7 @@ The run adds each of these to the review queue:
 
 A lens file is data: Adding a lens adds a file and does not change this brief. A lens file contains:
 
-- Frontmatter with `lens`, its name; `label`, the text that a finding's lens field shows; and `prefix`, the letters of its entry IDs, `{prefix}{NN}`, and of its finding IDs, `{prefix}-F{NN}`. The two formats differ so that a reader can tell an entry from a finding. A prefix is never `SRC`, which stage 1 reserves.
+- Frontmatter with `lens`, its name; `label`, the text that a finding's lens field shows; and `prefix`, the letters of its entry IDs, `{prefix}{NN}`, and of its finding IDs, `{prefix}-F{NN}`. The two formats differ so that a reader can tell an entry from a finding. A prefix is never `SRC` or `DLV`, which stage 1 reserves.
 - A `#` title and introductory prose. The file uses `##` headings only for its entries.
 - One entry per pattern, headed `## {prefix}{NN}: {name}`, such as `## RC01: Cohort retention`. An entry ID never changes within a version of this brief.
 - In each entry, `**Look for:**`, the pattern in the figures; `**Ask a source:**`, the topics of the questions and the aggregates that a plan draws from it; `**Counts:**`, `customers`, `users`, or `conversations`, the unit that the entry counts by default; and `**Domains:**`, the domains whose sources can answer the entry, separated by commas.

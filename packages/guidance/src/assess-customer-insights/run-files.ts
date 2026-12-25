@@ -11,6 +11,8 @@ import { isRecord } from '../lib/type-guards.ts';
 import { type Coder, CODERS } from './coding-schemas.ts';
 import type { DumpFormat } from './dump-reader.ts';
 import {
+  CONTEXT_ITEMS,
+  type ContextItem,
   type Inputs,
   type InputSource,
   InputsSchema,
@@ -74,6 +76,19 @@ export function listCoderFiles(codingDir: string, pattern: RegExp): string[] {
 /** Returns each file source of the run that has a directory, in name order. */
 export function listFileSources(runDir: string): string[] {
   return listSubdirectories(path.join(runDir, 'file'));
+}
+
+/**
+ * Returns what stage 0 has not settled: the context items whose source is `pending`, and the IDs of the relay sources
+ * that do not state a message limit.
+ */
+export function listPendingInputs(inputs: Inputs): { items: ContextItem[]; messageLimits: string[] } {
+  return {
+    items: CONTEXT_ITEMS.filter((item) => inputs.context[item].source === 'pending'),
+    messageLimits: inputs.sources
+      .filter((source) => source.kind === 'relay' && source.messageLimit === undefined)
+      .map((source) => source.id),
+  };
 }
 
 /** Returns each relay source of the run that has a directory, in name order. */
