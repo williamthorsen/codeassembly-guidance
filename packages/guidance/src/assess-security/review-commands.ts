@@ -16,7 +16,7 @@ import { RefutationSchema } from './input-schemas.ts';
 import { readLensReports } from './lens-reports.ts';
 import { readEarlierMatches } from './match.ts';
 import { MergedFileSchema } from './merge-schemas.ts';
-import { buildQueue, isUnder, type QueueInputs, queuesUnreadFiles } from './queue.ts';
+import { buildQueue, type QueueInputs, queuesUnreadFiles } from './queue.ts';
 import { readCategoryLenses } from './queue-categories.ts';
 import { renderQueueHtml } from './queue-html.ts';
 import {
@@ -26,6 +26,7 @@ import {
   RecommendationsSchema,
 } from './queue-input-schemas.ts';
 import { renderQueue } from './queue-markdown.ts';
+import { checkUnreadReasons, parseSensitive, parseUnreadReasons } from './queue-options.ts';
 import { QueueFileSchema, type QueueRowType } from './queue-schemas.ts';
 import { listSensitiveFiles } from './queue-view.ts';
 import { readInput } from './read-input.ts';
@@ -234,36 +235,6 @@ export function requireQueueInputs(record: RunRecord): {
 
 // region | Helpers
 
-/**
- * Refuses an unread reason in a run that does not queue unread files, a reason for a directory that is not an unread
- * group, and, in a run that queues them, a group without a reason.
- */
-function checkUnreadReasons(
-  reasons: ReadonlyMap<string, string>,
-  queuesUnread: boolean,
-  groups: readonly string[],
-): void {
-  if (!queuesUnread && reasons.size > 0) {
-    throw new CommandError('invalid-args', '--unread-reason applies to a rehearsal or a risk-based review only');
-  }
-  const unknown = reasons
-    .keys()
-    .filter((directory) => !groups.includes(directory))
-    .toArray();
-  if (unknown.length > 0) {
-    throw new CommandError(
-      'invalid-args',
-      `--unread-reason names directories without unread files: ${unknown.join(', ')}`,
-    );
-  }
-  const missing = queuesUnread ? groups.filter((directory) => !reasons.has(directory)) : [];
-  if (missing.length > 0) {
-    throw new CommandError('missing-unread-reasons', 'each group of unread files needs an --unread-reason', {
-      directories: missing,
-    });
-  }
-}
-
 /** Counts a text's lines, a last line without a trailing newline included. */
 function countLines(content: string): number {
   if (content === '') return 0;
@@ -287,39 +258,6 @@ function countRows(types: readonly QueueRowType[]): Record<QueueRowType, number>
 /** Returns the exported files that the run record's coverage excludes, such as links, lockfiles, and binaries. */
 function excludedFiles(record: RunRecord): string[] {
   return (record.coverage?.excluded ?? []).map(({ file }) => file);
-}
-
-/** Normalizes each `--sensitive` path and refuses a duplicate and a path that covers no exported file. */
-function parseSensitive(values: readonly string[], files: readonly string[]): string[] {
-  const paths = values.map((value) => (value === '.' ? value : value.replace(/\/+$/, '')));
-  for (const [index, sensitivePath] of paths.entries()) {
-    if (sensitivePath === '') throw new CommandError('invalid-args', '--sensitive may not be empty');
-    if (paths.indexOf(sensitivePath) !== index) {
-      throw new CommandError('invalid-args', `--sensitive names ${sensitivePath} twice`);
-    }
-    if (files.every((file) => !isUnder(file, sensitivePath))) {
-      throw new CommandError('invalid-args', `--sensitive ${sensitivePath} covers no exported file`);
-    }
-  }
-  return paths;
-}
-
-/** Parses each `--unread-reason directory=text`, refusing an empty side and a second reason for one directory. */
-function parseUnreadReasons(values: readonly string[]): Map<string, string> {
-  const reasons = new Map<string, string>();
-  for (const value of values) {
-    const separator = value.indexOf('=');
-    const directory = separator === -1 ? '' : value.slice(0, separator);
-    const reason = separator === -1 ? '' : value.slice(separator + 1).trim();
-    if (directory === '' || reason === '' || reasons.has(directory)) {
-      throw new CommandError(
-        'invalid-args',
-        `--unread-reason expects directory=text, once per directory, got "${value}"`,
-      );
-    }
-    reasons.set(directory, reason);
-  }
-  return reasons;
 }
 
 /**

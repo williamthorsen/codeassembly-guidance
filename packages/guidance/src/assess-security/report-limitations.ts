@@ -1,7 +1,7 @@
 /** The limits of the review that the report states: the run's own and the reviewer's, with their origin. */
 import type { RecordedLimit } from './merge-schemas.ts';
 import { endSentence, renderList, renderTableOrNone } from './report-format.ts';
-import type { ReportNotes } from './report-input-schemas.ts';
+import type { ReportNotes } from './report-notes-schemas.ts';
 import type { ToolRecord, ToolStatus } from './schemas.ts';
 
 /**
