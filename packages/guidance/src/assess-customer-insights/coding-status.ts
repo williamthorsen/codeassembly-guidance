@@ -67,6 +67,9 @@ export function getCodingStatus(input: { runDir: string; source: string }): Codi
 
 // region | Helpers
 
+/** The errors of `checkCodingsFile` that fault the codings file itself, so that coding its batch again repairs them. */
+const UNUSABLE_FILE_CODES: ReadonlySet<string> = new Set(['invalid-input', 'unknown-codings-file']);
+
 /** A support source with the assignments and the codebook against which its codings are checked. */
 interface CodedSource {
   runDir: string;
@@ -76,8 +79,8 @@ interface CodedSource {
 }
 
 /**
- * Returns the batches of the coders given whose codings file is absent, is not a codings file, or has a refusal, such
- * as another codebook version.
+ * Returns the batches of the coders given whose codings file is absent, is not the codings file of its batch, or has
+ * a refusal, such as another codebook version.
  */
 function findPendingBatches(input: CodedSource, coders: readonly Coder[]): PendingBatch[] {
   return coders.flatMap((coder) =>
@@ -117,8 +120,9 @@ function isCoded(input: CodedSource, file: string): boolean {
   try {
     return checkCodingsFile({ ...input, file }).refusals.length === 0;
   } catch (error) {
-    // A coder that stopped while it wrote leaves a file that does not parse, which the next dispatch replaces.
-    if (error instanceof CommandError && error.code === 'invalid-input') return false;
+    // The next dispatch replaces a file that does not parse, which a coder leaves when it stops while it writes, and
+    // a file that declares another coder or batch than its path implies.
+    if (error instanceof CommandError && UNUSABLE_FILE_CODES.has(error.code)) return false;
     throw error;
   }
 }

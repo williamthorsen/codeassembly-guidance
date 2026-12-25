@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -61,6 +61,11 @@ describe('coding-status', () => {
     {
       name: 'does not parse',
       write: (runDir: string) => writeFileSync(writeCodings(runDir, 'first', 1, THEMED), '{"coder": "first"'),
+    },
+    {
+      name: 'declares another coder',
+      write: (runDir: string) =>
+        copyFileSync(writeCodings(runDir, 'second', 1, THEMED), getCodingsPath(runDir, SOURCE_ID, 'first', 1)),
     },
   ])('counts a batch as pending when its codings file $name', async ({ write }) => {
     const runDir = await makeCodingRun(LINES);
