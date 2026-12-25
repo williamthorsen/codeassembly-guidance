@@ -516,6 +516,7 @@ main { display: block; }
 .ur-root main > h3 { margin-top: 24px; }
 .ur-root h3 { font-size: 17px; }
 .ur-root h4 { font-size: 15px; font-weight: 600; line-height: 1.4; margin: 0; }
+.ur-root main > h4 { margin-top: 20px; }
 /* Running text keeps a readable line length; the page itself is not capped. */
 main p, main li, main dd, main h3, main h4 { max-width: 70ch; }
 main ul { margin: 0; padding-left: 20px; }
@@ -524,6 +525,9 @@ main ul { margin: 0; padding-left: 20px; }
 .ur-root main dd > * + * { margin-top: 4px; }
 .question + .question, .question + .observations { margin-top: 24px; }
 .finding { display: flex; flex-direction: column; gap: 10px; }
+/* A term sits above its definition, so that the nested list does not widen the article past a narrow screen. */
+.finding dd > .ur-definitions { grid-template-columns: 1fr; gap: 2px; }
+.finding dd > .ur-definitions > div { display: block; }
 .basis { color: var(--ur-muted); font-size: 13.5px; }
 .ur-root a:hover { text-decoration-thickness: 2px; }
 /* A table of a notes section scrolls sideways on a narrow screen, and a row stays on one page in print. */
