@@ -81,7 +81,12 @@ const CARRIERS: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ['skills/design-and-plan/SKILL.md', ['who applies the change']],
   [
     'skills/implement-plan/SKILL.md',
-    ['**Residue:**', 'never a step for the developer to run', 'stay yours even when the step has a residue line'],
+    [
+      '**Residue:**',
+      'never a step for the developer to run',
+      'stay yours even when the step has a residue line',
+      'calls a live agent or model',
+    ],
   ],
   [
     'skills/investigate-spike/SKILL.md',
