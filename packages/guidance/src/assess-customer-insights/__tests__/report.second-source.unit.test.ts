@@ -63,7 +63,7 @@ describe('the client report with second-source results', () => {
   it('states that a finding was not tested, without the argument', () => {
     const runDir = makeReportableRun({ result: 'cannot-test', argument: 'Only support records refunds.' });
 
-    expect(readSecondSourceRow(runDir)).toBe(CLIENT_SECOND_SOURCE.untested);
+    expect(readSecondSourceRow(runDir)).toBe(CLIENT_SECOND_SOURCE.definitions['cannot-test'].phrase);
   });
 });
 

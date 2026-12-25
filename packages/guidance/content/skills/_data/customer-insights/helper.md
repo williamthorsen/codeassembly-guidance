@@ -74,7 +74,7 @@ assess-customer-insights.mjs report --run-dir <dir> --template <path> --brief <p
   - `client-findings`: each research question of the notes with its answer and its findings, then the confirmed and changed findings that no question names, as further observations. A finding's article is under the first question that names it, and a later question links to it. An article shows the finding's claim and, beneath it, its meaning, each as the disposition restates it, its metric with its value, what it counts, and its window, its evidence strength and its impact as the phrases of `CLIENT_SCALE` in `client-report.ts`, its second-source result as the phrases of `CLIENT_SECOND_SOURCE` there, with the name of each cited source and the dimension and without the refuter's argument, its caveat when the notes give one, and each term of the notes whose first named finding it is.
   - `client-requests` and `client-unanswered`: the notes' open questions for the product owner, and those for a source.
   - `client-limitations`: the notes' study limitations.
-  - `client-scale`: the definition of each phrase of `CLIENT_SCALE`.
+  - `client-scale`: the definition of each phrase of `CLIENT_SCALE` and of each result of `CLIENT_SECOND_SOURCE`.
   - `client-terms`: the notes' terms that do not name a finding.
 
 ## Run directory
