@@ -203,7 +203,10 @@ function readTitle(template: ReportTemplate<string, string>): string {
   return DEFAULT_TITLE;
 }
 
-/** Renders one finding's article: its claim, its figure with what it counts and its period, and how far to rely on it. */
+/**
+ * Renders one finding's article: its claim, its figure with what it counts and its period, and how far to rely on
+ * it.
+ */
 function renderArticle(entry: RankedFinding, data: ClientReportData, layout: FindingLayout): string {
   const { finding, claim, strength, impact } = entry;
   const { metric } = finding;
