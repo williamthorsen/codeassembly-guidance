@@ -102,10 +102,11 @@ ${EFFECT_HUES.map(
 .ur-paths { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 `;
 
-const TOKEN_STYLES: string = renderThemeTokens(':root');
+/** The tokens of both themes on the document's root. */
+export const TOKEN_STYLES: string = renderThemeTokens(':root');
 
-/** The rules that both pages share: base, the components, and page layout. */
-const SHARED_STYLES = `
+/** The rules that every report page shares: base, the components, and page layout. */
+export const SHARED_STYLES = `
 /* -- Base -- */
 body { margin: 0; background: var(--ur-page); }
 ${COMPONENT_STYLES}
@@ -153,7 +154,8 @@ const DETAILED_FINDINGS_STYLES = `/* -- Findings -- */
 
 `;
 
-const TABLE_STYLES = `/* -- Tables -- */
+/** The rules of a report page's tables. */
+export const TABLE_STYLES = `/* -- Tables -- */
 .wrap { overflow-x: auto; background: var(--ur-surface); border: 1px solid var(--ur-line); border-radius: 8px; }
 table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
 th, td { text-align: start; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--ur-line); }
@@ -179,6 +181,12 @@ td.finding .ur-blocks > div:last-child { grid-column: auto / -1; }
 .cell-stack { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 `;
 
+/** The client page's own print rules: Each card, finding, row, and stat stays on one page. */
+const CLIENT_PRINT_RULES = `  .wrap { overflow: visible; }
+  .columns, .change-grid { grid-template-columns: 1fr; }
+  .columns { gap: 22px; }
+  .change, .found li, tr, .stat { break-inside: avoid; }`;
+
 const CLIENT_STYLES = `
 /* -- Client report -- */
 /* The summary's text and its counts share the width: The counts take what the text leaves. */
@@ -203,21 +211,6 @@ const CLIENT_STYLES = `
 .found .ur-definitions { margin: 8px 0 2px 2.9rem; }
 .box.stack p + p { margin-top: 2px; }
 
-/* -- Print -- */
-/* The print form is the PDF: It takes the light theme in either theme, hides the controls, and keeps each card,
-   finding, row, and stat on one page. */
-@media print {
-  @page { margin: 16mm 14mm; }
-  :root:root:root { color-scheme: light; ${renderTokenDeclarations('light')} }
-  main { padding: 0; gap: 22px; }
-  .screen-only { display: none !important; }
-  .wrap { overflow: visible; }
-  .columns, .change-grid { grid-template-columns: 1fr; }
-  .columns { gap: 22px; }
-  .change, .found li, tr, .stat { break-inside: avoid; }
-  h2, h3 { break-after: avoid; }
-  .ur-tag { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-}
 `;
 
 /**
@@ -230,7 +223,28 @@ export const DETAILED_PAGE_STYLES: string = [
 ].join('\n');
 
 /** The client report page's stylesheet, with the print form that produces its PDF. */
-export const CLIENT_PAGE_STYLES: string = [TOKEN_STYLES, `${SHARED_STYLES}${TABLE_STYLES}${CLIENT_STYLES}`].join('\n');
+export const CLIENT_PAGE_STYLES: string = [
+  TOKEN_STYLES,
+  `${SHARED_STYLES}${TABLE_STYLES}${CLIENT_STYLES}${renderPrintStyles(CLIENT_PRINT_RULES)}`,
+].join('\n');
+
+/**
+ * Renders the print form of a report page, which is its PDF: It takes the light theme in either theme, hides the
+ * controls, keeps a heading with what follows it, and then applies the page's own rules.
+ */
+export function renderPrintStyles(rules: string): string {
+  return `/* -- Print -- */
+@media print {
+  @page { margin: 16mm 14mm; }
+  :root:root:root { color-scheme: light; ${renderTokenDeclarations('light')} }
+  main { padding: 0; gap: 22px; }
+  .screen-only { display: none !important; }
+  h2, h3 { break-after: avoid; }
+  .ur-tag { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+${rules}
+}
+`;
+}
 
 /**
  * Renders the tokens of both themes on a root: the document's `:root`, or a shadow root's `:host`. The theme follows

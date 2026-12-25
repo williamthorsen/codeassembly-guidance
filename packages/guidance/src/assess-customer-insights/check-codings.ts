@@ -168,12 +168,12 @@ export function checkImpliedCodings(input: {
   return checked.map(({ coder, batch, file, codings }) => ({ coder, batch, file, codings }));
 }
 
-// region | Helpers
-
 /** Returns a text with each whitespace run collapsed to one space, trimmed. */
-function collapseWhitespace(text: string): string {
+export function collapseWhitespace(text: string): string {
   return text.replaceAll(/\s+/g, ' ').trim();
 }
+
+// region | Helpers
 
 /** Returns the refusals of one excerpt: its length, whether a customer's message contains it, and personal data. */
 function findExcerptRefusals(excerpt: string, conversation: ConversationLine | undefined): Refusal['reason'][] {

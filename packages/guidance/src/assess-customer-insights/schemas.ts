@@ -11,9 +11,24 @@ import {
   TestAccountsSchema,
 } from './dump-schemas.ts';
 import { ReportNotesSchema } from './report-notes-schemas.ts';
-import { CURRENCY, ENTRY_ID, FIGURE_NAME, FINDING_ID, ISO_DATE, QUESTION_ID, SLUG, TEXT } from './schema-patterns.ts';
+import {
+  CONVERSATION_ID,
+  CURRENCY,
+  ENTRY_ID,
+  FIGURE_NAME,
+  FINDING_ID,
+  ISO_DATE,
+  QUESTION_ID,
+  SLUG,
+  TEXT,
+  THEME_ID,
+} from './schema-patterns.ts';
 
-export const COUNTS = ['customers', 'users'] as const;
+/** What a figure or a metric counts, other than an amount of money. */
+export const COUNTS = ['customers', 'users', 'conversations'] as const;
+
+/** Whose money an amount is. */
+export const PAYERS = ['customers', 'users'] as const;
 
 /** The `counts` values that a `unit` may not repeat, because each has a shape of its own. */
 const RESERVED_UNITS: ReadonlySet<string> = new Set([...COUNTS, 'amount', 'other']);
@@ -28,7 +43,11 @@ export const CONTEXT_ITEMS = [
   'metric-definitions',
 ] as const;
 
-export const CONTEXT_SOURCES = ['ticket', 'developer', 'brief', 'open-question'] as const;
+/** Where a context item's value comes from; `pending` marks an item that awaits the developer's answer. */
+export const CONTEXT_SOURCES = ['ticket', 'developer', 'brief', 'open-question', 'pending'] as const;
+
+/** The prefix of the question IDs that ask a source for a deliverable's data. A lens never uses it. */
+export const DELIVERABLE_QUESTION_PREFIX = 'DLV';
 
 export const DISPOSITIONS = ['confirmed', 'rejected', 'changed'] as const;
 
@@ -55,6 +74,7 @@ export const REFUTATION_TESTS = [
   'seasonality',
   'customers-and-users',
   'source-coverage',
+  'coding-reliability',
 ] as const;
 
 /** What a source records, which decides the lens entries that it can answer. */
@@ -88,8 +108,8 @@ const UNIT = SLUG.refine((unit) => !RESERVED_UNITS.has(unit), {
 const WindowSchema = z.strictObject({ from: ISO_DATE, to: ISO_DATE });
 
 /**
- * A figure that a plan expects: a count of customers or users, an amount of money in one currency, or a count in
- * another stated unit.
+ * A figure that a plan expects: a count of customers, users, or conversations, an amount of money in one currency, or a
+ * count in another stated unit.
  */
 const ExpectedFigureSchema = z.union([
   z.strictObject({ name: FIGURE_NAME, counts: z.enum(COUNTS) }),
@@ -141,16 +161,23 @@ const ContextItemSchema = z
   .refine((item) => (item.source === 'open-question') === (item.openQuestion !== null), {
     error: 'an open-question item names its openQuestion, and only such an item does',
   })
-  .refine((item) => item.source === 'open-question' || item.value !== null, {
+  .refine((item) => item.source === 'open-question' || item.source === 'pending' || item.value !== null, {
     error: 'an item settled by the ticket, the developer, or the brief has a value',
+  })
+  .refine((item) => item.source !== 'pending' || item.value === null, {
+    error: 'a pending item does not have a value',
   });
+
+/** A deliverable of the ticket that is not a finding, such as an inventory. */
+const DeliverableSchema = z.strictObject({ id: SLUG, description: TEXT });
 
 /** A feature area of the product, with the dump tables that record its use, which the developer confirms. */
 const FeatureAreaSchema = z.strictObject({ id: SLUG, name: TEXT, tables: z.array(TEXT).default([]) });
 
 /**
- * The YAML block of `inputs.md`: the required context, each item with its source, the run's settings, the feature
- * areas, and the test-account markers.
+ * The YAML block of `inputs.md`: the required context, each item with its source, the run's settings, the
+ * deliverables, the feature areas, and the test-account markers. A relay source's `messageLimit` is the length limit
+ * of one message to it, in characters, or `null` for a source without one; the key is absent until the limit is known.
  */
 export const InputsSchema = z.strictObject({
   ticket: TEXT,
@@ -166,10 +193,15 @@ export const InputsSchema = z.strictObject({
           name: TEXT,
           access: TEXT,
           format: z.enum(SOURCE_FORMATS).optional(),
+          messageLimit: z.int().positive().nullable().optional(),
         })
         .refine((source) => source.kind === 'file' || source.format === undefined, {
           error: 'only a file source has a format',
           path: ['format'],
+        })
+        .refine((source) => source.kind === 'relay' || source.messageLimit === undefined, {
+          error: 'only a relay source has a message limit',
+          path: ['messageLimit'],
         }),
     )
     .min(1),
@@ -182,6 +214,12 @@ export const InputsSchema = z.strictObject({
     'protected-fields': ContextItemSchema,
     'metric-definitions': ContextItemSchema,
   }),
+  deliverables: z
+    .array(DeliverableSchema)
+    .default([])
+    .refine((deliverables) => new Set(deliverables.map((deliverable) => deliverable.id)).size === deliverables.length, {
+      error: 'two deliverables share an ID',
+    }),
   featureAreas: z
     .array(FeatureAreaSchema)
     .default([])
@@ -195,6 +233,8 @@ export const InputsSchema = z.strictObject({
       error: 'two test-account markers share an ID',
     }),
 });
+
+export type ContextItem = (typeof CONTEXT_ITEMS)[number];
 
 export type FeatureArea = z.infer<typeof FeatureAreaSchema>;
 
@@ -294,8 +334,8 @@ export const FlagsSchema = z.strictObject({
 });
 
 /**
- * A finding's metric: a count of customers or users, an amount of money in one currency, with `of` naming the
- * customers or users whose money it is, or a count in another stated unit.
+ * A finding's metric: a count of customers, users, or conversations, an amount of money in one currency, with `of`
+ * naming the customers or users whose money it is, or a count in another stated unit.
  */
 const MetricSchema = z.union([
   z.strictObject({ name: TEXT, counts: z.enum(COUNTS), window: WindowSchema, value: TEXT }),
@@ -304,7 +344,7 @@ const MetricSchema = z.union([
     name: TEXT,
     counts: z.literal('amount'),
     currency: CURRENCY,
-    of: z.enum(COUNTS),
+    of: z.enum(PAYERS),
     window: WindowSchema,
     value: TEXT,
   }),
@@ -312,29 +352,50 @@ const MetricSchema = z.union([
 
 export type Metric = z.infer<typeof MetricSchema>;
 
-/**
- * What a finding cites of an answer: a named figure, or a table, whole, by one row, by one column, or, with both, by
- * one cell.
- */
-const EvidenceSchema = z.union([
-  z.strictObject({ source: SLUG, question: QUESTION_ID, figure: FIGURE_NAME }),
-  z.strictObject({
-    source: SLUG,
-    question: QUESTION_ID,
-    table: FIGURE_NAME,
-    row: TEXT.optional(),
-    column: TEXT.optional(),
-  }),
-]);
+/** Evidence that cites a figure of an answered question or aggregate. */
+const FigureEvidenceSchema = z.strictObject({ source: SLUG, question: QUESTION_ID, figure: FIGURE_NAME });
 
-export type Evidence = z.infer<typeof EvidenceSchema>;
+/** Evidence that cites a table of an answered question: whole, by one row, by one column, or, with both, by one cell. */
+const TableEvidenceSchema = z.strictObject({
+  source: SLUG,
+  question: QUESTION_ID,
+  table: FIGURE_NAME,
+  row: TEXT.optional(),
+  column: TEXT.optional(),
+});
+
+/** Evidence that cites a theme of a support source's theme file and quotes excerpts of it, one per conversation. */
+const ThemeEvidenceSchema = z.strictObject({
+  source: SLUG,
+  theme: THEME_ID,
+  excerpts: z
+    .array(z.strictObject({ conversation: CONVERSATION_ID, text: TEXT }))
+    .min(1)
+    .refine((excerpts) => new Set(excerpts.map((excerpt) => excerpt.conversation)).size === excerpts.length, {
+      error: 'two excerpts quote one conversation',
+    }),
+});
+
+export type FigureEvidence = z.infer<typeof FigureEvidenceSchema>;
+
+export type TableEvidence = z.infer<typeof TableEvidenceSchema>;
+
+export type ThemeEvidence = z.infer<typeof ThemeEvidenceSchema>;
+
+export type Evidence = FigureEvidence | TableEvidence | ThemeEvidence;
+
+/** Returns whether an evidence item cites a theme rather than a part of an answer. */
+export function isThemeEvidence(item: Evidence): item is ThemeEvidence {
+  return 'theme' in item;
+}
 
 const FindingSchema = z.strictObject({
   id: FINDING_ID,
   lens: TEXT,
   claim: TEXT,
+  meaning: TEXT,
   metric: MetricSchema,
-  evidence: z.array(EvidenceSchema).min(1),
+  evidence: z.array(z.union([FigureEvidenceSchema, TableEvidenceSchema, ThemeEvidenceSchema])).min(1),
   strength: z.enum(STRENGTHS),
   impact: z.strictObject({ question: TEXT, level: z.enum(IMPACT_LEVELS) }),
   testsConsidered: z.array(z.strictObject({ test: z.enum(REFUTATION_TESTS), result: TEXT })),
@@ -385,32 +446,75 @@ const ChangeFields = {
   strength: z.enum(STRENGTHS).optional(),
   impact: z.enum(IMPACT_LEVELS).optional(),
   claim: TEXT.optional(),
+  meaning: TEXT.optional(),
 };
 
-/** Requires a changed disposition to change the evidence strength, the impact, or the claim. */
+const CHANGE_ERROR = 'a changed disposition sets strength, impact, claim, or meaning';
+
+const MEANING_ERROR = 'a restated claim restates its meaning';
+
+/** Requires a changed disposition to change the evidence strength, the impact, the claim, or the meaning. */
 function hasChange(entry: {
   disposition: string;
   strength?: string | undefined;
   impact?: string | undefined;
   claim?: string | undefined;
+  meaning?: string | undefined;
 }): boolean {
   return (
-    entry.disposition !== 'changed' || [entry.strength, entry.impact, entry.claim].some((value) => value !== undefined)
+    entry.disposition !== 'changed' ||
+    [entry.strength, entry.impact, entry.claim, entry.meaning].some((value) => value !== undefined)
   );
 }
 
-/** The run's recommended disposition of each finding. */
+/** One quoted excerpt, named by its finding, its source, its theme, and its conversation. */
+const ExcerptReferenceSchema = z.strictObject({
+  finding: FINDING_ID,
+  source: SLUG,
+  theme: THEME_ID,
+  conversation: CONVERSATION_ID,
+});
+
+export type ExcerptReference = z.infer<typeof ExcerptReferenceSchema>;
+
+/** A list of quoted excerpts in which an excerpt appears once. */
+const EXCERPT_REFERENCES = z
+  .array(ExcerptReferenceSchema)
+  .refine((excerpts) => new Set(excerpts.map(keyExcerpt)).size === excerpts.length, {
+    error: 'an excerpt appears twice in one list',
+  });
+
+/** Returns the key that identifies a quoted excerpt within a run. */
+export function keyExcerpt(excerpt: ExcerptReference): string {
+  return [excerpt.finding, excerpt.source, excerpt.theme, excerpt.conversation].join(':');
+}
+
+/** Requires an entry that restates the claim to restate the meaning, which explains the claim. */
+function hasMeaningForClaim(entry: { claim?: string | undefined; meaning?: string | undefined }): boolean {
+  return entry.claim === undefined || entry.meaning !== undefined;
+}
+
+/**
+ * The run's recommended disposition of each finding, and the quoted excerpts that it recommends removing because they
+ * contain a person's name.
+ */
 export const RecommendationsSchema = z.strictObject({
   recommendations: z.array(
     z
       .strictObject({ finding: FINDING_ID, disposition: z.enum(DISPOSITIONS), reason: TEXT, ...ChangeFields })
-      .refine(hasChange, { error: 'a changed disposition sets strength, impact, or claim' }),
+      .refine(hasChange, { error: CHANGE_ERROR })
+      .refine(hasMeaningForClaim, { error: MEANING_ERROR, path: ['meaning'] }),
   ),
+  removeExcerpts: EXCERPT_REFERENCES.default([]),
 });
 
-/** The developer's disposition of each finding. */
+/**
+ * The developer's disposition of each finding. `excerptReview` is present once the developer has read every quoted
+ * excerpt for a person's name, and lists the excerpts that the developer removed.
+ */
 export const DispositionsSchema = z.strictObject({
   reviewer: TEXT,
+  excerptReview: z.strictObject({ removed: EXCERPT_REFERENCES }).optional(),
   dispositions: z.array(
     z
       .strictObject({
@@ -420,7 +524,8 @@ export const DispositionsSchema = z.strictObject({
         asRecommended: z.boolean(),
         ...ChangeFields,
       })
-      .refine(hasChange, { error: 'a changed disposition sets strength, impact, or claim' }),
+      .refine(hasChange, { error: CHANGE_ERROR })
+      .refine(hasMeaningForClaim, { error: MEANING_ERROR, path: ['meaning'] }),
   ),
 });
 
@@ -433,6 +538,7 @@ export const RunRecordSchema = z.strictObject({
     z.strictObject({ start: z.iso.datetime(), end: z.iso.datetime().optional() }),
   ),
   report: z.strictObject({ path: TEXT, template: TEXT, renderedAt: z.iso.datetime() }).optional(),
+  clientReport: z.strictObject({ path: TEXT, template: TEXT, renderedAt: z.iso.datetime() }).optional(),
 });
 
 export type RunRecord = z.infer<typeof RunRecordSchema>;

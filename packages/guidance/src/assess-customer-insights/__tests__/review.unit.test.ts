@@ -8,17 +8,11 @@ import { mergeFindings, writeRefuterInput } from '../merge.ts';
 import { writeQueue } from '../queue.ts';
 import { renderReport } from '../report.ts';
 import { readJsonFile, writeJsonFile } from '../run-files.ts';
-import { type Answers, type Finding, LensFindingsSchema } from '../schemas.ts';
+import { type Answers, LensFindingsSchema } from '../schemas.ts';
 import { buildAggregate, buildAggregatePlan } from '../test-utils/aggregate-plan.ts';
 import { buildReportNotes } from '../test-utils/report-notes.ts';
-import {
-  buildAnswer,
-  buildFinding,
-  buildQuestion,
-  makeRunDir,
-  writeInputs,
-  writeRound,
-} from '../test-utils/run-fixture.ts';
+import { confirmEveryFinding, makeAnsweredRun, makeReviewedRun, writeReportNotes } from '../test-utils/reviewed-run.ts';
+import { buildFinding, writeInputs } from '../test-utils/run-fixture.ts';
 
 const BRIEF = path.join(import.meta.dirname, '../../../content/skills/_data/customer-insights/brief.md');
 const TEMPLATE = path.join(
@@ -164,13 +158,37 @@ describe(writeQueue, () => {
   it('lists each finding with its refutation and recommendation', () => {
     const runDir = makeReviewedRun();
 
-    expect(writeQueue(runDir)).toEqual({ findings: 2, openFlags: 0, withoutRecommendation: 0 });
+    expect(writeQueue(runDir)).toEqual({ findings: 2, openFlags: 0, withoutRecommendation: 0, excerpts: 0 });
     const queue = readFileSync(path.join(runDir, 'queue.md'), 'utf8');
-    expect(queue).toContain('### RC-F01: Monthly plans churn faster than annual plans.');
+    expect(queue).toContain(
+      '### RC-F01: Monthly plans churn faster than annual plans.\n\n- **Meaning**: Of 100 monthly customers, 62 still paid after six months; of 100 annual customers, 88 did.\n',
+    );
     expect(queue).toContain('- **Evidence strength**: lens moderate, refuter weak');
   });
 
-  it("refuses a changed recommendation that keeps the lens's strength, impact, and claim", () => {
+  it('shows a recommended meaning beside the recommended claim', () => {
+    const runDir = makeReviewedRun();
+    writeJsonFile(path.join(runDir, 'recommendations.json'), {
+      recommendations: [
+        { finding: 'RC-F01', disposition: 'confirmed', reason: 'Plausible.' },
+        {
+          finding: 'MP-F01',
+          disposition: 'changed',
+          claim: 'Annual plans have a higher list price.',
+          meaning: 'An annual plan lists at 120, against 12 a month.',
+          reason: 'The figures show the price only.',
+        },
+      ],
+    });
+
+    writeQueue(runDir);
+
+    expect(readFileSync(path.join(runDir, 'queue.md'), 'utf8')).toContain(
+      'claim "Annual plans have a higher list price.", meaning "An annual plan lists at 120, against 12 a month.": The figures show the price only.',
+    );
+  });
+
+  it("refuses a changed recommendation that keeps the lens's strength, impact, claim, and meaning", () => {
     const runDir = makeReviewedRun();
     writeJsonFile(path.join(runDir, 'recommendations.json'), {
       recommendations: [
@@ -198,7 +216,7 @@ describe(renderReport, () => {
     );
   });
 
-  it("refuses a changed disposition that keeps the lens's strength, impact, and claim", () => {
+  it("refuses a changed disposition that keeps the lens's strength, impact, claim, and meaning", () => {
     const runDir = makeReviewedRun();
     writeJsonFile(path.join(runDir, 'dispositions.json'), {
       reviewer: 'Reviewer',
@@ -276,6 +294,7 @@ describe(renderReport, () => {
           finding: 'MP-F01',
           disposition: 'changed',
           claim: 'Annual plans have a higher list price.',
+          meaning: 'An annual plan lists at 120, against 12 a month.',
           reason: 'The figures compare prices, not revenue.',
           asRecommended: true,
         },
@@ -289,8 +308,52 @@ describe(renderReport, () => {
     );
 
     expect(report).toContain('| MP-F01 | Annual plans have a higher list price. |');
-    expect(report).toContain("### MP-F01: Annual plans have a higher list price.\n\n- **Lens's claim**: ");
-    expect(report).not.toContain("### RC-F01: Monthly plans churn faster than annual plans.\n\n- **Lens's claim**");
+    expect(report).toContain(
+      "### MP-F01: Annual plans have a higher list price.\n\nAn annual plan lists at 120, against 12 a month.\n\n- **Lens's claim**: ",
+    );
+    expect(report).toContain(
+      '### RC-F01: Monthly plans churn faster than annual plans.\n\nOf 100 monthly customers, 62 still paid after six months; of 100 annual customers, 88 did.\n\n- **Metric**: ',
+    );
+  });
+
+  it("shows a disposition's meaning in place of the lens's when the claim stays", () => {
+    const runDir = makeReviewedRun();
+    writeJsonFile(path.join(runDir, 'dispositions.json'), {
+      reviewer: 'Reviewer',
+      dispositions: [
+        {
+          finding: 'MP-F01',
+          disposition: 'changed',
+          meaning: 'Of 100 monthly customers, 38 stopped paying within six months.',
+          reason: 'The lens stated the base loosely.',
+          asRecommended: false,
+        },
+        { finding: 'RC-F01', disposition: 'confirmed', reason: 'Matches the billing export.', asRecommended: true },
+      ],
+    });
+
+    const report = readFileSync(
+      renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW }).path,
+      'utf8',
+    );
+
+    expect(report).toContain(
+      '### MP-F01: Monthly plans churn faster than annual plans.\n\nOf 100 monthly customers, 38 stopped paying within six months.\n\n- **Metric**: ',
+    );
+  });
+
+  it('refuses a notes section that the template does not place, without writing the report', () => {
+    const runDir = makeReviewedRun();
+    confirmEveryFinding(runDir);
+    writeJsonFile(
+      path.join(runDir, 'report-notes.json'),
+      buildReportNotes(['RC-F01', 'MP-F01'], { sections: { method: 'We read the billing export.' } }),
+    );
+
+    expect(() => renderReport({ runDir, templatePath: TEMPLATE, briefPath: BRIEF, now: NOW })).toThrow(
+      expect.objectContaining({ code: 'invalid-input', message: expect.stringContaining('method') }),
+    );
+    expect(existsSync(path.join(runDir, 'report.md'))).toBe(false);
   });
 
   it("shows the notes' client texts, each in its section", () => {
@@ -466,19 +529,6 @@ describe(renderReport, () => {
 
 // region | Helpers
 
-/** Writes dispositions that confirm both findings of a reviewed run. */
-function confirmEveryFinding(runDir: string): void {
-  writeJsonFile(path.join(runDir, 'dispositions.json'), {
-    reviewer: 'Reviewer',
-    dispositions: ['MP-F01', 'RC-F01'].map((finding) => ({
-      finding,
-      disposition: 'confirmed',
-      reason: 'Checked.',
-      asRecommended: true,
-    })),
-  });
-}
-
 /**
  * Writes the plan of the file source `app-dump` with the given aggregates, and an answer of the given status to its
  * first aggregate.
@@ -502,58 +552,6 @@ function writeAggregates(
   writeJsonFile(path.join(dir, 'answers.json'), { answers: [answer] });
 }
 
-/**
- * Writes a run with one clean relay round, whose answer contains the given tables, and one lens file containing the
- * given findings and untested entries.
- */
-function makeAnsweredRun(
-  findings: Finding[],
-  tables: Answers['answers'][number]['tables'] = [],
-  untested: Array<{ entry: string; missing: string }> = [],
-): string {
-  const runDir = makeRunDir();
-  const question = buildQuestion();
-  writeRound({ runDir, questions: [question], answers: [buildAnswer(question, { tables })] });
-  writeJsonFile(path.join(runDir, 'lenses', 'retention-and-churn.json'), {
-    lens: 'Retention and churn',
-    findings,
-    untested,
-  });
-  return runDir;
-}
-
-/** Writes a merged, refuted, and recommended run whose default findings are RC-F01 and MP-F01. */
-function makeReviewedRun(
-  findings: Finding[] = [
-    buildFinding(),
-    buildFinding({ id: 'MP-F01', lens: 'Monetization and pricing', impact: { question: 'Pricing', level: 'medium' } }),
-  ],
-): string {
-  const runDir = makeAnsweredRun(findings);
-  mergeFindings({ runDir, joins: [] });
-  writeJsonFile(path.join(runDir, 'refutation.json'), {
-    refutations: findings.map((finding) => ({
-      finding: finding.id,
-      tests: [{ test: 'seasonality', result: 'fails', argument: 'The window is one season.' }],
-      verdict: 'disputed',
-      strength: 'weak',
-      argument: 'Six months cannot separate a trend from the calendar.',
-    })),
-  });
-  writeJsonFile(path.join(runDir, 'recommendations.json'), {
-    recommendations: findings.map((finding) => ({
-      finding: finding.id,
-      disposition: 'confirmed',
-      reason: 'Plausible.',
-    })),
-  });
-  writeReportNotes(
-    runDir,
-    findings.map((finding) => finding.id),
-  );
-  return runDir;
-}
-
 /** Returns the body of a `##` section of a rendered report. */
 function readSection(report: string, heading: string): string {
   const start = report.indexOf(`\n## ${heading}\n\n`);
@@ -561,11 +559,6 @@ function readSection(report: string, heading: string): string {
   const body = report.slice(start + heading.length + 6);
   const end = body.indexOf('\n## ');
   return (end === -1 ? body : body.slice(0, end)).trim();
-}
-
-/** Writes report notes that give each of `findings` a caveat and cite the first of them. */
-function writeReportNotes(runDir: string, findings: readonly string[]): void {
-  writeJsonFile(path.join(runDir, 'report-notes.json'), buildReportNotes(findings));
 }
 
 // endregion | Helpers

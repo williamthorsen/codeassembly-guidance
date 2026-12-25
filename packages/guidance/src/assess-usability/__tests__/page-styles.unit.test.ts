@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CLIENT_PAGE_STYLES, DETAILED_PAGE_STYLES } from '../page-styles.ts';
+import { CLIENT_PAGE_STYLES, DETAILED_PAGE_STYLES, renderPrintStyles } from '../page-styles.ts';
 import { renderTokenDeclarations, TOKEN_NAMES } from '../tokens.ts';
 
 describe.each([
@@ -29,5 +29,16 @@ describe('CLIENT_PAGE_STYLES', () => {
   it('prints in the light theme, whatever the screen theme', () => {
     expect(print).toContain(renderTokenDeclarations('light'));
     expect(print).toContain(':root:root:root');
+  });
+});
+
+describe(renderPrintStyles, () => {
+  it("puts the page's own rules inside the print block, after the shared ones", () => {
+    const styles = renderPrintStyles('  .card { break-inside: avoid; }');
+
+    expect(styles).toMatch(
+      /@media print \{[\s\S]*h2, h3 \{ break-after: avoid; \}[\s\S]*\.card \{ break-inside: avoid; \}\n\}\n$/,
+    );
+    expect(styles).toContain(renderTokenDeclarations('light'));
   });
 });

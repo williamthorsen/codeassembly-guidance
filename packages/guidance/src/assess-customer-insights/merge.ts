@@ -4,6 +4,8 @@ import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { listUntested, selectUntestable } from './check-lenses.ts';
+import { describeMetricUnit } from './metric-unit.ts';
+import { listFindingTexts, requireNoPersonalData } from './personal-data-texts.ts';
 import {
   getFileSourceDir,
   getRoundDir,
@@ -17,18 +19,23 @@ import {
   type Answers,
   AnswersSchema,
   CoverageSchema,
-  type Evidence,
+  type FigureEvidence,
   type Finding,
   FindingsSchema,
+  isThemeEvidence,
   LensFindingsSchema,
   type MergedFinding,
+  type TableEvidence,
 } from './schemas.ts';
+import { resolveThemeEvidence } from './theme-evidence.ts';
 
 type Answer = Answers['answers'][number];
 
 /**
  * Collects every `lenses/*.json` into `findings.json`. Refuses a finding whose evidence names a question or an
- * aggregate without an answer, or a figure, a table, a row, or a column that the answer does not contain; an ID that
+ * aggregate without an answer; a figure, a table, a row, or a column that the answer does not contain; a theme or an
+ * excerpt that its source's theme file does not contain; a finding that cites only themes and does not count
+ * conversations (`counts-mismatch`); a text or an excerpt of a finding that matches a personal-data class; an ID that
  * two lenses use; and a join that names an unknown ID or an ID already joined. Refuses also, unless `acceptUntestable`
  * is set, while a lens lists an entry as untested that the coverage routes to a source. A joined group takes the fields
  * of its lowest ID and lists every ID of the group under `sources`.
@@ -54,7 +61,12 @@ export function mergeFindings(input: {
       byId.set(finding.id, finding);
     }
   }
-  checkEvidence(input.runDir, byId.values().toArray());
+  const findings = byId.values().toArray();
+  checkEvidence(input.runDir, findings);
+  for (const finding of findings) {
+    checkThemeEvidence(input.runDir, finding);
+    requireNoPersonalData(listFindingTexts(finding));
+  }
   if (input.acceptUntestable !== true) checkUntestable(input.runDir);
 
   const joined = new Map<string, string[]>();
@@ -116,16 +128,17 @@ function checkEvidence(runDir: string, findings: readonly Finding[]): void {
     }
   }
   for (const finding of findings) {
-    const unanswered = finding.evidence.find((item) => !answered.has(`${item.source}:${item.question}`));
-    if (unanswered !== undefined) {
+    for (const item of finding.evidence) {
+      if (isThemeEvidence(item) || answered.has(`${item.source}:${item.question}`)) continue;
       throw new CommandError(
         'unanswered-evidence',
-        `${finding.id} cites ${unanswered.source} ${unanswered.question}, which has no answer`,
+        `${finding.id} cites ${item.source} ${item.question}, which has no answer`,
       );
     }
   }
   for (const finding of findings) {
     for (const item of finding.evidence) {
+      if (isThemeEvidence(item)) continue;
       const answer = answered.get(`${item.source}:${item.question}`);
       const absent = answer === undefined ? null : findAbsentPart(item, answer);
       if (absent !== null) {
@@ -155,7 +168,7 @@ function checkUntestable(runDir: string): void {
  * Returns the part of an evidence item that an answer does not contain, named for a message, or null when the answer
  * contains the figure, or the table with the cited row and column. Names and labels match exactly.
  */
-function findAbsentPart(item: Evidence, answer: Answer): string | null {
+function findAbsentPart(item: FigureEvidence | TableEvidence, answer: Answer): string | null {
   if ('figure' in item) {
     return answer.figures.some((figure) => figure.name === item.figure) ? null : `the figure ${item.figure}`;
   }
@@ -166,6 +179,18 @@ function findAbsentPart(item: Evidence, answer: Answer): string | null {
     return `the column "${item.column}" of ${item.table}`;
   }
   return null;
+}
+
+/** Refuses theme evidence that the theme file does not support, and a theme-only finding with another unit. */
+function checkThemeEvidence(runDir: string, finding: Finding): void {
+  const cited = finding.evidence.filter((item) => isThemeEvidence(item));
+  for (const item of cited) resolveThemeEvidence(runDir, finding.id, item);
+  if (cited.length === finding.evidence.length && finding.metric.counts !== 'conversations') {
+    throw new CommandError(
+      'counts-mismatch',
+      `${finding.id} cites only themes, which count conversations, and its metric counts ${describeMetricUnit(finding.metric)}`,
+    );
+  }
 }
 
 // endregion | Helpers

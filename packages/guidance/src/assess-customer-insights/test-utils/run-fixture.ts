@@ -1,14 +1,40 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { stringify as stringifyYaml } from 'yaml';
+
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import type { TestAccountMarker } from '../dump-schemas.ts';
 import { getRoundDir, writeJsonFile } from '../run-files.ts';
-import type { Answers, FeatureArea, Finding, QuestionPlan } from '../schemas.ts';
+import type { Answers, FeatureArea, Finding, QuestionPlan, ThemeEvidence } from '../schemas.ts';
 
 type Answer = Answers['answers'][number];
 
 type Question = QuestionPlan['questions'][number];
+
+/** A context item that awaits the developer's answer. */
+export const PENDING_ITEM = { value: null, source: 'pending' } as const;
+
+/** The relay source that the fixture inputs list, with a message limit so that the inputs pass the stage 0 gate. */
+export const RELAY_SOURCE = {
+  id: 'billing',
+  kind: 'relay',
+  domain: 'billing',
+  name: 'Billing agent',
+  access: 'The developer asks it in chat',
+  messageLimit: 4000,
+} as const;
+
+/** The context of fixture inputs, with every item settled. */
+export const SETTLED_CONTEXT = {
+  'research-questions': { value: 'Whether to push annual plans', source: 'ticket' },
+  'business-model': { value: 'Monthly and annual plans', source: 'developer' },
+  window: { value: '2026-01-01 to 2026-06-30', source: 'ticket' },
+  sources: { value: 'The billing agent', source: 'ticket' },
+  'terms-and-consent': { value: 'Aggregates only', source: 'developer' },
+  'protected-fields': { value: 'Emails and names', source: 'developer' },
+  'metric-definitions': { value: 'An active account has a paid subscription', source: 'ticket' },
+} as const;
 
 export const WINDOW = { from: '2026-01-01', to: '2026-06-30' };
 
@@ -32,12 +58,28 @@ export function buildFinding(overrides: Partial<Finding> = {}): Finding {
     id: 'RC-F01',
     lens: 'Retention and churn',
     claim: 'Monthly plans churn faster than annual plans.',
+    meaning: 'Of 100 monthly customers, 62 still paid after six months; of 100 annual customers, 88 did.',
     metric: { name: 'six-month retention', counts: 'customers', window: WINDOW, value: '62% against 88%' },
     evidence: [{ source: 'billing', question: 'RC-1-01', figure: 'paying' }],
     strength: 'moderate',
     impact: { question: 'Whether to push annual plans', level: 'high' },
     testsConsidered: [{ test: 'seasonality', result: 'The window spans two quarters.' }],
     nextStep: 'Ask for the same split over 12 months.',
+    ...overrides,
+  };
+}
+
+/**
+ * Returns the data of an `inputs.md` YAML block that settles every context item and lists the relay source `billing`
+ * with its message limit, with any top-level key replaced by `overrides`.
+ */
+export function buildInputsData(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    ticket: '#1',
+    lenses: ['lenses/retention-and-churn.md'],
+    sampleThreshold: 30,
+    sources: [{ ...RELAY_SOURCE }],
+    context: SETTLED_CONTEXT,
     ...overrides,
   };
 }
@@ -53,6 +95,16 @@ export function buildQuestion(overrides: Partial<Question> = {}): Question {
     addresses: null,
     window: WINDOW,
     expected: [{ name: 'paying', counts: 'customers' }],
+    ...overrides,
+  };
+}
+
+/** Returns evidence that cites the theme `T01` of the source `intercom` and quotes one excerpt. */
+export function buildThemeEvidence(overrides: Partial<ThemeEvidence> = {}): ThemeEvidence {
+  return {
+    source: 'intercom',
+    theme: 'T01',
+    excerpts: [{ conversation: 'C0001', text: 'shows the wrong total' }],
     ...overrides,
   };
 }
@@ -87,7 +139,7 @@ export function writeInputs(
       'lenses: [lenses/retention-and-churn.md]',
       'sampleThreshold: 30',
       'sources:',
-      '  - { id: billing, kind: relay, domain: billing, name: Billing agent, access: The developer asks it in chat }',
+      `  - ${JSON.stringify(RELAY_SOURCE)}`,
       ...extraSources.map((source) => `  - ${source}`),
       'context:',
       '  research-questions: { value: Whether to push annual plans, source: ticket }',
@@ -102,6 +154,14 @@ export function writeInputs(
       '```',
       '',
     ].join('\n'),
+  );
+}
+
+/** Writes an `inputs.md` whose YAML block is `data`, such as the result of `buildInputsData`. */
+export function writeInputsData(runDir: string, data: Record<string, unknown>): void {
+  writeFileSync(
+    path.join(runDir, 'inputs.md'),
+    ['# Inputs', '', '```yaml', stringifyYaml(data).trimEnd(), '```', ''].join('\n'),
   );
 }
 

@@ -173,7 +173,7 @@ function flagQuestion(question: Question, answer: Answer | undefined): Flag[] {
       flags.push(
         flag(
           'counts-unstated',
-          `${expected.name} does not state whether it counts customers, users, an amount, or another unit`,
+          `${expected.name} does not state whether it counts customers, users, conversations, an amount, or another unit`,
         ),
       );
     } else if (describeUnit(figure) !== describeUnit(expected)) {

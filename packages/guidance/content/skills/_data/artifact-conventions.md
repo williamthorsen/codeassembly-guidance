@@ -103,7 +103,7 @@ A `project.ticket_ref_prefix` other than `#` is part of the ticket ID, so it nam
 
 ### Customer-insights runs
 
-`customer-insights/` contains one directory per customer-insights assessment that `assess-customer-insights` runs: the run record, the required context with each item's source, each relay source's rounds of question plans, saved answers, scans, transcriptions, and flags, the lens findings, the merged findings, the refutation, the queue with its recommendations and dispositions, and the report. The saved answers can contain a product's customer figures, so the directory stays on the machine; `docs/assess-customer-insights-helper.md` in the guidance package lists its files.
+`customer-insights/` contains one directory per customer-insights assessment that `assess-customer-insights` runs: the run record, the required context with each item's source, each relay source's rounds of question plans, saved answers, scans, transcriptions, and flags, the lens findings, the merged findings, the refutation, the queue with its recommendations and dispositions, and the report. The saved answers can contain a product's customer figures, so the directory stays on the machine; [the helper reference](customer-insights/helper.md#run-directory) lists its files.
 
 ### Performance measurements
 

@@ -8,6 +8,9 @@ describe(describeMetricUnit, () => {
   it('names the counted population, the currency and whose money an amount is, or another unit', () => {
     expect(describeMetricUnit({ name: 'paying', counts: 'users', window: WINDOW, value: '146' })).toBe('users');
     expect(
+      describeMetricUnit({ name: 'invoice errors', counts: 'conversations', window: WINDOW, value: '12 of 48' }),
+    ).toBe('conversations');
+    expect(
       describeMetricUnit({
         name: 'mrr',
         counts: 'amount',

@@ -21,7 +21,7 @@ const REQUIRED_STRING_KEYS = ['lens', 'label', 'prefix'] as const;
 const DOMAIN_DIR = path.join(INSIGHTS_DIR, 'domains');
 
 const ENTRY_FIELDS = ['**Look for:**', '**Ask a source:**', '**Counts:**', '**Domains:**'] as const;
-const COUNTS_PATTERN = /^\*\*Counts:\*\* (customers|users)$/m;
+const COUNTS_PATTERN = /^\*\*Counts:\*\* (customers|users|conversations)$/m;
 const DOMAINS_PATTERN = /^\*\*Domains:\*\* (.+)$/m;
 
 describe('customer-insights lens files', async () => {
@@ -130,9 +130,9 @@ describe(findLensViolations, () => {
     ]);
   });
 
-  it('reports a unit other than customers or users', () => {
+  it('reports a unit other than customers, users, or conversations', () => {
     expect(findLensViolations(VALID.replace('**Counts:** customers', '**Counts:** seats'))).toEqual([
-      'entry `EX01` counts neither `customers` nor `users`',
+      'entry `EX01` does not count `customers`, `users`, or `conversations`',
     ]);
   });
 });
@@ -179,7 +179,7 @@ function findLensViolations(content: string): ReadonlyArray<string> {
       violations.push(`entry \`${id}\` lacks \`${field}\``);
     }
     if (!missing.includes('**Counts:**') && !COUNTS_PATTERN.test(section)) {
-      violations.push(`entry \`${id}\` counts neither \`customers\` nor \`users\``);
+      violations.push(`entry \`${id}\` does not count \`customers\`, \`users\`, or \`conversations\``);
     }
     const declared =
       DOMAINS_PATTERN.exec(section)?.[1]

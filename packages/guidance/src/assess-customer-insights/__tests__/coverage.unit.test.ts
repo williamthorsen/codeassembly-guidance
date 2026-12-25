@@ -6,7 +6,16 @@ import { describe, expect, it } from 'vitest';
 import { checkPlan, writeCoverage } from '../coverage.ts';
 import { readJsonFile } from '../run-files.ts';
 import { CoverageSchema } from '../schemas.ts';
-import { buildQuestion, makeRunDir, writeInputs, writeRound } from '../test-utils/run-fixture.ts';
+import {
+  buildInputsData,
+  buildQuestion,
+  makeRunDir,
+  PENDING_ITEM,
+  SETTLED_CONTEXT,
+  writeInputs,
+  writeInputsData,
+  writeRound,
+} from '../test-utils/run-fixture.ts';
 
 // The fixture's run reads the retention-and-churn lens, whose entries name these domains: RC01 application and
 // billing, RC02 billing, and RC03 application, billing, and support.
@@ -29,6 +38,13 @@ describe(writeCoverage, () => {
       { id: 'RC02', relay: ['billing'], file: [], setAside: [] },
       { id: 'RC03', relay: ['billing'], file: ['app-dump'], setAside: ['app-export'] },
     ]);
+  });
+
+  it('routes the entries of inputs that contain a pending context item', () => {
+    const runDir = makeRunDir();
+    writeInputsData(runDir, buildInputsData({ context: { ...SETTLED_CONTEXT, window: PENDING_ITEM } }));
+
+    expect(writeCoverage({ runDir, briefPath: BRIEF })).toMatchObject({ entries: 3, covered: 3 });
   });
 
   it.each(['postgres-plain', 'postgres-archive'])('covers an application entry from a %s file source', (format) => {

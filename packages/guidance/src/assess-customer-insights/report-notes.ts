@@ -4,6 +4,16 @@ import type { ReportNotes } from './report-notes-schemas.ts';
 import type { RankedFinding } from './review.ts';
 
 /**
+ * Returns a pattern that matches any ID of the given findings, the joined lens findings' included, as a whole token:
+ * Neither a letter nor a digit precedes or follows it. Returns null when there is no finding.
+ */
+export function buildFindingIdPattern(findings: readonly RankedFinding[]): RegExp | null {
+  const ids = findings.flatMap(({ finding }) => [finding.id, ...finding.sources]);
+  if (ids.length === 0) return null;
+  return new RegExp(`(?<![A-Za-z0-9])(?:${[...new Set(ids)].join('|')})(?![A-Za-z0-9])`);
+}
+
+/**
  * Refuses notes that name a finding that is not confirmed or changed (`unknown-finding`), notes without a caveat entry
  * for a confirmed or changed finding (`missing-caveat`), and notes whose text contains one of the run's finding IDs,
  * the rejected and the joined lens findings included (`finding-id-in-text`). Reports the first violation, checking
@@ -28,10 +38,8 @@ export function checkReportNotes(
       throw new CommandError('missing-caveat', `report-notes.json does not contain a caveat entry for ${id}`);
     }
   }
-  const runIds = [...findings.ranked, ...findings.rejected].flatMap(({ finding }) => [finding.id, ...finding.sources]);
-  if (runIds.length === 0) return;
-  // An ID matches as a whole token: neither a letter nor a digit precedes or follows it.
-  const pattern = new RegExp(`(?<![A-Za-z0-9])(?:${[...new Set(runIds)].join('|')})(?![A-Za-z0-9])`);
+  const pattern = buildFindingIdPattern([...findings.ranked, ...findings.rejected]);
+  if (pattern === null) return;
   for (const [field, text] of listTexts(notes)) {
     const match = pattern.exec(text);
     if (match !== null) {
@@ -58,7 +66,7 @@ function listReferences(notes: ReportNotes): Array<[string, string]> {
 }
 
 /** Lists each client-facing text of the notes, with its field, in the order of the notes' fields. */
-function listTexts(notes: ReportNotes): Array<[string, string]> {
+export function listTexts(notes: ReportNotes): Array<[string, string]> {
   return [
     ['executiveSummary', notes.executiveSummary],
     ...notes.researchQuestions.flatMap((entry, index): Array<[string, string]> => [
