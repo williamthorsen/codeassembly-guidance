@@ -1,5 +1,5 @@
 ---
-version: 11
+version: 12
 ---
 
 # Customer-insights procedure
@@ -177,9 +177,9 @@ Before stage 4, the run joins the findings that report one insight into one, whi
 
 ### 4. Refutation
 
-- **Input**: for each merged finding, its claim, its metric, and its evidence. The refuter does not see the lens's evidence strength or reasoning.
-- **Output**: for each finding, the result of each test below, a verdict (upheld or disputed), and the evidence strength that the refuter would assign.
-- **Run record**: each test, verdict, and evidence strength.
+- **Input**: for each merged finding, its claim, its metric, its evidence, the sources that it does not cite, and what those sources record in the feature areas of its evidence. The refuter does not see the lens's evidence strength or reasoning.
+- **Output**: for each finding, the result of each test below, a verdict (upheld or disputed), the evidence strength that the refuter would assign, and a second-source result.
+- **Run record**: each test, verdict, evidence strength, and second-source result.
 
 An agent that did not write the findings argues against each one from the answers. It applies each test and states the ones that it could not apply for lack of data:
 
@@ -190,6 +190,14 @@ An agent that did not write the findings argues against each one from the answer
 - **Customers and users**: a metric that counts one while the claim needs the other, or that mixes the two.
 - **Source coverage**: a claim about a population wider than the one that the cited source records, such as a claim about every user that rests on a billing source, which records only the customers who paid.
 - **Coding reliability**: a count of a theme that rests on a codebook which the two coding passes apply differently. The test fails when a kappa that [Evidence strength](#evidence-strength) reads for the theme is below 0.4, and passes when each is at least 0.6; between the two, the refuter argues the case from the theme's agreement cells. It does not apply to a finding that does not cite a theme.
+
+**Second source.** The refuter also compares each finding with the sources that the finding does not cite, along a dimension that both record: a feature area, a period, or a plan. Sources count in different units, such as customers and conversations, so the comparison reads direction and order, never one source's share against another's. It has three results:
+
+- **Supports**: A second source shows the same direction or order on the shared dimension, in its own unit.
+- **Contradicts**: A second source shows the opposite. A finding that a second source contradicts is disputed. The evidence-strength scale does not change.
+- **Cannot test**: The other sources do not record the finding's subject on a shared dimension, or the groups to compare are suppressed or below the sample threshold. The result states what a second source would need to record.
+
+A result that supports or contradicts names the dimension and its value, and cites the figures, tables, or themes of the second source, which the helper checks against the run. A source that the finding cites is never its second source. The comparison reads aggregates and themes only: It does not link one source's records to another's.
 
 Refutation never removes a finding: A disputed finding goes to the review queue with both arguments.
 

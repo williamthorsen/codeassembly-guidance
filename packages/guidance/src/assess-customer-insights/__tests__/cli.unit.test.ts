@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
 import type { ReportNotes } from '../report-notes-schemas.ts';
-import { getSourceFormat, parseInputsMarkdown, readRunRecord, writeJsonFile } from '../run-files.ts';
+import { getSourceFormat, parseInputsMarkdown, readBriefVersion, readRunRecord, writeJsonFile } from '../run-files.ts';
 import { buildReportNotes } from '../test-utils/report-notes.ts';
 import {
   buildAnswer,
@@ -62,7 +62,7 @@ describe(runCli, () => {
 
     expect(await runCli(['init-run', '--run-dir', 'run', '--brief', BRIEF], context)).toMatchObject({
       ok: true,
-      briefVersion: 11,
+      briefVersion: readBriefVersion(BRIEF),
     });
     expect(await runCli(['clock', '--run-dir', 'run', '--stage', '0', '--event', 'start'], context)).toEqual({
       ok: true,
