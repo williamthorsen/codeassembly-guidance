@@ -350,6 +350,7 @@ export const RunRecordSchema = z.strictObject({
     z.strictObject({ start: z.iso.datetime(), end: z.iso.datetime().optional() }),
   ),
   report: z.strictObject({ path: TEXT, template: TEXT, renderedAt: z.iso.datetime() }).optional(),
+  clientReport: z.strictObject({ path: TEXT, template: TEXT, renderedAt: z.iso.datetime() }).optional(),
 });
 
 export type RunRecord = z.infer<typeof RunRecordSchema>;

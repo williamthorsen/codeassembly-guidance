@@ -1,7 +1,6 @@
 /** The HTML building blocks that the sections of a security review's deliverable share. */
-import { Marked } from 'marked';
-
 import { escapeHtml } from '../lib/escape-html.ts';
+import { renderMarkdown } from '../lib/render-markdown.ts';
 import type { Score, Severity } from './input-schemas.ts';
 import type { ScoredSeverity } from './queue-schemas.ts';
 import type { ReportResult } from './report.ts';
@@ -61,13 +60,6 @@ export function renderList(items: readonly string[], ordered = false): string {
 }
 
 /**
- * Renders Markdown that the run or the reviewer wrote, with raw HTML shown as text and only web and mail links kept.
- */
-export function renderMarkdown(text: string): string {
-  return MARKDOWN.parse(text, { async: false });
-}
-
-/**
  * Renders the severity grid with its axes named in words: impact across the columns and likelihood down the rows, from
  * high to low. `fill` gives the content of each cell.
  */
@@ -111,24 +103,6 @@ export function renderTable(
 }
 
 // region | Helpers
-
-const MARKDOWN = new Marked({
-  gfm: true,
-  renderer: {
-    html({ text }) {
-      return escapeHtml(text);
-    },
-    image({ text }) {
-      return escapeHtml(text);
-    },
-    link({ href, text }) {
-      return SAFE_LINK_PATTERN.test(href) ? false : escapeHtml(text);
-    },
-  },
-});
-
-/** A link target that the deliverable keeps: a web address or a mail address. */
-const SAFE_LINK_PATTERN = /^(?:https?:|mailto:)/i;
 
 /** The word of each likelihood and impact score, as the brief's severity scale names it. */
 const SCORE_WORDS: Readonly<Record<Score, string>> = { 1: 'Low', 2: 'Medium', 3: 'High' };
