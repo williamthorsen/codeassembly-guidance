@@ -1,6 +1,6 @@
 ---
 name: assess-customer-insights
-description: Study a product's customers through every stage of the customer-insights brief -- take the required context from a ticket and ask only for what it lacks, route each lens entry to the sources whose domain can answer it, profile each database dump and confirm its classification, write question plans for each relay source and an aggregate plan for each dump, check the answers that the developer relays, compute the aggregates of each dump, read them through independent lenses, refute the findings, put every finding before the developer, and render the report. Use when asked for customer research, customer insights, or an analysis of churn, retention, activation, feature adoption, pricing, or segments from billing, application, or support data.
+description: Study a product's customers through every stage of the customer-insights brief -- take the required context from a ticket and ask only for what it lacks, route each lens entry to the sources whose domain can answer it, profile each database dump and confirm its classification, prepare each support-conversation export, write question plans for each relay source, an aggregate plan for each dump, and a codebook for each support export, check the answers that the developer relays, compute the aggregates of each dump, code each support export into themes, read them through independent lenses, refute the findings, put every finding before the developer, and render the report. Use when asked for customer research, customer insights, or an analysis of churn, retention, activation, feature adoption, pricing, or segments from billing, application, or support data.
 user-invocable: true
 publishes-branch: false
 supported-harnesses: [claude]
@@ -11,9 +11,11 @@ dependencies:
 
 # Assess customer insights
 
-Run the procedure in [the brief](../_data/customer-insights/brief.md) from stage 0 to stage 6. The brief states what each stage produces, the terms, the required-context checklist, and the scales; this skill states how you perform each stage. A bundled helper does every mechanical step and every check that a script can make, and you do the judgment: reading the context from the ticket, composing the questions, transcribing the answers, merging the findings, the recommendations, and the developer's dispositions. The {subagent:customer-insights-assessor} and {subagent:customer-insights-refuter} subagents read the evidence.
+Run the procedure in [the brief](../_data/customer-insights/brief.md) from stage 0 to stage 6. The brief states what each stage produces, the terms, the required-context checklist, and the scales; this skill states how you perform each stage. A bundled helper does every mechanical step and every check that a script can make, and you do the judgment: reading the context from the ticket, composing the questions, transcribing the answers, merging the findings, the recommendations, and the developer's dispositions. The {subagent:customer-insights-codebook-drafter} and {subagent:customer-insights-coder} subagents code a support export, and the {subagent:customer-insights-assessor} and {subagent:customer-insights-refuter} subagents read the evidence.
 
 Never read a file source's dump, at the path that its `access` names, and never run a command on it other than the helper's: The dump contains the personal data of the product's customers. Read only what the helper writes about it.
+
+Never read a support source's export either, or its `conversations.jsonl`, or any `.jsonl` or `.codings.json` file under its `coding/` directory: They contain the customers' messages, which only the drafter and the coders read. Read the helper's results, `preparation.json`, the codebook, and the agreement of `themes.json`.
 
 The skill does not write anything remote other than a ticket about this skill's own text, which the closing review files only on approval, and it does not commit. A finding is not final before the developer disposes of it at stage 5.
 
@@ -48,7 +50,7 @@ When the ticket does not state both the domain and the kind of any source, `inpu
 Write `inputs.md` in the run directory before you ask the developer anything else:
 
 - A fenced `yaml` block with `ticket` (the ticket's reference), `lenses`, `sampleThreshold` (the brief's default unless the ticket sets one), `sources`, `deliverables` (one entry per deliverable: a kebab-case `id` and a `description`), and `context`, one entry per checklist item with its `value` and `source`, and `openQuestion` for an item that only a source can settle. Quote any value that YAML would read as a number or a date. [Resume](#resume) parses this block.
-  - **A source** has a kebab-case `id`, `kind`, `domain`, `name`, and `access`: the file's path for a file source, or how the developer queries a relay source. A file source also has `format`: `postgres-plain` for a `pg_dump` plain-SQL file, `postgres-archive` for a `pg_dump` archive, or `other`. A relay source also has `messageLimit`, the longest message that it accepts, in characters, or `null` when it does not have a limit; leave the key out while the limit is not known.
+  - **A source** has a kebab-case `id`, `kind`, `domain`, `name`, and `access`: the file's path for a file source, or how the developer queries a relay source. A file source also has `format`: `postgres-plain` for a `pg_dump` plain-SQL file, `postgres-archive` for a `pg_dump` archive, `intercom-conversations` for a directory of exported Intercom conversations, or `other`. A relay source also has `messageLimit`, the longest message that it accepts, in characters, or `null` when it does not have a limit; leave the key out while the limit is not known.
   - **An item that the ticket lacks** has `value: null` and `source: pending`.
   - **A source whose domain or kind the ticket does not state** stays out of `sources` until the developer states both. Never guess either.
 - **Conflicts**: each item on which the developer's answer and the ticket disagree, with the side that won.
@@ -57,7 +59,9 @@ Run `validate --kind inputs --file {run dir}/inputs.md`. Its `pending` lists the
 
 Evaluate the research questions. Read the profile of each source's domain, when `domains/` beside the brief contains one, and the `business-model` item. For each question, decide whether a source of the run can answer it, and whether it counts customers, users, or records. Draft a rewording of each question that the sources cannot answer as stated, or that counts records where the business model makes the customer or the user the unit. Draft a question for each topic that a profile lists among what its domain records, that serves the ticket's research, and that the ticket does not ask. Keep the drafts out of `inputs.md`: The `research-questions` item states the ticket's questions until the developer decides.
 
-For each file source whose format is not `other`, run `profile --run-dir {run dir} --source {source}`. From each `file/{source}/profile.json`, propose the run's feature areas: the product's areas of use, each with a kebab-case `id`, a `name`, and the `tables` of the dump that record its use, such as the table of the records that the users create in that area. Write them into `inputs.md`'s YAML block as `featureAreas`. From the same profile, bind each test-account marker that the ticket states to the table and the column that holds it, and write the markers as `testAccounts`, per the helper doc. Take a marker's values only from the ticket or the developer, never from a guess. Run `validate --kind inputs` again, then `match-test-accounts --run-dir {run dir} --source {source}` for each dump that has markers.
+A database dump is a file source whose format is `postgres-plain` or `postgres-archive`, and a support source is a file source whose domain is `support` and whose format is `intercom-conversations`. For each database dump, run `profile --run-dir {run dir} --source {source}`. From each `file/{source}/profile.json`, propose the run's feature areas: the product's areas of use, each with a kebab-case `id`, a `name`, and the `tables` of the dump that record its use, such as the table of the records that the users create in that area. Write them into `inputs.md`'s YAML block as `featureAreas`. From the same profile, bind each test-account marker that the ticket states to the table and the column that holds it, and write the markers as `testAccounts`, per the helper doc. Take a marker's values only from the ticket or the developer, never from a guess. Run `validate --kind inputs` again, then `match-test-accounts --run-dir {run dir} --source {source}` for each dump that has markers.
+
+For each support source, once the `window` item has a value, run `prepare-conversations --run-dir {run dir} --source {source} --from {date} --to {date}`, with the two dates of the `window` item, then `plan-coding --run-dir {run dir} --source {source}`. Do not pass a sample size, a seed, or a batch size: The helper's defaults apply. Never run `profile`, `match-test-accounts`, or `aggregate` for a support source, each of which refuses its format.
 
 Run `coverage --run-dir {run dir} --brief {absolute path of the brief}`, and halt at the stage's one checkpoint, which shows:
 
@@ -66,6 +70,7 @@ Run `coverage --run-dir {run dir} --brief {absolute path of the brief}`, and hal
 - The table of `coverage.md`, with its `covered`, `setAside`, and `uncovered` counts. Name each research question that depends on an entry which the run does not cover, and the kind of source that would answer it. Name each source that is not yet in `sources` as not yet routed.
 - For each profiled dump: the absolute path of its `classification.json`, the fields that it proposes as `protected` and as `presence-only`, the user and account keys with the columns that reference each, and each token of `protectedFieldsIgnored` with the shapes that `protected-fields` accepts. While `protected-fields` is pending, say that the classification does not yet include the developer's protected fields.
 - The proposed feature areas, each with its tables.
+- For each support source: the `population`, `selected`, `method`, `leftOut`, `redactions`, and `truncated` of its `prepare-conversations` result. While `window` is pending, say that the export is not yet prepared.
 - For each dump with markers: each marker's field, the count of accounts that it matched beside the number that the developer expects when one is stated, and each marker in `unmatched`. A `contains` value matches every account whose field contains it, so a count far above the expected one marks a value that is too short.
 
 Ask in one action-items block, and only for what the ticket lacks:
@@ -87,8 +92,9 @@ Write the answers into `inputs.md`:
 
 Then run `validate --kind inputs`, and run again only what an answer changed:
 
-- `profile` for each dump when `protected-fields` changed, which replaces a classification that is not confirmed, and for a new file source.
+- `profile` for each dump when `protected-fields` changed, which replaces a classification that is not confirmed, and for a new dump.
 - `match-test-accounts` after a new or corrected marker, once you have bound it to its table and column, and after a correction to the account key.
+- `prepare-conversations` and `plan-coding` for a new support source, and for each support source when `window` changed or received its value.
 - `coverage` when the developer adds or corrects a source.
 
 Apply each correction to `classification.json`, `featureAreas`, or `testAccounts`, and run `validate --kind classification` on the one and `validate --kind inputs` on the other. Show the checkpoint again with the parts that changed, and ask only for what is still open. Only on the developer's approval of a dump's classification, run `confirm-classification --run-dir {run dir} --source {source} --by "$(git config user.name)"`; never confirm one on your own judgment. `clock` the end on the go-ahead. When it refuses with `pending-inputs`, ask for what its message names, and do not start stage 1.
@@ -109,7 +115,7 @@ Apply each correction to `classification.json`, `featureAreas`, or `testAccounts
 
 Run `validate --kind question-plan` on each plan, then `check-plan --run-dir {run dir} --source {source} --round 1`. Remove or correct each question in its `misrouted`, correct each relation reference in its `unresolved`, and add the `SRC` question when `asksSource` is false, until both lists are empty. Then run `render-plan --run-dir {run dir} --source {source} --round 1`, which writes `plan.md` beside the plan as messages within the source's limit. When it refuses with `message-too-long`, read which opening the refusal names: When it names the terms, shorten the terms or the question that it names; when it names the reminder, shorten that question or split it into two. Then validate the plan, run `check-plan`, and run `render-plan` again.
 
-For each file source that a `file` list in `coverage.json` names, write `file/{source}/plan.json`, per `schema --kind aggregate-plan`. Read `domains/application.md` beside the brief, the source's `profile.json` and confirmed `classification.json`, and `inputs.md`. For each entry whose `file` list names the source, and only for those, compose one or more aggregates from its `**Ask a source:**` field:
+For each database dump that a `file` list in `coverage.json` names, write `file/{source}/plan.json`, per `schema --kind aggregate-plan`. Never write one for a support source. Read `domains/application.md` beside the brief, the source's `profile.json` and confirmed `classification.json`, and `inputs.md`. For each entry whose `file` list names the source, and only for those, compose one or more aggregates from its `**Ask a source:**` field:
 
 - Number them `{lens prefix}-1-{nn}`, such as `FA-1-02`, set each one's `entry` to its entry's ID, and describe in its `text` what it counts.
 - Set its `area` to the ID of a feature area whose `tables` include a table that it reads, its base table or a table that it joins; set `area` to `null` when it does not read a table of any feature area.
@@ -118,11 +124,45 @@ For each file source that a `file` list in `coverage.json` names, write `file/{s
 - Add an aggregate for each deliverable of `inputs.md` whose data the dump records, which you judge from the deliverable's description and the profile. Number it `DLV-1-{nn}`, from `01`, with `lens: Deliverable`, `entry: null`, and a `text` that names the deliverable by its ID and its description.
 - Count the users or the customers that the entry's `**Counts:**` states unless its topic asks for the other unit. State a figure about an absence, such as the accounts that did not use an area, as two aggregates whose difference gives it.
 
-Run `validate --kind aggregate-plan` on each plan. `clock` the end.
+Run `validate --kind aggregate-plan` on each plan.
+
+For each support source, dispatch one {subagent:customer-insights-codebook-drafter} with this block and nothing else composed into it:
+
+```dispatch
+guide: {absolute path of coding.md beside the brief}
+inputs: {run dir}/inputs.md
+pilot: {run dir}/file/{source}/coding/pilot.jsonl
+run-dir: {run dir}
+source: {source}
+output: {run dir}/file/{source}/coding/codebook.json
+```
+
+Handle a reply without its `Phase:` line as at stage 3; when it still does not return, report it and halt. Then read `codebook.json` and halt at a checkpoint: Show every theme with its ID, name, kind, area, and definition, and ask the developer to correct the codebook. Apply each correction to `codebook.json` without changing its `version`, and run `check-codebook --run-dir {run dir} --source {source}` until it passes. A coder never starts before the developer's go-ahead on the codebook, and after it only the drafter's revision at stage 2 changes the codebook.
+
+`clock` the end, on the go-ahead when the run has a support source.
 
 ### Stage 2: Collection
 
 `clock` the start once. For each file source that has a `plan.json`, run `aggregate --run-dir {run dir} --source {source}`. When it refuses an aggregate, correct that aggregate in the plan as the refusal names, validate the plan, and run `aggregate` again. The profile does not show a field's values; therefore, when a filter names a value that `inputs.md` does not state, such as a status or a product code, add an aggregate that groups by that field's value, run `aggregate`, and correct the filter from its groups. Do not run `check-plan`, `ingest`, or `check-answers` for a file source: It does not have rounds or flags.
+
+For each support source, run `coding-status --run-dir {run dir} --source {source}`, perform the step that its `step` names, and run it again, until `step` is `done`:
+
+- **`first-pass` and `second-pass`**: Dispatch one {subagent:customer-insights-coder} per entry of `pending`, up to four in one message, each with `model` set to `opus` for an entry whose `coder` is `first` and to `fable` for an entry whose `coder` is `second`, and with this block and nothing else composed into it:
+
+  ```dispatch
+  guide: {absolute path of coding.md beside the brief}
+  codebook: {run dir}/file/{source}/coding/codebook.json
+  batch: {the entry's batchPath}
+  run-dir: {run dir}
+  source: {source}
+  output: {the entry's codingsPath}
+  ```
+
+- **`collect`**: Run `collect-unthemed --run-dir {run dir} --source {source}`.
+- **`revise`**: Dispatch the drafter with its stage 1 block, with `unthemed: {run dir}/file/{source}/coding/unthemed-v{nn}.jsonl` in place of `pilot`, where `{nn}` is the `codebookVersion` of the `coding-status` result, padded to two digits. Do not halt for the revised codebook: The developer sees it at this stage's checkpoint.
+- **`tally`**: Run `tally-themes --run-dir {run dir} --source {source}`.
+
+The two coders never run on one model, and a coder's model never follows the session's: The second coder's agreement with the first measures whether another reader applies the codebook in the same way, and a resumed run must not change a coder's reader. _(Enforced by `customer-insights-coding.unit.test.ts`.)_ Never pass one coder's codings, or anything learned from them, to another coder or to the drafter. Handle a reply without its `Phase:` line as at stage 3. When `coding-status` names the same step with the same `pending` twice in succession, dispatch those batches once more; when its next result is the same again, report the batches and halt, because `tally-themes` refuses an uncoded batch. A step of `prepare`, `plan`, or `draft` at this stage means that stage 0 or stage 1 did not finish for the source: Return to that stage's step.
 
 For each round of each relay source:
 
@@ -138,7 +178,7 @@ For each round of each relay source:
 4. Run `check-answers --run-dir {run dir} --source {source} --round {n}`. For each flag in its `flags`, other than the `unanswered` flag of a question that the source's `SRC` answer rules out, write a follow-up question into `relay/{source}/round-{n+1}/plan.json`, numbered `{lens prefix}-{n+1}-{nn}`, with `follows` naming the flagged question, `addresses` naming the flag's kind, and the same `entry`, that asks the source for exactly what the flag names. Give the follow-up plan the `terms` of the round's plan. Write one follow-up per flag: A follow-up closes only the flags of the kind that it addresses. For a `totals-do-not-reconcile` flag, ask for the corrected figures and declare a `reconcile` relation over them, because only a relation shows that they now add up. Then compare the round's figures with those of earlier rounds. For two figures that should agree or add up and that no `reconcile` relation covers, add a question with `follows: null`, `addresses: null`, and `entry: null` to the same plan, asking for the figure that would let a relation check them, and declare that relation. When an answer of the round shows that an entry's question missed a split on which a research question depends, such as a total that combines two plans whose difference the research question asks about, add a new question to the same plan: Number it like a follow-up, set `follows: null`, `addresses: null`, and `entry` to the entry's ID, and list the figures that it expects. Add a new question only for such a split, never to widen the research. Validate the plan, run `check-plan` on it, correct the plan until its `misrouted`, `unresolved`, and `unreconciled` are empty, and run `render-plan` on it as at stage 1.
 5. Halt at the round's checkpoint: Show the flags and the open flags of earlier rounds. Under a heading of its own after the follow-ups, show each question in `check-plan`'s `newQuestions` as new, with its entry and its text. Offer another round with the follow-up plan, or proceeding to stage 3 with the open flags recorded. Recommend another round while a flag remains open on a figure that a research question depends on.
 
-At the checkpoint, also show each file source's `aggregate` counts, its `excludedAccounts` and each marker in its `unmatchedMarkers`, its count of the customers that the run counts beside each such count that `inputs.md` states, and each declined aggregate by its ID and text, and offer to revise the plan and compute it again. A declined aggregate's groups were each below the helper's cell size; a revision that widens its window or drops a group-by may answer it.
+At the checkpoint, also show, for each support source, the `coded`, `notCustomer`, `customerConversations`, `withoutTheme`, and `themes` of its `tally-themes` result, the kappa of `customerConversation`, of `overall`, and of each theme under `agreement` in `themes.json`, and, when the codebook's version is above 1, every theme of the revised codebook, as at the stage 1 checkpoint, marking the themes that the drafter's reply lists as added or revised when this session has that reply. Show each dump's `aggregate` counts, its `excludedAccounts` and each marker in its `unmatchedMarkers`, its count of the customers that the run counts beside each such count that `inputs.md` states, and each declined aggregate by its ID and text, and offer to revise the plan and compute it again. A declined aggregate's groups were each below the helper's cell size; a revision that widens its window or drops a group-by may answer it.
 
 `clock` the end when the developer proceeds. A follow-up plan of a round that the developer did not run stays in its directory without answers, and the report's question log shows its questions as not transcribed.
 
@@ -223,6 +263,6 @@ Then run {skill:review-skill-run} with `--skill assess-customer-insights --exclu
 
 Read `run.json`. When its `briefVersion` differs from the `version` in the brief's frontmatter, tell the developer that the run followed another version of the brief, and start a new run rather than resume it.
 
-When `inputs.md` does not exist, stage 0 halted before the ticket or the developer stated the domain and the kind of a source: Start stage 0 again. Otherwise, parse the YAML block of `inputs.md`, and continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one runs `profile` for each file source whose format is not `other` and that lacks `profile.json`, `match-test-accounts` for each file source that has markers and lacks `test-accounts.json`, and `coverage` when `coverage.json` does not exist, then returns to its checkpoint. A stage 2 without one runs `aggregate` for each file source that has a `plan.json` and lacks `answers.json`, and resumes, for each relay source, at its earliest round that has `answers.md` and lacks `answers.json` or `flags.json`, and otherwise at its newest round: at step 1 when `answers.md` does not exist, at step 2 when `ingest.json` does not record `ingested: true`, at step 3 when `answers.json` does not exist, at step 4 when `flags.json` does not exist, and otherwise at step 5. A stage 3 runs each lens whose output does not exist, then `check-lenses`, returns to the checkpoint of stage 3 when `untestable` is not empty, and otherwise runs `merge`. A stage 5 resumes at its first step whose output does not exist, among `recommendations.json`, `queue.md`, and `dispositions.json`.
+When `inputs.md` does not exist, stage 0 halted before the ticket or the developer stated the domain and the kind of a source: Start stage 0 again. Otherwise, parse the YAML block of `inputs.md`, and continue at the first stage in `run.json`'s `stages` that does not have an `end`: A stage 0 without one runs `profile` for each database dump that lacks `profile.json`, `match-test-accounts` for each dump that has markers and lacks `test-accounts.json`, `prepare-conversations` or `plan-coding` for each support source whose `coding-status` step is `prepare` or `plan`, until its step is `draft`, and `coverage` when `coverage.json` does not exist, then returns to its checkpoint. A stage 1 without one writes each round-1 question plan and each aggregate plan that does not exist, as the stage states, dispatches the drafter for each support source whose step is `draft`, then returns to the codebook checkpoint. A stage 2 without one runs `aggregate` for each file source that has a `plan.json` and lacks `answers.json`, continues each support source at the step that `coding-status` names, and resumes, for each relay source, at its earliest round that has `answers.md` and lacks `answers.json` or `flags.json`, and otherwise at its newest round: at step 1 when `answers.md` does not exist, at step 2 when `ingest.json` does not record `ingested: true`, at step 3 when `answers.json` does not exist, at step 4 when `flags.json` does not exist, and otherwise at step 5. A stage 3 runs each lens whose output does not exist, then `check-lenses`, returns to the checkpoint of stage 3 when `untestable` is not empty, and otherwise runs `merge`. A stage 5 resumes at its first step whose output does not exist, among `recommendations.json`, `queue.md`, and `dispositions.json`.
 
 <!-- include: ../_partials/action-items.md / -->

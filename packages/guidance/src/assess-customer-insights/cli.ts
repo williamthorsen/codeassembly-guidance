@@ -15,6 +15,7 @@ import { checkCodings } from './check-codings.ts';
 import { checkLenses } from './check-lenses.ts';
 import { confirmClassification } from './classification.ts';
 import { checkCodebook } from './codebook.ts';
+import { getCodingStatus } from './coding-status.ts';
 import { collectUnthemed } from './collect-unthemed.ts';
 import { checkPlan, writeCoverage } from './coverage.ts';
 import { ingestAnswers } from './ingest.ts';
@@ -122,6 +123,10 @@ const COMMAND_HANDLERS: Readonly<
     }),
   }),
   clock: runClock,
+  'coding-status': (flags, context) => ({
+    ok: true,
+    ...getCodingStatus({ runDir: resolveRunDir(flags, context), source: readRequired(flags, 'source') }),
+  }),
   'collect-unthemed': (flags, context) => ({
     ok: true,
     ...collectUnthemed({ runDir: resolveRunDir(flags, context), source: readRequired(flags, 'source') }),

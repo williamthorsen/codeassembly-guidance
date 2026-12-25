@@ -99,7 +99,7 @@ A `project.ticket_ref_prefix` other than `#` is part of the ticket ID, so it nam
 
 ### Security runs
 
-`security/` contains one directory per security review that `assess-security` runs without an engagement: the run record, the reconciled inputs, the map, the notification triggers, the redacted scanner results, the lens reports, the merged findings, the refutation, the queue with its recommendations and dispositions, the report, the report's SARIF log, and the deliverable as HTML and PDF. A run under an engagement keeps the same directory in the engagement's knowledge base instead, and leaves a run pointer, `{run-id}.json`, in its place, which names the knowledge base and the run directory so that the ticket's sessions find the run; `docs/assess-security-helper.md` in the guidance package states its fields. The exported tree that the run reads is a scratch directory, never kept in either place.
+`security/` contains one directory per security review that `assess-security` runs without an engagement: the run record, the reconciled inputs, the map, the notification triggers, the redacted scanner results, the lens reports, the merged findings, the refutation, the queue with its recommendations and dispositions, the report, the report's SARIF log, and the deliverable as HTML and PDF. A run under an engagement keeps the same directory in the engagement's knowledge base instead, and leaves a run pointer, `{run-id}.json`, in its place, which names the knowledge base and the run directory so that the ticket's sessions find the run; [the security-review helper reference](security-review/helper.md#commands) states its fields. The exported tree that the run reads is a scratch directory, never kept in either place.
 
 ### Customer-insights runs
 

@@ -101,12 +101,12 @@ The `?raw` query is Vite's; under Node, resolve the specifier to a path and read
 - [Prototype index helper](docs/index-prototypes-helper.md): the helper that the `index-prototypes` skill runs.
 - [Guidance streamlining helper](docs/streamline-guidance-helper.md): the helper that the `streamline-guidance` skill runs.
 - [Findings triage helper](docs/triage-spike-findings-helper.md): the helper that the `triage-spike-findings` skill runs.
-- [Code-health helper](docs/assess-code-health-helper.md): the helper that the `assess-code-health` skill runs.
-- [Security-review helper](docs/assess-security-helper.md): the helper that the `assess-security` skill runs.
+- [Code-health helper](content/skills/_data/code-health/helper.md): the helper that the `assess-code-health` skill runs.
+- [Security-review helper](content/skills/_data/security-review/helper.md): the helper that the `assess-security` skill runs.
 - [Customer-insights helper](content/skills/_data/customer-insights/helper.md): the helper that the `assess-customer-insights` skill runs.
-- [Usability report helper](docs/assess-usability-helper.md): the helper that writes a usability report file's skeleton, appends stage records to it, validates a report file, and renders it as the detailed report page, as the client report, or as the prototype drawer.
-- [Security retest design](docs/security-retest-design.md): how a review and its retests record their findings and rulings, and derive each finding's status.
-- [Performance helper](docs/analyze-performance-helper.md): the helper that the `analyze-performance` skill runs.
+- [Usability report helper](content/skills/_data/usability/helper.md): the helper that writes a usability report file's skeleton, appends stage records to it, validates a report file, and renders it as the detailed report page, as the client report, or as the prototype drawer.
+- [Security retest design](content/skills/_data/security-review/retest-design.md): how a review and its retests record their findings and rulings, and derive each finding's status.
+- [Performance helper](content/skills/_data/performance/helper.md): the helper that the `analyze-performance` skill runs.
 - [Feedback triage helpers](docs/triage-feedback-helper.md): the helpers that the `triage-feedback` skill runs.
 - [Feedback curation helper](docs/curate-feedback-helper.md): the helper that the `curate-feedback` skill runs.
 - [External-operation helper](docs/record-external-operation-helper.md): the helper that the `record-external-operation` skill runs.

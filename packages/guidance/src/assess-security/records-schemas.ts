@@ -1,6 +1,7 @@
 /**
  * The records of a security review's run, one per line of `records.jsonl`, from which the chain of a review and its
- * retests derives each finding's status. `docs/security-retest-design.md` states the design.
+ * retests derives each finding's status. `content/skills/_data/security-review/retest-design.md` states the
+ * design.
  */
 import { z } from 'zod';
 

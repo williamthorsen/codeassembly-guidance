@@ -1,5 +1,5 @@
 ---
-version: 10
+version: 11
 ---
 
 # Customer-insights procedure
@@ -109,25 +109,27 @@ A relay source is one that only the developer can query, such as a billing provi
 
 ### 0. Reconcile the inputs
 
-- **Input**: the ticket, the developer's answers, and the profile of each file source that the helper reads.
-- **Output**: the required context, each item with its value and its source, the deliverables, each relay source's message limit, the confirmed classification of each such file source, the feature areas, the test-account markers with the count of accounts that each matched, and the coverage.
-- **Run record**: the inputs, each conflict with the side that won, each profile and classification, each count of test accounts, and the coverage.
+- **Input**: the ticket, the developer's answers, the profile of each database dump, and each support export.
+- **Output**: the required context, each item with its value and its source, the deliverables, each relay source's message limit, the confirmed classification of each dump, the feature areas, the test-account markers with the count of accounts that each matched, the prepared conversations of each support export with their split among the coders, and the coverage.
+- **Run record**: the inputs, each conflict with the side that won, each profile and classification, each count of test accounts, each preparation and its coding assignments, and the coverage.
 
 Read each checklist item, the deliverables, and the test-account markers of each database dump, from the ticket. Record each item that the ticket lacks as `pending`. A source whose domain or kind the ticket does not state is not routed until the developer states both.
 
 Evaluate each research question against the domain profile of each source and the business model: whether a source of the run can answer it, and whether it counts customers, users, or records. Propose a rewording of a question that the sources cannot answer as stated, or that counts records, and propose a question for a topic that a source can answer and that the ticket does not ask. A question changes only on the developer's decision, and a decision that replaces the ticket's list is a conflict.
 
-Then profile each file source that the helper reads, and propose its classification and the feature areas, each with the tables that record its use. The developer corrects both; the classification counts as confirmed only on the developer's word. Bind each test-account marker to a field of the profile, and have the helper count the accounts that each marker matches; the developer checks each count, because a marker that matches too broadly or not at all misstates every figure.
+Then profile each database dump, and propose its classification and the feature areas, each with the tables that record its use. The developer corrects both; the classification counts as confirmed only on the developer's word. Bind each test-account marker to a field of the profile, and have the helper count the accounts that each marker matches; the developer checks each count, because a marker that matches too broadly or not at all misstates every figure.
+
+A support export is not profiled or classified. Once the window is settled, the helper prepares each one, as [File](#file) states, and splits the prepared conversations into the pilot subset and each coder's batches, per [the coding guide](coding.md).
 
 The coverage routes each entry of each lens to the sources whose domain the entry names: the relay sources that a plan asks about it, the file sources that the run reads for it, and the file sources set aside. An entry with a source of either of the first two kinds is covered. The report lists each entry that is not covered in its limitations.
 
-The developer sees the settled items, the deliverables, the evaluation of the research questions, the coverage, the classifications, the feature areas, and the test-account counts together, before the first plan. At the same point, the run asks the developer once, in one batch, for each item, each marker set, and each relay source's message limit that the ticket lacks, and only for those. After the answers, the run repeats only the steps whose inputs an answer changed, and shows what changed. Record each item that neither the ticket nor the developer settles as an `open-question`.
+The developer sees the settled items, the deliverables, the evaluation of the research questions, the coverage, the classifications, the feature areas, the test-account counts, and each preparation's counts together, before the first plan. At the same point, the run asks the developer once, in one batch, for each item, each marker set, and each relay source's message limit that the ticket lacks, and only for those. After the answers, the run repeats only the steps whose inputs an answer changed, and shows what changed. Record each item that neither the ticket nor the developer settles as an `open-question`.
 
 ### 1. Question plans
 
-- **Input**: the required context, the coverage, the lenses, and each file source's profile and confirmed classification.
-- **Output**: per relay source, a question plan for round 1, and per file source that the run reads, an aggregate plan.
-- **Run record**: each plan.
+- **Input**: the required context, the coverage, the lenses, each dump's profile and confirmed classification, and each support export's pilot subset.
+- **Output**: per relay source, a question plan for round 1, per dump that the run reads, an aggregate plan, and per support export, a codebook that the developer has seen.
+- **Run record**: each plan and each codebook.
 
 A plan asks its source only about the entries that the coverage routes to it, and each of its questions names its entry. A plan never asks a source about an entry outside the source's domain, even when a research question concerns that entry: Such an entry waits for a source that records it.
 
@@ -137,13 +139,17 @@ Each lens entry's `**Ask a source:**` field states the topics of its questions a
 
 An aggregate plan likewise contains aggregates only for the entries that the coverage routes to its source, each naming its entry. Compose each aggregate from the entry's topics, the profile of the application domain, the dump's profile and classification, the feature areas, and the required context. An aggregate that reads a table of a feature area names an area whose tables include one that it reads; any other aggregate does not name an area. A figure about an absence, such as the users without a payment, is the difference of two aggregates.
 
+A support export gets a codebook in place of an aggregate plan. A drafter derives it from the pilot subset and the feature areas, per [the coding guide](coding.md). The developer sees every theme and corrects the codebook before a coder applies it, and the helper checks the corrected codebook.
+
 ### 2. Collection
 
-- **Input**: the question plans, the answers that the developer saves, and the aggregate plans.
-- **Output**: per round, the transcribed answers, their flags, and the follow-up questions; per file source, the computed answers.
-- **Run record**: each round's plan, the personal-data scan, the answers, and the flags; each aggregate plan and its computed answers.
+- **Input**: the question plans, the answers that the developer saves, the aggregate plans, and each support export's codebook and batches.
+- **Output**: per round, the transcribed answers, their flags, and the follow-up questions; per dump, the computed answers; per support export, the theme file.
+- **Run record**: each round's plan, the personal-data scan, the answers, and the flags; each aggregate plan and its computed answers; each codebook version, each coder's codings, and each theme file.
 
 The helper computes each aggregate plan from its dump. When it refuses an aggregate, the run corrects that aggregate and computes the plan again; when it declines one, the developer decides whether the run revises the plan.
+
+Coders code each support export in the order that [the coding guide](coding.md) states: a first pass over every batch, one revision of the codebook when the first pass left a customer conversation without a theme, a second pass, and the tally that writes the theme file. The second coder runs on a different model from the first coder's, and each coder keeps its model for the whole run, so that the agreement measures whether another reader applies the codebook in the same way. The helper names the next coding step from the run's files, so a resumed run continues at the first step that is not done. The developer sees the tally's counts, the coders' agreement, and a revised codebook before the lens passes.
 
 For each round of a relay source, the developer relays the plan and saves the answers. The run scans them for personal data, transcribes them, and flags each answer, other than a described answer to an `SRC` question, that is:
 
