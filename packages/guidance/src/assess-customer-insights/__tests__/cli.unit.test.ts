@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { runCli } from '../cli.ts';
 import type { ReportNotes } from '../report-notes-schemas.ts';
-import { getSourceFormat, parseInputsMarkdown, writeJsonFile } from '../run-files.ts';
+import { getSourceFormat, parseInputsMarkdown, readRunRecord, writeJsonFile } from '../run-files.ts';
 import { buildReportNotes } from '../test-utils/report-notes.ts';
 import {
   buildAnswer,
@@ -69,6 +69,17 @@ describe(runCli, () => {
       ok: false,
       error: 'run-exists',
     });
+  });
+
+  it('reopens a finished stage when it starts again, so that a resumed run continues at it', async () => {
+    const root = makeScratchDir('customer-insights-cli-');
+    const context = { root, now: () => NOW };
+    await runCli(['init-run', '--run-dir', 'run', '--brief', BRIEF], context);
+    for (const event of ['start', 'end', 'start']) {
+      await runCli(['clock', '--run-dir', 'run', '--stage', '2', '--event', event], context);
+    }
+
+    expect(readRunRecord(path.join(root, 'run')).stages).toEqual({ '2': { start: NOW.toISOString() } });
   });
 
   it('refuses to end a stage that has not started', async () => {
