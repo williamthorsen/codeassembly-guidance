@@ -83,3 +83,4 @@ When `target` is `claude-artifact`, publish the output with the Artifact tool; u
 <!-- include: ../_partials/shell-commands.md / -->
 
 <!-- guidance-hook: writing-preferences -->
+<!-- guidance-hook: interface-preferences -->

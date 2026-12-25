@@ -99,6 +99,8 @@ The brief is documentation, so apply the plain-speech rules to it. Test each sen
 
 List the decisions already taken under "Settled intent," and state that they are not to be reconsidered. A builder that spends its budget re-deciding the platform or the scope delivers less of the thing that the round exists to compare.
 
+<!-- guidance-hook: interface-preferences -->
+
 ## Structure of the brief
 
 Write the brief in this order, with these headings:

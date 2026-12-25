@@ -36,6 +36,8 @@ On:
 - One working file. A batch edits it in place; a fork is written next to it and is deleted once the developer picks.
 - When the ticket names [report subjects](#usability-report-records), every batch keeps each subject's `data-ur-demo` element, and a transplant brings the mark with the mechanism.
 
+<!-- guidance-hook: interface-preferences -->
+
 ## Process
 
 ### 1. Resolve the set and the base

@@ -86,6 +86,7 @@ Read and apply the `review-criteria` skill (`../review-criteria/SKILL.md`). Addi
 - Suggest refactoring if new code adds tech debt
 
 <!-- guidance-hook: implementation-preferences -->
+<!-- guidance-hook: interface-preferences -->
 
 ## Issue numbering
 

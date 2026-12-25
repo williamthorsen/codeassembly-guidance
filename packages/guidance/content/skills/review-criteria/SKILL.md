@@ -146,3 +146,4 @@ When posting findings as PR comments (e.g., inline comments on a pull request), 
 <!-- include: ../../_partials/comment-discipline.md / -->
 
 <!-- guidance-hook: implementation-preferences -->
+<!-- guidance-hook: interface-preferences -->

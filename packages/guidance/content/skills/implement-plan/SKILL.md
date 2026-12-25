@@ -56,6 +56,7 @@ The failure that this prevents is visible in the phrasing: Any wording that trea
 None of this suppresses the closing report. Reporting what was built, which acceptance criteria are met, and what diverged from the plan is owed to the user, who decides what happens next.
 
 <!-- guidance-hook: implementation-preferences -->
+<!-- guidance-hook: interface-preferences -->
 
 ## Next-steps options
 
