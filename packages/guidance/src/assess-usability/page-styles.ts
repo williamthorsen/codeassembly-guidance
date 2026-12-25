@@ -154,7 +154,8 @@ const DETAILED_FINDINGS_STYLES = `/* -- Findings -- */
 
 `;
 
-const TABLE_STYLES = `/* -- Tables -- */
+/** The rules of a report page's tables. */
+export const TABLE_STYLES = `/* -- Tables -- */
 .wrap { overflow-x: auto; background: var(--ur-surface); border: 1px solid var(--ur-line); border-radius: 8px; }
 table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
 th, td { text-align: start; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--ur-line); }

@@ -99,7 +99,7 @@ describe('renderReport with a client template', () => {
           counts: 'amount',
           currency: 'USD',
           of: 'customers',
-          window: { from: '2026-01-01', to: '2026-06-30' },
+          window: { from: '2026-06-30', to: '2026-06-30' },
           value: '61%',
         },
         strength: 'weak',
@@ -118,6 +118,7 @@ describe('renderReport with a client template', () => {
     expect(first).toContain('<dt>Bearing on the questions</dt><dd>Answers a research question</dd>');
     expect(first).toContain('<dt>Caveat</dt><dd><p>The window covers one season.</p>\n</dd>');
     expect(second).toContain('<dt>Counts</dt><dd>USD from customers</dd>');
+    expect(second).toContain('<dt>Period</dt><dd>2026-06-30</dd>');
     expect(second).toContain('<dt>Evidence</dt><dd>Indicative only</dd>');
     expect(second).toContain('<dt>Bearing on the questions</dt><dd>Background</dd>');
     expect(second).not.toContain('<dt>Caveat</dt>');
@@ -288,7 +289,7 @@ describe('CLIENT_REPORT_STYLES', () => {
 
   it('prints in the light theme and keeps a finding on one page', () => {
     expect(print).toContain(renderTokenDeclarations('light'));
-    expect(print).toContain('.finding { break-inside: avoid; }');
+    expect(print).toMatch(/\.finding, tr \{ break-inside: avoid; \}/);
   });
 
   it('reads only declared tokens and does not load any external resource', () => {

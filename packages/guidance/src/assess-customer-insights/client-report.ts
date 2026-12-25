@@ -114,6 +114,11 @@ ${body.map((part) => part.trim()).join('\n')}
 
 // region | Helpers
 
+/** Returns a metric's window as one date when it covers one day, and as a range otherwise. */
+function describeWindow(window: { from: string; to: string }): string {
+  return window.from === window.to ? window.from : `${window.from} to ${window.to}`;
+}
+
 /** Where each finding's article is, and the number of its anchor. */
 interface FindingLayout {
   /** Each finding's number, by the order of the articles on the page. */
@@ -207,7 +212,7 @@ function renderArticle(entry: RankedFinding, data: ClientReportData, layout: Fin
   const rows: Array<readonly [string, string]> = [
     ['Figure', escapeHtml(`${metric.name}: ${metric.value}`)],
     ['Counts', escapeHtml(describeMetricUnit(metric))],
-    ['Period', escapeHtml(`${metric.window.from} to ${metric.window.to}`)],
+    ['Period', escapeHtml(describeWindow(metric.window))],
     ['Evidence', escapeHtml(CLIENT_SCALE.strength[strength].phrase)],
     ['Bearing on the questions', escapeHtml(CLIENT_SCALE.impact[impact].phrase)],
     ...(caveat === null ? [] : [['Caveat', renderMarkdown(caveat)] as const]),
