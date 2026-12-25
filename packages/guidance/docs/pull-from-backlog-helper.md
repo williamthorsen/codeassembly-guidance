@@ -75,4 +75,4 @@ The last groom is the latest `policy` record of a run whose id neither starts wi
 
 ## Configuration
 
-`survey` reads `ticket.pull` from the project's `.agents/preferences.yaml`, not from the global file. The keys and their defaults are listed in [Preferences](preferences.md#ticketpull).
+`survey` reads `ticket.pull` from the project's `.agents/preferences.yaml`, not from the global file. The keys and their defaults are listed in [Preferences](../content/skills/_data/preferences.md#ticketpull).
