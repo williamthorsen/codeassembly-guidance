@@ -1,5 +1,5 @@
 ---
-version: 4
+version: 5
 ---
 
 # Customer-insights procedure
@@ -13,7 +13,7 @@ A run records the version of this brief that it followed, from the frontmatter a
 - **Customer**: the paying account. A team account with ten seats is one customer.
 - **User**: a person who uses the product, such as one seat of a team account.
 
-A figure in an answer and a metric in a finding state which one they count, as `counts: customers` or `counts: users`, or `counts: amount` for a sum of money, with its currency as an ISO 4217 code such as `CAD`. A metric that is an amount also names whose money it is, as `of: customers` or `of: users`. A figure whose source does not state its unit or its currency keeps it unstated; the run never infers either.
+A figure in an answer and a metric in a finding state what they count: `counts: customers` or `counts: users`; `counts: amount` for a sum of money, with its currency as an ISO 4217 code such as `CAD`; or `counts: other` with a `unit` for anything else that the source states, such as `subscriptions`, `invoices`, or `seats`. A table in an answer states one unit for all of its cells. A metric that is an amount also names whose money it is, as `of: customers` or `of: users`. A figure whose source does not state its unit or its currency keeps it unstated; the run never infers either.
 
 ## Inputs
 
@@ -95,7 +95,7 @@ A relay source is one that only the developer can query, such as a billing provi
 
 - The run writes a question plan per lens. The developer runs the plan against the source and saves the answers into the round's answer file.
 - Each question asks for aggregates, never for a record of one customer or user, names the fields that the answer must not contain, names its window, and asks the source to state the definitions and the filters that it used.
-- The run scans the saved answers for personal data before an agent reads them, and transcribes them, recording a definition, a filter, a window, or a `counts` that the source did not state as unstated.
+- The run scans the saved answers for personal data before an agent reads them, and transcribes every figure and every table that they state, recording a definition, a filter, a window, or a `counts` that the source did not state as unstated.
 
 ## Stages
 
@@ -143,15 +143,19 @@ For each round of a relay source, the developer relays the plan and saves the an
 - an amount without a stated currency, or in a currency that differs from the one expected;
 - part of a reconciliation relation whose parts do not sum to its total within the tolerance.
 
-Each flag becomes a follow-up question in the next round's plan, which names the flag that it addresses, and an answer to it that clears the flag closes that flag and leaves the question's other flags open. Two figures from different answers that should agree or add up, and that no relation covers, become a question in the same plan for the figure that lets a relation check them. Collection ends when every flag is closed or the developer ends it; a flag that remains open goes to the review queue and limits the evidence strength of every finding that cites its answer.
+Each flag becomes a follow-up question in the next round's plan, which names the flag that it addresses, and an answer to it that clears the flag closes that flag and leaves the question's other flags open. Two figures from different answers that should agree or add up, and that no relation covers, become a question in the same plan for the figure that lets a relation check them. An answer that shows that an entry's question missed a split on which a research question depends permits a new question on that entry in the same plan, and the round's checkpoint names each such question as new. Collection ends when every flag is closed or the developer ends it; a flag that remains open goes to the review queue and limits the evidence strength of every finding that cites its answer.
 
 ### 3. Lens passes
 
 - **Input**: the required context, every transcribed answer and its flags, every computed aggregate, and one lens.
-- **Output**: one findings file per lens, then the merged findings.
+- **Output**: one findings file per lens, with the entries that the lens could not test, then the merged findings.
 - **Run record**: each lens's findings, and the merge.
 
-Dispatch one read-only reader per lens. Each reads every answer of every round and every computed aggregate, not only its own lens's, against its lens, entry by entry. A lens does not see another lens's findings, and never reads a dump. A finding cites only answered questions and answered aggregates. Before stage 4, the run joins the findings that report one insight into one, which keeps every source finding's ID.
+Dispatch one read-only reader per lens. Each reads every answer of every round and every computed aggregate, not only its own lens's, against its lens, entry by entry. A lens does not see another lens's findings, and never reads a dump. A finding cites only answered questions and answered aggregates, each by a named figure or by a table, whole or by one row, column, or cell.
+
+A lens records each of its entries that the answers could not test, with what is missing. When the run routed such an entry to a source, the run stops before the merge: It returns to collection and then runs every lens again, or the developer accepts the entries as untested, and the report lists them in its limitations.
+
+Before stage 4, the run joins the findings that report one insight into one, which keeps every source finding's ID.
 
 ### 4. Refutation
 
@@ -188,17 +192,17 @@ The report follows a template, a Markdown file of headings, fixed prose, and blo
 
 ## Finding schema
 
-| Field             | Content                                                                                       |
-| ----------------- | --------------------------------------------------------------------------------------------- |
-| ID                | `{prefix}-F{NN}`, the lens's prefix and a number, such as `RC-F03`                            |
-| Lens              | The lens that raised it                                                                       |
-| Claim             | The insight in one sentence                                                                   |
-| Metric            | Its name, its `counts` (with `currency` and `of` for an amount), its window, and its value    |
-| Evidence          | Each answered question or aggregate that it cites, with the figure that it uses               |
-| Evidence strength | `strong`, `moderate`, or `weak`, per the scale below                                          |
-| Impact            | The research question that it answers, and `high`, `medium`, or `low`, per the scale below    |
-| Tests considered  | The refutation tests that the lens itself weighed, each with its result                       |
-| Next step         | An action that the finding supports, or a further question that would strengthen or settle it |
+| Field             | Content                                                                                                                    |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| ID                | `{prefix}-F{NN}`, the lens's prefix and a number, such as `RC-F03`                                                         |
+| Lens              | The lens that raised it                                                                                                    |
+| Claim             | The insight in one sentence                                                                                                |
+| Metric            | Its name, its `counts` (with `currency` and `of` for an amount, or `unit` for another unit), its window, and its value     |
+| Evidence          | Each answered question or aggregate that it cites, with the figure, or the table and the row or column of it, that it uses |
+| Evidence strength | `strong`, `moderate`, or `weak`, per the scale below                                                                       |
+| Impact            | The research question that it answers, and `high`, `medium`, or `low`, per the scale below                                 |
+| Tests considered  | The refutation tests that the lens itself weighed, each with its result                                                    |
+| Next step         | An action that the finding supports, or a further question that would strengthen or settle it                              |
 
 ## Evidence strength
 

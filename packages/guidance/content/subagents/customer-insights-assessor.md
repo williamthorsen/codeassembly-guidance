@@ -24,12 +24,14 @@ Your dispatch contains these scalars:
 
 Read every round's `plan.json`, `answers.json`, and `flags.json` of every relay source, and every file source's `plan.json` and `answers.json`, not only the questions and the aggregates of your lens: A figure that another lens asked for can support or contradict a finding of yours. Never read `answers.md`, the saved text of the answers: Only the transcription has passed the personal-data scan's decision.
 
+An answer states its figures as named `figures` and as `tables`. A table is a grid of values in one unit under row and column labels, with `null` for a cell that the source left empty. Read both.
+
 An aggregate's answer states its window, its filters, and in its `definitions` the groups that the helper suppressed because each counted fewer users or customers than its cell size. Treat a suppressed group as below the sample threshold, and never estimate its figure from the others.
 
 Check each entry of your lens against the answers. A finding:
 
-- cites only questions and aggregates whose status is `answered`, each by source, question or aggregate ID, and figure name;
-- states its metric's `counts` as the cited figures state it, with the currency and whose money it is for an amount, and never mixes a figure that counts customers with one that counts users, or amounts in two currencies, in one metric;
+- cites only questions and aggregates whose status is `answered`, each by source, question or aggregate ID, and figure name, or by table name with the `row`, the `column`, or both that it uses, each label copied exactly from `answers.json`;
+- states its metric's `counts` as the cited figures state it, with the currency and whose money it is for an amount and the `unit` for `counts: other`, and never mixes a figure that counts customers with one that counts users, amounts in two currencies, or figures in two units, in one metric;
 - takes its window from the cited answers;
 - takes its evidence strength from the brief's scale, lowered by each flag in `flags.json` whose `closedBy` is null on a cited answer and by each compared group below the sample threshold;
 - names the research question from `inputs` that it answers, and its impact;
@@ -46,7 +48,7 @@ Take the schema from the helper, and follow it exactly:
 node {harness_home_dir}/skills/assess-customer-insights/assess-customer-insights.mjs schema --kind lens-findings
 ```
 
-Number your findings with your lens's `prefix` from `-F01`, such as `RC-F01`, and set `lens` to the lens file's `label`. Save the file as `output` with a quoted shell heredoc (`<<'EOF'`), then validate it, and fix and save again until it passes:
+Number your findings with your lens's `prefix` from `-F01`, such as `RC-F01`, and set `lens` to the lens file's `label`. Record under `untested` each entry of your lens that the answers could not test, with `missing` stating the figure that it lacks, including an entry that none of the sources answered. Do not list an entry that you tested without finding its pattern: The run stops before its merge for an untested entry that a source could still answer. Save the file as `output` with a quoted shell heredoc (`<<'EOF'`), then validate it, and fix and save again until it passes:
 
 ```bash
 node {harness_home_dir}/skills/assess-customer-insights/assess-customer-insights.mjs validate --kind lens-findings --file {output}
@@ -61,7 +63,7 @@ Return this and nothing else:
 
 - Findings: {count}, by evidence strength
 - Entries without findings: {IDs, or none}
-- Entries that the answers could not test: {IDs, each with the missing figure}
+- Entries that the answers could not test: {IDs, each with the missing figure, as `untested` lists them}
 
 Phase: customer-insights-lens
 ```
