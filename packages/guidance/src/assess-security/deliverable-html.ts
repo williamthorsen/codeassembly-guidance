@@ -1,6 +1,7 @@
 /** A security review's deliverable, `deliverable.html`: a static, print-styled document without scripts. */
 import { escapeHtml } from '../lib/escape-html.ts';
-import { renderMarkdown, type SectionContext } from './deliverable-markup.ts';
+import { renderMarkdown } from '../lib/render-markdown.ts';
+import type { SectionContext } from './deliverable-markup.ts';
 import { SECTION_RENDERERS } from './deliverable-sections.ts';
 import { buildDeliverableStyles } from './deliverable-styles.ts';
 import type { ReportResult } from './report.ts';

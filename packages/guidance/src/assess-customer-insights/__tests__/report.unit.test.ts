@@ -12,6 +12,7 @@ import { buildThemes, makeRefutedThemedRun, writeThemes } from '../test-utils/th
 
 const DATA = path.join(import.meta.dirname, '../../../content/skills/_data/customer-insights');
 const BRIEF = path.join(DATA, 'brief.md');
+const CLIENT_TEMPLATE = path.join(DATA, 'report-templates/client.md');
 const TEMPLATE = path.join(DATA, 'report-templates/default.md');
 const NOW = new Date('2026-12-18T12:00:00.000Z');
 const SECOND_EXCERPT = { finding: 'PN-F01', source: SOURCE_ID, theme: 'T01', conversation: 'C0002' };
@@ -21,6 +22,22 @@ describe('renderReport with theme evidence', () => {
     const runDir = makeReportableRun(undefined);
 
     expect(() => render(runDir)).toThrow(expect.objectContaining({ code: 'excerpts-unreviewed' }));
+  });
+
+  it("refuses the client report as well before the dispositions record the developer's review", () => {
+    const runDir = makeReportableRun(undefined);
+
+    expect(() => renderReport({ runDir, templatePath: CLIENT_TEMPLATE, briefPath: BRIEF, now: NOW })).toThrow(
+      expect.objectContaining({ code: 'excerpts-unreviewed' }),
+    );
+  });
+
+  it('renders the client report of a themed run without an excerpt', () => {
+    const runDir = makeReportableRun([]);
+
+    const result = renderReport({ runDir, templatePath: CLIENT_TEMPLATE, briefPath: BRIEF, now: NOW });
+
+    expect(readFileSync(result.path, 'utf8')).not.toContain('shows the wrong total');
   });
 
   it('quotes the kept excerpts and leaves out the one that the review removed', () => {

@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { makeFakeGit } from '../../test-utils/make-fake-git.ts';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
@@ -261,6 +261,42 @@ describe(runDecision, () => {
     expect(expectFailure(result)).toBe('store-not-registered');
   });
 
+  describe('with a project registry that registers the corpus', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('records into the corpus that the user registry names, not the one that the project names', async () => {
+      const fixture = await createLedeFixture();
+      const store = await makeStore();
+      const projectStore = await writeProjectRegistry(fixture.root);
+      vi.spyOn(process, 'cwd').mockReturnValue(fixture.root);
+      const argv = ['--quality', 'good', ...flagsFor(fixture)];
+
+      const result = await runDecision(runInput({ argv, fixture, home: store.home }));
+
+      const written = expectCommit(result);
+      expect(written.path.startsWith(store.storePath)).toBe(true);
+      expect(written.path.startsWith(projectStore)).toBe(false);
+    });
+
+    it('reports the corpus as unreachable when only the project registers it', async () => {
+      const fixture = await createLedeFixture();
+      await writeProjectRegistry(fixture.root);
+      vi.spyOn(process, 'cwd').mockReturnValue(fixture.root);
+
+      const home = makeScratchDir('lede-decision-empty-home-');
+
+      const result = await runDecision(runInput({ argv: ['--inspect', ...flagsFor(fixture)], fixture, home }));
+
+      expect(expectInspect(result).store).toMatchObject({
+        name: STORE_NAME,
+        reachable: false,
+        error: 'store-not-registered',
+      });
+    });
+  });
+
   it('reports an invalid invocation without touching the artifacts', async () => {
     const fixture = await createLedeFixture();
 
@@ -370,6 +406,18 @@ function runInput(input: {
 function withoutFlag(argv: readonly string[], name: string): string[] {
   const index = argv.indexOf(`--${name}`);
   return index === -1 ? [...argv] : [...argv.slice(0, index), ...argv.slice(index + 2)];
+}
+
+/**
+ * Writes a project `.agents/kb.yaml` under `projectDir` that registers the corpus that the helper serves at a fresh
+ * store, and returns that store's path.
+ */
+async function writeProjectRegistry(projectDir: string): Promise<string> {
+  const storePath = makeScratchDir('lede-decision-project-store-');
+  await mkdir(join(storePath, '.kb'), { recursive: true });
+  await mkdir(join(projectDir, '.agents'), { recursive: true });
+  await writeFile(join(projectDir, '.agents', 'kb.yaml'), `kbs:\n  ${STORE_NAME}:\n    path: ${storePath}\n`, 'utf8');
+  return storePath;
 }
 
 // endregion | Helpers

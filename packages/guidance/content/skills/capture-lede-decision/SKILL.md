@@ -55,7 +55,7 @@ The change's identity comes wholly from one source. If any of `--type`, `--scope
 ## Runtime dependencies
 
 - **`node` ≥ 24**: The bundled helper inherits the Node version floor of `@williamthorsen/kb`.
-- **A `kb.yaml` registering the `codeassembly` store**: The corpus to which every lede decision is written. If the `kb.yaml` registry does not declare it, the skill says so and records nothing, rather than filing the decision somewhere else.
+- **A user registry registering the `codeassembly` store**: The corpus to which every lede decision is written, resolved from the user registries, `~/.agents/kb.yaml` and `~/.agents/kb.local.yaml`, and never from a project's `.agents/kb.yaml`, which a tracked file in any clone could point elsewhere. If the user registries do not declare it, the skill says so and records nothing, rather than filing the decision somewhere else.
 
 ## Process
 
@@ -154,7 +154,7 @@ Handle the `error` code as follows:
 - `no-taxonomy`: The installed `work-types.json` is unreadable. Report it as an install problem; a `--type` value cannot resolve against a taxonomy that did not load.
 - `unresolved-identity`: The work type or its tier could not be resolved, or `--scope` or `--breaking` was passed without `--type`. The message names which; pass `--type`, with `--scope` and `--breaking` as they apply to the change.
 - `invalid-args`: Report the message and propose a corrected invocation.
-- `store-not-registered`: The corpus is not registered in any `kb.yaml`. If it is registered under some other name, re-run with `--store <name>`.
+- `store-not-registered`: The corpus is not registered in the user registries. If it is registered under some other name, re-run with `--store <name>`.
 - `readonly-store`: The corpus is registered readonly. Report and stop; the skill does not substitute another destination for one that the registry protects.
 - `schema-validation`: Report the `errors`.
 

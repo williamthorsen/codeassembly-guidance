@@ -7,17 +7,10 @@ import { mergeFindings, writeRefuterInput } from '../merge.ts';
 import { writeQueue } from '../queue.ts';
 import { renderReport } from '../report.ts';
 import { writeJsonFile } from '../run-files.ts';
-import type { Answers, Finding } from '../schemas.ts';
+import type { Answers } from '../schemas.ts';
 import { buildAggregate, buildAggregatePlan } from '../test-utils/aggregate-plan.ts';
-import { buildReportNotes } from '../test-utils/report-notes.ts';
-import {
-  buildAnswer,
-  buildFinding,
-  buildQuestion,
-  makeRunDir,
-  writeInputs,
-  writeRound,
-} from '../test-utils/run-fixture.ts';
+import { confirmEveryFinding, makeAnsweredRun, makeReviewedRun, writeReportNotes } from '../test-utils/reviewed-run.ts';
+import { buildFinding, writeInputs } from '../test-utils/run-fixture.ts';
 
 const BRIEF = path.join(import.meta.dirname, '../../../content/skills/_data/customer-insights/brief.md');
 const TEMPLATE = path.join(
@@ -389,19 +382,6 @@ describe(renderReport, () => {
 
 // region | Helpers
 
-/** Writes dispositions that confirm both findings of a reviewed run. */
-function confirmEveryFinding(runDir: string): void {
-  writeJsonFile(path.join(runDir, 'dispositions.json'), {
-    reviewer: 'Reviewer',
-    dispositions: ['MP-F01', 'RC-F01'].map((finding) => ({
-      finding,
-      disposition: 'confirmed',
-      reason: 'Checked.',
-      asRecommended: true,
-    })),
-  });
-}
-
 /**
  * Writes the plan of the file source `app-dump` with the given aggregates, and an answer of the given status to its
  * first aggregate.
@@ -424,47 +404,6 @@ function writeAggregates(
   writeJsonFile(path.join(dir, 'answers.json'), { answers: [answer] });
 }
 
-/** Writes a run with one clean relay round and one lens file containing the given findings. */
-function makeAnsweredRun(findings: Finding[]): string {
-  const runDir = makeRunDir();
-  const question = buildQuestion();
-  writeRound({ runDir, questions: [question], answers: [buildAnswer(question)] });
-  writeJsonFile(path.join(runDir, 'lenses', 'retention-and-churn.json'), { lens: 'Retention and churn', findings });
-  return runDir;
-}
-
-/** Writes a merged, refuted, and recommended run whose default findings are RC-F01 and MP-F01. */
-function makeReviewedRun(
-  findings: Finding[] = [
-    buildFinding(),
-    buildFinding({ id: 'MP-F01', lens: 'Monetization and pricing', impact: { question: 'Pricing', level: 'medium' } }),
-  ],
-): string {
-  const runDir = makeAnsweredRun(findings);
-  mergeFindings({ runDir, joins: [] });
-  writeJsonFile(path.join(runDir, 'refutation.json'), {
-    refutations: findings.map((finding) => ({
-      finding: finding.id,
-      tests: [{ test: 'seasonality', result: 'fails', argument: 'The window is one season.' }],
-      verdict: 'disputed',
-      strength: 'weak',
-      argument: 'Six months cannot separate a trend from the calendar.',
-    })),
-  });
-  writeJsonFile(path.join(runDir, 'recommendations.json'), {
-    recommendations: findings.map((finding) => ({
-      finding: finding.id,
-      disposition: 'confirmed',
-      reason: 'Plausible.',
-    })),
-  });
-  writeReportNotes(
-    runDir,
-    findings.map((finding) => finding.id),
-  );
-  return runDir;
-}
-
 /** Returns the body of a `##` section of a rendered report. */
 function readSection(report: string, heading: string): string {
   const start = report.indexOf(`\n## ${heading}\n\n`);
@@ -472,11 +411,6 @@ function readSection(report: string, heading: string): string {
   const body = report.slice(start + heading.length + 6);
   const end = body.indexOf('\n## ');
   return (end === -1 ? body : body.slice(0, end)).trim();
-}
-
-/** Writes report notes that give each of `findings` a caveat and cite the first of them. */
-function writeReportNotes(runDir: string, findings: readonly string[]): void {
-  writeJsonFile(path.join(runDir, 'report-notes.json'), buildReportNotes(findings));
 }
 
 // endregion | Helpers

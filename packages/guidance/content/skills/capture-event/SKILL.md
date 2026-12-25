@@ -44,7 +44,7 @@ A value-bearing flag accepts both `--summary text` and `--summary=text`. The eve
 
 ### Store selection
 
-`--store` is required: Every capture names its destination. The helper resolves the store by registry name only. It never walks the working directory for a `.kb/` folder, so a capture goes to the named store and never to a project-local KB near which it happened to be invoked. The store must be registered in `kb.yaml`. The helper refuses a capture that omits `--store`, with an error that lists the registered stores, rather than defaulting silently.
+`--store` is required: Every capture names its destination. The helper resolves the store by registry name only. It never walks the working directory for a `.kb/` folder, so a capture goes to the named store and never to a project-local KB near which it happened to be invoked. The store, and the `default_kb` and `feedback_kb` that `@default` and `@feedback` name, are read from the user registries, `~/.agents/kb.yaml` and `~/.agents/kb.local.yaml`, and never from a project's `.agents/kb.yaml`, which a tracked file in any clone could point elsewhere; a store that only this machine has is registered in `~/.agents/kb.local.yaml`. The helper refuses a capture that omits `--store`, with an error that lists the registered stores, rather than defaulting silently.
 
 Choose the destination deliberately. When the lesson is specific to a project, pass that project's KB with `--store <name>`. Only when the lesson is environment-level, meaning an observation or refinement that applies across every project in the current environment, send it to the registry's `default_kb` by passing `--store @default`. Selecting the default is an explicit act, not what happens when the flag is forgotten.
 
@@ -67,7 +67,7 @@ Amend is a plain in-place edit and does not consult push state. To correct an ev
 ## Runtime dependencies
 
 - **`node` ≥ 24**: The bundled helper inherits the Node version floor of `@williamthorsen/kb`.
-- **A `kb.yaml` registry naming the store**: The helper resolves `--store` through the merged registry of `.agents/kb.yaml` in the project, `~/.agents/kb.yaml`, and `~/.agents/kb.local.yaml`, per the "Merge semantics" section of the `@williamthorsen/kb` README. When the merged registry does not declare the named store, every capture is refused rather than written somewhere else.
+- **A user registry naming the store**: The helper resolves `--store` through `~/.agents/kb.yaml` merged with `~/.agents/kb.local.yaml`, per the "Merge semantics" section of the `@williamthorsen/kb` README, and does not read a project's `.agents/kb.yaml`. When the user registries do not declare the named store, every capture is refused rather than written somewhere else.
 
 ## Process
 
@@ -104,12 +104,12 @@ On `ok: false`, handle the `error` code as follows:
 
 - `invalid-args`: Report the helper's message and propose a corrected invocation.
 - `missing-store`: `--store` was omitted. Re-run with `--store <name>` for the KB named by the user, or `--store @default` for an environment-level lesson; the message lists the registered stores.
-- `store-not-registered`: The named store is not in `kb.yaml`. Confirm the store name or register it.
+- `store-not-registered`: The named store is not in the user registries. Confirm the store name or register it.
 - `readonly-store`: The store is marked readonly; captures are refused.
 - `shared-store`: The store is shared and the invocation did not pass `--shared`. Act per [Shared stores](#shared-stores).
 - `invalid-config`: The store's `.kb/config.yaml` is malformed, so its visibility is unknown and the capture is refused. The message names the file; report it and have the user repair it.
-- `no-default-store`: `--store @default` was given but `kb.yaml` does not configure a `default_kb`. Name a store explicitly or configure a default with `kb set-default`.
-- `no-feedback-store`: `--store @feedback` was given but `kb.yaml` does not configure a `feedback_kb`. Set `feedback_kb` in `kb.yaml` to the KB that receives feedback about agent guidance.
+- `no-default-store`: `--store @default` was given but the user registries do not configure a `default_kb`. Name a store explicitly or configure a default with `kb set-default`.
+- `no-feedback-store`: `--store @feedback` was given but the user registries do not configure a `feedback_kb`. Set `feedback_kb` in `~/.agents/kb.yaml` or `~/.agents/kb.local.yaml` to the KB that receives feedback about agent guidance.
 - `schema-validation`: Report the `errors`, then supply the missing field and retry.
 - `amend-not-found`: `--amend` named an id that does not match an event in the store. Confirm the id and store.
 - `amend-parse`: The event to amend is not a valid event record. Inspect the file.

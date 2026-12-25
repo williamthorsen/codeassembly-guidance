@@ -56,7 +56,7 @@
     "@types/node": "catalog:",
     "@types/sarif": "2.1.7",
     "@williamthorsen/change-grammar": "catalog:",
-    "@williamthorsen/kb": "0.16.0",
+    "@williamthorsen/kb": "0.18.0",
     "@williamthorsen/nmr": "catalog:",
     "@williamthorsen/readout-journal": "0.2.0",
     "@williamthorsen/toolbelt.errors": "catalog:",
