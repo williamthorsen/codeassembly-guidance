@@ -7,6 +7,7 @@ import {
   LensFindingsSchema,
   QuestionPlanSchema,
   RecommendationsSchema,
+  RefutationSchema,
 } from '../schemas.ts';
 import {
   buildAnswer,
@@ -331,6 +332,34 @@ describe('QuestionPlanSchema', () => {
   });
 });
 
+describe('RefutationSchema', () => {
+  it('refuses an upheld verdict for a finding that a second source contradicts', () => {
+    const result = RefutationSchema.safeParse(buildRefutation({ ...COMPARED, result: 'contradicts' }));
+
+    expect(result.error?.issues).toEqual([expect.objectContaining({ path: ['refutations', 0, 'verdict'] })]);
+  });
+
+  it('accepts an upheld verdict for a finding that a second source supports', () => {
+    expect(RefutationSchema.safeParse(buildRefutation(COMPARED)).success).toBe(true);
+  });
+
+  it.each([
+    ['a supporting result without evidence', { ...COMPARED, evidence: [] }],
+    ['a dimension outside the list', { ...COMPARED, dimension: 'region' }],
+    ['a result that could not be tested and names a dimension', { ...COMPARED, result: 'cannot-test' }],
+  ])('refuses %s', (_label, secondSource) => {
+    expect(RefutationSchema.safeParse(buildRefutation(secondSource)).success).toBe(false);
+  });
+});
+
+const COMPARED = {
+  result: 'supports',
+  dimension: 'plan',
+  value: 'Annual',
+  evidence: [{ source: 'intercom', theme: 'T01' }],
+  argument: 'Annual customers report the same problem.',
+};
+
 const MEANING_ERROR = 'a restated claim restates its meaning';
 
 // region | Helpers
@@ -338,6 +367,15 @@ const MEANING_ERROR = 'a restated claim restates its meaning';
 /** Returns fixture inputs whose `window` item is replaced. */
 function buildInputsWithItem(window: Record<string, unknown>): Record<string, unknown> {
   return buildInputsData({ context: { ...SETTLED_CONTEXT, window } });
+}
+
+/** Returns a refutation that upholds one finding with the given second-source result. */
+function buildRefutation(secondSource: Record<string, unknown>): unknown {
+  return {
+    refutations: [
+      { finding: 'RC-F01', tests: [], verdict: 'upheld', strength: 'moderate', argument: 'Holds.', secondSource },
+    ],
+  };
 }
 
 /** Returns a table of paying accounts by month and plan, with any overrides. */

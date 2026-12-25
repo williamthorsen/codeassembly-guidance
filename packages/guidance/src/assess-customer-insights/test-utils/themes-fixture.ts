@@ -7,7 +7,7 @@ import { getFileSourceDir, writeJsonFile } from '../run-files.ts';
 import type { Finding } from '../schemas.ts';
 import { INVOICE_EXCERPT } from './coding-fixture.ts';
 import { buildConversationLines, makePreparedRun, SOURCE_ID } from './prepared-source.ts';
-import { buildFinding, buildThemeEvidence, WINDOW } from './run-fixture.ts';
+import { buildFinding, buildThemeEvidence, UNTESTED_SECOND_SOURCE, WINDOW } from './run-fixture.ts';
 
 const AGREED = { both: 10, firstOnly: 0, secondOnly: 0, neither: 30, percentAgreement: 100, kappa: 1 };
 
@@ -117,6 +117,7 @@ export function makeRefutedThemedRun(secondExcerpt = 'the invoice total is wrong
         verdict: 'upheld',
         strength: 'moderate',
         argument: 'The count holds.',
+        secondSource: UNTESTED_SECOND_SOURCE,
       },
     ],
   });
