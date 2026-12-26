@@ -3,7 +3,7 @@ slug: codeassembly-content-specification
 description: The declaration contract and authoring doctrine for CodeAssembly skills, subagents, rulebooks, and collections -- frontmatter, dependencies, invocation tokens, how broad a guidance change goes, which kind of artifact it goes in, and when a procedure belongs in a helper.
 standalone: wanted by repositories that author CodeAssembly content, which declare it directly
 delivery: skill
-version: '36'
+version: '37'
 ---
 
 # CodeAssembly content specification
@@ -193,6 +193,12 @@ A step whose result is fixed by its inputs belongs in a helper that emits JSON, 
 A step that mixes the two splits at that boundary: The helper performs the deterministic part and returns its result, or the candidates among which the agent chooses, and the choice stays in the skill.
 
 When authoring or editing a skill or subagent, move such a procedure in the text being changed into a helper as part of the same change. First check whether an existing helper already performs it, and extend that helper rather than writing a second one. A procedure found outside the text being changed follows the [scope doctrine](../../skills/_data/scope-and-deferral.md) rather than prompting a sweep of the library. A content root declares its helpers under `helpers:` in its `codeassembly-content.yaml`. _(Convention; not enforced.)_
+
+## Support files
+
+A support entry is an entry under `skills/` that is not a skill, such as `_data/` or a helper's directory, and `sync` delivers it into the owning source's namespace, `skills/_sources/<name>/`. A CLI that implements the `support:` key of `codeassembly-content.yaml` delivers a support file when deployed content cites it, through a relative Markdown link or a `{harness_home_dir}/skills/` reference, following citations through the support files themselves, or when the root's manifest declares it under `support:`. An older CLI ignores the key and delivers the root's whole support tree. The CLI's `docs/project-declaration.md` defines the key.
+
+Declare a support file under `support:`, as a path relative to `skills/`, when code reads or runs it by a path that the code builds, such as `resolve-frontmatter.sh` running `skills/_sources/*/derive-session-context/derive-session-context.mjs`: A citation scan does not see such a path, so a `sync` that deploys the code but none of the file's citers would leave the code without the file. A file that Markdown cites does not need a declaration. _(Enforced for `scripts/` by the guidance library's own tests; not enforced by the CLI.)_
 
 ## Declaring rule ids and sweep versions
 
