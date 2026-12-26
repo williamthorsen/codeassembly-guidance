@@ -124,7 +124,7 @@ python3 -u -m http.server --bind 127.0.0.1 --directory "{set_dir}" 0
 Then, for each prototype:
 
 1. `browser_resize` to width 1280, height 800.
-2. `browser_navigate` to `http://127.0.0.1:{port}/{slug}-v{n}.html`.
+2. `browser_navigate` to `http://127.0.0.1:{port}/{slug}-v{n}.html?demo-band=frame`, which shows the bare prototype without its band, per [The demo band](#the-demo-band).
 3. `browser_take_screenshot` with `type: "png"`, `scale: "css"`, and `filename` set to `.playwright-mcp/{slug}-v{n}.png`.
 
 Stop the server once every prototype is captured.
@@ -265,7 +265,7 @@ When a caller needs each prototype's product copy, get the probe once per round:
 node {harness_home_dir}/skills/index-prototypes/index-prototypes.mjs copy-probe
 ```
 
-Then, in step 3, after each screenshot, pass the result's `function` to `browser_evaluate`. It returns the page's strings of four or more words in document order, without duplicates, and it leaves out everything inside an element that has `data-demo`.
+Then, in step 3, after each screenshot, pass the result's `function` to `browser_evaluate` on the same bare page. It returns the page's strings of four or more words in document order, without duplicates, and it leaves out everything inside an element that has `data-demo`.
 
 ## Helper results
 
