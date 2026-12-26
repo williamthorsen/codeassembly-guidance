@@ -457,7 +457,6 @@ function openPage(
     url: `${PAGE_URL}${options.search ?? ''}`,
     width: options.width ?? 900,
     settings: {
-      disableIframePageLoading: true,
       navigation: { disableMainFrameNavigation: true },
       navigator: { maxTouchPoints: options.touch === true ? 5 : 0 },
     },
@@ -586,7 +585,10 @@ function openPage(
       ),
     picker,
     post: (data: unknown, source: unknown) => {
-      window.dispatchEvent(new window.MessageEvent('message', { data, source: toMessageSource(source) }));
+      const event = new window.MessageEvent('message', { data });
+      // The runtime compares the source by identity alone, so a stand-in for another window serves.
+      Object.defineProperty(event, 'source', { value: source });
+      window.dispatchEvent(event);
     },
     stops: () => stops,
     title: () => window.document.title,
@@ -598,7 +600,7 @@ function openPage(
 
 /** Docks the band, gives its frame a window that records each message, and reports the frame ready with `hooks`. */
 function openDocked(options: { data?: BandData; hooks?: string[] } = {}) {
-  const page = openPage({ width: 1280, ...(options.data === undefined ? {} : { data: options.data }) });
+  const page = openPage({ width: 1280, ...(options.data !== undefined && { data: options.data }) });
   const frameWindow = createFakeWindow();
   Object.defineProperty(page.frame(), 'contentWindow', { value: frameWindow, configurable: true });
   const ready = (): void => {
@@ -626,15 +628,6 @@ function createFakeWindow(): FakeWindow {
       messages.push(structuredClone(message));
     },
   };
-}
-
-/**
- * Returns a window stand-in as a message event's source. The runtime compares the source by identity alone, so the
- * stand-in does not need the members of a window.
- */
-function toMessageSource(source: unknown): Window | null {
-  // The stand-in is not a happy-dom window, and the event's type admits only one.
-  return source as Window | null;
 }
 
 /** Returns the elements that a control names through `ariaControlsElements`, which happy-dom stores as set. */

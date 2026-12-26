@@ -12,7 +12,10 @@ export const BAND_MODE_PARAMETER = 'demo-band';
 export const BAND_FRAME_MODE = 'frame';
 export const BAND_TOP_MODE = 'top';
 
-/** How long the docked band waits for the framed copy to report that it is ready before it falls back to the top band. */
+/**
+ * How long the docked band waits for the framed copy to report that it is ready before it falls back to the top
+ * band.
+ */
 export const BAND_READY_TIMEOUT_MS = 3000;
 
 export const BAND_THEME_NAMES = ['dark', 'light'] as const;
@@ -130,7 +133,7 @@ export const BAND_SHELL_STYLES = [
   '.collapse:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }',
   '.collapse[aria-expanded="false"] svg { transform: rotate(180deg); }',
   '.edge:has(.collapse[aria-expanded="false"]) { border-inline-start: 1px solid var(--control-border); }',
-  'aside { flex: none; width: 24rem; height: 100%; overflow-y: auto; background: var(--surface); }',
+  'aside { flex: none; height: 100%; overflow-y: auto; background: var(--surface); }',
   'aside > demo-band-notes { display: block; }',
   '@media (pointer: coarse) { .collapse { width: 44px; height: 44px; } }',
 ].join('\n');

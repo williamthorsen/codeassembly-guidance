@@ -281,7 +281,8 @@ export const BAND_RUNTIME_SCRIPT = `(() => {
       splitter.setPointerCapture(event.pointerId);
       // The frame would take the pointer's events while it passes over the prototype.
       target.style.pointerEvents = 'none';
-      const move = (moveEvent) => setWidth(window.innerWidth - moveEvent.clientX - splitter.nextElementSibling.offsetWidth);
+      const edgeWidthPx = splitter.nextElementSibling.offsetWidth;
+      const move = (moveEvent) => setWidth(window.innerWidth - moveEvent.clientX - edgeWidthPx);
       const stop = () => {
         target.style.pointerEvents = '';
         splitter.removeEventListener('pointermove', move);
