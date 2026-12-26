@@ -193,6 +193,14 @@ describe(renderBand, () => {
     expect(positions).toStrictEqual(positions.toSorted((a, b) => a - b));
   });
 
+  it('renders Notes as a disclosure control that starts expanded', () => {
+    const block = renderBand(FULL_DATA);
+
+    expect(block).toContain(
+      '<button type="button" class="end disclosure" data-action="notes" aria-expanded="true" disabled>Notes</button>',
+    );
+  });
+
   it("controls only the Scene group's part of the panel when the data has only steps", () => {
     const block = renderBand({ id: '1.1', title: 'Steps', steps: [{ caption: 'Open' }] });
 

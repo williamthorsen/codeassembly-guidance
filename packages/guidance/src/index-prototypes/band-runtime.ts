@@ -64,6 +64,8 @@ export const BAND_RUNTIME_SCRIPT = `(() => {
   let available = [];
 
   if (notesToggle !== null && notesHost !== null) {
+    // An id reference cannot leave the toggle's shadow root, so the reference is set on the element.
+    notesToggle.ariaControlsElements = [notesHost];
     notesToggle.disabled = false;
     notesToggle.addEventListener('click', () => {
       showNotes(notesToggle.getAttribute('aria-expanded') !== 'true');

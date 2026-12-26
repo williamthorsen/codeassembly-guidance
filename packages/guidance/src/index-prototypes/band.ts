@@ -320,7 +320,7 @@ function renderRowPanelContents(data: BandData, hasNotes: boolean): string[] {
     contents.push(renderGroup(group.label, choices, true));
   }
   if (hasNotes) {
-    contents.push(renderButton('Notes', 'data-action="notes" aria-expanded="true"', 'end'));
+    contents.push(renderButton('Notes', 'data-action="notes" aria-expanded="true"', 'end disclosure'));
   }
   return contents;
 }

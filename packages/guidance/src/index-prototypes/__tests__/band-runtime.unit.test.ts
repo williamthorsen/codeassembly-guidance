@@ -162,6 +162,15 @@ describe('demo band runtime', () => {
     expect(page.notesHost().style.display).toBe('block');
   });
 
+  it('names the notes host as the region that the Notes toggle controls', () => {
+    const page = openPage();
+
+    const controlled = readControlledElements(page.button('[data-action="notes"]'));
+
+    expect(controlled).toHaveLength(1);
+    expect(controlled[0]).toBe(page.notesHost());
+  });
+
   it('starts with the notes open at a wide viewport', () => {
     const page = openPage();
 
@@ -299,6 +308,15 @@ describe('demo band runtime: docked mode', () => {
     expect(page.notesHost().getAttribute('data-layout')).toBe('panel');
     expect(page.window.document.querySelector('main')).toBeNull();
     expect(page.title()).toBe('Page title');
+  });
+
+  it('names the moved notes host as the region that the Notes toggle controls', () => {
+    const page = openDocked();
+
+    const controlled = readControlledElements(page.button('[data-action="notes"]'));
+
+    expect(controlled).toHaveLength(1);
+    expect(controlled[0]).toBe(page.notesHost());
   });
 
   it('keeps the top band on a touch screen, and when the URL asks for it', () => {
@@ -572,6 +590,12 @@ function createFakeWindow(): FakeWindow {
 function toMessageSource(source: unknown): Window | null {
   // The stand-in is not a happy-dom window, and the event's type admits only one.
   return source as Window | null;
+}
+
+/** Returns the elements that a control names through `ariaControlsElements`, which happy-dom stores as set. */
+function readControlledElements(element: HTMLElement): unknown[] {
+  const value: unknown = Reflect.get(element, 'ariaControlsElements');
+  return Array.isArray(value) ? [...value] : [];
 }
 
 /** Returns true when a step's settings ask for the step without animation. */

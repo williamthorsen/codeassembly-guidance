@@ -112,6 +112,10 @@ export const BAND_SHELL_STYLES = [
   'aside > demo-band-notes { display: block; }',
 ].join('\n');
 
+/** A right-pointing chevron, drawn as a CSS mask so that it takes the colour of the text around it. */
+const CHEVRON_MASK =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4 2l4 4-4 4' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E";
+
 /** The stylesheet that each of the band's shadow roots contains. */
 export const BAND_STYLES = [
   `:host { all: initial; display: block; box-sizing: border-box; ${renderBandTokens('light')}`,
@@ -134,7 +138,7 @@ export const BAND_STYLES = [
   'button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }',
   'button.primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }',
   'button.primary:hover { background: var(--accent-hover); }',
-  'button[aria-pressed="true"], button[aria-expanded="true"] { font-weight: 700; border-width: 2px;',
+  'button[aria-pressed="true"], button.more-toggle[aria-expanded="true"] { font-weight: 700; border-width: 2px;',
   '  border-color: var(--text); padding: 2px 11px; }',
   'button:disabled, button:disabled:hover { cursor: default; color: var(--text-muted); background: var(--surface);',
   '  opacity: 0.6; }',
@@ -145,6 +149,11 @@ export const BAND_STYLES = [
   'select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }',
   'select:disabled, select:disabled:hover { cursor: default; color: var(--text-muted); background: var(--surface);',
   '  opacity: 0.6; }',
+  // A disclosure's chevron points right while its region is closed and down while it is open.
+  'button.disclosure { display: inline-flex; align-items: center; gap: 6px; }',
+  `button.disclosure::before { content: ""; flex: none; width: 12px; height: 12px; background: currentColor;`,
+  `  mask: url("${CHEVRON_MASK}") center / contain no-repeat; }`,
+  'button.disclosure[aria-expanded="true"]::before { transform: rotate(90deg); }',
   // At a wide viewport the panel parts' controls are items of the row and of the Scene group.
   '.more { display: contents; }',
   '.more-toggle { display: none; }',
@@ -159,6 +168,20 @@ export const BAND_STYLES = [
   '  button { min-height: 44px; min-width: 44px; }',
   '  select { height: 44px; }',
   '}',
+  // In the docked panel the controls stack in a column, with the caption right after the Scene group.
+  ':host(demo-band-notes[data-layout="panel"]) { border-bottom: 0; }',
+  ':host([data-layout="panel"]) .row { flex-direction: column; flex-wrap: nowrap; align-items: flex-start;',
+  '  gap: 12px; padding: 12px 16px; }',
+  ':host([data-layout="panel"]) .status { order: 1; }',
+  ':host([data-layout="panel"]) .row > .more > * { order: 2; }',
+  ':host([data-layout="panel"]) .more { display: contents; }',
+  ':host([data-layout="panel"]) .more-toggle { display: none; }',
+  ':host([data-layout="panel"]) .end { margin-inline-start: 0; }',
+  ':host([data-layout="panel"]) .scene { width: 100%; }',
+  ':host([data-layout="panel"]) .picker { flex: 1 0 100%; min-width: 0; }',
+  ':host([data-layout="panel"]) select { flex: 1 1 auto; min-width: 0; max-width: none; }',
+  ':host([data-layout="panel"]) .count { flex: none; white-space: nowrap; }',
+  ':host([data-layout="panel"]) .notes { grid-template-columns: minmax(0, 1fr); padding: 12px 16px 16px; }',
   '.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 12px 32px;',
   '  padding: 8px 16px 12px; }',
   'h2 { margin: 0 0 4px; font-size: 12px; font-weight: 700; color: var(--text-muted); }',
