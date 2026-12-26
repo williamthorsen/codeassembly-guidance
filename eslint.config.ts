@@ -90,7 +90,7 @@ export default config;
  * Returns the options after the severity that the base config sets for `rule`, so that a block restating the rule
  * keeps them: A later block replaces a rule's options rather than merging with them.
  */
-function readBaseRuleOptions(rule: string): unknown[] {
+export function readBaseRuleOptions(rule: string): unknown[] {
   for (const block of baseConfig.toReversed()) {
     const setting: unknown = block.rules?.[rule];
     if (Array.isArray(setting)) return setting.slice(1);
