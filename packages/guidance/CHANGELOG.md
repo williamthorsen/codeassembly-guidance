@@ -2,6 +2,82 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.18.0 — 2026-12-26
+
+### 🎉 Features
+
+- Adds a client report to `assess-customer-insights`, whose stage 6 now also renders `client-report.html`, a static page that prints to PDF and answers each research question in plain words from the same findings and report notes as `report.md`. (#609)
+- Requires a `meaning` on each finding of `assess-customer-insights`, a restatement of the claim in plain words with the base of each figure, which the review queue, the internal report, and the client report show first under the finding, and raises the customer-insights brief to version 6, under which the skill does not resume a run recorded under version 5. (#612)
+- Adds `meaning` to the fields that a recommendation or a disposition of `assess-customer-insights` can change, and makes the helper refuse an entry that restates a claim without restating its meaning. (#612)
+- Documents custom report sections in stage 6 of `assess-customer-insights`: the `sections` key of `report-notes.json`, the `<!-- report:section {key} -->` directive, and the run's own copies of the two report templates, for a deliverable that is not a finding. (#612)
+- Adds the "Problems and needs" lens and the support domain profile to `assess-customer-insights`, with which a run reports the problems, tasks, and requests coded in a support source's theme file per feature area, as findings that count conversations and quote the theme's checked excerpts. (#611)
+- Makes the `merge` and `report` commands of the `assess-customer-insights` helper protect customers' personal data: `report` refuses to quote an excerpt until `dispositions.json` records the developer's review of the excerpts for a person's name, and both commands refuse a text that matches a personal-data class. (#611)
+- Adds a `coded-themes` block to the `assess-customer-insights` report, which states how each support source was sampled and coded, the customer conversations on which every count is based, and the agreement between the two model passes that coded them. (#611)
+- Makes stage 0 of `assess-customer-insights` ask for every input that the ticket lacks at one checkpoint, which also shows the coverage, the classifications, the feature areas, and the test-account counts, and makes the helper's `clock --stage 0 --event end` refuse with `pending-inputs` while an input is unanswered. (#613)
+- Adds an evaluation of the ticket's research questions to stage 0 of `assess-customer-insights`, which proposes a rewording of each question that the sources cannot answer or that counts records, and a question for each topic that a source can answer and the ticket does not ask, and changes a question only on the developer's decision. (#613)
+- Adds `deliverables` to the `inputs.md` of `assess-customer-insights`, which lists what the ticket asks for other than findings, such as an inventory of the plans on sale, and makes stage 1 ask each source whose domain records a deliverable's data for it under the reserved `DLV` ID prefix. (#613)
+- Adds `messageLimit` to each relay source in the `inputs.md` of `assess-customer-insights`, which records the longest message that the source accepts, in characters, or `null` for a source without a limit, and which stage 0 asks the developer to state. (#613)
+- Adds tables to the answers of `assess-customer-insights`: Stage 2 transcribes each table of an answer whole, and a finding can cite a table, one of its rows or columns, or one cell. (#614)
+- Accepts a unit other than customers, users, conversations, or an amount, such as `subscriptions`, as `counts: other` with a `unit` on a figure, a table, and a finding's metric, and makes `check-answers` flag a figure whose stated unit differs from the expected one. (#614)
+- Permits a new question in a later round of `assess-customer-insights` when an answer shows that an entry's question missed a split on which a research question depends, and shows each such question as new at the round's checkpoint. (#614)
+- Adds the `check-lenses` helper command, which lists the entries that a lens could not test although the run routed them to a source, and makes the skill halt before the merge until the developer returns to collection or accepts the entries as untested, which the report then lists among its limitations. (#614)
+- Makes `merge` refuse evidence that names a figure, a table, a row, or a column absent from the cited answer. (#614)
+- Extends the `assess-customer-insights` skill to code each support-conversation export, a file source whose format is `intercom-conversations`, into themes: The skill prepares the conversations, shows the drafted codebook to the developer for correction before coding starts, and dispatches two coders on different fixed models. (#617)
+- Changes `assess-customer-insights` to render each relay-source question plan as messages within the source's recorded message limit, with the plan's shared terms stated once in the first message and a one-line reminder of them at the start of each later one. (#618)
+- Narrows the `fix` work type in the `commit-conventions` and `checkout-conventions` rulebooks to a defect in the repository's own content, excluding a failure caused by the environment, such as a dependency or tool that a machine has not installed, and raises the rulebooks to versions 15 and 3. (#624)
+- Adds rules and checklist lines to the `visual-design-conventions` rulebook for action rank, with at most one filled primary action per form and destructive actions set apart, a bounded container for each independent group of controls, a mark on every exceptional state and a neutral mark for a kind or a stage, one shape for every tag on a page, hover colours derived from each control's own colour, category hues that can be told apart, icon alignment with the first line of wrapping text, and capped or truncated text that leaves its container partly empty. (#625)
+- Requires the browser checks in `accessibility-conventions` and `visual-design-conventions` to start from an inventory of what the view renders, adds screenshots at 1920 and 360 CSS pixels to the visual-design check, and makes each check end in a per-item record, without which a report counts the check as not run. (#625)
+- Extends the `Input` rule of `accessibility-conventions` to offer a choice among more options than a row shows at a glance as a multi-select menu or a combobox rather than a row of chips. (#625)
+- Adds a "Type weight" section to the `williamthorsen-visual-design-preferences` rulebook, which sets content in a regular weight with medium as the usual ceiling and shows emphasis through colour, a border, or an underline rather than a heavier weight. (#625)
+- Makes `plan`, `design-and-plan`, `implement-plan`, `prepare-prototype-brief`, `review-branch`, and `review-criteria` ask for the rank of each action and the group of controls that contains it, and report the record that ends each browser check, or the views and elements that an unrun check would have covered. (#625)
+- Declares an `interface-preferences` guidance hook in the skills and the `prototype-builder` subagent that plan, build, or review an interface, and adds hook delivery to `williamthorsen-visual-design-preferences`, so that a machine can bind that rulebook into them. (#625)
+- Classifies a call to a live agent or model as spend rather than verification in the `williamthorsen-collaboration-preferences` rulebook and in the option-format, action-items, plan-template, and `implement-plan` guidance, which directs the agent to state the run count and get the developer's approval before the call and before each repeat or added run, while unit tests, lint, type checks, and stubbed runs stay free to run. (#626)
+- Stops `review-branch` from recommending "Implement directly and commit" for a finding whose fix only sampling a live agent or model can verify, such as a change to a prompt's or a skill's behavior, and has `review-criteria` direct such a finding to name the check and its run count rather than run it. (#626)
+- Adds a second-source comparison to the refutation stage of the `assess-customer-insights` skill, in which the refuter compares each finding with the sources that the finding does not cite, along a shared feature area, period, or plan, and records that a second source supports it, contradicts it, which disputes the finding, or cannot test it. (#627)
+- Shows each finding's second-source result in the review queue, the internal report, and the client report of `assess-customer-insights`, and defines the client report's three phrases in its appendix, among them "Not tested against a second source", which does not mark a weaker finding. (#627)
+- Declares the `derive-session-context` helper under `support:` in `codeassembly-content.yaml`, so that `codeassembly sync` delivers the helper that `resolve-frontmatter.sh` runs whatever content a machine deploys. (#631)
+- Adds a "Support files" section to `codeassembly-content-specification`, which states which support files `sync` delivers and directs a content root to declare under `support:` any file that code reads or runs by a path that the code builds. (#631)
+
+### 🐛 Bug fixes
+
+- Fixes the issue that the work-type test in the `commit-conventions` and `checkout-conventions` rulebooks let an agent type a version-pin update as `fix` when the failure came from a machine that lacked an install, and let the agent cite a ticket's labels to support a type. (#598)
+- Fixes the issue that `merge-pr` checked a parent ticket in another repository by reading the same number in the merged ticket's repository, which failed with a schema error that named neither the parent nor the cause, or offered to close an unrelated issue. (#600)
+- Fixes the issue that `groom-backlog` assessed a ticket's parent in another repository by reading a same-numbered issue in the ticket's repository, and named a misplaced parent in its digest as `#<number>`, which points to that same-numbered issue. (#600)
+- Fixes the issue that `pull-from-backlog` could treat a same-numbered issue in the current repository as the parent of a ticket whose parent is in another repository, when it ranks candidates and lists umbrella tickets. (#600)
+- Fixes the issue that `groom-backlog.mjs parent-status --ticket` failed with a schema error that named neither the reference nor the cause when the ticket was a merged pull request, and read an open pull request as an issue, and makes the command report either one with a `not-an-issue` error that names its number or URL. (#601)
+- Fixes the issue that the `all` collection's body called it "the fallback, not the expected declaration", which presented it as a lasting option rather than a bridge for consumers that are moving off the previous delivery mechanism, which deployed every file in a folder. (#605)
+- Fixes the issue that `capture-event` said that `--store` resolves through a project's `.agents/kb.yaml`, and that `capture-lede-decision` and `kb-update-events` did not say which registries count, by stating in all three skills and in their `store-not-registered`, `no-default-store`, and `no-feedback-store` handling that the helpers read only `~/.agents/kb.yaml` and `~/.agents/kb.local.yaml`. (#606)
+- Fixes the issue that the rule table in `kb-curate` omitted the `taxonomy.missing`, `config.*`, and `sources.*` findings that its helper reports, and that the skill stated that none of the `taxonomy.*` rules reports a store without a taxonomy. (#608)
+- Fixes the issue that the `report` command of the `assess-customer-insights` helper dropped a `sections` entry of `report-notes.json` that the template does not place, which it now refuses with `invalid-input`. (#612)
+- Fixes the issue that `assess-customer-insights` cited a helper reference under `docs/` that was not deployed with the skill, by moving the reference to `content/skills/_data/customer-insights/helper.md` and making each citation a link to it. (#612)
+- Fixes the issue that the skills citing the helper references of `assess-security`, `assess-code-health`, `analyze-performance`, and `assess-usability`, and the `assess-usability` helper's `--help`, named `docs/` paths that a consuming project does not contain, by deploying those references and the security retest design with the skills under `_data/`. (#616)
+- Fixes the issue that a question of `assess-customer-insights` that splits customers into categories counted a customer with several records, such as several subscriptions, under more than one category, which made the parts sum to more than the total. (#618)
+- Fixes the issue that `merge-pr`, `ingest-correspondence`, the ticket-source-resolution data, and the scripts README cited a preferences reference that a consuming project did not contain, by deploying the reference with the skills as `_data/preferences.md` and linking each citation to it. (#619)
+
+### 🏗️ Internal features
+
+- Adds to the customer-insights helper the `coding-status` command, which reports the next coding step of a support source and the batches that the step has still to code, and which counts a stale, refused, or unparsable codings file as pending so that a resumed run codes that batch again. (#617)
+
+### ♻️ Refactoring
+
+- Removes the unused `projectDir` input of `resolveStoreByName`, so that a caller on the capture path cannot pass the resolver a project registry. (#606)
+- Moves `renderMarkdown` from the security deliverable to `src/lib/render-markdown.ts`, and exports the usability report's page styles and a new `renderPrintStyles` from `page-styles.ts`, so that the client report imports them. (#609)
+- Splits the oversized modules of the `assess-customer-insights`, `assess-security`, `assess-usability`, and `implementation-order` helpers into smaller modules with one responsibility each, which resolves the `max-lines` warnings that `nmr lint:check` reported. (#621)
+
+### 🧪 Tests
+
+- Adds `support-declarations.unit.test.ts`, which fails when a script under `content/scripts/` names a `skills/_sources/*/` file path that `support:` in `codeassembly-content.yaml` does not declare. (#631)
+
+### ⚙️ Tooling
+
+- Declares the `recommended` and `triage` collections in the `skill-replay` deploy and in the `sync --global` test, because `codeassembly` 0.26.0's `init --global` no longer declares any collection and both environments would otherwise lack global skills such as `create-commit`. (#624)
+
+### 📦 Dependencies
+
+- Upgrades `@williamthorsen/kb` from 0.16.0 to 0.18.0 in the helper bundles, so that `kb-curate` reports a `shared` store whose `.kb/taxonomy.yaml` is absent or does not declare any domains. (#608)
+- Upgrades the workspace's dependencies, among them `codeassembly` from 0.24.0 to 0.26.0, `@williamthorsen/nmr` from 2.7.0 to 2.9.0, and `codeassembly-agent-logic` from 0.30.1 to 0.30.3, the version that the `convert-agent-prompt` skill runs. (#624)
+- Upgrades `@williamthorsen/eslint-config-typescript` from 23.3.1 to 24.1.0 and `@williamthorsen/strict-lint` from 16.1.0 to 17.0.0, and adds `node:sqlite` and `path.matchesGlob` to the guidance package's ignores for `n/no-unsupported-features/node-builtins`, which reported both as experimental although every Node 24 release provides them without a flag. (#630)
+
 ## 0.17.0 — 2026-12-23
 
 ### 🎉 Features
