@@ -37,7 +37,10 @@ async function listNamedSupportPaths(): Promise<Array<{ script: string; supportP
   const scriptsDir = path.join(CONTENT_ROOT, 'scripts');
   const entries = await readdir(scriptsDir, { withFileTypes: true });
   const named: Array<{ script: string; supportPath: string }> = [];
-  for (const entry of entries.filter((candidate) => candidate.isFile() && candidate.name !== 'README.md')) {
+  for (const entry of entries) {
+    if (!entry.isFile() || entry.name === 'README.md') {
+      continue;
+    }
     const text = await readFile(path.join(scriptsDir, entry.name), 'utf8');
     for (const match of text.matchAll(SUPPORT_PATH)) {
       const supportPath = match[1];
