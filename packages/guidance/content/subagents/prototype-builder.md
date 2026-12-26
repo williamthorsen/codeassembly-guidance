@@ -39,7 +39,7 @@ The check is the same on either route below. Serve the directory that contains `
 python3 -u -m http.server --bind 127.0.0.1 --directory "{directory of output}" 0
 ```
 
-Open `http://127.0.0.1:{port}/{file name of output}`. Press Next through the whole scene and Previous back to its start, and confirm that each step leaves the state that its caption describes and that the console does not show a `demo band:` error. Stop the server before you reply.
+Open `http://127.0.0.1:{port}/{file name of output}` at 1280×800, where the band docks beside the page per {skill?:index-prototypes} "The demo band". Press Next in the panel through the whole scene and Previous back to its start, and confirm that each step leaves the state that its caption describes in the framed prototype and that the console does not show a `demo band:` error. Repeat the check in a window narrower than 64rem, where the band shows at the top of the page. Stop the server before you reply.
 
 A browser call that ends in a timeout error, or that takes over 30 seconds by `date` read before and after it, is a defect of the page, most likely a loop that does not end. Fix the page and reload it; never retry the call unchanged. When the page still does not respond after a fix, report the defect in your reply rather than describe the page as working.
 

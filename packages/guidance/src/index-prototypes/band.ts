@@ -84,7 +84,8 @@ export const BAND_EXAMPLE_DATA: BandData = {
 };
 
 /** The skeleton of `window.demoHooks` that `band-example` prints, stating when the runtime calls each hook. */
-export const BAND_EXAMPLE_HOOKS = `window.demoHooks = {
+export const BAND_EXAMPLE_HOOKS = `// The hooks run in the page itself, also when the band docks beside it and shows it in a frame.
+window.demoHooks = {
   // Called before every replay and by Reset: return the product to the state that the scene starts from.
   reset() {},
   // Called with each step's index from 0, in order, after reset. Apply the step without animation when instant.
@@ -319,7 +320,7 @@ function renderRowPanelContents(data: BandData, hasNotes: boolean): string[] {
     contents.push(renderGroup(group.label, choices, true));
   }
   if (hasNotes) {
-    contents.push(renderButton('Notes', 'data-action="notes" aria-expanded="true"', 'end'));
+    contents.push(renderButton('Notes', 'data-action="notes" aria-expanded="true"', 'end disclosure'));
   }
   return contents;
 }
