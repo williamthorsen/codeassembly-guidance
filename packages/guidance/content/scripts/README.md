@@ -11,6 +11,8 @@ This directory contains two kinds of helper, distinguished by who invokes them:
 
 The extension says how a helper is written, not who runs it: A `.sh` is a shell script kept in this directory, while a `.mjs` is a bundled TypeScript helper whose source is in `src/`. The bundles are tracked build output, generated here by `codeassembly bundle-helpers` from the `helpers:` list in `codeassembly-content.yaml`, so a source edit is committed together with its rebuilt bundle. Either kind serves either invoker.
 
+A helper that reads or runs a support file by a path that it builds, such as `resolve-frontmatter.sh` running the deployed `derive-session-context` helper, needs that file declared under `support:` in `codeassembly-content.yaml`; [Support files](../guidance/rulebooks/codeassembly-content-specification.md#support-files) in the content specification states the rule.
+
 Files of any other extension (such as this README) are not installed.
 
 ## Invocation convention
