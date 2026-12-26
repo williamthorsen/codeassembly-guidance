@@ -101,15 +101,38 @@ export const NOTES_HOST_STYLE =
 /** The inline style of a host that the docked band moves into its panel, where the controls stay at the panel's top. */
 export const PANEL_HOST_STYLE = 'display:block;position:sticky;top:0;z-index:1;margin:0;padding:0;';
 
+/** The docked panel's starting width, its narrowest width, and the step by which an arrow key changes it. */
+export const PANEL_DEFAULT_WIDTH_PX = 384;
+export const PANEL_MIN_WIDTH_PX = 288;
+export const PANEL_STEP_PX = 16;
+
+/** The chevron of the toggle that hides and shows the docked panel, pointing toward the window's edge. */
+export const PANEL_TOGGLE_ICON =
+  '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 /** The stylesheet of the docked band's shell: the prototype's frame, and the panel on its right. */
 export const BAND_SHELL_STYLES = [
   `:host { all: initial; position: fixed; inset: 0; display: flex; ${renderBandTokens('light')}`,
-  '  background: var(--surface); }',
+  '  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--surface); }',
   `@media (prefers-color-scheme: dark) { :host { ${renderBandTokens('dark')} } }`,
+  '*, *::before, *::after { box-sizing: border-box; }',
+  '[hidden] { display: none !important; }',
   'iframe { flex: 1 1 auto; min-width: 0; height: 100%; border: 0; background: Canvas; }',
-  'aside { flex: none; width: 24rem; height: 100%; overflow-y: auto; background: var(--surface);',
+  '.splitter { flex: none; width: 6px; cursor: col-resize; touch-action: none; background: var(--surface);',
   '  border-inline-start: 1px solid var(--control-border); }',
+  '.splitter:hover { background: var(--control-hover); }',
+  '.splitter:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }',
+  '.edge { flex: none; display: flex; flex-direction: column; align-items: center; padding: 8px 4px;',
+  '  background: var(--surface); }',
+  '.collapse { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; cursor: pointer;',
+  '  color: var(--text); background: var(--control-bg); border: 1px solid var(--control-border); border-radius: 6px; }',
+  '.collapse:hover { background: var(--control-hover); }',
+  '.collapse:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }',
+  '.collapse[aria-expanded="false"] svg { transform: rotate(180deg); }',
+  '.edge:has(.collapse[aria-expanded="false"]) { border-inline-start: 1px solid var(--control-border); }',
+  'aside { flex: none; width: 24rem; height: 100%; overflow-y: auto; background: var(--surface); }',
   'aside > demo-band-notes { display: block; }',
+  '@media (pointer: coarse) { .collapse { width: 44px; height: 44px; } }',
 ].join('\n');
 
 /** A right-pointing chevron, drawn as a CSS mask so that it takes the colour of the text around it. */

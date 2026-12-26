@@ -6,7 +6,11 @@ import {
   BAND_READY_TIMEOUT_MS,
   BAND_SHELL_STYLES,
   BAND_TOP_MODE,
+  PANEL_DEFAULT_WIDTH_PX,
   PANEL_HOST_STYLE,
+  PANEL_MIN_WIDTH_PX,
+  PANEL_STEP_PX,
+  PANEL_TOGGLE_ICON,
 } from './band-styles.ts';
 
 /**
@@ -204,6 +208,7 @@ export const BAND_RUNTIME_SCRIPT = `(() => {
     target.title = data.id + ' ' + data.title;
     target.src = url.href;
     const panel = document.createElement('aside');
+    panel.id = 'demo-band-panel';
     panel.setAttribute('aria-label', 'Demo band');
     panel.appendChild(controlsHost);
     controlsHost.setAttribute('data-layout', 'panel');
@@ -218,7 +223,25 @@ export const BAND_RUNTIME_SCRIPT = `(() => {
     const root = shell.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = ${JSON.stringify(BAND_SHELL_STYLES)};
-    root.append(style, target, panel);
+    const splitter = document.createElement('div');
+    splitter.className = 'splitter';
+    splitter.tabIndex = 0;
+    splitter.setAttribute('role', 'separator');
+    splitter.setAttribute('aria-orientation', 'vertical');
+    splitter.setAttribute('aria-label', 'Panel width');
+    splitter.setAttribute('aria-controls', panel.id);
+    const edge = document.createElement('div');
+    edge.className = 'edge';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'collapse';
+    toggle.setAttribute('aria-label', 'Demo band');
+    toggle.setAttribute('aria-expanded', 'true');
+    toggle.setAttribute('aria-controls', panel.id);
+    toggle.innerHTML = ${JSON.stringify(PANEL_TOGGLE_ICON)};
+    edge.appendChild(toggle);
+    root.append(style, target, splitter, edge, panel);
+    wirePanel({ panel, splitter, target, toggle });
     const html = document.createElement('html');
     const head = document.createElement('head');
     const title = document.createElement('title');
@@ -230,6 +253,49 @@ export const BAND_RUNTIME_SCRIPT = `(() => {
     document.documentElement.remove();
     document.appendChild(html);
     return target;
+  }
+
+  // Lets the pointer and the keyboard set the panel's width within its limits, and the toggle hide and show it.
+  function wirePanel({ panel, splitter, target, toggle }) {
+    const MIN_WIDTH_PX = ${String(PANEL_MIN_WIDTH_PX)};
+    const STEP_PX = ${String(PANEL_STEP_PX)};
+    let widthPx = ${String(PANEL_DEFAULT_WIDTH_PX)};
+    const maxWidthPx = () => Math.max(MIN_WIDTH_PX, Math.floor(window.innerWidth / 2));
+    const setWidth = (value) => {
+      widthPx = Math.round(Math.min(maxWidthPx(), Math.max(MIN_WIDTH_PX, value)));
+      panel.style.width = widthPx + 'px';
+      splitter.setAttribute('aria-valuemin', String(MIN_WIDTH_PX));
+      splitter.setAttribute('aria-valuemax', String(maxWidthPx()));
+      splitter.setAttribute('aria-valuenow', String(widthPx));
+    };
+    setWidth(widthPx);
+    window.addEventListener('resize', () => setWidth(widthPx));
+    splitter.addEventListener('keydown', (event) => {
+      const change = { ArrowLeft: STEP_PX, ArrowRight: -STEP_PX }[event.key];
+      if (change !== undefined) {
+        event.preventDefault();
+        setWidth(widthPx + change);
+      }
+    });
+    splitter.addEventListener('pointerdown', (event) => {
+      splitter.setPointerCapture(event.pointerId);
+      // The frame would take the pointer's events while it passes over the prototype.
+      target.style.pointerEvents = 'none';
+      const move = (moveEvent) => setWidth(window.innerWidth - moveEvent.clientX - splitter.nextElementSibling.offsetWidth);
+      const stop = () => {
+        target.style.pointerEvents = '';
+        splitter.removeEventListener('pointermove', move);
+      };
+      splitter.addEventListener('pointermove', move);
+      splitter.addEventListener('pointerup', stop, { once: true });
+      splitter.addEventListener('lostpointercapture', stop, { once: true });
+    });
+    toggle.addEventListener('click', () => {
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(open));
+      panel.hidden = !open;
+      splitter.hidden = !open;
+    });
   }
 
   function go(target, forward) {

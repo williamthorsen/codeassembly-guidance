@@ -319,6 +319,41 @@ describe('demo band runtime: docked mode', () => {
     expect(controlled[0]).toBe(page.notesHost());
   });
 
+  it('widens and narrows the panel by 16px steps with the arrow keys, within its limits', () => {
+    const page = openPage({ width: 1280 });
+    const splitter = page.shellPart('[role="separator"]');
+
+    expect(splitter.getAttribute('aria-valuenow')).toBe('384');
+    expect(splitter.getAttribute('aria-valuemin')).toBe('288');
+    expect(splitter.getAttribute('aria-valuemax')).toBe('640');
+    page.press(splitter, 'ArrowLeft');
+    expect(splitter.getAttribute('aria-valuenow')).toBe('400');
+    expect(page.shellPart('aside').style.width).toBe('400px');
+    for (let index = 0; index < 20; index += 1) {
+      page.press(splitter, 'ArrowLeft');
+    }
+    expect(splitter.getAttribute('aria-valuenow')).toBe('640');
+    for (let index = 0; index < 40; index += 1) {
+      page.press(splitter, 'ArrowRight');
+    }
+    expect(splitter.getAttribute('aria-valuenow')).toBe('288');
+  });
+
+  it('hides and shows the panel with the Demo band toggle, which keeps its label', () => {
+    const page = openPage({ width: 1280 });
+    const toggle = page.shellPart('button.collapse');
+
+    toggle.click();
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-label')).toBe('Demo band');
+    expect(page.shellPart('aside').hidden).toBe(true);
+    expect(page.shellPart('[role="separator"]').hidden).toBe(true);
+    toggle.click();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(page.shellPart('aside').hidden).toBe(false);
+  });
+
   it('keeps the top band on a touch screen, and when the URL asks for it', () => {
     expect(openPage({ width: 1280, touch: true }).stops()).toBe(0);
     expect(openPage({ width: 1280, search: '?demo-band=top' }).stops()).toBe(0);
@@ -534,6 +569,16 @@ function openPage(
     },
     frame,
     href: () => window.location.href,
+    press: (element: HTMLElement, key: string) => {
+      element.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    },
+    shellPart: (selector: string): HTMLElement => {
+      const found = window.document.querySelector('demo-band-shell')?.shadowRoot?.querySelector(selector);
+      if (!(found instanceof HTMLElement)) {
+        throw new TypeError(`the shell does not contain ${selector}`);
+      }
+      return found;
+    },
     notesHost: () => host('notes'),
     panelParts: () =>
       [...(host('controls').shadowRoot?.querySelectorAll('[data-part="more"]') ?? [])].filter(
