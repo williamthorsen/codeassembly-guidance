@@ -21,10 +21,10 @@ import {
  *
  * The script runs in one of three modes, chosen once at load. In the framed mode, selected by the mode parameter, it
  * hides the band and runs each hook call that its parent window posts. In the docked mode, at a window that matches
- * the dock query, it stops the page, replaces the document with a shell that holds the page in a frame in the framed
- * mode and the band in a panel beside it, and posts each hook call to the frame. Otherwise it shows the band at the
- * top of the page. The docked mode falls back to the top mode, by a reload, when the frame does not report that it is
- * ready in time.
+ * the dock query, it parses the rest of the page as text, replaces the document with a shell that holds the page in a
+ * frame in the framed mode and the band in a panel beside it, and posts each hook call to the frame. Otherwise it
+ * shows the band at the top of the page. The docked mode falls back to the top mode, by a reload, when the frame does
+ * not report that it is ready in time.
  */
 export const BAND_RUNTIME_SCRIPT = `(() => {
   'use strict';
@@ -201,7 +201,15 @@ export const BAND_RUNTIME_SCRIPT = `(() => {
   }
 
   function dock() {
-    window.stop();
+    // Parse the rest of the page as hidden text, so that its scripts run only in the framed copy and the parse still
+    // ends with DOMContentLoaded and load.
+    if (document.readyState === 'loading') {
+      document.write('<plaintext hidden>');
+    }
+    // Keep the page's own handlers of those events away from the shell, which lacks the elements that they expect.
+    for (const type of ['DOMContentLoaded', 'load']) {
+      window.addEventListener(type, (event) => event.stopImmediatePropagation(), { capture: true, once: true });
+    }
     const url = new URL(window.location.href);
     url.searchParams.set(MODE_PARAMETER, FRAME_MODE);
     const target = document.createElement('iframe');

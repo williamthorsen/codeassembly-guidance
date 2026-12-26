@@ -77,7 +77,7 @@ The band chooses one of three modes when the page loads. `src/index-prototypes/b
 - **Top**, in a narrower window, on a touch screen, with `?demo-band=top`, or when the framed copy does not answer within 3 seconds, which reloads the page with `?demo-band=top`: The controls row stays at the top of the viewport, and the notes scroll with the page below it. At a narrow viewport, the row shows only the `{id} {title}` line, Previous, Next, Reset, a More toggle, and the caption: More opens the step picker, the view jumps, the option groups, and the Notes toggle, and the notes start closed.
 - **Framed**, with `?demo-band=frame`: The page is the bare prototype, without the band, with each option group's initial choice applied. The docked band loads the page this way in its frame, and runs the hooks there through `postMessage`.
 
-The page stays one self-contained file that opens from `file://`. A docked page stops loading before the prototype's `<body>` content, so a script in `<body>` after the band runs only in the framed copy, but a script in `<head>` runs in both copies: Put the page's script, `window.demoHooks` included, at the end of `<body>`.
+The page stays one self-contained file that opens from `file://`. A docked page parses the prototype's `<body>` content after the band as text, so a script there runs only in the framed copy, but a script in `<head>`, a deferred or module script included, runs in both copies: Put the page's script, `window.demoHooks` included, at the end of `<body>`.
 
 Keep the band data beside the page as `{set_dir}/{slug}-v{n}.band.json`. Print a complete sample of the data and a skeleton of the hooks, and adapt them:
 

@@ -298,10 +298,10 @@ describe('demo band runtime: framed mode', () => {
 });
 
 describe('demo band runtime: docked mode', () => {
-  it('stops the page and shows it in a frame with the marker, beside the band in a panel', () => {
+  it('parses the rest of the page as hidden text and shows it in a frame with the marker, beside the band', () => {
     const page = openPage({ width: 1280 });
 
-    expect(page.stops()).toBe(1);
+    expect(page.writes()).toStrictEqual(['<plaintext hidden>']);
     expect(page.frame().getAttribute('src')).toBe(`${PAGE_URL}?demo-band=frame`);
     expect(page.frame().title).toBe('1.1 Next item');
     expect(page.controlsHost().getAttribute('data-layout')).toBe('panel');
@@ -355,8 +355,13 @@ describe('demo band runtime: docked mode', () => {
   });
 
   it('keeps the top band on a touch screen, and when the URL asks for it', () => {
-    expect(openPage({ width: 1280, touch: true }).stops()).toBe(0);
-    expect(openPage({ width: 1280, search: '?demo-band=top' }).stops()).toBe(0);
+    expect(openPage({ width: 1280, touch: true }).writes()).toStrictEqual([]);
+    expect(openPage({ width: 1280, search: '?demo-band=top' }).writes()).toStrictEqual([]);
+  });
+
+  it("keeps the page's DOMContentLoaded and load handlers from running against the shell", () => {
+    expect(openPage({ width: 1280 }).pageEvents()).toStrictEqual([]);
+    expect(openPage({ width: 900 }).pageEvents()).toStrictEqual(['DOMContentLoaded', 'load']);
   });
 
   it('leaves the controls disabled until the frame reports that it is ready', () => {
@@ -483,13 +488,28 @@ function openPage(
   const defined = options.hooks ?? Object.keys(recorders);
   const errors: string[] = [];
   const timers: Array<() => void> = [];
-  let stops = 0;
+  const writes: string[] = [];
+  const pageEvents: string[] = [];
+  let readyState = 'loading';
+  // The runtime runs while the page is still parsing, as a script in the page's markup does.
+  Object.defineProperties(window.document, {
+    readyState: { get: () => readyState },
+    write: {
+      value: (markup: string) => {
+        writes.push(markup);
+      },
+    },
+  });
+  // Stand in for the handlers of a script in the page's head, registered before the band's script runs.
+  window.document.addEventListener('DOMContentLoaded', () => {
+    pageEvents.push('DOMContentLoaded');
+  });
+  window.addEventListener('load', () => {
+    pageEvents.push('load');
+  });
   Object.assign(window, {
     demoHooks: Object.fromEntries(defined.map((name) => [name, recorders[name]])),
-    // happy-dom does not implement `stop`, and the timers run only when a test fires them.
-    stop: () => {
-      stops += 1;
-    },
+    // The timers run only when a test fires them.
     setTimeout: (callback: () => void) => {
       timers.push(callback);
       return timers.length;
@@ -513,6 +533,9 @@ function openPage(
     new Script(BAND_RUNTIME_SCRIPT).runInContext(window);
   };
   run();
+  readyState = 'complete';
+  window.document.dispatchEvent(new window.Event('DOMContentLoaded', { bubbles: true }));
+  window.dispatchEvent(new window.Event('load'));
 
   const host = (part: 'controls' | 'notes'): HTMLElement => {
     const found =
@@ -590,7 +613,8 @@ function openPage(
       Object.defineProperty(event, 'source', { value: source });
       window.dispatchEvent(event);
     },
-    stops: () => stops,
+    writes: () => writes,
+    pageEvents: () => pageEvents,
     title: () => window.document.title,
     html: (selector: string) => host('controls').shadowRoot?.querySelector(selector)?.getHTML(),
     text: (selector: string) => host('controls').shadowRoot?.querySelector(selector)?.textContent,
