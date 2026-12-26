@@ -1,6 +1,6 @@
 import { Script } from 'node:vm';
 
-import { HTMLButtonElement, HTMLElement, HTMLSelectElement, Window } from 'happy-dom';
+import { HTMLButtonElement, HTMLElement, HTMLIFrameElement, HTMLSelectElement, Window } from 'happy-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { BAND_EXAMPLE_DATA, type BandData, renderBand } from '../band.ts';
@@ -29,6 +29,8 @@ const HOST_SELECTORS = {
   controls: 'demo-band-controls',
   notes: 'demo-band-notes',
 } as const;
+
+const PAGE_URL = 'https://prototype.test/page.html';
 
 const openWindows: Window[] = [];
 
@@ -244,20 +246,172 @@ describe('demo band runtime', () => {
   });
 });
 
+describe('demo band runtime: framed mode', () => {
+  it('hides the band, applies the initial choices, and reports its hooks to the parent', () => {
+    const parent = createFakeWindow();
+    const page = openPage({ search: '?demo-band=frame', parent, hooks: ['reset', 'step', 'option'] });
+
+    expect(page.controlsHost().style.display).toBe('none');
+    expect(page.notesHost().style.display).toBe('none');
+    expect(page.calls).toStrictEqual(['option theme light']);
+    expect(parent.messages).toStrictEqual([{ source: 'demo-band', type: 'ready', hooks: ['reset', 'step', 'option'] }]);
+  });
+
+  it('runs each call that the parent posts on the named hook', () => {
+    const parent = createFakeWindow();
+    const page = openPage({ search: '?demo-band=frame', parent });
+    page.calls.length = 0;
+
+    page.post({ source: 'demo-band', type: 'call', hook: 'step', args: [1, { instant: true }] }, parent);
+    page.post({ source: 'demo-band', type: 'call', hook: 'jump', args: ['list'] }, parent);
+
+    expect(page.calls).toStrictEqual(['step 1 instant', 'jump list']);
+  });
+
+  it('ignores a call from another window, of another source, or for a hook that the page does not define', () => {
+    const parent = createFakeWindow();
+    const page = openPage({ search: '?demo-band=frame', parent, hooks: ['reset', 'step'] });
+
+    page.post({ source: 'demo-band', type: 'call', hook: 'reset', args: [] }, createFakeWindow());
+    page.post({ source: 'other', type: 'call', hook: 'reset', args: [] }, parent);
+    page.post({ source: 'demo-band', type: 'call', hook: 'jump', args: ['list'] }, parent);
+
+    expect(page.calls).toStrictEqual([]);
+  });
+
+  it('shows the bare prototype when the page is opened with the marker outside a frame', () => {
+    const page = openPage({ search: '?demo-band=frame' });
+
+    expect(page.controlsHost().style.display).toBe('none');
+    expect(page.calls).toStrictEqual(['option theme light']);
+    expect(page.errors).toStrictEqual([]);
+  });
+});
+
+describe('demo band runtime: docked mode', () => {
+  it('stops the page and shows it in a frame with the marker, beside the band in a panel', () => {
+    const page = openPage({ width: 1280 });
+
+    expect(page.stops()).toBe(1);
+    expect(page.frame().getAttribute('src')).toBe(`${PAGE_URL}?demo-band=frame`);
+    expect(page.frame().title).toBe('1.1 Next item');
+    expect(page.controlsHost().getAttribute('data-layout')).toBe('panel');
+    expect(page.notesHost().getAttribute('data-layout')).toBe('panel');
+    expect(page.window.document.querySelector('main')).toBeNull();
+    expect(page.title()).toBe('Page title');
+  });
+
+  it('keeps the top band on a touch screen, and when the URL asks for it', () => {
+    expect(openPage({ width: 1280, touch: true }).stops()).toBe(0);
+    expect(openPage({ width: 1280, search: '?demo-band=top' }).stops()).toBe(0);
+  });
+
+  it('leaves the controls disabled until the frame reports that it is ready', () => {
+    const page = openPage({ width: 1280 });
+
+    expect(page.button('[data-action="next"]').disabled).toBe(true);
+    expect(page.calls).toStrictEqual([]);
+  });
+
+  it('posts each hook call to the frame without sending the initial choices', () => {
+    const page = openDocked();
+    expect(page.frameWindow.messages).toStrictEqual([]);
+
+    page.click('[data-action="next"]');
+    page.click('[data-choice="dark"]');
+
+    expect(page.frameWindow.messages).toStrictEqual([
+      { source: 'demo-band', type: 'call', hook: 'reset', args: [] },
+      { source: 'demo-band', type: 'call', hook: 'step', args: [0, { instant: false }] },
+      { source: 'demo-band', type: 'call', hook: 'option', args: ['theme', 'dark'] },
+    ]);
+    expect(page.calls).toStrictEqual([]);
+  });
+
+  it('names a hook that the framed page does not define', () => {
+    const page = openDocked({ hooks: ['reset', 'step'] });
+
+    expect(page.button('[data-jump="list"]').disabled).toBe(true);
+    expect(page.errors).toStrictEqual([
+      'demo band: window.demoHooks does not define jump',
+      'demo band: window.demoHooks does not define option',
+    ]);
+  });
+
+  it('returns to the start and the initial choices when the frame reports ready again', () => {
+    const page = openDocked();
+    page.click('[data-action="next"]');
+    page.click('[data-choice="dark"]');
+    page.frameWindow.messages.length = 0;
+
+    page.ready();
+
+    expect(page.picker().value).toBe('0');
+    expect(page.button('[data-choice="light"]').getAttribute('aria-pressed')).toBe('true');
+    expect(page.frameWindow.messages).toStrictEqual([]);
+    page.click('[data-action="next"]');
+    expect(page.frameWindow.messages).toHaveLength(2);
+  });
+
+  it('reloads with the top band when the frame does not report ready in time', () => {
+    const page = openPage({ width: 1280 });
+
+    page.fireTimers();
+
+    expect(page.href()).toBe(`${PAGE_URL}?demo-band=top`);
+  });
+
+  it('does not reload once the frame has reported ready', () => {
+    const page = openDocked();
+
+    page.fireTimers();
+
+    expect(page.href()).toBe(PAGE_URL);
+  });
+
+  it('ignores a ready message from a window other than its frame', () => {
+    const page = openPage({ width: 1280 });
+
+    page.post({ source: 'demo-band', type: 'ready', hooks: ['reset', 'step'] }, createFakeWindow());
+
+    expect(page.button('[data-action="next"]').disabled).toBe(true);
+  });
+});
+
 // region | Helpers
 
 /**
  * Opens the band in a happy-dom window with hooks that record each call, then runs the runtime script. `hooks` names
  * the hooks that the page defines, and `declarative: false` removes `shadowrootmode` so that the script attaches the
- * shadow roots itself. `width` sets the viewport's width in CSS pixels.
+ * shadow roots itself. `width` sets the viewport's width in CSS pixels, 900 by default, which the top band treats as
+ * wide and which is too narrow to dock; `touch` gives the window a touch screen. `search` is the page URL's query,
+ * and `parent` stands in for the window that frames the page.
  */
-function openPage(options: { data?: BandData; hooks?: string[]; declarative?: boolean; width?: number } = {}) {
+function openPage(
+  options: {
+    data?: BandData;
+    hooks?: string[];
+    declarative?: boolean;
+    width?: number;
+    touch?: boolean;
+    search?: string;
+    parent?: FakeWindow;
+  } = {},
+) {
   const block = renderBand(options.data ?? DATA);
   const markup = block.replace(/<script>[\s\S]*<\/script>/, '');
-  const window = new Window(options.width === undefined ? {} : { width: options.width });
+  const window = new Window({
+    url: `${PAGE_URL}${options.search ?? ''}`,
+    width: options.width ?? 900,
+    settings: {
+      disableIframePageLoading: true,
+      navigation: { disableMainFrameNavigation: true },
+      navigator: { maxTouchPoints: options.touch === true ? 5 : 0 },
+    },
+  });
   openWindows.push(window);
   window.document.write(
-    `<!doctype html><html><body>${options.declarative === false ? markup.replaceAll(' shadowrootmode="open"', '') : markup}<main></main></body></html>`,
+    `<!doctype html><html><head><title>Page title</title></head><body>${options.declarative === false ? markup.replaceAll(' shadowrootmode="open"', '') : markup}<main></main></body></html>`,
   );
   const calls: string[] = [];
   const recorders: Record<string, (...args: unknown[]) => void> = {
@@ -276,12 +430,31 @@ function openPage(options: { data?: BandData; hooks?: string[]; declarative?: bo
   };
   const defined = options.hooks ?? Object.keys(recorders);
   const errors: string[] = [];
+  const timers: Array<() => void> = [];
+  let stops = 0;
   Object.assign(window, {
     demoHooks: Object.fromEntries(defined.map((name) => [name, recorders[name]])),
+    // happy-dom does not implement `stop`, and the timers run only when a test fires them.
+    stop: () => {
+      stops += 1;
+    },
+    setTimeout: (callback: () => void) => {
+      timers.push(callback);
+      return timers.length;
+    },
+    clearTimeout: (id: number) => {
+      timers[id - 1] = () => undefined;
+    },
   });
+  if (options.parent !== undefined) {
+    Object.defineProperty(window, 'parent', { value: options.parent, configurable: true });
+  }
   Object.assign(window.console, {
     error: (message: unknown) => {
-      errors.push(String(message));
+      // happy-dom reports its own refusal to load the shell's frame; only the band's errors are under test.
+      if (!String(message).includes('Iframe page loading is disabled')) {
+        errors.push(String(message));
+      }
     },
   });
   const run = (): void => {
@@ -290,7 +463,9 @@ function openPage(options: { data?: BandData; hooks?: string[]; declarative?: bo
   run();
 
   const host = (part: 'controls' | 'notes'): HTMLElement => {
-    const found = window.document.querySelector(HOST_SELECTORS[part]);
+    const found =
+      window.document.querySelector(HOST_SELECTORS[part]) ??
+      window.document.querySelector('demo-band-shell')?.shadowRoot?.querySelector(HOST_SELECTORS[part]);
     if (!(found instanceof HTMLElement)) {
       throw new TypeError(`the page does not contain the ${part} host`);
     }
@@ -310,6 +485,13 @@ function openPage(options: { data?: BandData; hooks?: string[]; declarative?: bo
     }
     return found;
   };
+  const frame = (): HTMLIFrameElement => {
+    const found = window.document.querySelector('demo-band-shell')?.shadowRoot?.querySelector('iframe');
+    if (!(found instanceof HTMLIFrameElement)) {
+      throw new TypeError('the page does not contain the shell frame');
+    }
+    return found;
+  };
   return {
     calls,
     errors,
@@ -326,15 +508,70 @@ function openPage(options: { data?: BandData; hooks?: string[]; declarative?: bo
     click: (selector: string) => {
       button(selector).click();
     },
+    controlsHost: () => host('controls'),
+    fireTimers: () => {
+      for (const callback of timers.splice(0)) {
+        callback();
+      }
+    },
+    frame,
+    href: () => window.location.href,
     notesHost: () => host('notes'),
     panelParts: () =>
       [...(host('controls').shadowRoot?.querySelectorAll('[data-part="more"]') ?? [])].filter(
         (element) => element instanceof HTMLElement,
       ),
     picker,
+    post: (data: unknown, source: unknown) => {
+      window.dispatchEvent(new window.MessageEvent('message', { data, source: toMessageSource(source) }));
+    },
+    stops: () => stops,
+    title: () => window.document.title,
     html: (selector: string) => host('controls').shadowRoot?.querySelector(selector)?.getHTML(),
     text: (selector: string) => host('controls').shadowRoot?.querySelector(selector)?.textContent,
+    window,
   };
+}
+
+/** Docks the band, gives its frame a window that records each message, and reports the frame ready with `hooks`. */
+function openDocked(options: { data?: BandData; hooks?: string[] } = {}) {
+  const page = openPage({ width: 1280, ...(options.data === undefined ? {} : { data: options.data }) });
+  const frameWindow = createFakeWindow();
+  Object.defineProperty(page.frame(), 'contentWindow', { value: frameWindow, configurable: true });
+  const ready = (): void => {
+    page.post(
+      { source: 'demo-band', type: 'ready', hooks: options.hooks ?? ['reset', 'step', 'jump', 'option'] },
+      frameWindow,
+    );
+  };
+  ready();
+  return { ...page, frameWindow, ready };
+}
+
+/** A stand-in for another window that records the messages posted to it. */
+interface FakeWindow {
+  messages: unknown[];
+  postMessage: (message: unknown) => void;
+}
+
+/** Creates a window stand-in that records a structured clone of each message posted to it, as `postMessage` does. */
+function createFakeWindow(): FakeWindow {
+  const messages: unknown[] = [];
+  return {
+    messages,
+    postMessage: (message) => {
+      messages.push(structuredClone(message));
+    },
+  };
+}
+
+/**
+ * Returns a window stand-in as a message event's source. The runtime compares the source by identity alone, so the
+ * stand-in does not need the members of a window.
+ */
+function toMessageSource(source: unknown): Window | null {
+  // The stand-in is not a happy-dom window, and the event's type admits only one.
+  return source as Window | null;
 }
 
 /** Returns true when a step's settings ask for the step without animation. */

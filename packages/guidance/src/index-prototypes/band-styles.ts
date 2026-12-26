@@ -1,5 +1,19 @@
-/** The media query below which the band folds its secondary controls behind the More toggle. */
+/** The media query below which the top band folds its secondary controls behind the More toggle. */
 export const BAND_NARROW_QUERY = '(max-width: 40rem)';
+
+/**
+ * The media query that a window matches at load for the band to dock beside the prototype: a laptop's width or more,
+ * with a pointer that hovers and is fine. Tablets and phones get the top band.
+ */
+export const BAND_DOCK_QUERY = '(min-width: 64rem) and (hover: hover) and (pointer: fine)';
+
+/** The query parameter whose value selects a mode of the band, and its two values. */
+export const BAND_MODE_PARAMETER = 'demo-band';
+export const BAND_FRAME_MODE = 'frame';
+export const BAND_TOP_MODE = 'top';
+
+/** How long the docked band waits for the framed copy to report that it is ready before it falls back to the top band. */
+export const BAND_READY_TIMEOUT_MS = 3000;
 
 export const BAND_THEME_NAMES = ['dark', 'light'] as const;
 
@@ -83,6 +97,20 @@ export const CONTROLS_HOST_STYLE =
 /** The inline style of the notes host, which scrolls with the page. */
 export const NOTES_HOST_STYLE =
   'display:block;position:relative;margin:0;padding:0;width:auto;flex:none;align-self:stretch;grid-column:1/-1;';
+
+/** The inline style of a host that the docked band moves into its panel, where the controls stay at the panel's top. */
+export const PANEL_HOST_STYLE = 'display:block;position:sticky;top:0;z-index:1;margin:0;padding:0;';
+
+/** The stylesheet of the docked band's shell: the prototype's frame, and the panel on its right. */
+export const BAND_SHELL_STYLES = [
+  `:host { all: initial; position: fixed; inset: 0; display: flex; ${renderBandTokens('light')}`,
+  '  background: var(--surface); }',
+  `@media (prefers-color-scheme: dark) { :host { ${renderBandTokens('dark')} } }`,
+  'iframe { flex: 1 1 auto; min-width: 0; height: 100%; border: 0; background: Canvas; }',
+  'aside { flex: none; width: 24rem; height: 100%; overflow-y: auto; background: var(--surface);',
+  '  border-inline-start: 1px solid var(--control-border); }',
+  'aside > demo-band-notes { display: block; }',
+].join('\n');
 
 /** The stylesheet that each of the band's shadow roots contains. */
 export const BAND_STYLES = [
