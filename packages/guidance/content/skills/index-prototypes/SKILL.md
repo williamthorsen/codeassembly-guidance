@@ -69,7 +69,15 @@ A session that cannot reach the set's recorded target, such as a session without
 
 ## The demo band
 
-Every prototype page carries one standard demo band, which the helper writes: its controls row (the `{id} {title}` line, Previous, Next, Reset, the step picker, the view jumps, the demo option groups, a Notes toggle, and the step's caption on a line of its own below them), which stays at the top of the viewport, and its notes (lens, data model, API), which scroll with the page. At a narrow viewport, the row shows only the `{id} {title}` line, Previous, Next, Reset, a More toggle, and the caption: More opens the step picker, the view jumps, the option groups, and the Notes toggle, and the notes start closed. Its markup, styles, and script are the helper's, and nobody edits them: The builder or refiner supplies the band's data and the page's scene hooks, and `register` reports a page whose band departs from the standard.
+Every prototype page carries one standard demo band, which the helper writes: its controls (the `{id} {title}` line, Previous, Next, Reset, the step picker, the step's caption, the view jumps, the demo option groups, and a Notes toggle) and its notes (lens, data model, API). Its markup, styles, and script are the helper's, and nobody edits them: The builder or refiner supplies the band's data and the page's scene hooks, and `register` reports a page whose band departs from the standard.
+
+The band chooses one of three modes when the page loads. `src/index-prototypes/band-styles.ts` defines the query, the parameter, and the timeout that the modes use:
+
+- **Docked**, in a window at least 64rem wide whose pointer hovers and is fine: The page shows itself in a frame, with the band in a panel to its right, modelled on a browser's developer tools. The prototype has a true viewport, so its media queries and fixed-position elements behave as they do at the frame's width. The panel's controls stay at its top, and the notes scroll inside it. Its splitter sets its width, and its Demo band toggle hides it, which gives the prototype the full window.
+- **Top**, in a narrower window, on a touch screen, with `?demo-band=top`, or when the framed copy does not answer within 3 seconds, which reloads the page with `?demo-band=top`: The controls row stays at the top of the viewport, and the notes scroll with the page below it. At a narrow viewport, the row shows only the `{id} {title}` line, Previous, Next, Reset, a More toggle, and the caption: More opens the step picker, the view jumps, the option groups, and the Notes toggle, and the notes start closed.
+- **Framed**, with `?demo-band=frame`: The page is the bare prototype, without the band, with each option group's initial choice applied. The docked band loads the page this way in its frame, and runs the hooks there through `postMessage`.
+
+The page stays one self-contained file that opens from `file://`. A docked page stops loading before the prototype's `<body>` content, so a script in `<body>` after the band runs only in the framed copy, but a script in `<head>` runs in both copies: Put the page's script, `window.demoHooks` included, at the end of `<body>`.
 
 Keep the band data beside the page as `{set_dir}/{slug}-v{n}.band.json`. Print a complete sample of the data and a skeleton of the hooks, and adapt them:
 
@@ -77,7 +85,7 @@ Keep the band data beside the page as `{set_dir}/{slug}-v{n}.band.json`. Print a
 node {harness_home_dir}/skills/index-prototypes/index-prototypes.mjs band-example
 ```
 
-The page's own script assigns `window.demoHooks` before the page finishes loading. The band calls `reset` and `step` when the data has steps, `jump` when it has jumps, and `option` when it has option groups; a page whose data has none of those does not need any hook. The band reaches any scene position, from Previous or Next, by calling `reset` and then `step` for each step before it, with `instant: true` for every step but the last one of a move forward, so write each step as a change to the state that the previous step leaves, applied without animation when `instant` is true. A jump does not call `reset`, and Reset does not change the option groups.
+The page's own script assigns `window.demoHooks` before the page finishes loading; in the docked mode, the hooks run in the framed copy. The band calls `reset` and `step` when the data has steps, `jump` when it has jumps, and `option` when it has option groups; a page whose data has none of those does not need any hook. The band reaches any scene position, from Previous or Next, by calling `reset` and then `step` for each step before it, with `instant: true` for every step but the last one of a move forward, so write each step as a change to the state that the previous step leaves, applied without animation when `instant` is true. A jump does not call `reset`, and Reset does not change the option groups.
 
 Write the band into the page, and run the command again after every change to the data:
 
