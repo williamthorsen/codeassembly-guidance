@@ -37,6 +37,12 @@ export const SETTLED_CONTEXT = {
   'metric-definitions': { value: 'An active account has a paid subscription', source: 'ticket' },
 } as const;
 
+/** A second-source result for a finding that the run's other sources could not test. */
+export const UNTESTED_SECOND_SOURCE = {
+  result: 'cannot-test',
+  argument: 'The run does not have another source that records churn.',
+} as const;
+
 export const WINDOW = { from: '2026-01-01', to: '2026-06-30' };
 
 /** Returns a clean answer to a question: answered in its window, with stated definitions, filters, and units. */

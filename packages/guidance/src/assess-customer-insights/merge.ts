@@ -3,31 +3,21 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
+import { findAbsentPart, keyAnswer, readAnswered } from './answer-evidence.ts';
 import { listUntested, selectUntestable } from './check-lenses.ts';
 import {
-  type FigureEvidence,
   type Finding,
   FindingsSchema,
   isThemeEvidence,
   LensFindingsSchema,
   type MergedFinding,
-  type TableEvidence,
 } from './finding-schemas.ts';
 import { describeMetricUnit } from './metric-unit.ts';
 import { listFindingTexts, requireNoPersonalData } from './personal-data-texts.ts';
-import {
-  getFileSourceDir,
-  getRoundDir,
-  listFileSources,
-  listRounds,
-  listSources,
-  readJsonFile,
-  writeJsonFile,
-} from './run-files.ts';
-import { type Answers, AnswersSchema, CoverageSchema } from './schemas.ts';
+import { readInputs, readJsonFile, writeJsonFile } from './run-files.ts';
+import { CoverageSchema } from './schemas.ts';
+import { listComparisonCandidates } from './second-source.ts';
 import { resolveThemeEvidence } from './theme-evidence.ts';
-
-type Answer = Answers['answers'][number];
 
 /**
  * Collects every `lenses/*.json` into `findings.json`. Refuses a finding whose evidence names a question or an
@@ -91,10 +81,23 @@ export function mergeFindings(input: {
   return merged;
 }
 
-/** Writes `refuter-input.json`: each finding's claim, metric, and evidence, without its strength or reasoning. */
+/**
+ * Writes `refuter-input.json`: each finding's claim, metric, and evidence, without its strength or reasoning, and what
+ * a comparison with a second source can read.
+ */
 export function writeRefuterInput(runDir: string): number {
   const { findings } = readJsonFile(path.join(runDir, 'findings.json'), FindingsSchema, 'missing-findings');
-  const items = findings.map(({ id, claim, metric, evidence }) => ({ id, claim, metric, evidence }));
+  const inputs = readInputs(runDir);
+  const items = findings.map((finding) => {
+    const { id, claim, metric, evidence } = finding;
+    return {
+      id,
+      claim,
+      metric,
+      evidence,
+      ...listComparisonCandidates(runDir, inputs, finding),
+    };
+  });
   writeJsonFile(path.join(runDir, 'refuter-input.json'), { findings: items });
   return items.length;
 }
@@ -106,28 +109,10 @@ export function writeRefuterInput(runDir: string): number {
  * finding that cites a figure, a table, a row, or a column which its answer does not contain.
  */
 function checkEvidence(runDir: string, findings: readonly Finding[]): void {
-  const answered = new Map<string, Answer>();
-  const answerFiles = [
-    ...listSources(runDir).flatMap((source) =>
-      listRounds(runDir, source).map((round) => ({
-        source,
-        file: path.join(getRoundDir(runDir, source, round), 'answers.json'),
-      })),
-    ),
-    ...listFileSources(runDir).map((source) => ({
-      source,
-      file: path.join(getFileSourceDir(runDir, source), 'answers.json'),
-    })),
-  ];
-  for (const { source, file } of answerFiles) {
-    if (!existsSync(file)) continue;
-    for (const answer of readJsonFile(file, AnswersSchema, 'missing-transcription').answers) {
-      if (answer.status === 'answered') answered.set(`${source}:${answer.id}`, answer);
-    }
-  }
+  const answered = readAnswered(runDir);
   for (const finding of findings) {
     for (const item of finding.evidence) {
-      if (isThemeEvidence(item) || answered.has(`${item.source}:${item.question}`)) continue;
+      if (isThemeEvidence(item) || answered.has(keyAnswer(item.source, item.question))) continue;
       throw new CommandError(
         'unanswered-evidence',
         `${finding.id} cites ${item.source} ${item.question}, which has no answer`,
@@ -137,7 +122,7 @@ function checkEvidence(runDir: string, findings: readonly Finding[]): void {
   for (const finding of findings) {
     for (const item of finding.evidence) {
       if (isThemeEvidence(item)) continue;
-      const answer = answered.get(`${item.source}:${item.question}`);
+      const answer = answered.get(keyAnswer(item.source, item.question));
       const absent = answer === undefined ? null : findAbsentPart(item, answer);
       if (absent !== null) {
         throw new CommandError(
@@ -160,23 +145,6 @@ function checkUntestable(runDir: string): void {
     'untestable-entries',
     `a lens could not test ${untestable.map((item) => item.entry).join(', ')}; collect what each lacks and run the lenses again, or pass --accept-untestable`,
   );
-}
-
-/**
- * Returns the part of an evidence item that an answer does not contain, named for a message, or null when the answer
- * contains the figure, or the table with the cited row and column. Names and labels match exactly.
- */
-function findAbsentPart(item: FigureEvidence | TableEvidence, answer: Answer): string | null {
-  if ('figure' in item) {
-    return answer.figures.some((figure) => figure.name === item.figure) ? null : `the figure ${item.figure}`;
-  }
-  const table = answer.tables.find((candidate) => candidate.name === item.table);
-  if (table === undefined) return `the table ${item.table}`;
-  if (item.row !== undefined && !table.rows.includes(item.row)) return `the row "${item.row}" of ${item.table}`;
-  if (item.column !== undefined && !table.columns.includes(item.column)) {
-    return `the column "${item.column}" of ${item.table}`;
-  }
-  return null;
 }
 
 /** Refuses theme evidence that the theme file does not support, and a theme-only finding with another unit. */

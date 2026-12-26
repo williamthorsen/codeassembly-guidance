@@ -5,6 +5,7 @@ import { escapeHtml } from '../lib/escape-html.ts';
 import { renderMarkdown } from '../lib/render-markdown.ts';
 import type { ReportTemplate } from '../lib/report-template.ts';
 import { CLIENT_REPORT_STYLES } from './client-report-styles.ts';
+import { CLIENT_SECOND_SOURCE, describeSecondSourceForClient } from './client-second-source.ts';
 import { describeMetricUnit } from './metric-unit.ts';
 import type { ADDRESSEES, ReportNotes } from './report-notes-schemas.ts';
 import type { RankedFinding } from './review.ts';
@@ -217,6 +218,7 @@ function renderArticle(entry: RankedFinding, data: ClientReportData, layout: Fin
     ['Counts', escapeHtml(describeMetricUnit(metric))],
     ['Period', escapeHtml(describeWindow(metric.window))],
     ['Evidence', escapeHtml(CLIENT_SCALE.strength[strength].phrase)],
+    ['Second source', escapeHtml(describeSecondSourceForClient(entry.refutation.secondSource, data.inputs))],
     ['Bearing on the questions', escapeHtml(CLIENT_SCALE.impact[impact].phrase)],
     ...(caveat === null ? [] : [['Caveat', renderMarkdown(caveat)] as const]),
     ...(terms.length === 0 ? [] : [['Terms', renderTermList(terms)] as const]),
@@ -308,10 +310,14 @@ function renderOpenQuestions(
   );
 }
 
-/** Renders the definition of each phrase of `CLIENT_SCALE`, under the label that an article gives the phrase. */
+/**
+ * Renders the definition of each phrase of `CLIENT_SCALE` and of each result of `CLIENT_SECOND_SOURCE`, under the label
+ * that an article gives it.
+ */
 function renderScale(): string {
   const groups = [
     ['Evidence', Object.values(CLIENT_SCALE.strength)],
+    ['Second source', Object.values(CLIENT_SECOND_SOURCE.definitions)],
     ['Bearing on the questions', Object.values(CLIENT_SCALE.impact)],
   ] as const;
   return groups

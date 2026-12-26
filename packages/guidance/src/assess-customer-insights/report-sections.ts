@@ -4,16 +4,18 @@ import path from 'node:path';
 
 import { CommandError } from '../assess-security/command-error.ts';
 import { extractSection } from '../lib/markdown-sections.ts';
+import { describeAnswerEvidence } from './answer-evidence.ts';
 import { listOpenFlags } from './check-answers.ts';
 import { collapseWhitespace } from './check-codings.ts';
 import { listUntested, selectUntestable } from './check-lenses.ts';
 import { buildCoverage, listUncovered } from './coverage.ts';
-import { type FigureEvidence, isThemeEvidence, type TableEvidence } from './finding-schemas.ts';
+import { isThemeEvidence } from './finding-schemas.ts';
 import { describeMetricUnit } from './metric-unit.ts';
 import type { ADDRESSEES, ReportNotes } from './report-notes-schemas.ts';
 import type { RankedFinding } from './review.ts';
 import { getSourceFormat } from './run-files.ts';
 import { CONTEXT_ITEMS, type Inputs } from './schemas.ts';
+import { describeSecondSource } from './second-source.ts';
 import { escapeTableCell } from './table-cell.ts';
 import { describeCitedTheme, resolveThemeEvidence } from './theme-evidence.ts';
 
@@ -56,7 +58,7 @@ export function renderDetails(data: ReportData): string {
           .map((item) =>
             isThemeEvidence(item)
               ? describeCitedTheme(resolveThemeEvidence(data.runDir, finding.id, item))
-              : describeEvidence(item),
+              : describeAnswerEvidence(item),
           )
           .join('; ')}`,
         ...excerpts
@@ -68,6 +70,7 @@ export function renderDetails(data: ReportData): string {
         `- **Evidence strength**: ${strength}; **impact**: ${impact}; **research question**: ${finding.impact.question}`,
         `- **Refutation**: ${refutation.verdict}. ${refutation.argument}`,
         ...refutation.tests.map((test) => `  - ${test.test}: ${test.result}. ${test.argument}`),
+        `- **Second source**: ${describeSecondSource(data.runDir, finding.id, refutation.secondSource)}`,
         `- **Disposition**: ${disposition.disposition}. ${disposition.reason}`,
         `- **Caveat**: ${data.notes.caveats.find((entry) => entry.finding === finding.id)?.caveat ?? 'none'}`,
         `- **Next step**: ${finding.nextStep}`,
@@ -206,16 +209,6 @@ export interface ReportData {
 }
 
 // region | Helpers
-
-/**
- * Describes what a finding cites of an answer: a figure by its name, and a table by its name with the row and the
- * column that the finding cites of it, when it cites one.
- */
-function describeEvidence(item: FigureEvidence | TableEvidence): string {
-  if ('figure' in item) return `${item.source} ${item.question} (${item.figure})`;
-  const cell = [item.row, item.column].filter((label) => label !== undefined).join(', ');
-  return `${item.source} ${item.question} (table ${item.table}${cell === '' ? '' : `: ${cell}`})`;
-}
 
 /** Lists the notes' open questions for one addressee, each with the findings that it affects. */
 function listOpenQuestions(notes: ReportNotes, addressee: (typeof ADDRESSEES)[number]): string[] {

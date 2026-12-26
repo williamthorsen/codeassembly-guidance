@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { writeQueue } from '../queue.ts';
 import { readReview } from '../review.ts';
 import { writeJsonFile } from '../run-files.ts';
-import { buildThemes, makeRefutedThemedRun, writeThemes } from '../test-utils/themes-fixture.ts';
+import { buildThemeFinding, buildThemes, makeRefutedThemedRun, writeThemes } from '../test-utils/themes-fixture.ts';
+import { makeTwoSourceRun, SUPPORTING_AGGREGATE } from '../test-utils/two-source-run.ts';
 
 const SECOND_EXCERPT = { finding: 'PN-F01', source: 'intercom', theme: 'T01', conversation: 'C0002' };
 const CONFIRMED = [{ finding: 'PN-F01', disposition: 'confirmed', reason: 'Plausible.' }];
@@ -104,6 +105,23 @@ describe(readReview, () => {
     });
 
     expect(() => readReview(runDir)).toThrow(expect.objectContaining({ code: 'unknown-excerpt' }));
+  });
+});
+
+describe('writeQueue with second-source results', () => {
+  it("states each finding's result, and the comparison of a result that was tested", () => {
+    const runDir = makeTwoSourceRun({ 'PN-F01': SUPPORTING_AGGREGATE }, [
+      buildThemeFinding(),
+      buildThemeFinding({ id: 'PN-F02' }),
+    ]);
+
+    writeQueue(runDir);
+
+    const queue = readQueue(runDir);
+    expect(queue).toContain(
+      '- **Second source**: supports, by feature-area billing: app-dump FA-1-01 (invoices-corrected).',
+    );
+    expect(queue).toContain('- **Second source**: cannot-test.');
   });
 });
 

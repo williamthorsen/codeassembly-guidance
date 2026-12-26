@@ -106,22 +106,61 @@ export const FindingsSchema = z.strictObject({
 
 export type MergedFinding = z.infer<typeof FindingsSchema>['findings'][number];
 
-/** The refuter's tests, verdict, and evidence strength for each finding. */
+/** The dimensions that two sources share, along which a second source is compared with a finding. */
+export const COMPARISON_DIMENSIONS = ['feature-area', 'period', 'plan'] as const;
+
+/** What a source that a finding does not cite shows about the finding. */
+export const SECOND_SOURCE_RESULTS = ['supports', 'contradicts', 'cannot-test'] as const;
+
+/** A theme of a theme file that a second-source result cites for its count, without an excerpt. */
+const ThemeReferenceSchema = z.strictObject({ source: SLUG, theme: THEME_ID });
+
+const SecondSourceEvidenceSchema = z.union([FigureEvidenceSchema, TableEvidenceSchema, ThemeReferenceSchema]);
+
+export type ThemeReference = z.infer<typeof ThemeReferenceSchema>;
+
+export type SecondSourceEvidence = z.infer<typeof SecondSourceEvidenceSchema>;
+
+/**
+ * What the sources that a finding does not cite show about it. A result that supports or contradicts names the
+ * dimension of the comparison with its value, such as a feature area's ID, and cites what it read of the second
+ * source; the argument of `cannot-test` states what a second source would need to record.
+ */
+const SecondSourceSchema = z.discriminatedUnion('result', [
+  z.strictObject({
+    result: z.enum(SECOND_SOURCE_RESULTS).exclude(['cannot-test']),
+    dimension: z.enum(COMPARISON_DIMENSIONS),
+    value: TEXT,
+    evidence: z.array(SecondSourceEvidenceSchema).min(1),
+    argument: TEXT,
+  }),
+  z.strictObject({ result: z.literal('cannot-test'), argument: TEXT }),
+]);
+
+export type SecondSource = z.infer<typeof SecondSourceSchema>;
+
+/** The refuter's tests, verdict, evidence strength, and second-source result for each finding. */
 export const RefutationSchema = z.strictObject({
   refutations: z.array(
-    z.strictObject({
-      finding: FINDING_ID,
-      tests: z.array(
-        z.strictObject({
-          test: z.enum(REFUTATION_TESTS),
-          result: z.enum(['passes', 'fails', 'not-applied']),
-          argument: TEXT,
-        }),
-      ),
-      verdict: z.enum(['upheld', 'disputed']),
-      strength: z.enum(STRENGTHS),
-      argument: TEXT,
-    }),
+    z
+      .strictObject({
+        finding: FINDING_ID,
+        tests: z.array(
+          z.strictObject({
+            test: z.enum(REFUTATION_TESTS),
+            result: z.enum(['passes', 'fails', 'not-applied']),
+            argument: TEXT,
+          }),
+        ),
+        verdict: z.enum(['upheld', 'disputed']),
+        strength: z.enum(STRENGTHS),
+        argument: TEXT,
+        secondSource: SecondSourceSchema,
+      })
+      .refine((entry) => entry.secondSource.result !== 'contradicts' || entry.verdict === 'disputed', {
+        error: 'a finding that a second source contradicts is disputed',
+        path: ['verdict'],
+      }),
   ),
 });
 

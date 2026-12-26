@@ -4,7 +4,7 @@ import { checkReportNotes } from '../report-notes.ts';
 import type { ReportNotes } from '../report-notes-schemas.ts';
 import type { RankedFinding } from '../review.ts';
 import { buildReportNotes } from '../test-utils/report-notes.ts';
-import { buildFinding } from '../test-utils/run-fixture.ts';
+import { buildFinding, UNTESTED_SECOND_SOURCE } from '../test-utils/run-fixture.ts';
 
 const FINDINGS = {
   ranked: [buildRanked('RC-F01', ['RC-F01', 'RC-F04']), buildRanked('MP-F01')],
@@ -87,7 +87,14 @@ function buildRanked(
   const finding = { ...buildFinding({ id }), sources };
   return {
     finding,
-    refutation: { finding: id, tests: [], verdict: 'upheld', strength: 'moderate', argument: 'Holds.' },
+    refutation: {
+      finding: id,
+      tests: [],
+      verdict: 'upheld',
+      strength: 'moderate',
+      argument: 'Holds.',
+      secondSource: UNTESTED_SECOND_SOURCE,
+    },
     recommendation: undefined,
     disposition: { finding: id, disposition, reason: 'Checked.', asRecommended: true },
     excerpts: [],

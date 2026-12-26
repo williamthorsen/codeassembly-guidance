@@ -32,7 +32,7 @@ variant: client
 
 ## Appendix
 
-### Evidence and bearing on the questions
+### Evidence, second source, and bearing on the questions
 
 <!-- report:client-scale -->
 

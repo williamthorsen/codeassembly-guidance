@@ -5,7 +5,14 @@ import { mergeFindings } from '../merge.ts';
 import { writeJsonFile } from '../run-files.ts';
 import type { Answers } from '../schemas.ts';
 import { buildReportNotes } from './report-notes.ts';
-import { buildAnswer, buildFinding, buildQuestion, makeRunDir, writeRound } from './run-fixture.ts';
+import {
+  buildAnswer,
+  buildFinding,
+  buildQuestion,
+  makeRunDir,
+  UNTESTED_SECOND_SOURCE,
+  writeRound,
+} from './run-fixture.ts';
 
 /** Writes dispositions that confirm both findings of a reviewed run. */
 export function confirmEveryFinding(runDir: string): void {
@@ -56,6 +63,7 @@ export function makeReviewedRun(
       verdict: 'disputed',
       strength: 'weak',
       argument: 'Six months cannot separate a trend from the calendar.',
+      secondSource: UNTESTED_SECOND_SOURCE,
     })),
   });
   writeJsonFile(path.join(runDir, 'recommendations.json'), {

@@ -33,6 +33,7 @@ import {
 } from './report-sections.ts';
 import { type RankedFinding, rankFindings, readReview } from './review.ts';
 import { readBriefVersion, readInputs, readJsonFile, readRunRecord, writeRunRecord } from './run-files.ts';
+import { listSecondSourceTexts } from './second-source.ts';
 
 /** The blocks of the internal report, which a `default` template places. */
 const DEFAULT_BLOCKS = [
@@ -224,6 +225,7 @@ function listPrintedTexts(data: ReportData): NamedText[] {
       { where: `${finding.id} disposed meaning`, text: meaning },
       { where: `${finding.id} refutation argument`, text: refutation.argument },
       ...refutation.tests.map((test) => ({ where: `${finding.id} refutation of ${test.test}`, text: test.argument })),
+      ...listSecondSourceTexts(finding.id, refutation.secondSource),
       { where: `${finding.id} disposition reason`, text: disposition.reason },
     ];
   });
