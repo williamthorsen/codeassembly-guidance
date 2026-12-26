@@ -1,6 +1,11 @@
 # The content-format contract against which this root is authored; see "Content-format version" in packages/agents/docs/project-declaration.md.
 format: 4
 
+# The support files that this root's scripts read or run at runtime by a path that no citation names, which `sync`
+# delivers whenever the root is declared; paths relative to `skills/`.
+support:
+  - derive-session-context/derive-session-context.mjs
+
 # The TypeScript helpers that `codeassembly bundle-helpers` bundles into this root, both paths relative to this file.
 helpers:
   - entry: ../src/kb-add/cli.ts
