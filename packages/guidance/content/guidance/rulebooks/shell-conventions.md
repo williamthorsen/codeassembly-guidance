@@ -2,7 +2,7 @@
 slug: shell-conventions
 description: Conventions for writing production-quality bash scripts in this repository.
 delivery: skill
-version: '6'
+version: '7'
 ---
 
 # Shell script conventions
@@ -26,7 +26,8 @@ set -euo pipefail
 #   script-name.sh <required> [optional]
 #   script-name.sh --help
 
-readonly PROG="$(basename "$0")"
+PROG="$(basename "$0")"
+readonly PROG
 
 # Main flow
 main() {
@@ -202,7 +203,8 @@ Reusable utilities belong in `functions/` and are sourced at runtime. Scripts re
 
 ```bash
 _self="$0"; [[ "$_self" != */* ]] && _self="$(command -v "$0")"
-readonly repo_dir="$(cd "$(dirname "$_self")" && git rev-parse --show-toplevel)"
+repo_dir="$(cd "$(dirname "$_self")" && git rev-parse --show-toplevel)"
+readonly repo_dir
 
 source "$repo_dir/functions/symlinks.sh"
 source "$repo_dir/functions/output.sh"
