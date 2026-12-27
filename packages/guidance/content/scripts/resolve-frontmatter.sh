@@ -48,7 +48,8 @@
 
 set -euo pipefail
 
-readonly PROG="$(basename "$0")"
+PROG="$(basename "$0")"
+readonly PROG
 
 show_usage() {
   local exit_code="${1:-1}"
@@ -73,9 +74,13 @@ main() {
   local skill="" model=""
   local interactive=""
   local interactive_set=false
+  # shellcheck disable=SC2034 # passed by name to a helper that writes it through a nameref
   declare -a extra_keys=()
+  # shellcheck disable=SC2034 # passed by name to a helper that writes it through a nameref
   declare -A extra_values=()
+  # shellcheck disable=SC2034 # passed by name to a helper that writes it through a nameref
   declare -A extra_kinds=()
+  # shellcheck disable=SC2034 # passed by name to a helper that writes it through a nameref
   declare -A overrides=()
 
   while [[ "$#" -gt 0 ]]; do
@@ -208,6 +213,7 @@ parse_key_value() {
     fail "$flag argument missing '=': $arg"
   fi
   key_out="${arg%%=*}"
+  # shellcheck disable=SC2034 # nameref; the assignment sets the caller's variable
   value_out="${arg#*=}"
   [[ -n "$key_out" ]] || fail "$flag argument has empty key"
 }
@@ -236,8 +242,11 @@ add_extra() {
 # apart a title containing one.
 add_extra_item() {
   local arg="$1"
+  # shellcheck disable=SC2178 # nameref to the caller's array
   local -n keys_ref="$2"
+  # shellcheck disable=SC2178 # nameref to the caller's array
   local -n values_ref="$3"
+  # shellcheck disable=SC2178 # nameref to the caller's array
   local -n kinds_ref="$4"
   local key value
   parse_key_value "$arg" "--extra-list-item" key value
@@ -266,6 +275,7 @@ add_override() {
 # The empty-string override force-omits.
 apply_override() {
   local key="$1" resolved="$2"
+  # shellcheck disable=SC2178 # nameref to the caller's array
   local -n overrides_ref="$3"
   if [[ -n "${overrides_ref[$key]+set}" ]]; then
     printf '%s' "${overrides_ref[$key]}"

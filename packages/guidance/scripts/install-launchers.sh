@@ -11,7 +11,8 @@ set -euo pipefail
 #   install-launchers.sh [--prefix DIR] [--force]
 #   install-launchers.sh --help
 
-readonly PROG="$(basename "$0")"
+PROG="$(basename "$0")"
+readonly PROG
 readonly DEFAULT_PREFIX="/usr/local/bin"
 readonly SCRIPTS=(feedback-memories.sh)
 

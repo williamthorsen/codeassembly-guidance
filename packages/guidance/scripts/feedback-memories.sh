@@ -13,7 +13,8 @@ set -euo pipefail
 #   feedback-memories.sh list [--memory-store <name>] [--verbose]
 #   feedback-memories.sh --help
 
-readonly PROG="$(basename "$0")"
+PROG="$(basename "$0")"
+readonly PROG
 
 main() {
   # Resolve the monorepo root from this script's location, then locate tsx and the toolbox entry point.
