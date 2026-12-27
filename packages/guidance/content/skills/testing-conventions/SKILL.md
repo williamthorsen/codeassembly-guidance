@@ -1,6 +1,6 @@
 ---
 name: testing-conventions
-description: What a test is for, how to name and structure it, how it calls git and other external programs, and how it controls time. Consult before writing or changing a test.
+description: What a test is for, how to name and structure it, how it calls git and other external programs, when it reads stdin, and how it controls time. Consult before writing or changing a test.
 user-invocable: false
 ---
 
@@ -226,6 +226,13 @@ A test that passes on an idle machine can fail on a CI host that shares its CPU 
 
 The `typescript-testing-conventions` skill names the TypeScript techniques.
 
+## Running with stdin held open
+
+A test that reads a stdin that nothing piped to it passes in one shell and hangs in another. An agent's shell and CI give the test a closed or empty stdin, so a stray read returns at once and the suite passes. A developer's terminal leaves stdin open without data, and the same read blocks until someone types.
+
+- **Run a changed test with stdin held open before committing it.** Before committing a change to a fake, or to code that may read stdin, run the affected tests with stdin open and without data, under a timeout, such as `timeout 60 <test command> < <(sleep 120)`. A run that lasts until the timeout is the defect that [External programs](#external-programs) rules out. A run in the agent's own shell cannot show the hang, because the read there returns at once.
+- **Hold stdin open with a redirect, not a pipeline.** `sleep 120 | <test command>` does not reproduce the terminal, because the pipeline waits for `sleep` to exit.
+
 ## Mocking principles
 
 Mock only what matters in component tests. Don't forward irrelevant props or replicate complex implementation details.
@@ -250,6 +257,8 @@ A test that runs an external program to produce its inputs verifies the program 
 
 - Code calls an external program whose behavior is not the subject of the test, such as git, through a small adapter that the code receives as a dependency.
 - Tests of that code pass a fake adapter that returns fixed answers.
+- A fake reads stdin only when the call under test pipes input, keyed on the argument that signals it, such as `--body-file -`. A fake that reads stdin on every call, such as a stub CLI that runs `cat` to capture a body, reads the test runner's own stdin whenever the call does not pipe anything, and blocks while that stdin stays open.
+- A test whose subject reads stdin supplies that input itself, such as through ShellSpec's `Data`, rather than inheriting the runner's stdin.
 - Only the adapter's own test runs the real program, and it checks that the adapter parses the program's output as the code expects.
 - A test does not create a repository, or any other state of a real program, to produce an input that a fake could return.
 
