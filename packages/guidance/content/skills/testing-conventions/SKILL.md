@@ -250,6 +250,8 @@ A test that runs an external program to produce its inputs verifies the program 
 
 - Code calls an external program whose behavior is not the subject of the test, such as git, through a small adapter that the code receives as a dependency.
 - Tests of that code pass a fake adapter that returns fixed answers.
+- A fake reads stdin only when the call under test pipes input, keyed on the argument that signals it, such as `--body-file -`. A fake that reads stdin on every call, such as a stub CLI that runs `cat` to capture a body, reads the test runner's own stdin whenever the call does not pipe anything, and blocks while that stdin stays open.
+- A test whose subject reads stdin supplies that input itself, such as through ShellSpec's `Data`, rather than inheriting the runner's stdin.
 - Only the adapter's own test runs the real program, and it checks that the adapter parses the program's output as the code expects.
 - A test does not create a repository, or any other state of a real program, to produce an input that a fake could return.
 
