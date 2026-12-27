@@ -18,6 +18,7 @@ Design options have two kinds of properties.
 
 - Level of effort: Diff size, lines changed, files touched
 - Blast radius: Downstream callers, tests, or consumers requiring updates
+- Change cost: Renaming what exists, migrating stored data, or updating invocations, scripts, and notes that use the current form
 - Consistency with existing code: Matching pre-existing patterns to avoid divergence
 - Scope minimization: Leaving adjacent issues unaddressed because they weren't in the ticket
 
@@ -71,6 +72,16 @@ Four patterns signal a design that hasn't reached it:
 - **Hand-offs**: Steps that a person performs on each machine or environment because the design did not give the agent a way to apply the change there. See [who applies the change](#who-applies-the-change).
 
 A fresh codebase wouldn't have these shapes; their presence means the change was attached to the system rather than integrated into it. Reaching the target may require touching code outside the ticket's literal scope: renaming, restructuring, generalizing. That cost is real but bounded; the cost of keeping a poorly integrated change compounds.
+
+## Before production
+
+While the governing `maturity` is below `production`, per [project stage](project-stage.md), what exists does not constrain the design. Existing names, API and CLI shapes, file layout, and stored state do not count against a better option, and the cost of changing them is at most a tiebreaker between correctness-equivalent options. Read the declared stage before citing that cost at all.
+
+The design does not keep a stale name, add a migration, or shape itself to preserve state that only an unreleased version wrote, such as layout that a development build remembered under an old identifier. Do not raise such carry-over as a decision or a risk either: Mentioning it spends the developer's attention on state that nothing needs.
+
+The cost counts again for a dependent outside the change that the design names, such as a published package's API, a released command that others invoke, or data that a released version stored. It counts for that dependent alone, and only as correctness: The design either serves the dependent or changes it deliberately.
+
+For example, a tool a few days old has a name that breaks the command-line conventions. Recommend the conventional name; the invocations and notes that use the old one are the change's work, not a reason against it.
 
 ## Who applies the change
 
