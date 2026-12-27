@@ -102,7 +102,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'williamthorsen-collaboration-preferences',
-    { bodyHash: '6d8971cdd3564c2fb52e998a3181ed5d16d305a5725185c1549c7001e0968201', version: '25' },
+    { bodyHash: '2eb804a235caa3e8b1d808ada48fd7996a2a3573aa69d54856d052b4c4302372', version: '26' },
   ],
   [
     'williamthorsen-comment-preferences',
