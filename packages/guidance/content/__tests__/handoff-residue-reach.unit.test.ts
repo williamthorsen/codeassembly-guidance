@@ -58,6 +58,7 @@ const CARRIERS: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
       '"in a fresh session" without the invocation',
       'A step handed over in the draft is yours',
       'a live agent or model',
+      'follow-up work that the draft mentions takes one of three actions',
     ],
   ],
   [

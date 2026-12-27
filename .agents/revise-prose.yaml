@@ -1,7 +1,7 @@
 rules:
   apostrophes:
     version: '1'
-    swept-at: 2026-10-17
+    swept-at: 2026-12-27
     detected: true
     roots:
       - .agents
@@ -49,7 +49,7 @@ rules:
       - vitest.root.config.ts
   capitalization-after-colon:
     version: '1'
-    swept-at: 2026-10-17
+    swept-at: 2026-12-27
     detected: false
     roots:
       - .agents
@@ -97,7 +97,7 @@ rules:
       - vitest.root.config.ts
   doc-descriptions:
     version: '1'
-    swept-at: 2026-10-17
+    swept-at: 2026-12-27
     detected: false
     roots:
       - .agents
@@ -145,7 +145,7 @@ rules:
       - vitest.root.config.ts
   em-dash:
     version: '1'
-    swept-at: 2026-10-17
+    swept-at: 2026-12-27
     detected: true
     roots:
       - .agents
@@ -193,7 +193,7 @@ rules:
       - vitest.root.config.ts
   inline-comments:
     version: '1'
-    swept-at: 2026-10-17
+    swept-at: 2026-12-27
     detected: false
     roots:
       - .agents
@@ -241,7 +241,7 @@ rules:
       - vitest.root.config.ts
   line-wrapping:
     version: '1'
-    swept-at: 2026-10-17
+    swept-at: 2026-12-27
     detected: false
     roots:
       - .agents
@@ -289,7 +289,7 @@ rules:
       - vitest.root.config.ts
   negative-quantifier:
     version: '2'
-    swept-at: 2026-11-07
+    swept-at: 2026-12-27
     detected: true
     roots:
       - .agents
@@ -337,7 +337,7 @@ rules:
       - vitest.root.config.ts
   overused-word:
     version: '1'
-    swept-at: 2026-11-07
+    swept-at: 2026-12-27
     detected: true
     roots:
       - packages/guidance/content/_partials/comment-discipline.md
@@ -357,7 +357,7 @@ rules:
       - packages/guidance/content/skills/review-criteria/SKILL.md
   plain-speech:
     version: '9'
-    swept-at: 2026-11-07
+    swept-at: 2026-12-27
     detected: false
     roots:
       - .agents
@@ -405,7 +405,7 @@ rules:
       - vitest.root.config.ts
   reduced-object-relative:
     version: '1'
-    swept-at: 2026-10-17
+    swept-at: 2026-12-27
     detected: true
     roots:
       - .agents
@@ -453,7 +453,7 @@ rules:
       - vitest.root.config.ts
   second-person:
     version: '1'
-    swept-at: 2026-10-17
+    swept-at: 2026-12-27
     detected: true
     roots:
       - .agents
@@ -501,7 +501,7 @@ rules:
       - vitest.root.config.ts
   sentence-case:
     version: '1'
-    swept-at: 2026-10-17
+    swept-at: 2026-12-27
     detected: false
     roots:
       - .agents
@@ -549,7 +549,7 @@ rules:
       - vitest.root.config.ts
   so:
     version: '1'
-    swept-at: 2026-10-17
+    swept-at: 2026-12-27
     detected: true
     roots:
       - .agents
@@ -597,7 +597,7 @@ rules:
       - vitest.root.config.ts
   where:
     version: '2'
-    swept-at: 2026-10-17
+    swept-at: 2026-12-27
     detected: true
     roots:
       - .agents
@@ -3132,7 +3132,7 @@ files:
     }
   packages/guidance/content/skills/_data/action-items.md:
     {
-      hash: 75d44706e78079cc,
+      hash: 99f723b873e272fd,
       rules:
         [
           apostrophes,
@@ -3677,7 +3677,7 @@ files:
     }
   packages/guidance/content/skills/_partials/action-items.md:
     {
-      hash: 998fa33c5785b5c9,
+      hash: f2975e6455db060b,
       rules:
         [
           apostrophes,
@@ -20007,6 +20007,26 @@ rejections:
     ground: a verbless heading
   - rule: negative-quantifier
     rule-version: '2'
+    file: packages/guidance/content/skills/_data/preferences.md
+    phrase: 'Bare title (no prefix):'
+    ground: verbless label
+  - rule: negative-quantifier
+    rule-version: '2'
+    file: packages/guidance/content/skills/_data/preferences.md
+    phrase: No `{pr_number}`
+    ground: verbless table cell
+  - rule: negative-quantifier
+    rule-version: '2'
+    file: packages/guidance/content/skills/_data/preferences.md
+    phrase: No `{scope}`
+    ground: verbless table cell
+  - rule: negative-quantifier
+    rule-version: '2'
+    file: packages/guidance/content/skills/_data/preferences.md
+    phrase: No `{ticket_ref}`
+    ground: verbless table cell
+  - rule: negative-quantifier
+    rule-version: '2'
     file: packages/guidance/content/skills/_data/ticket-source-resolution.md
     phrase: _(no source provided)_
     ground: a verbless table cell
@@ -20280,26 +20300,6 @@ rejections:
     file: packages/guidance/content/test-utils/doctrine-reach.ts
     phrase: No hard line breaks
     ground: a data literal (RULE_HEADLINE) that quotes the partial's heading, not prose
-  - rule: negative-quantifier
-    rule-version: '2'
-    file: packages/guidance/content/skills/_data/preferences.md
-    phrase: 'Bare title (no prefix):'
-    ground: verbless label
-  - rule: negative-quantifier
-    rule-version: '2'
-    file: packages/guidance/content/skills/_data/preferences.md
-    phrase: No `{pr_number}`
-    ground: verbless table cell
-  - rule: negative-quantifier
-    rule-version: '2'
-    file: packages/guidance/content/skills/_data/preferences.md
-    phrase: No `{scope}`
-    ground: verbless table cell
-  - rule: negative-quantifier
-    rule-version: '2'
-    file: packages/guidance/content/skills/_data/preferences.md
-    phrase: No `{ticket_ref}`
-    ground: verbless table cell
   - rule: negative-quantifier
     rule-version: '2'
     file: packages/guidance/docs/revise-prose-helper.md
@@ -22128,11 +22128,6 @@ rejections:
   - rule: reduced-object-relative
     rule-version: '1'
     file: packages/guidance/content/skills/_data/action-items.md
-    phrase: formatting rules never applied
-    ground: "not the construction: `applied` is the sentence's own main verb"
-  - rule: reduced-object-relative
-    rule-version: '1'
-    file: packages/guidance/content/skills/_data/action-items.md
     phrase: mid-paragraph several hundred words
     ground: 'not the construction: a measure phrase, with no relative clause'
   - rule: reduced-object-relative
@@ -22292,6 +22287,26 @@ rejections:
     ground: 'not the construction: no relative clause'
   - rule: reduced-object-relative
     rule-version: '1'
+    file: packages/guidance/content/skills/_data/preferences.md
+    phrase: design skills treat
+    ground: 'not the construction: the relativizer is present'
+  - rule: reduced-object-relative
+    rule-version: '1'
+    file: packages/guidance/content/skills/_data/preferences.md
+    phrase: keep a process-tier entry's
+    ground: 'not the construction: keep is the main verb with a direct object'
+  - rule: reduced-object-relative
+    rule-version: '1'
+    file: packages/guidance/content/skills/_data/preferences.md
+    phrase: make a ticket ineligible
+    ground: 'not the construction: the relativizer is present'
+  - rule: reduced-object-relative
+    rule-version: '1'
+    file: packages/guidance/content/skills/_data/preferences.md
+    phrase: supported tokens listed
+    ground: 'not the construction: listed is a participle'
+  - rule: reduced-object-relative
+    rule-version: '1'
     file: packages/guidance/content/skills/_data/recommendation-gradient.md
     phrase: one the test yields
     ground: 'not the construction: "which one the test yields" is an embedded question'
@@ -22300,6 +22315,16 @@ rejections:
     file: packages/guidance/content/skills/_data/scope-and-deferral.md
     phrase: 'The wrap-up of ticket #466 raised six items.'
     ground: 'not the construction: the verb is the sentence''s own; the plain-speech repair of "surfaced" is recorded separately'
+  - rule: reduced-object-relative
+    rule-version: '1'
+    file: packages/guidance/content/skills/_data/ticket-platform-jira.md
+    phrase: site it is signed
+    ground: 'not the construction: "whichever site" is a free relative (fused head), which does not admit a relativizer'
+  - rule: reduced-object-relative
+    rule-version: '1'
+    file: packages/guidance/content/skills/_data/ticket-platform-jira.md
+    phrase: skill needs structured
+    ground: 'not the construction: "needs" is the clause''s own verb'
   - rule: reduced-object-relative
     rule-version: '1'
     file: packages/guidance/content/skills/_data/ticket-source-resolution.md
@@ -22320,16 +22345,6 @@ rejections:
     file: packages/guidance/content/skills/_data/ticket-source-resolution.md
     phrase: platform the ticket was resolved
     ground: 'not the construction: an embedded question ("Which platform the ticket was resolved from")'
-  - rule: reduced-object-relative
-    rule-version: '1'
-    file: packages/guidance/content/skills/_data/ticket-platform-jira.md
-    phrase: site it is signed
-    ground: 'not the construction: "whichever site" is a free relative (fused head), which does not admit a relativizer'
-  - rule: reduced-object-relative
-    rule-version: '1'
-    file: packages/guidance/content/skills/_data/ticket-platform-jira.md
-    phrase: skill needs structured
-    ground: 'not the construction: "needs" is the clause''s own verb'
   - rule: reduced-object-relative
     rule-version: '1'
     file: packages/guidance/content/skills/_data/ticket-source-resolution.md
@@ -23360,26 +23375,6 @@ rejections:
     file: packages/guidance/docs/index-prototypes-helper.md
     phrase: summary renders as a definition list
     ground: 'not the construction: "renders" is the main verb of its clause'
-  - rule: reduced-object-relative
-    rule-version: '1'
-    file: packages/guidance/content/skills/_data/preferences.md
-    phrase: design skills treat
-    ground: 'not the construction: the relativizer is present'
-  - rule: reduced-object-relative
-    rule-version: '1'
-    file: packages/guidance/content/skills/_data/preferences.md
-    phrase: keep a process-tier entry's
-    ground: 'not the construction: keep is the main verb with a direct object'
-  - rule: reduced-object-relative
-    rule-version: '1'
-    file: packages/guidance/content/skills/_data/preferences.md
-    phrase: make a ticket ineligible
-    ground: 'not the construction: the relativizer is present'
-  - rule: reduced-object-relative
-    rule-version: '1'
-    file: packages/guidance/content/skills/_data/preferences.md
-    phrase: supported tokens listed
-    ground: 'not the construction: listed is a participle'
   - rule: reduced-object-relative
     rule-version: '1'
     file: packages/guidance/docs/revise-prose-helper.md
@@ -24823,11 +24818,6 @@ rejections:
   - rule: second-person
     rule-version: '1'
     file: packages/guidance/content/skills/_data/action-items.md
-    phrase: '"is yours to run", "this one''s yours", "your part is"'
-    ground: 'quoted text: a marked list of soft-offer phrasings that the sweep looks for'
-  - rule: second-person
-    rule-version: '1'
-    file: packages/guidance/content/skills/_data/action-items.md
     phrase: 'An action you propose to take: A "yes" makes you act.'
     ground: the pronoun names the agent that the document instructs
   - rule: second-person
@@ -26219,6 +26209,11 @@ rejections:
     ground: 'outside the rule: names a place'
   - rule: where
     rule-version: '2'
+    file: packages/guidance/content/skills/_data/preferences.md
+    phrase: placed where the `!` cannot be told from its neighbour
+    ground: 'where names a place: a position in the template'
+  - rule: where
+    rule-version: '2'
     file: packages/guidance/content/skills/_data/project-stage.md
     phrase: where the work records its decisions
     ground: "outside the rule: names the places that the colon then lists (a ticket's Context section, a design doc)"
@@ -26437,11 +26432,6 @@ rejections:
     file: packages/guidance/content/test-utils/doctrine-reach.ts
     phrase: inside `<HARD-GATE>` blocks where a heading would be wrong
     ground: '`where` names a place: the position inside those blocks'
-  - rule: where
-    rule-version: '2'
-    file: packages/guidance/content/skills/_data/preferences.md
-    phrase: placed where the `!` cannot be told from its neighbour
-    ground: 'where names a place: a position in the template'
   - rule: where
     rule-version: '2'
     file: packages/guidance/docs/triage-spike-findings-helper.md
