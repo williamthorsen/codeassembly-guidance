@@ -29,6 +29,6 @@ jobs:
         [
           { "name": "test", "command": "pnpm exec nmr test" },
           { "name": "lint", "command": "pnpm exec nmr lint:strict" },
-          { "name": "static", "command": "pnpm exec nmr typecheck && pnpm exec nmr fmt:check && pnpm run check:strict:post" }
+          { "name": "static", "command": "pnpm exec nmr typecheck && pnpm exec nmr fmt:check && pnpm exec nmr check:strict:post" }
         ]
       shellspec-version: '0.28.1'

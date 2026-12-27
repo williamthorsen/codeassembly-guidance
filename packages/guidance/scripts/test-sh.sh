@@ -14,7 +14,8 @@ set -euo pipefail
 #   test-sh.sh -- --example PAT     # forward shellspec flags
 #   test-sh.sh --help
 
-readonly PROG="$(basename "$0")"
+PROG="$(basename "$0")"
+readonly PROG
 
 main() {
   if [[ "${1:-}" == "--help" ]]; then

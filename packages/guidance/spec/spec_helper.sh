@@ -1,8 +1,10 @@
+# shellcheck shell=bash
 # ShellSpec spec helper
 
 # Sets the project root and isolates the run from the user's git configuration.
 shellspec_spec_helper_configure() {
   # Absolute path to the project root, usable in Include directives.
+  # shellcheck disable=SC2034 # the specs read it in their Include paths
   PROJECT_ROOT="${SHELLSPEC_HELPERDIR}/.."
   export GIT_CONFIG_GLOBAL=/dev/null
   export GIT_CONFIG_SYSTEM=/dev/null
@@ -24,7 +26,7 @@ remove_tmpdir() {
 
 # Creates a temporary directory and makes it the working directory, saving the previous one in `original_pwd`.
 enter_tmpdir() {
-  make_tmpdir && original_pwd="$PWD" && cd "$tmpdir"
+  make_tmpdir && original_pwd="$PWD" && cd "$tmpdir" || return 1
 }
 
 # Restores the working directory and removes the temporary directory.

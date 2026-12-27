@@ -19,7 +19,8 @@ set -euo pipefail
 #   codeassembly-sync-live [<ref>]
 #   codeassembly-sync-live --help
 
-readonly PROG="$(basename "$0")"
+PROG="$(basename "$0")"
+readonly PROG
 readonly DEFAULT_REF="origin/main"
 readonly LIVE_BRANCH_REF="refs/heads/live"
 readonly MAIN_BRANCH_REF="refs/heads/main"
