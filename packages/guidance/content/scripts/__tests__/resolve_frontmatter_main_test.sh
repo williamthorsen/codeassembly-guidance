@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154 # spec/spec_helper.sh assigns tmpdir, and shellspec loads it through --require
 
 # Source the script under test (main guard prevents execution).
 Include "$PROJECT_ROOT/content/scripts/resolve-frontmatter.sh"
@@ -113,10 +114,10 @@ It "derives the manifest at the repo root when invoked from a nested subdirector
 resolved_tmpdir=$(cd "$tmpdir" && pwd -P)
 mkdir -p packages/nested/deep
 subdir_run() {
-  pushd packages/nested/deep >/dev/null
+  pushd packages/nested/deep >/dev/null || return 1
   main --skill foo --interactive true
   local rc=$?
-  popd >/dev/null
+  popd >/dev/null || return 1
   return $rc
 }
 When run subdir_run
@@ -237,10 +238,11 @@ End
 
 It "resolves the manifest when invoked from a nested subdirectory"
 mkdir -p packages/nested/deep
-pushd packages/nested/deep >/dev/null
+pushd packages/nested/deep >/dev/null || return 1
+# shellcheck disable=SC2034 # read by `The variable result` below
 result=$(main --skill foo --interactive true 2>&1)
 status=$?
-popd >/dev/null
+popd >/dev/null || return 1
 When call test "$status" -eq 0
 The status should be success
 The variable result should include "skill: foo"

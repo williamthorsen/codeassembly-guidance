@@ -412,7 +412,9 @@ End
 
 It "omits scalar extensions whose value is empty"
 yaml_keys+=("empty_field")
+# shellcheck disable=SC2034 # emit_yaml reads it through a nameref
 yaml_values[empty_field]=""
+# shellcheck disable=SC2034 # emit_yaml reads it through a nameref
 yaml_kinds[empty_field]="scalar"
 When call emit_yaml \
   "summarize-change" "2026-05-16T00:00:00Z" "deadbee" "true" "" \

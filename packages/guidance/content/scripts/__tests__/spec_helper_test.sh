@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154 # spec/spec_helper.sh, loaded through --require, assigns tmpdir and original_pwd
 
 # The workspace helpers under test come from spec/spec_helper.sh, which shellspec loads via --require.
 
