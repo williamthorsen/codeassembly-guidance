@@ -1,6 +1,6 @@
 ---
 name: testing-conventions
-description: What a test is for, how to name and structure it, how it calls git and other external programs, and how it controls time. Consult before writing or changing a test.
+description: What a test is for, how to name and structure it, how it calls git and other external programs, when it reads stdin, and how it controls time. Consult before writing or changing a test.
 user-invocable: false
 ---
 
@@ -225,6 +225,13 @@ A test that passes on an idle machine can fail on a CI host that shares its CPU 
 - **Diagnose a failing file from its first failure.** A test runner can fail a test at its timeout without stopping the test's code, which then keeps running during the tests that follow it. A failure after a timeout in the same file may be that cascade rather than a defect of its own. Start from the first failure in the file, and fix the test that timed out before investigating the failures after it.
 
 The `typescript-testing-conventions` skill names the TypeScript techniques.
+
+## Running with stdin held open
+
+A test that reads a stdin that nothing piped to it passes in one shell and hangs in another. An agent's shell and CI give the test a closed or empty stdin, so a stray read returns at once and the suite passes. A developer's terminal leaves stdin open without data, and the same read blocks until someone types.
+
+- **Run a changed test with stdin held open before committing it.** Before committing a change to a fake, or to code that may read stdin, run the affected tests with stdin open and without data, under a timeout, such as `timeout 60 <test command> < <(sleep 120)`. A run that lasts until the timeout is the defect that [External programs](#external-programs) rules out. A run in the agent's own shell cannot show the hang, because the read there returns at once.
+- **Hold stdin open with a redirect, not a pipeline.** `sleep 120 | <test command>` does not reproduce the terminal, because the pipeline waits for `sleep` to exit.
 
 ## Mocking principles
 
