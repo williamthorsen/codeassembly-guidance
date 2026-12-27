@@ -130,7 +130,7 @@ const PINS = new Map<string, RulebookPin>([
   ],
   [
     'williamthorsen-workflow-preferences',
-    { bodyHash: '1e24da77c20a2b459f5c30571b5b311f2f49ca4a73d0a82094faac5d8587dd71', version: '23' },
+    { bodyHash: '36fdd35c4ca8e53b38e79dbdada17547fb560c05920a26d9e2a904483655f75b', version: '24' },
   ],
   [
     'williamthorsen-writing-preferences',
