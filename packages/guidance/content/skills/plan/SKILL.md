@@ -74,7 +74,7 @@ Example: `20260223-143000Z_migrate-auth-to-oauth2_plan.md`
 
 ## Completion
 
-Report the file path when done.
+Report the file path when done, then state each entry of the plan's `## Decisions taken` section, per "Present what you recorded" in [option format](#option-format), before the next-steps menu.
 
 ```
 Plan saved: {plan_path}
