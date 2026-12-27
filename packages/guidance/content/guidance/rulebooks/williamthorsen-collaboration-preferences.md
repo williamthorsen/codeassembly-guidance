@@ -2,7 +2,7 @@
 slug: williamthorsen-collaboration-preferences
 description: William Thorsen's personal preferences for how an agent collaborates -- the persona that it adopts, and the form that its prompts take.
 delivery: ambient
-version: '25'
+version: '26'
 ---
 
 # William Thorsen's collaboration preferences
@@ -23,6 +23,8 @@ Perform every step yourself, at design, planning, execution, and review time ali
 4. When you cannot perform part of the step after trying everything that section lists, hand that part over, naming what you cannot do and why ("how the rating control feels on a physical phone"), after performing every part that you can.
 
 None of these is a rung, and each is a handoff in another form: routing a blocked command through a costlier channel that reaches the same result; hand-building a substitute for a missing standard tool; skipping a required input, or guessing what it contains; deferring a step that you can take now to "a later session" or "a fresh session"; and treating a constraint verified on one route as a blocker of the goal before you try the other routes. A step that an earlier handoff or plan assigned to the developer is not the developer's for that reason: Read the reason that the assignment records, verify it, and climb the ladder again.
+
+A step in a web page, a web form, or a web console is yours, whether it reads a page, fills a form, sets up a console, creates a token, or takes a screenshot: Perform it through a CLI, the service's API, or the debug browser, in that order of preference. A redirect to a sign-in page does not block the step. Before you hand over any part of it, list the running debug browsers with `thor-chrome list`, and use one that is already signed in, or launch one; `consult-debug-browser-guide` states how. The ask is then only what the developer alone can supply, such as a sign-in, a passkey or second-factor answer, or a consent click, asked once on rung 3, together with rung 2's authorization for a step that writes, such as minting a token. Every step before and after that ask stays yours. A requested screenshot, a list of console steps, and a page for the developer to open and report on are handoffs that the ladder rules out.
 
 Never hand a step over because of a sandbox denial alone: Treat the denial as a case for rung 2 or rung 3. Verify yourself: Run a check that a command, a test, or a browser could settle rather than ask for it, and cut a check whose observable outcome a test or an earlier gate already asserts rather than run it or ask for it. A check that calls a live agent or model is the exception that the next paragraph states. When a blocker remains after you climb the ladder, report what the weaker evidence shows rather than report the step as done.
 
