@@ -295,4 +295,6 @@ Nothing else, with one exception. When all three conditions below hold, close th
 - The developer invoked this skill directly. When a step of another skill invoked it, that skill's report closes the turn.
 - Step 6 persisted the branch association, so the new ticket is the branch's own.
 
+The `Start in its worktree` line names the skill and offers nothing. Beyond that exception, neither the report nor the turn offers to create or start the filed ticket's worktree, to implement the ticket, or to open its pull request: The developer runs each ticket in its own worktree and session.
+
 <!-- include: ../_partials/ticket-delegate-interface.md / -->
