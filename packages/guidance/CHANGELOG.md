@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.19.0 — 2026-12-28
+
+### 🎉 Features
+
+- Adds a docked mode to the demo band written by `index-prototypes.mjs band`, which in a window at least 64rem wide with a fine pointer shows the prototype in a frame beside a band panel that a splitter resizes and a Demo band toggle hides, and falls back to the band at the top of the page in other windows, with `?demo-band=top`, or when the framed copy does not answer within 3 seconds. (#633)
+- Adds `?demo-band=frame`, which shows a prototype page without its band, and makes the `index-prototypes` skill take each screenshot and run the copy probe on that bare page, which keeps the band out of both. (#633)
+- Directs the builder and the refiner of a prototype page to put the page's script, `window.demoHooks` included, at the end of `<body>`, because a docked page runs a script in `<head>`, deferred and module scripts included, in both the shell and the framed copy. (#633)
+- Styles the band's Notes toggle as a disclosure control, with a chevron that points right when the notes are closed and down when they are open. (#633)
+- Adds rules to the `testing-conventions` skill that a fake reads stdin only when the call under test pipes input, keyed on an argument such as `--body-file -`, and that a test whose subject reads stdin supplies that input itself rather than inheriting the test runner's stdin. (#637)
+- Adds a "Running with stdin held open" section to the `testing-conventions` skill, which directs the agent to run the affected tests under a timeout with stdin open and empty, through a redirect such as `< <(sleep 120)` rather than a pipeline, before committing a change to a fake or to code that may read stdin. (#637)
+- States in the `codeassembly-content-specification` rulebook that a required `{skill:<slug>}` or `{subagent:<slug>}` token in a support-entry section is an edge of each rulebook, skill, or subagent that links the section by fragment, which `sync` deploys with that host without a `dependencies:` entry. (#639)
+- Adds a "Present what you recorded" rule to the `option-format` partial, which directs a report, a checkpoint, or a next-steps menu that refers to decisions recorded in an artifact to state each one in the conversation with its one-line reason, listing the decisions that await approval first. (#640)
+- Extends the checkpoints and completion reports of the `plan`, `design-and-plan`, and `implement-plan` skills to direct the agent to state each decision that it took with its reason, rather than point to the plan artifact or a commit body. (#640)
+- Adds a "Before production" section to `design-priorities.md`, which states that below `production` maturity the cost of a rename or a migration is at most a tiebreaker between correctness-equivalent options, that the design does not support state that only an unreleased version wrote, and that the cost counts again only for a dependent outside the change, such as a published API or a released command. (#646)
+- Adds a "Change cost" check to the `plan-reviewer` subagent, which flags a task in a project below `production` maturity that keeps a name, a shape, or compatibility support against a better design without naming a dependent outside the change. (#646)
+- Extends the sweep in the `action-items` partial and its doctrine to a defect, a gap, a skipped step, or follow-up work that a draft mentions, directing that each one take a fix made in the turn when the turn may change files, a proposed ticket, or an ask in the action-items block. (#648)
+
+### 🐛 Bug fixes
+
+- Fixes the issue that the script template and the `functions/` example in the `shell-conventions` rulebook marked `PROG` and `repo_dir` `readonly` in the same statement that assigns a command substitution, which masks the substitution's exit status and triggers shellcheck's SC2155 finding. (#645)
+- Fixes the issue that the Handoffs section of `williamthorsen-collaboration-preferences`, the action-items sweep, and the plan template did not state that a step in a web page, a web form, or a web console, such as a screenshot, a console setup, or token creation, is the agent's to perform through a CLI, an API, or the debug browser, with at most the sign-in left as the ask. (#647)
+- Fixes the issue that `williamthorsen-workflow-preferences`, the action-items rule, and `create-ticket` left an agent free to offer to implement work outside the session's own ticket, or to create or start its branch or worktree, rather than only to file its ticket and name `start-ticket`. (#649)
+
 ## 0.18.0 — 2026-12-26
 
 ### 🎉 Features
