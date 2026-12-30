@@ -67,10 +67,11 @@ The helper reports findings across eight categories. Each finding has a rule cod
 | `supersede.dangling`            | error    | A `superseded-by`/`supersedes` target is not a vault note.                                      |
 | `supersede.cycle`               | error    | The note is in a `superseded-by` loop.                                                          |
 | `supersede.asymmetric`          | warning  | `A.superseded-by → B` without the matching `B.supersedes → A`.                                  |
+| `assertion.unreadable`          | error    | The store's reader cannot read the assertion; the message names the fields that block it.       |
 
 The `taxonomy.*` and `config.*` rules describe the vault rather than a note, so each is reported once, against `.kb/taxonomy.yaml` or `.kb/config.yaml`; a `taxonomy.*` message names its domain. `taxonomy.missing` reports a `shared` store whether or not it contains any notes. The three drift rules are self-configuring in the same way `verification.unmarked` is: The helper reports none of them for a vault whose `.kb/taxonomy.yaml` is absent, or present but declaring nothing. The kb package's README states which stores must declare a taxonomy.
 
-`verification.unmarked` is self-configuring: It is reported only when the vault actually uses verification (that is, when at least one note has a well-formed `last-verified` value). In a vault that has not adopted verification stamps, an unmarked note is not a finding. A malformed `last-verified` value does not count as adoption, so the helper does not report any unmarked findings for a vault whose only verification-ish value is unparseable. `verification.stale` is unaffected: A note with a stale `last-verified` is always flagged.
+`verification.unmarked` is self-configuring: It is reported only when the vault actually uses verification (that is, when at least one note has a well-formed `last-verified` value). In a vault that has not adopted verification stamps, an unmarked note is not a finding. An assertion whose `last-verified` value is malformed is reported as `assertion.unreadable` instead, and it does not count as adoption. `verification.stale` is unaffected: A note with a stale `last-verified` is always flagged.
 
 ## Remediation under `--apply`
 
@@ -89,7 +90,7 @@ The remaining findings name the operator's next step:
 - **Supersede defects** → repair with `kb-edit <old> --supersede-with <new>`, or correct the offending frontmatter field.
 - **Missing taxonomy** → declare at least one domain in `.kb/taxonomy.yaml`; in a store that already contains notes, `kb taxonomy init` derives the domains from them.
 - **Taxonomy drift** → declare the folder in `.kb/taxonomy.yaml`, or move the notes to a declared domain. On a vault adopting a taxonomy for the first time, `kb taxonomy init` declares every folder that already contains notes in one pass.
-- **Store config and source records** → fix the field or file that the message names.
+- **Store config, source records, and unreadable assertions** → fix the field or file that the message names.
 - **Unresolved wikilinks, basename collisions, hardcoded paths** → resolve manually; these are too context-dependent to auto-fix.
 
 ## Process
