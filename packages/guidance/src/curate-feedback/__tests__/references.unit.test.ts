@@ -1,30 +1,44 @@
+import type { StoreLayout } from '@williamthorsen/kb/layout';
 import { describe, expect, it } from 'vitest';
 
-import { makeStore, seedEvents } from '../../lesson-clusters/test-utils/seed-store.ts';
+import { buildTestUlid, seedFeedbackStore } from '../../test-utils/seed-feedback-store.ts';
 import { buildReferences, isEligibleReference } from '../references.ts';
+
+const LAYOUTS: readonly StoreLayout[] = ['legacy', 'memex'];
+const ID = {
+  A: buildTestUlid('A'),
+  B: buildTestUlid('B'),
+  C: buildTestUlid('C'),
+  D: buildTestUlid('D'),
+  E: buildTestUlid('E'),
+  F: buildTestUlid('F'),
+  G: buildTestUlid('G'),
+};
 
 const TICKET = 'https://github.com/acme/guide/issues/12';
 const PERMALINK = `https://github.com/acme/guide/blob/${'a'.repeat(40)}/rules/headings.md`;
 const TRIAGE = '~/ai-artifacts/feedback-triage/20261020-120000Z_triage_feedback-triage.md';
 
-describe(buildReferences, () => {
+describe.each(LAYOUTS)('buildReferences in a %s store', (layout) => {
   it('lists the addressed feedback events with an eligible reference, keeping only those references', async () => {
-    const { storePath } = await makeStore();
-    await seedEvents(storePath, [
-      { id: '01A', addressedBy: [TICKET] },
-      { id: '01B', addressedBy: [PERMALINK] },
-      { id: '01C', tags: ['feedback', 'deferred'], addressedBy: [TRIAGE] },
-      { id: '01D', addressedBy: [PERMALINK, TICKET] },
-      { id: '01E', tags: ['feedback', 'obsolete'], addressedBy: [TICKET] },
-      { id: '01F', tags: ['observation'], addressedBy: [TICKET] },
-      { id: '01G' },
-    ]);
+    const { storePath } = await seedFeedbackStore({
+      layout,
+      events: [
+        { id: ID.A, addressedBy: [TICKET] },
+        { id: ID.B, addressedBy: [PERMALINK] },
+        { id: ID.C, tags: ['feedback', 'deferred'], addressedBy: [TRIAGE] },
+        { id: ID.D, addressedBy: [PERMALINK, TICKET] },
+        { id: ID.E, tags: ['feedback', 'obsolete'], addressedBy: [TICKET] },
+        { id: ID.F, tags: ['observation'], addressedBy: [TICKET] },
+        { id: ID.G },
+      ],
+    });
 
     const references = await buildReferences({ storePath });
 
     expect(references.map((entry) => [entry.id, entry.references])).toStrictEqual([
-      ['01A', [TICKET]],
-      ['01D', [TICKET]],
+      [ID.A, [TICKET]],
+      [ID.D, [TICKET]],
     ]);
   });
 });

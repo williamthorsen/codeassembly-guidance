@@ -1,3 +1,4 @@
+import type { StoreLayout } from '@williamthorsen/kb/layout';
 import { describe, expect, it } from 'vitest';
 
 import { parseArgs, runSelect } from '../cli.ts';
@@ -12,6 +13,8 @@ import type { SelectResult, SelectSuccess } from '../types.ts';
 const STORE_NAME = 'codeassembly';
 // A registry name that the helper does not serve, so that an assertion on it cannot be satisfied by the bound default.
 const OTHER_STORE_NAME = 'some-other-corpus';
+
+const LAYOUTS: readonly StoreLayout[] = ['legacy', 'memex'];
 
 const CORPUS: readonly DecisionSpec[] = [
   { id: 'A', type: 'feat', capturedAt: '2026-01-01T00:00:00Z' },
@@ -101,9 +104,9 @@ describe(parseArgs, () => {
   });
 });
 
-describe(runSelect, () => {
+describe.each(LAYOUTS)('runSelect over a %s store', (layout) => {
   it('returns the requested type resolved to its canonical key and tier', async () => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS });
 
     const result = await run({ argv: ['--type', 'feature', '--count', '1'], fixture });
 
@@ -114,7 +117,7 @@ describe(runSelect, () => {
     const decisions = [
       { id: 'A', type: 'feat', capturedAt: '2026-01-01T00:00:00Z', mergedLede: 'Merged.', comment: 'Too long.' },
     ];
-    const fixture = await createCorpusFixture({ decisions });
+    const fixture = await createCorpusFixture({ layout, decisions });
 
     const result = await run({ argv: ['--type', 'feat', '--count', '1', '--with-pair'], fixture });
 
@@ -129,7 +132,7 @@ describe(runSelect, () => {
     const decisions = [
       { id: 'A', type: 'feat', capturedAt: '2026-01-01T00:00:00Z', mergedLede: 'Merged.', comment: 'Too long.' },
     ];
-    const fixture = await createCorpusFixture({ decisions });
+    const fixture = await createCorpusFixture({ layout, decisions });
 
     const result = await run({ argv: ['--type', 'feat', '--count', '1'], fixture });
 
@@ -137,7 +140,7 @@ describe(runSelect, () => {
   });
 
   it('returns the exemplars and the widening that reached them', async () => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS });
 
     const result = await run({ argv: ['--type', 'feat', '--count', '2'], fixture });
 
@@ -147,7 +150,7 @@ describe(runSelect, () => {
   });
 
   it('reads the corpus at which a --store name points', async () => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS, storeName: OTHER_STORE_NAME });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS, storeName: OTHER_STORE_NAME });
 
     const result = await run({ argv: ['--type', 'feat', '--store', OTHER_STORE_NAME], fixture });
 
@@ -155,7 +158,7 @@ describe(runSelect, () => {
   });
 
   it('reports an exhausted corpus as a success with a diagnostic', async () => {
-    const fixture = await createCorpusFixture({ decisions: [] });
+    const fixture = await createCorpusFixture({ layout, decisions: [] });
 
     const result = await run({ argv: ['--type', 'feat'], fixture });
 
@@ -166,7 +169,7 @@ describe(runSelect, () => {
 
   it('reports the floor applied by a request, so that an empty result names its cause', async () => {
     const decisions = [{ id: 'A', type: 'feat', capturedAt: '2026-01-01T00:00:00Z', quality: 'adequate' }];
-    const fixture = await createCorpusFixture({ decisions });
+    const fixture = await createCorpusFixture({ layout, decisions });
 
     const result = await run({ argv: ['--type', 'feat', '--min-quality', 'strong'], fixture });
 
@@ -177,24 +180,15 @@ describe(runSelect, () => {
   });
 
   it('reports the floor as none when the request did not name one', async () => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS });
 
     const result = await run({ argv: ['--type', 'feat'], fixture });
 
     expect(expectSuccess(result).minQuality).toBe('none');
   });
 
-  it('reports the reason a decision record could not be read', async () => {
-    const files = { 'Z.md': '---\nrecordType: event\ntags: [lede-decision]\n---\n\n## Agent lede\n\nText.\n' };
-    const fixture = await createCorpusFixture({ decisions: CORPUS, files });
-
-    const result = await run({ argv: ['--type', 'feat', '--count', '1'], fixture });
-
-    expect(expectSuccess(result).warnings).toHaveLength(1);
-  });
-
   it('resolves a work type spelled with the breaking-change marker', async () => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS });
 
     const result = await run({ argv: ['--type', 'feat!'], fixture });
 
@@ -209,7 +203,7 @@ describe(runSelect, () => {
     [['--tier', 'public', '--breaking'], true],
     [['--type', 'feat'], false],
   ])('reports the marker of %j as %s', async (argv, breaking) => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS });
 
     const result = await run({ argv, fixture });
 
@@ -217,7 +211,7 @@ describe(runSelect, () => {
   });
 
   it('reports a work type that the taxonomy does not declare', async () => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS });
 
     const result = await run({ argv: ['--type', 'invented'], fixture });
 
@@ -225,7 +219,7 @@ describe(runSelect, () => {
   });
 
   it('reports a tier not declared by the taxonomy, which would otherwise read as an exhausted corpus', async () => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS });
 
     const result = await run({ argv: ['--tier', 'pubic'], fixture });
 
@@ -233,7 +227,7 @@ describe(runSelect, () => {
   });
 
   it('omits the type that it reports back on a tier request, which named none', async () => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS });
 
     const result = await run({ argv: ['--tier', 'public', '--count', '2'], fixture });
 
@@ -244,7 +238,7 @@ describe(runSelect, () => {
   });
 
   it('reports a corpus name that kb.yaml does not register', async () => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS, storeName: OTHER_STORE_NAME });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS, storeName: OTHER_STORE_NAME });
 
     const result = await run({ argv: ['--type', 'feat'], fixture });
 
@@ -252,7 +246,7 @@ describe(runSelect, () => {
   });
 
   it('reports a data directory that does not contain a taxonomy', async () => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS });
 
     const result = await runSelect({ argv: ['--type', 'feat', '--data-dir', fixture.storePath], home: fixture.home });
 
@@ -260,7 +254,7 @@ describe(runSelect, () => {
   });
 
   it('resolves a work type through the embedded taxonomy when the invocation omits --data-dir', async () => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS });
 
     const result = await runSelect({ argv: ['--type', 'tests'], home: fixture.home });
 
@@ -270,7 +264,7 @@ describe(runSelect, () => {
   });
 
   it('reads the taxonomy that --data-dir names in place of the embedded one', async () => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS });
 
     const result = await run({ argv: ['--type', 'tests'], fixture });
 
@@ -278,11 +272,22 @@ describe(runSelect, () => {
   });
 
   it('reports an invalid invocation without reading the corpus', async () => {
-    const fixture = await createCorpusFixture({ decisions: CORPUS });
+    const fixture = await createCorpusFixture({ layout, decisions: CORPUS });
 
     const result = await run({ argv: ['--count', '2'], fixture });
 
     expect(expectFailure(result)).toBe('invalid-args');
+  });
+});
+
+describe('runSelect over a legacy store', () => {
+  it('reports the reason a decision record could not be read', async () => {
+    const files = { 'Z.md': '---\nrecordType: event\ntags: [lede-decision]\n---\n\n## Agent lede\n\nText.\n' };
+    const fixture = await createCorpusFixture({ decisions: CORPUS, files });
+
+    const result = await run({ argv: ['--type', 'feat', '--count', '1'], fixture });
+
+    expect(expectSuccess(result).warnings).toHaveLength(1);
   });
 });
 
