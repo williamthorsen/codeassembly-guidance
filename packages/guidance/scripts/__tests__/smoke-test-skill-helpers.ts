@@ -105,16 +105,18 @@ async function runSmokeTests(): Promise<void> {
 
   let failed = false;
   for (const target of targets) {
-    const invocation = smokeTests[target.entry] ?? {};
-    try {
-      const stdout = await runBundle(path.join(bundleRoot, target.out), invocation);
-      const parsed: unknown = JSON.parse(stdout);
-      invocation.assertResult?.(parsed);
-      console.info(`Smoke test passed: ${target.out} exits 0 with valid JSON.`);
-    } catch (error) {
-      failed = true;
-      const message = describeError(error);
-      console.error(`Smoke test failed for ${target.out}: ${message}`);
+    for (const invocation of [smokeTests[target.entry] ?? {}].flat()) {
+      const name = invocation.label === undefined ? target.out : `${target.out} (${invocation.label})`;
+      try {
+        const stdout = await runBundle(path.join(bundleRoot, target.out), invocation);
+        const parsed: unknown = JSON.parse(stdout);
+        invocation.assertResult?.(parsed);
+        console.info(`Smoke test passed: ${name} exits 0 with valid JSON.`);
+      } catch (error) {
+        failed = true;
+        const message = describeError(error);
+        console.error(`Smoke test failed for ${name}: ${message}`);
+      }
     }
   }
 
@@ -126,18 +128,19 @@ async function runSmokeTests(): Promise<void> {
 // region | Helpers
 
 /**
- * Returns the invocation of each bundle that needs a non-default smoke run, keyed by its `entry` as the content manifest
- * writes it; a bundle absent here runs without args and with empty stdin. The builders run here, and not on import of
- * the utilities module, so building a bundle never triggers fixture setup.
+ * Returns the invocations of each bundle that needs a non-default smoke run, keyed by its `entry` as the content
+ * manifest writes it; a bundle absent here runs without args and with empty stdin. A bundle that writes a `kb` store
+ * runs once per store layout. The builders run here, and not on import of the utilities module, so building a bundle
+ * never triggers fixture setup.
  */
-function buildSmokeTests(): Record<string, SmokeTestInvocation> {
+function buildSmokeTests(): Record<string, SmokeTestInvocation | readonly SmokeTestInvocation[]> {
   return {
     '../src/analyze-performance/cli.ts': makeAnalyzePerformanceSmokeTest(),
     '../src/assess-code-health/cli.ts': makeAssessCodeHealthSmokeTest(),
     '../src/assess-customer-insights/cli.ts': makeAssessCustomerInsightsSmokeTest(),
     '../src/assess-security/cli.ts': makeAssessSecuritySmokeTest(),
     '../src/assess-usability/cli.ts': makeAssessUsabilitySmokeTest(),
-    '../src/capture-event/cli.ts': makeCaptureEventSmokeTest(),
+    '../src/capture-event/cli.ts': [makeCaptureEventSmokeTest('legacy'), makeCaptureEventSmokeTest('memex')],
     '../src/check-branch-currency/cli.ts': makeCheckBranchCurrencySmokeTest(),
     '../src/check-prose/cli.ts': makeCheckProseSmokeTest(),
     '../src/check-public-references/cli.ts': makeCheckPublicReferencesSmokeTest(),
@@ -152,7 +155,7 @@ function buildSmokeTests(): Record<string, SmokeTestInvocation> {
     '../src/kb-curate/cli.ts': makeKbCurateSmokeTest(),
     '../src/kb-edit/cli.ts': makeKbEditSmokeTest(),
     '../src/kb-retrieve-events/cli.ts': makeKbRetrieveEventsSmokeTest(),
-    '../src/kb-update-events/cli.ts': makeKbUpdateEventsSmokeTest(),
+    '../src/kb-update-events/cli.ts': [makeKbUpdateEventsSmokeTest('legacy'), makeKbUpdateEventsSmokeTest('memex')],
     '../src/lesson-clusters/cli.ts': makeLessonClustersSmokeTest(),
     '../src/implementation-order/cli.ts': makeImplementationOrderSmokeTest(),
     '../src/list-directive-skills/cli.ts': makeListDirectiveSkillsSmokeTest(),

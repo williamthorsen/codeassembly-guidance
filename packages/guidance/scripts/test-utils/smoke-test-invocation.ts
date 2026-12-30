@@ -5,6 +5,8 @@
  * finishes, whether or not a smoke test failed.
  */
 export interface SmokeTestInvocation {
+  /** Names the run in the report, to tell apart the runs of a bundle that has more than one. */
+  label?: string;
   /** Argv to pass to the bundled `.mjs`. Defaults to an empty argv. */
   args?: readonly string[];
   /** UTF-8 body to pipe on stdin. Defaults to leaving stdin closed (EOF immediately). */
