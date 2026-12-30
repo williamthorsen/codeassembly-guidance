@@ -1,14 +1,14 @@
-import type { KbAssertion } from '@williamthorsen/kb/records';
+import type { AssertionChanges, KbStoredAssertion } from '@williamthorsen/kb/store';
 
 import { dedupeInOrder, formatUtcTimestamp } from '../../kb-shared/note-helpers.ts';
 
 /**
- * Appends references to a note's `addressedBy` list, de-duplicating in first-occurrence order, then bumps `updated`.
+ * Returns the change that appends references to a record's `addressedBy` list, de-duplicating in first-occurrence
+ * order, and bumps `updatedAt`.
  */
-export function addAddressedBy(record: KbAssertion, references: readonly string[], now: Date): KbAssertion {
+export function addAddressedBy(record: KbStoredAssertion, references: readonly string[], now: Date): AssertionChanges {
   return {
-    ...record,
-    updated: formatUtcTimestamp(now),
+    updatedAt: formatUtcTimestamp(now),
     addressedBy: dedupeInOrder([...record.addressedBy, ...references]),
   };
 }

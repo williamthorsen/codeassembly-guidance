@@ -3,23 +3,16 @@
 import process from 'node:process';
 import type { Readable } from 'node:stream';
 
+import { detectStoreLayout } from '@williamthorsen/kb/layout';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { isEntryPoint } from '../lib/is-entry-point.ts';
-import { loadNote } from './load-note.ts';
+import { editAssertion } from './edit-assertion.ts';
 import { parseArgs } from './parse-args.ts';
-import {
-  absoluteNotePath,
-  loadAliasesForKb,
-  loadFailureToResult,
-  prepareOperation,
-  resolveKbForPath,
-  validationFailure,
-} from './prepare-operation.ts';
+import { absoluteNotePath, loadAliasesForKb, prepareOperation, resolveKbForPath } from './prepare-operation.ts';
 import { runAddAddressedBy } from './run-add-addressed-by.ts';
 import { runSupersedeWith } from './run-supersede-with.ts';
 import type { EditResult, EditSingleSuccess, ParsedArgs } from './types.ts';
-import { writeBackNote } from './write-back.ts';
 
 /** Executes the helper from `process.argv` and writes the JSON result to stdout. */
 async function main(): Promise<void> {
@@ -92,27 +85,16 @@ export async function runEdit(input: {
     return kbOutcome.failure;
   }
 
-  const loadOutcome = await loadNote({ path: notePath });
-  if (!loadOutcome.ok) {
-    return loadFailureToResult(loadOutcome);
-  }
-
   const aliases = await loadAliasesForKb({ kb: kbOutcome.kb });
 
-  const prepared = await prepareOperation({
-    args,
-    record: loadOutcome.record,
-    aliases,
-    now: input.now,
-    stdin: input.stdin,
+  const edited = await editAssertion({
+    kb: kbOutcome.kb,
+    layout: await detectStoreLayout(kbOutcome.kb.path),
+    notePath,
+    prepare: (record) => prepareOperation({ args, record, aliases, now: input.now, stdin: input.stdin }),
   });
-  if (!prepared.ok) {
-    return prepared.failure;
-  }
-
-  const writeOutcome = await writeBackNote({ path: notePath, record: prepared.record });
-  if (!writeOutcome.ok) {
-    return validationFailure(writeOutcome.errors);
+  if (!edited.ok) {
+    return edited.failure;
   }
 
   const success: EditSingleSuccess = {
@@ -120,13 +102,13 @@ export async function runEdit(input: {
     operation: args.operation,
     path: notePath,
     kb: kbOutcome.kb,
-    record: prepared.record,
+    record: edited.record,
   };
-  if (prepared.originalTags !== undefined) {
-    success.originalTags = prepared.originalTags;
+  if (edited.prepared.originalTags !== undefined) {
+    success.originalTags = edited.prepared.originalTags;
   }
-  if (prepared.canonicalTags !== undefined) {
-    success.canonicalTags = prepared.canonicalTags;
+  if (edited.prepared.canonicalTags !== undefined) {
+    success.canonicalTags = edited.prepared.canonicalTags;
   }
   return success;
 }

@@ -1,4 +1,6 @@
 import { commitSupersede } from './commit-supersede.ts';
+import { toStoredAssertion } from './legacy-assertion.ts';
+import { toStorePath } from './load-assertion.ts';
 import { loadNote } from './load-note.ts';
 import { prepareSupersedeWith } from './operations/supersede-with.ts';
 import {
@@ -106,8 +108,21 @@ export async function runSupersedeWith(input: {
     oldPath,
     newPath,
     kb: oldKb.kb,
-    oldRecord: prepared.old,
-    newRecord: prepared.new,
+    oldRecord: toStoredAssertion(prepared.old, requireStorePath(oldKb.kb.path, oldPath)),
+    newRecord: toStoredAssertion(prepared.new, requireStorePath(oldKb.kb.path, newPath)),
   };
   return success;
 }
+
+// region | Helpers
+
+/** Returns a note's path relative to its store, which discovery has already placed under the store's root. */
+function requireStorePath(root: string, notePath: string): string {
+  const path = toStorePath(root, notePath);
+  if (path === undefined) {
+    throw new Error(`internal error: ${notePath} lies outside its store at ${root}`);
+  }
+  return path;
+}
+
+// endregion | Helpers

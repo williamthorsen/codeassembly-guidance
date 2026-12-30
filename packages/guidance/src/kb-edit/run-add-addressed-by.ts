@@ -1,8 +1,9 @@
-import { loadNote } from './load-note.ts';
+import { detectStoreLayout } from '@williamthorsen/kb/layout';
+
+import { editAssertion } from './edit-assertion.ts';
 import { addAddressedBy } from './operations/add-addressed-by.ts';
-import { absoluteNotePath, loadFailureToResult, resolveKbForPath, validationFailure } from './prepare-operation.ts';
-import type { AddAddressedByResult, EditBatchSuccess, EditResult, ParsedArgs } from './types.ts';
-import { writeBackNote } from './write-back.ts';
+import { absoluteNotePath, resolveKbForPath } from './prepare-operation.ts';
+import type { AddAddressedByResult, EditBatchSuccess, EditFailure, ParsedArgs } from './types.ts';
 
 /**
  * Orchestrates `--add-addressed-by`: applies the same reference list to each target independently, so a recoverable
@@ -49,27 +50,21 @@ async function editOneAddressedBy(input: {
     return toRecordFailure(input.notePath, kbOutcome.failure);
   }
 
-  const loadOutcome = await loadNote({ path: input.notePath });
-  if (!loadOutcome.ok) {
-    return toRecordFailure(input.notePath, loadFailureToResult(loadOutcome));
+  const edited = await editAssertion({
+    kb: kbOutcome.kb,
+    layout: await detectStoreLayout(kbOutcome.kb.path),
+    notePath: input.notePath,
+    prepare: (record) => ({ ok: true, changes: addAddressedBy(record, input.references, input.now) }),
+  });
+  if (!edited.ok) {
+    return toRecordFailure(input.notePath, edited.failure);
   }
 
-  const prepared = addAddressedBy(loadOutcome.record, input.references, input.now);
-
-  const writeOutcome = await writeBackNote({ path: input.notePath, record: prepared });
-  if (!writeOutcome.ok) {
-    return toRecordFailure(input.notePath, validationFailure(writeOutcome.errors));
-  }
-
-  return { ok: true, path: input.notePath, kb: kbOutcome.kb, record: prepared };
+  return { ok: true, path: input.notePath, kb: kbOutcome.kb, record: edited.record };
 }
 
 /** Projects a top-level recoverable `EditFailure` onto a per-record failure entry, attaching the record's path. */
-function toRecordFailure(path: string, failure: EditResult): Extract<AddAddressedByResult, { ok: false }> {
-  if (failure.ok) {
-    // Unreachable: The helpers that supply this function's input only return failures here.
-    throw new Error(`internal error: expected a failure result for ${path}`);
-  }
+function toRecordFailure(path: string, failure: EditFailure): Extract<AddAddressedByResult, { ok: false }> {
   return {
     ok: false,
     path,
