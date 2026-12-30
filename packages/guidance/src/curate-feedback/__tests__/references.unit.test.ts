@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { makeStore, seedEvents } from '../../lesson-clusters/test-utils/seed-store.ts';
+import { seedFeedbackStore } from '../../test-utils/seed-feedback-store.ts';
 import { buildReferences, isEligibleReference } from '../references.ts';
 
 const TICKET = 'https://github.com/acme/guide/issues/12';
@@ -9,16 +9,18 @@ const TRIAGE = '~/ai-artifacts/feedback-triage/20261020-120000Z_triage_feedback-
 
 describe(buildReferences, () => {
   it('lists the addressed feedback events with an eligible reference, keeping only those references', async () => {
-    const { storePath } = await makeStore();
-    await seedEvents(storePath, [
-      { id: '01A', addressedBy: [TICKET] },
-      { id: '01B', addressedBy: [PERMALINK] },
-      { id: '01C', tags: ['feedback', 'deferred'], addressedBy: [TRIAGE] },
-      { id: '01D', addressedBy: [PERMALINK, TICKET] },
-      { id: '01E', tags: ['feedback', 'obsolete'], addressedBy: [TICKET] },
-      { id: '01F', tags: ['observation'], addressedBy: [TICKET] },
-      { id: '01G' },
-    ]);
+    const { storePath } = await seedFeedbackStore({
+      layout: 'legacy',
+      events: [
+        { id: '01A', addressedBy: [TICKET] },
+        { id: '01B', addressedBy: [PERMALINK] },
+        { id: '01C', tags: ['feedback', 'deferred'], addressedBy: [TRIAGE] },
+        { id: '01D', addressedBy: [PERMALINK, TICKET] },
+        { id: '01E', tags: ['feedback', 'obsolete'], addressedBy: [TICKET] },
+        { id: '01F', tags: ['observation'], addressedBy: [TICKET] },
+        { id: '01G' },
+      ],
+    });
 
     const references = await buildReferences({ storePath });
 

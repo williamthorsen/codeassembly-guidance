@@ -3,8 +3,8 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { makeStore, seedEvents } from '../../lesson-clusters/test-utils/seed-store.ts';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import { seedFeedbackStore } from '../../test-utils/seed-feedback-store.ts';
 import { buildHelp, runCli } from '../cli.ts';
 import type { CurateGit } from '../git.ts';
 
@@ -22,8 +22,10 @@ const fakeGit: CurateGit = {
 
 describe(runCli, () => {
   it('runs references, pin, assign, validate, and render end to end', async () => {
-    const { storePath, home } = await makeStore('fixture');
-    await seedEvents(storePath, [{ id: '01A' }, { id: '01B' }, { id: '01Z', addressedBy: [TICKET] }]);
+    const { home } = await seedFeedbackStore({
+      layout: 'legacy',
+      events: [{ id: '01A' }, { id: '01B' }, { id: '01Z', addressedBy: [TICKET] }],
+    });
     const work = makeScratchDir('curate-cli-');
     const context = { cwd: work, home, git: fakeGit };
     const run = (...argv: string[]) => runCli(argv, context);

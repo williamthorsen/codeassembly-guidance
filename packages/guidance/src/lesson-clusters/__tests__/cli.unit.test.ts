@@ -1,12 +1,17 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { StoreLayout } from '@williamthorsen/kb/layout';
 import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import { buildTestUlid, seedFeedbackStore } from '../../test-utils/seed-feedback-store.ts';
 import { buildHelp, DEFAULT_DEFER_DAYS, runCli } from '../cli.ts';
 import type { CommandResult } from '../command-support.ts';
-import { makeStore, seedEvents } from '../test-utils/seed-store.ts';
+
+const LAYOUTS: readonly StoreLayout[] = ['legacy', 'memex'];
+
+const ID = { A: buildTestUlid('A'), B: buildTestUlid('B'), C: buildTestUlid('C'), D: buildTestUlid('D') };
 
 const NOW = new Date('2026-11-01T00:00:00Z');
 const RECENT_TRIAGE = '~/ai-artifacts/feedback-triage/20261020-120000Z_triage_feedback-triage.md';
@@ -21,15 +26,17 @@ interface Fixture {
 }
 
 /** Creates the fixture store, its home, and a work directory, and writes the inventory when asked. */
-async function setUp(options: { inventory?: boolean } = {}): Promise<Fixture> {
-  const { storePath, home } = await makeStore('fixture');
+async function setUp(options: { inventory?: boolean; layout?: StoreLayout } = {}): Promise<Fixture> {
   const work = makeScratchDir('lesson-clusters-work-');
-  await seedEvents(storePath, [
-    { id: '01A', capturedAt: '2026-10-01T00:00:00Z' },
-    { id: '01B', capturedAt: '2026-10-05T00:00:00Z', impact: 'high' },
-    { id: '01C', capturedAt: '2026-09-01T00:00:00Z' },
-    { id: '01D', capturedAt: '2026-08-01T00:00:00Z', tags: ['feedback', 'deferred'], addressedBy: [RECENT_TRIAGE] },
-  ]);
+  const { home } = await seedFeedbackStore({
+    layout: options.layout ?? 'legacy',
+    events: [
+      { id: ID.A, capturedAt: '2026-10-01T00:00:00Z' },
+      { id: ID.B, capturedAt: '2026-10-05T00:00:00Z', impact: 'high' },
+      { id: ID.C, capturedAt: '2026-09-01T00:00:00Z' },
+      { id: ID.D, capturedAt: '2026-08-01T00:00:00Z', tags: ['feedback', 'deferred'], addressedBy: [RECENT_TRIAGE] },
+    ],
+  });
   const fixture: Fixture = {
     home,
     work,
@@ -58,8 +65,8 @@ describe(buildHelp, () => {
 });
 
 describe('inventory', () => {
-  it('resolves @feedback and writes the pool and the deferred events', async () => {
-    const fixture = await setUp();
+  it.each(LAYOUTS)('resolves @feedback and writes the pool and the deferred events from a %s store', async (layout) => {
+    const fixture = await setUp({ layout });
     const result = await fixture.run('inventory', '--store', '@feedback', '--out', 'inventory.json');
     expect(result).toMatchObject({ ok: true, store: 'fixture', pool: 3, deferred: 1, skipped: [] });
     await expect(fixture.readJson('inventory.json')).resolves.toMatchObject({ store: 'fixture' });
@@ -75,30 +82,33 @@ describe('inventory', () => {
 });
 
 describe('clusters', () => {
-  it('writes the eligible clusters in signal order and excludes a recently deferred one', async () => {
-    const fixture = await setUp({ inventory: true });
-    await fixture.writeMap([
-      { id: 'small', lesson: 'Small lesson', eventIds: ['01C'] },
-      { id: 'big', lesson: 'Big lesson', eventIds: ['01A', '01B'] },
-      { id: 'parked', lesson: 'Parked lesson', eventIds: ['01D'] },
-    ]);
+  it.each(LAYOUTS)(
+    'writes the eligible clusters in signal order and excludes a recently deferred one from a %s store',
+    async (layout) => {
+      const fixture = await setUp({ inventory: true, layout });
+      await fixture.writeMap([
+        { id: 'small', lesson: 'Small lesson', eventIds: [ID.C] },
+        { id: 'big', lesson: 'Big lesson', eventIds: [ID.A, ID.B] },
+        { id: 'parked', lesson: 'Parked lesson', eventIds: [ID.D] },
+      ]);
 
-    await expect(runClusters(fixture)).resolves.toMatchObject({
-      ok: true,
-      deferDays: DEFAULT_DEFER_DAYS,
-      clusters: 2,
-      events: 3,
-      excluded: 1,
-    });
-    await expect(fixture.readJson('out.json')).resolves.toMatchObject({
-      clusters: [{ id: 'big' }, { id: 'small' }],
-      excluded: [{ id: 'parked' }],
-    });
-  });
+      await expect(runClusters(fixture)).resolves.toMatchObject({
+        ok: true,
+        deferDays: DEFAULT_DEFER_DAYS,
+        clusters: 2,
+        events: 3,
+        excluded: 1,
+      });
+      await expect(fixture.readJson('out.json')).resolves.toMatchObject({
+        clusters: [{ id: 'big' }, { id: 'small' }],
+        excluded: [{ id: 'parked' }],
+      });
+    },
+  );
 
   it('refuses a map with violations, listing each, and writes nothing', async () => {
     const fixture = await setUp({ inventory: true });
-    await fixture.writeMap([{ id: 'one', lesson: 'L', eventIds: ['01A', 'nope'] }]);
+    await fixture.writeMap([{ id: 'one', lesson: 'L', eventIds: [ID.A, 'nope'] }]);
 
     const result = await runClusters(fixture);
 
@@ -117,8 +127,8 @@ describe('candidate cut', () => {
   it('reports the unranked clusters and writes the limit', async () => {
     const fixture = await setUp({ inventory: true });
     await fixture.writeMap([
-      { id: 'a', lesson: 'A', eventIds: ['01A', '01B'] },
-      { id: 'c', lesson: 'C', eventIds: ['01C', '01D'] },
+      { id: 'a', lesson: 'A', eventIds: [ID.A, ID.B] },
+      { id: 'c', lesson: 'C', eventIds: [ID.C, ID.D] },
     ]);
     await expect(runClusters(fixture, '--limit', '1', '--defer-days', '0')).resolves.toMatchObject({
       ok: true,
@@ -130,7 +140,7 @@ describe('candidate cut', () => {
 
   it('refuses --limit 0', async () => {
     const fixture = await setUp({ inventory: true });
-    await fixture.writeMap([{ id: 'a', lesson: 'A', eventIds: ['01A', '01B', '01C', '01D'] }]);
+    await fixture.writeMap([{ id: 'a', lesson: 'A', eventIds: [ID.A, ID.B, ID.C, ID.D] }]);
     await expect(runClusters(fixture, '--limit', '0')).resolves.toMatchObject({ ok: false, error: 'invalid-args' });
   });
 });
@@ -140,8 +150,8 @@ describe('deferral interval', () => {
   async function setUpParked(): Promise<Fixture> {
     const fixture = await setUp({ inventory: true });
     await fixture.writeMap([
-      { id: 'open', lesson: 'Open', eventIds: ['01A', '01B', '01C'] },
-      { id: 'parked', lesson: 'Parked', eventIds: ['01D'] },
+      { id: 'open', lesson: 'Open', eventIds: [ID.A, ID.B, ID.C] },
+      { id: 'parked', lesson: 'Parked', eventIds: [ID.D] },
     ]);
     return fixture;
   }
@@ -218,9 +228,9 @@ describe('batched clustering', () => {
     const write = (name: string, value: unknown): Promise<void> =>
       writeFile(join(fixture.work, name), JSON.stringify(value), 'utf8');
     const batchOne = await fixture.readJson('batches/batch-01.json');
-    expect(batchOne).toMatchObject({ pool: [{ id: '01C' }], deferred: [{ id: '01D' }] });
-    await write('batches/map-01.json', { clusters: [{ id: 'x', lesson: 'X', eventIds: ['01C', '01D'] }] });
-    await write('batches/map-02.json', { clusters: [{ id: 'x', lesson: 'X', eventIds: ['01A', '01B'] }] });
+    expect(batchOne).toMatchObject({ pool: [{ id: ID.C }], deferred: [{ id: ID.D }] });
+    await write('batches/map-01.json', { clusters: [{ id: 'x', lesson: 'X', eventIds: [ID.C, ID.D] }] });
+    await write('batches/map-02.json', { clusters: [{ id: 'x', lesson: 'X', eventIds: [ID.A, ID.B] }] });
 
     await expect(fixture.run('lessons', '--batches', 'batches', '--out', 'lessons.json')).resolves.toMatchObject({
       ok: true,
@@ -248,7 +258,7 @@ describe('batched clustering', () => {
     await fixture.run('batch', '--inventory', 'inventory.json', '--out', 'batches');
     await writeFile(
       join(fixture.work, 'batches', 'map-01.json'),
-      JSON.stringify({ clusters: [{ id: 'all', lesson: 'All', eventIds: ['01A', '01B', '01C', '01D'] }] }),
+      JSON.stringify({ clusters: [{ id: 'all', lesson: 'All', eventIds: [ID.A, ID.B, ID.C, ID.D] }] }),
       'utf8',
     );
     await fixture.run('lessons', '--batches', 'batches', '--out', 'lessons.json');

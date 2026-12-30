@@ -1,11 +1,11 @@
 import { readdir } from 'node:fs/promises';
-import path from 'node:path';
 
-import { resolveEventsDir } from '@williamthorsen/kb/layout';
 import { readNote } from '@williamthorsen/kb/note-io';
 import { type KbEvent, parseEvent } from '@williamthorsen/kb/records';
+import type { KbObservation } from '@williamthorsen/kb/store';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
+import { readStoreObservations } from '../kb-shared/read-store-observations.ts';
 import { isEnoent } from '../lib/type-guards.ts';
 import { findLatestDeferral } from './deferral.ts';
 import type { Inventory, InventoryEntry, SkippedEvent } from './types.ts';
@@ -23,26 +23,22 @@ const CLOSED_TAGS: ReadonlySet<string> = new Set(['obsolete', 'rejected']);
 export const EXCERPT_LIMIT = 400;
 
 /**
- * Reads every event in the store and returns the feedback events that a clustering pass groups. The pool contains the
- * events not addressed by anything; `deferred` contains the events whose only references are triage artifacts that
- * deferred them. An event file that does not parse is reported in `skipped` rather than failing the inventory.
+ * Reads every observation in the store, in capture order, and returns the feedback events that a clustering pass
+ * groups. The pool contains the events not addressed by anything; `deferred` contains the events whose only references
+ * are triage artifacts that deferred them. A record file that the store's reader reports as a problem is listed in
+ * `skipped` rather than failing the inventory.
  */
 export async function buildInventory(input: { storeName: string; storePath: string }): Promise<Inventory> {
-  const eventsDir = resolveEventsDir(input.storePath);
-  const files = await listEventFiles(eventsDir);
+  const { observations, problems } = await readStoreObservations({ storePath: input.storePath });
 
   const pool: InventoryEntry[] = [];
   const deferred: InventoryEntry[] = [];
-  const skipped: SkippedEvent[] = [];
+  const skipped: SkippedEvent[] = problems.map((problem) => ({
+    file: problem.path,
+    message: problem.errors.join('; '),
+  }));
 
-  for (const file of files) {
-    const filePath = path.join(eventsDir, file);
-    const loaded = await loadEvent(filePath);
-    if (!loaded.ok) {
-      skipped.push({ file: filePath, message: loaded.message });
-      continue;
-    }
-    const event = loaded.event;
+  for (const event of observations) {
     if (!event.tags.includes(FEEDBACK_TAG) || event.tags.some((tag) => CLOSED_TAGS.has(tag))) {
       continue;
     }
@@ -104,23 +100,23 @@ export async function loadEvent(
 
 // region | Helpers
 
-/** Projects an event onto the fields that the clusterer reads. */
-function toEntry(event: KbEvent): InventoryEntry {
+/** Projects an observation onto the fields that the clusterer reads. */
+function toEntry(event: KbObservation): InventoryEntry {
   const skill = readExtraString(event, 'skill');
   const repo = readExtraString(event, 'repo');
   return {
     id: event.id,
-    summary: event.summary,
+    summary: event.title,
     ...(skill !== undefined && { skill }),
     ...(repo !== undefined && { repo }),
-    capturedAt: event.capturedAt,
+    capturedAt: event.createdAt,
     ...(event.impact !== undefined && { impact: event.impact }),
     excerpt: buildExcerpt(event.body),
   };
 }
 
 /** Returns a string field from the event's undeclared frontmatter, or `undefined` when it is absent or not a string. */
-function readExtraString(event: KbEvent, key: string): string | undefined {
+function readExtraString(event: KbObservation, key: string): string | undefined {
   const value = event.extra[key];
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
