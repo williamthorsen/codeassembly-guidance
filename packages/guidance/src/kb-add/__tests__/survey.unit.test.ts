@@ -1,30 +1,14 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { StoreLayout } from '@williamthorsen/kb/layout';
+import { describe, expect, it } from 'vitest';
 
+import { createKbStoreFixture, type KbFixtureRecord } from '../../test-utils/create-kb-store-fixture.ts';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { surveyKb } from '../survey.ts';
 
-/** Every path with which `readFile` was called, so that the survey can be shown not to open any note. */
-const readFilePaths: string[] = [];
-
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return {
-    ...actual,
-    readFile: (path: Parameters<typeof actual.readFile>[0], options: Parameters<typeof actual.readFile>[1]) => {
-      if (typeof path === 'string') {
-        readFilePaths.push(path);
-      }
-      return actual.readFile(path, options);
-    },
-  };
-});
-
-afterEach(() => {
-  readFilePaths.length = 0;
-});
+const LAYOUTS: readonly StoreLayout[] = ['legacy', 'memex'];
 
 const NOTE =
   '---\ntitle: A\nrecordType: assertion\ncreated: 2026-05-01\nupdated: 2026-05-01\ntags: [x]\n---\n\nBody.\n';
@@ -106,16 +90,15 @@ describe(surveyKb, () => {
     expect(survey.undeclaredFolders).toEqual([]);
   });
 
-  it('sees only the notes admitted by the store config', async () => {
+  it('counts an assertion file that the reader cannot map toward its folder', async () => {
     const kbPath = await makeStore({
-      '.kb/config.yaml': "targets:\n  - 'content/**/*.md'\nexclude:\n  - '**/drafts/**'\n",
       'content/assertions/engineering/Tooling.md': NOTE,
-      'content/assertions/drafts/Half-written.md': NOTE,
+      'content/assertions/engineering/Broken.md': '# Not a record\n',
     });
 
     const survey = await surveyKb({ kbPath });
 
-    expect(survey.undeclaredFolders).toEqual([{ path: 'engineering', noteCount: 1 }]);
+    expect(survey.undeclaredFolders).toEqual([{ path: 'engineering', noteCount: 2 }]);
   });
 
   it("reports the store's declared scope, kind, and repo", async () => {
@@ -149,21 +132,48 @@ describe(surveyKb, () => {
 
     expect(survey.taxonomyPath).toBe(join(kbPath, '.kb', 'taxonomy.yaml'));
   });
+});
 
-  it('does not open any note file', async () => {
-    const kbPath = await makeStore({
-      '.kb/taxonomy.yaml': 'domains:\n  engineering: Practice\n',
-      'content/assertions/engineering/Tooling.md': NOTE,
+describe.each(LAYOUTS)('surveyKb in a %s store', (layout) => {
+  it('counts the assertions of each folder under the assertions root', async () => {
+    const fixture = await createKbStoreFixture({
+      layout,
+      records: [
+        assertionIn('a', 'engineering'),
+        assertionIn('b', 'engineering'),
+        assertionIn('c', 'languages/typescript'),
+      ],
     });
-    readFilePaths.length = 0;
+    await writeFile(join(fixture.root, '.kb', 'taxonomy.yaml'), 'domains:\n  engineering: Practice\n');
 
-    await surveyKb({ kbPath });
+    const survey = await surveyKb({ kbPath: fixture.root });
 
-    expect(readFilePaths.filter((path) => path.includes('content'))).toEqual([]);
+    expect(survey.domains).toEqual([
+      { path: 'engineering', description: 'Practice', provisional: false, noteCount: 2 },
+    ]);
+    expect(survey.undeclaredFolders).toEqual([{ path: 'languages/typescript', noteCount: 1 }]);
   });
 });
 
 // region | Helpers
+
+/** Builds an assertion record keyed and titled by `key` in `folder`. */
+function assertionIn(key: string, folder: string): KbFixtureRecord {
+  return {
+    key,
+    kind: 'assertion',
+    folder,
+    assertion: {
+      title: key,
+      createdAt: '2026-05-01',
+      updatedAt: '2026-05-01',
+      tags: ['x'],
+      addressedBy: [],
+      extra: {},
+      body: '\nBody.\n',
+    },
+  };
+}
 
 /** Creates a temp store with an initialized `.kb/` and the given store-root-relative files; returns its path. */
 async function makeStore(files: Record<string, string>): Promise<string> {

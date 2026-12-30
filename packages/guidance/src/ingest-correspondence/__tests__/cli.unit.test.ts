@@ -47,6 +47,7 @@ describe(runIngest, () => {
     await expect(fixture.run(['status', '--feed', 'client', '--id', MESSAGE_ID])).resolves.toEqual({
       ok: true,
       statuses: [{ externalId: MESSAGE_ID, status: 'new' }],
+      problems: [],
     });
 
     const first = await fixture.writeSource(DOCUMENT);

@@ -58,6 +58,8 @@ Run `status --feed {name}` with one `--id` per message, in batches of at most 50
 - `partial`: Fewer assertions cite its source record than the record expects, because an earlier run stopped partway through the message. Derive from the record at the reported `path`, and leave out each term that an assertion listed in `citedBy` already states.
 - `done`: Skip it.
 
+The result also lists in `problems` each assertion file that the store's reader could not read, with its errors. An unreadable assertion may cite any record, so while `problems` is not empty, skip every `uncited` and `partial` message, and list it as skipped at the checkpoint together with the unreadable files; the `new` messages proceed.
+
 ### 4. Read each new message
 
 Read each `new` message as plain text. Keep its body exactly as the connector returned it: Never summarize, trim, reflow, or repair it. Copy it from the connector's result into a file with the Write tool, never through the shell, which alters backticks, `$(…)`, and apostrophes; the helper reads the file on stdin. A source record is immutable once written, so a copying error cannot be corrected later: Read the file back and compare it with the connector's result before step 7.
