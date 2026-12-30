@@ -18,9 +18,11 @@ import { parseArgs, runCapture } from '../cli.ts';
 import { makeStore } from '../test-utils/make-store.ts';
 import { NO_REMOTE_GIT } from '../test-utils/no-remote-git.ts';
 import { NOW } from '../test-utils/now.ts';
+import type { CaptureSuccess } from '../types.ts';
 
 const ID = '01HZZZZZZZZZZZZZZZZZZZZZZZZ';
 const LAYOUTS: readonly StoreLayout[] = ['legacy', 'memex'];
+const MISSING_ID = '01HZZZZZZZZZZZZZZZZZZZZZZY';
 
 describe(parseArgs, () => {
   it('parses every value-bearing flag in long form', () => {
@@ -514,6 +516,79 @@ describe('runCapture in each store layout', () => {
     expect(written).not.toMatch(/^(recordType|captured-at|summary):/m);
   });
 
+  it.each(LAYOUTS)('amends a %s record in place, keeping its file and its provenance', async (layout) => {
+    const { root, home } = await makeLayoutStore(layout);
+    const created = await captureInto(home);
+
+    const amended = await runCapture({
+      argv: ['--store', '@default', '--amend', created.id, '--summary', 'Corrected summary', '--impact', 'low'],
+      stdin: makeBodyStream('Corrected body.\n'),
+      cwd: '/tmp/different-cwd',
+      git: NO_REMOTE_GIT,
+      env: { CLAUDE_CODE_SESSION_ID: 'session-later' },
+      now: new Date('2027-01-01T00:00:00.000Z'),
+      home,
+    });
+
+    expect(amended).toEqual({ ...created, ok: true });
+    const observation = await (await openKbStore({ root })).getObservation(created.id);
+    expect(observation).toMatchObject({
+      createdAt: created.capturedAt,
+      title: 'Corrected summary',
+      session: 'session-xyz',
+      cwd: '/tmp/capture-cli-repo',
+      tags: ['one'],
+      impact: 'low',
+      body: 'Corrected body.\n',
+    });
+  });
+
+  it.each(LAYOUTS)('reports amend-not-found for an id that a %s store does not contain', async (layout) => {
+    const { root, home } = await makeLayoutStore(layout);
+    const before = await snapshotStoreFiles(root);
+
+    const result = await runCapture({
+      argv: ['--store', '@default', '--amend', MISSING_ID, '--summary', 'x'],
+      stdin: makeBodyStream('body'),
+      cwd: '/tmp/elsewhere',
+      git: NO_REMOTE_GIT,
+      env: {},
+      now: NOW,
+      home,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: 'amend-not-found',
+      message:
+        layout === 'memex'
+          ? `could not find an observation with the id ${MISSING_ID} in store "codeassembly"`
+          : `could not find an event to amend at ${join(root, 'content', 'events', `${MISSING_ID}.md`)}`,
+    });
+    expect(await snapshotStoreFiles(root)).toEqual(before);
+  });
+
+  it.each(LAYOUTS)('reports amend-parse for a %s record that does not read as an observation', async (layout) => {
+    const { root, home } = await makeLayoutStore(layout);
+    const created = await captureInto(home);
+    await writeFile(created.path, (await readFile(created.path, 'utf8')).replace(/^cwd: .*\n/m, ''), 'utf8');
+    const before = await snapshotStoreFiles(root);
+
+    const result = await runCapture({
+      argv: ['--store', '@default', '--amend', created.id, '--summary', 'x'],
+      stdin: makeBodyStream('body'),
+      cwd: '/tmp/elsewhere',
+      git: NO_REMOTE_GIT,
+      env: {},
+      now: NOW,
+      home,
+    });
+
+    expect(result).toMatchObject({ ok: false, error: 'amend-parse' });
+    expect(result.ok ? '' : result.message).toContain('missing required field: cwd');
+    expect(await snapshotStoreFiles(root)).toEqual(before);
+  });
+
   it.each(LAYOUTS)('reports a %s record that kb refuses as schema-validation and writes nothing', async (layout) => {
     const { root, home } = await makeLayoutStore(layout);
     const before = await snapshotStoreFiles(root);
@@ -555,6 +630,23 @@ const CAPTURE_ARGV = [
 /** Builds a working directory whose git adapter lists a single named remote, from which `resolveRepo` derives an `owner/name`. */
 function buildRepoWithRemote(url: string, name = 'origin'): { cwd: string; git: SharedGit } {
   return { cwd: '/tmp/capture-cli-repo', git: makeFakeGit({ remotes: [{ name, url }] }) };
+}
+
+/** Captures an observation with the shared fixture argv into the default store that `home` registers. */
+async function captureInto(home: string): Promise<CaptureSuccess> {
+  const result = await runCapture({
+    argv: CAPTURE_ARGV,
+    stdin: makeBodyStream('Original body.\n'),
+    cwd: '/tmp/capture-cli-repo',
+    git: NO_REMOTE_GIT,
+    env: { CLAUDE_CODE_SESSION_ID: 'session-xyz' },
+    now: NOW,
+    home,
+  });
+  if (!result.ok) {
+    throw new Error(`fixture capture failed: ${result.message}`);
+  }
+  return result;
 }
 
 /** Creates an empty store of `layout` and a scratch home that registers it as the default store. */

@@ -1,32 +1,25 @@
 /* eslint n/no-process-exit: off -- CLI entry point: The process must exit with the helper's resolved exit code, and `main` runs only behind the `isEntryPoint()` guard, never on import as a library. */
 /* eslint unicorn/no-process-exit: off -- same as above. */
+import { join } from 'node:path';
 import process from 'node:process';
 import type { Readable } from 'node:stream';
 
-import { resolveEventPath } from '@williamthorsen/kb/layout';
-import { type ReadNote, readNote, writeNote } from '@williamthorsen/kb/note-io';
-import {
-  EVENT_IMPACT_LEVELS,
-  type EventImpact,
-  isEventImpact,
-  type KbEvent,
-  parseEvent,
-  renderEvent,
-} from '@williamthorsen/kb/records';
+import { detectStoreLayout, resolveEventPath } from '@williamthorsen/kb/layout';
+import { EVENT_IMPACT_LEVELS, type EventImpact, isEventImpact } from '@williamthorsen/kb/records';
+import { type ObservationChanges, updateObservation } from '@williamthorsen/kb/store';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 import { ulid } from 'ulid';
 
 import { checkSharedOptIn } from '../kb-shared/check-shared-opt-in.ts';
 import { formatMissingStoreMessage } from '../kb-shared/format-missing-store.ts';
 import { formatRoleFailure } from '../kb-shared/format-role-failure.ts';
-import { formatUtcTimestamp, isSafeEventId } from '../kb-shared/note-helpers.ts';
+import { formatUtcTimestamp, isSafeEventId, toObservationBody } from '../kb-shared/note-helpers.ts';
 import { resolveCaptureTarget } from '../kb-shared/resolve-capture-target.ts';
 import { parseTagList } from '../kb-shared/tag-helpers.ts';
 import { writeNewObservation } from '../kb-shared/write-new-observation.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { type FlagSpec, scanFlags, valueFlagMap } from '../lib/parse-flags.ts';
 import { readAll } from '../lib/stream-helpers.ts';
-import { isEnoent } from '../lib/type-guards.ts';
 import type { SharedGit } from '../shared/git.ts';
 import { resolveRepo } from '../shared/resolve-repo.ts';
 import { resolveSession } from '../shared/resolve-session.ts';
@@ -225,8 +218,8 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
 // region | Helpers
 
 /**
- * Amends an existing event in place. The filename id is authoritative, so a corrupted frontmatter id cannot redirect
- * the write.
+ * Amends an existing observation in place, in the layout that the store has, through `kb`'s writer, which keeps its
+ * file name and its provenance fields.
  */
 async function amendEvent(input: {
   args: ParsedArgs;
@@ -239,53 +232,52 @@ async function amendEvent(input: {
     throw new Error('amendEvent called without an --amend id');
   }
 
+  const result = await updateObservation({ root: store.path, id, changes: buildAmendChanges(args, body) });
+  if (result.ok) {
+    return {
+      ok: true,
+      id,
+      capturedAt: result.record.createdAt,
+      path: join(store.path, result.record.path),
+      store: store.name,
+    };
+  }
+
+  const isMemex = (await detectStoreLayout(store.path)) === 'memex';
   const eventPath = resolveEventPath({ storePath: store.path, id });
-
-  let read: ReadNote;
-  try {
-    read = await readNote(eventPath);
-  } catch (error) {
-    if (isEnoent(error)) {
-      return { ok: false, error: 'amend-not-found', message: `could not find an event to amend at ${eventPath}` };
+  switch (result.reason) {
+    case 'not-found':
+      return {
+        ok: false,
+        error: 'amend-not-found',
+        message: isMemex
+          ? `could not find an observation with the id ${id} in store "${store.name}"`
+          : `could not find an event to amend at ${eventPath}`,
+      };
+    case 'invalid':
+      return {
+        ok: false,
+        error: 'amend-parse',
+        message: isMemex
+          ? `observation ${id} in store "${store.name}" is not a valid observation: ${result.errors.join('; ')}`
+          : `event at ${eventPath} is not a valid event: ${result.errors.join('; ')}`,
+      };
+    case 'exists':
+      throw new Error(`kb refused the amend as exists: ${result.errors.join('; ')}`);
+    default: {
+      const _exhaustive: never = result.reason;
+      throw new Error(`unhandled updateObservation refusal: ${String(_exhaustive)}`);
     }
-    throw error;
   }
-  if (read.error !== undefined) {
-    return { ok: false, error: 'amend-parse', message: `event at ${eventPath} is not a valid note: ${read.error}` };
-  }
-
-  const parsed = parseEvent(read.fields, read.body);
-  if (!parsed.ok) {
-    return {
-      ok: false,
-      error: 'amend-parse',
-      message: `event at ${eventPath} is not a valid event: ${parsed.errors.join('; ')}`,
-    };
-  }
-
-  const updated = amendRecord(parsed.record, args, body);
-  const rendered = renderEvent(updated);
-
-  const reparsed = parseEvent(rendered.fields, rendered.body);
-  if (!reparsed.ok) {
-    return {
-      ok: false,
-      error: 'amend-parse',
-      message: `amended event failed validation: ${reparsed.errors.join('; ')}`,
-    };
-  }
-
-  await writeNote(eventPath, rendered.fields, rendered.body);
-  return { ok: true, id, capturedAt: parsed.record.capturedAt, path: eventPath, store: store.name };
 }
 
 /**
- * Applies an amend to a parsed event: The invocation supplies `summary` and `body`, and overrides
- * `skill`/`model`/`tags`/`impact` only when it supplies them. Clearing a curatorial field belongs to its own mutator
- * in `kb-update-events`, so an omitted flag keeps the existing value.
+ * Builds the changes of an amend: The invocation supplies `title` and `body`, and overrides `skill`, `model`, `tags`,
+ * and `impact` only when it supplies them. Clearing a curatorial field belongs to its own mutator in
+ * `kb-update-events`, so an omitted flag leaves the key out and keeps the existing value.
  */
-function amendRecord(existing: KbEvent, args: ParsedArgs, body: string): KbEvent {
-  const extra = { ...existing.extra };
+function buildAmendChanges(args: ParsedArgs, body: string): ObservationChanges {
+  const extra: Record<string, unknown> = {};
   if (args.skill !== null) {
     extra['skill'] = args.skill;
   }
@@ -293,12 +285,11 @@ function amendRecord(existing: KbEvent, args: ParsedArgs, body: string): KbEvent
     extra['model'] = args.model;
   }
   return {
-    ...existing,
-    summary: args.summary,
-    body,
-    tags: args.tags.length > 0 ? args.tags : existing.tags,
+    title: args.summary,
+    body: toObservationBody(body),
+    ...(args.tags.length > 0 && { tags: args.tags }),
     ...(args.impact !== null && { impact: args.impact }),
-    extra,
+    ...(Object.keys(extra).length > 0 && { extra }),
   };
 }
 
