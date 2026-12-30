@@ -1,14 +1,11 @@
-import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { resolveEventsDir } from '@williamthorsen/kb/layout';
-import { readNoteContent } from '@williamthorsen/kb/note-io';
-import { parseEvent } from '@williamthorsen/kb/records';
+import type { KbObservation } from '@williamthorsen/kb/store';
 
-import { extractString, readStringList } from '../kb-shared/note-helpers.ts';
+import { extractString } from '../kb-shared/note-helpers.ts';
+import { readStoreObservations } from '../kb-shared/read-store-observations.ts';
 import { isLedeQuality, type LedeQuality, meetsQualityFloor } from '../lede-corpus/lede-quality.ts';
 import { extractApprovedLede, extractDecisionPair, LEDE_DECISION_TAG } from '../lede-corpus/lede-sections.ts';
-import { isMissingFile } from '../lib/type-guards.ts';
 import type { WorkType } from '../lib/work-types.ts';
 import type { ExemplarRequest, ExemplarSelection, LedeExemplar, Widening } from './types.ts';
 
@@ -21,7 +18,7 @@ interface Candidate {
 }
 
 /**
- * What reading one event file yielded: a candidate, the reason the record was unreadable, or nothing to report. A
+ * What reading one observation yielded: a candidate, the reason the record was unreadable, or nothing to report. A
  * candidate includes its own warnings, for a record selectable despite a field that could not be read as written.
  */
 type RecordOutcome =
@@ -34,10 +31,11 @@ type RecordOutcome =
  * type request widens to the type's tier-mates and then to any type, and a tier request, which does not have a type to
  * widen away from, widens straight to any tier.
  *
- * The scan runs over `content/events/` in descending filename order. Filenames are ULID stems, so that order is
- * newest-first without reading a byte, and the scan stops as soon as the request's own matches have filled the count:
- * Only a request too scarce to fill it reads every file. The assembled result is then ordered by each record's own
- * `captured-at`, so that a stem that is not a ULID cannot silently reorder what is emitted.
+ * The scan runs over the store's observations, read through `kb`'s reader in either layout, in descending id order.
+ * Ids are ULIDs, so that order is newest first, and the scan stops as soon as the request's own matches have filled the
+ * count. The assembled result is then ordered by each record's own `captured-at`, so that an id that is not a ULID
+ * cannot silently reorder what is emitted. Each record file that the reader cannot map is reported, ahead of the
+ * records' own warnings: The reader does not return such a file's tags, so it might be a decision.
  *
  * Each bucket is capped at `count`, and the fill takes the exact matches first. Widening only ever makes up a shortfall
  * and never displaces an exact match with a newer tier-mate.
@@ -65,23 +63,24 @@ export async function selectExemplars(input: {
   /** Whether a candidate's breaking marker matches the request's. */
   type MarkerFit = 'match' | 'other';
 
-  const eventsDir = resolveEventsDir(input.storePath);
-  const filenames = await readEventFilenames(eventsDir);
+  const { observations, problems } = await readStoreObservations({ storePath: input.storePath });
 
   const buckets: Record<Widening, Record<MarkerFit, LedeExemplar[]>> = {
     none: { match: [], other: [] },
     tier: { match: [], other: [] },
     any: { match: [], other: [] },
   };
-  const warnings: string[] = [];
+  const warnings = problems.map(
+    (problem) => `${path.basename(problem.path)}: does not parse as an event record (${problem.errors.join('; ')})`,
+  );
 
-  for (const filename of filenames) {
+  for (const observation of observations.toReversed()) {
     // Only the exact match that also matches the marker can satisfy the count on its own, so a full one ends the scan.
     if (buckets.none.match.length >= input.count) {
       break;
     }
-    const outcome = await readDecision({
-      filePath: path.join(eventsDir, filename),
+    const outcome = readDecision({
+      observation,
       workTypes: input.workTypes,
       withPair: input.withPair ?? false,
     });
@@ -182,39 +181,27 @@ function readBreaking(input: { extra: Record<string, unknown>; basename: string 
 }
 
 /**
- * Reads one event file as an exemplar candidate. A record that parses and does not have a `lede-decision` tag belongs
- * to another capture path and is skipped without a warning. Everything else that cannot be read as an exemplar is
- * reported so that the run goes on without it, unparseable frontmatter included: A record whose tags cannot be read
- * might be a decision.
+ * Reads one observation as an exemplar candidate. A record without a `lede-decision` tag belongs to another capture
+ * path and is skipped without a warning. Everything else that cannot be read as an exemplar is reported so that the
+ * run goes on without it.
  */
-async function readDecision(input: {
-  filePath: string;
+function readDecision(input: {
+  observation: KbObservation;
   workTypes: ReadonlyMap<string, WorkType>;
   withPair: boolean;
-}): Promise<RecordOutcome> {
-  const basename = path.basename(input.filePath);
-  const { fields, body, error } = readNoteContent(await readFile(input.filePath, 'utf8'));
-  if (error !== undefined) {
-    return {
-      kind: 'warning',
-      warning: `${basename}: frontmatter does not parse (${error}), so its tags cannot be read`,
-    };
-  }
-  if (!readStringList(fields, 'tags').includes(LEDE_DECISION_TAG)) {
+}): RecordOutcome {
+  const { observation } = input;
+  const basename = path.basename(observation.path);
+  if (!observation.tags.includes(LEDE_DECISION_TAG)) {
     return { kind: 'skip' };
   }
 
-  const parsed = parseEvent(fields, body);
-  if (!parsed.ok) {
-    return { kind: 'warning', warning: `${basename}: does not parse as an event record (${parsed.errors.join('; ')})` };
-  }
-
-  const lede = extractApprovedLede(parsed.record.body);
+  const lede = extractApprovedLede(observation.body);
   if (lede === null) {
     return { kind: 'warning', warning: `${basename}: contains neither a merged nor an agent lede` };
   }
 
-  const { extra } = parsed.record;
+  const { extra } = observation;
   const type = extractString(extra, 'type');
   const scope = extractString(extra, 'scope');
   const pr = extractString(extra, 'pr');
@@ -249,7 +236,7 @@ async function readDecision(input: {
   ];
 
   // A decision written by `capture-lede-decision` always includes an agent lede. A body without one was edited by hand.
-  const pair = input.withPair ? extractDecisionPair(parsed.record.body) : null;
+  const pair = input.withPair ? extractDecisionPair(observation.body) : null;
   if (input.withPair && pair === null) {
     warnings.push(`${basename}: does not contain an agent lede, so its decision pair cannot be read`);
   }
@@ -265,27 +252,13 @@ async function readDecision(input: {
         breaking,
         ...(scope !== null && { scope }),
         pr,
-        capturedAt: parsed.record.capturedAt,
+        capturedAt: observation.createdAt,
       },
       resolved,
       quality,
     },
     warnings,
   };
-}
-
-/** Lists a store's event filenames newest first; an absent events directory yields none. */
-async function readEventFilenames(eventsDir: string): Promise<string[]> {
-  let entries: string[];
-  try {
-    entries = await readdir(eventsDir);
-  } catch (error) {
-    if (isMissingFile(error)) {
-      return [];
-    }
-    throw error;
-  }
-  return entries.filter((entry) => entry.endsWith('.md')).toSorted(compareDescending);
 }
 
 // endregion | Helpers
