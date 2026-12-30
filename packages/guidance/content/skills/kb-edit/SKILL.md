@@ -108,7 +108,7 @@ EOF
 
 ### 5. Handle the result
 
-The helper prints a JSON object to stdout. On success the payload contains `ok: true`, the resolved `kb`, the written `record`, and (for `--retag`) the `originalTags` / `canonicalTags` audit trail. `--supersede-with` returns `oldRecord` and `newRecord`. Each record is in `kb`'s layout-independent model in either layout: `createdAt`, `updatedAt`, `verifiedAt`, `tags`, `addressedBy`, `supersedes`, and `path` relative to the store's root, with every other field in `extra`.
+The helper prints a JSON object to stdout. On success the payload contains `ok: true`, the resolved `kb`, the written `record`, and (for `--retag`) the `originalTags` / `canonicalTags` audit trail. `--supersede-with` returns `oldRecord` and `newRecord`. Each record is in `kb`'s layout-independent model in either layout: `title`, `createdAt`, `updatedAt`, `verifiedAt`, `tags`, `addressedBy`, `supersedes`, `body`, and `path` relative to the store's root, with every other field in `extra`.
 
 `--add-addressed-by` returns a `results` array (one entry per target note, in the order supplied) instead of a single-note payload. Each entry has its own `ok`: A success entry has the written `record`, a failure entry has an `error` code and `message`. Its top-level `ok: true` means the batch ran (without a usage or system error), not that every record succeeded; inspect each `results[]` entry to see which notes were written and which failed, then re-run for the failures (the append de-duplicates, so re-running is safe).
 
