@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { parseNote } from '@williamthorsen/kb/frontmatter';
 import { describe, expect, it } from 'vitest';
 
-import type { SearchHit } from '../../kb-search/types.ts';
 import { collectTypelessCandidates } from '../typeless-tolerance.ts';
 
 const NORMALIZE = join(import.meta.dirname, 'fixtures', 'normalize');
@@ -30,10 +29,11 @@ describe(collectTypelessCandidates, () => {
   });
 });
 
-/** Builds a `SearchHit` for a fixture note by parsing it. */
-async function hitFor(path: string): Promise<SearchHit> {
+/** Builds an unlisted search hit for a fixture note by parsing it. */
+async function hitFor(path: string) {
   return {
     hit: { path, kbName: 'fixtures', kbPath: NORMALIZE, snippet: 'snippet' },
+    kind: 'unlisted' as const,
     note: await parseNote({ path }),
   };
 }

@@ -59,9 +59,9 @@ node {harness_home_dir}/skills/kb-retrieve/kb-retrieve.mjs "pnpm workspace setup
 
 The helper prints a JSON object to stdout:
 
-- `candidates`: An array of assertion candidates, each with `path`, `title`, `diataxis`, `tags`, `snippet`, `lastVerifiedAgeDays`, `supersession`, and `kbName`. A candidate also has `addressedBy` -- the references from its `addressed-by` list (what was done about the problem that it notes) -- when the note declares one. A note that matches but does not declare a recordType is returned as a degraded candidate with a `diagnostic`, so a note broken in that way is not hidden from recall.
+- `candidates`: An array of assertion candidates, each with `path`, `title`, `diataxis`, `tags`, `snippet`, `lastVerifiedAgeDays`, `supersession`, and `kbName`. A candidate also has `addressedBy` -- the references from its `addressed-by` list (what was done about the problem that it notes) -- when the note declares one. A note outside the store's records folders that matches but does not declare a recordType is returned as a degraded candidate with a `diagnostic`, so a note broken in that way is not hidden from recall.
 - `scopedKbs`: The knowledge bases that were actually searched.
-- `warnings`: An array (possibly empty) of registry-health problems, present even when candidates are returned.
+- `warnings`: An array (possibly empty) of registry-health and store-health problems, such as a record that could not be read, present even when candidates are returned.
 - `unsearchedPrivateStores`: The registered `private` stores that the recall did not search, each with `name` and `path`; an array, possibly empty, present even when candidates are returned.
 - `diagnostic`: Present only when scope is empty or the query did not match any notes.
 
@@ -90,12 +90,11 @@ When the helper returns a `diagnostic` without any candidates, report the empty 
 - `all matches were filtered out`: The knowledge bases were searched and found hits, but every hit was excluded by `--diataxis`, `--tag`, or `--folder`; suggest dropping or loosening a filter rather than broadening the query.
 - `matches were found but none are assertions; use kb-retrieve-events for event recall`: The query matched only non-assertion records, such as events; the reader likely wants `kb-retrieve-events`.
 
-### 5. Relay registry-health warnings
+### 5. Relay registry-health and store-health warnings
 
-`warnings` is separate from `diagnostic`: It reports **what is wrong with the registry**, and it is present even when candidates are returned. Always relay any warning to the user as a setup problem to fix, not as a failed query, so that a degraded registry does not silently shrink the search:
+`warnings` is separate from `diagnostic`: It reports **what is wrong with the registry or a store**, and it is present even when candidates are returned. Always relay any warning to the user as a setup problem to fix, not as a failed query, so that a degraded registry does not silently shrink the search:
 
-- `registry invalid: …`: The `kb.yaml` registry could not be loaded; entries that it would have contributed are missing from the search.
-- `… path does not exist: …`: A registry entry names a knowledge base whose directory is absent on disk, so that KB was skipped; the entry or the directory needs fixing.
+<!-- include: ../../_partials/kb-health-warnings.md / -->
 
 ### 6. Disclose partial recall
 

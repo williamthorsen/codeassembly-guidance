@@ -1,6 +1,8 @@
 // Shapes for the shared, type-blind note search primitive.
 
 import type { ParsedNote } from '@williamthorsen/kb/frontmatter';
+import type { StoreLayout } from '@williamthorsen/kb/layout';
+import type { KbObservation, KbStoredAssertion } from '@williamthorsen/kb/store';
 
 /** A single ripgrep hit before frontmatter parsing and normalization. */
 export interface RawHit {
@@ -44,11 +46,25 @@ export interface ScopedKb {
   via: 'discovery' | 'registry-default' | 'registry-in-default-scope' | 'registry-all' | 'registry-named';
 }
 
-/** A recalled note that passed note-set scoping and the mechanical filters. */
-export interface SearchHit {
-  hit: RawHit;
-  /** The parsed note; its `frontmatter` is `null` when the block is missing or malformed. */
-  note: ParsedNote;
+/**
+ * A recalled note that passed the mechanical filters: a record that the store's reader lists, typed by the reader, or
+ * a note in a legacy store's note scope that the reader does not list.
+ */
+export type SearchHit =
+  | { hit: RawHit; kind: 'assertion'; record: KbStoredAssertion }
+  | { hit: RawHit; kind: 'observation'; record: KbObservation }
+  | {
+      hit: RawHit;
+      kind: 'unlisted';
+      /** The parsed note; its `frontmatter` is `null` when the block is missing or malformed. */
+      note: ParsedNote;
+    };
+
+/** A store that produced a hit, as its reader read it. */
+export interface SearchedStore {
+  layout: StoreLayout;
+  /** Every assertion of the store, recalled or not, in which a command resolves supersession. */
+  assertions: KbStoredAssertion[];
 }
 
 export interface SearchResult {
@@ -57,7 +73,9 @@ export interface SearchResult {
   scopedKbs: ScopedKb[];
   /** Operator-facing health problems, in deterministic order; always present, possibly empty. */
   warnings: string[];
-  /** Note-set-scoped hits before the mechanical filters ran, so that a command can tell "nothing matched" from "all filtered out". */
+  /** The stores that produced a hit, keyed by store root path. */
+  stores: Map<string, SearchedStore>;
+  /** Hits before the mechanical filters ran, so that a command can tell "nothing matched" from "all filtered out". */
   recalledCount: number;
   /** The registered `private` stores that the search did not cover, including in-scope stores whose path is missing. */
   unsearchedPrivateStores: RegisteredStore[];

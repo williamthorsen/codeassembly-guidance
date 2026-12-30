@@ -1,8 +1,7 @@
 // Transitional tolerance for notes that do not declare a usable recordType. The module is separate from the
 // assertion projection so that it can be deleted whole once every note declares a recordType.
 
-import type { SearchHit } from '../kb-search/types.ts';
-import { normalizeHits } from './normalize.ts';
+import { type AssertionSearchHit, normalizeHits } from './normalize.ts';
 import type { AssertionCandidate } from './types.ts';
 
 const NO_RECORD_TYPE_DIAGNOSTIC = 'note does not declare a recordType; degraded to a low-signal candidate';
@@ -12,10 +11,10 @@ const NO_RECORD_TYPE_DIAGNOSTIC = 'note does not declare a recordType; degraded 
  * broken note.
  */
 export async function collectTypelessCandidates(input: {
-  hits: SearchHit[];
+  hits: readonly Extract<AssertionSearchHit, { kind: 'unlisted' }>[];
   now: Date;
 }): Promise<AssertionCandidate[]> {
-  const candidates = await normalizeHits({ hits: input.hits, now: input.now });
+  const candidates = await normalizeHits({ hits: input.hits, stores: new Map(), now: input.now });
   return candidates.map((candidate) => ({
     ...candidate,
     diagnostic: candidate.diagnostic ?? NO_RECORD_TYPE_DIAGNOSTIC,

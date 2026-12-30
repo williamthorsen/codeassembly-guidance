@@ -1,7 +1,7 @@
 ---
 recordType: event
 id: 01HZCEVENTHGHAAAAAAAAAAAAA
-captured-at: 2026-04-21T09:00:00.000Z
+captured-at: 2026-04-21T09:00:00Z
 session: session-content
 cwd: /tmp/work
 repo: owner/repo-content
