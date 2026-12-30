@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { makeKb } from '../../kb-shared/test-utils/make-kb.ts';
 import { writeRegistry } from '../../kb-shared/test-utils/write-registry.ts';
+import { writeMemexManifest } from '../../test-utils/write-memex-manifest.ts';
 import { listKnowledgeBases, reportDeclaration } from '../list-knowledge-bases.ts';
 
 describe(listKnowledgeBases, () => {
@@ -33,6 +34,26 @@ describe(listKnowledgeBases, () => {
         scope: 'Decisions about the app.',
         kind: 'project',
         repo: 'acme/app',
+        declared: true,
+      },
+    ]);
+  });
+
+  it("reads a memex KB's scope from store.yaml", async () => {
+    const memex = await makeKb();
+    await writeConfig(memex, 'kind: domain\n');
+    await writeMemexManifest(memex, { scope: 'Software engineering practice.', visibility: 'private' });
+    const home = await writeRegistry({ memex: { path: memex } });
+
+    const listings = await listKnowledgeBases({ startDir: home, home });
+
+    expect(listings).toEqual([
+      {
+        name: 'memex',
+        path: memex,
+        readonly: false,
+        scope: 'Software engineering practice.',
+        kind: 'domain',
         declared: true,
       },
     ]);

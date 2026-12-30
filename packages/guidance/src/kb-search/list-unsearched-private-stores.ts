@@ -1,14 +1,14 @@
 import { realpath } from 'node:fs/promises';
 
-import { loadKbConfig } from '@williamthorsen/kb/config';
-import { resolveKbDir } from '@williamthorsen/kb/layout';
+import { loadStoreSettings } from '@williamthorsen/kb/config';
 
 import type { RegisteredStore } from './types.ts';
 
 /**
  * Returns, in registry order, each registered store that the recall did not search and whose effective visibility is
- * `private`. A store whose config cannot be read counts as `private`, so that a read failure never hides a store.
- * Paths are compared after symlink resolution, so that a store reached through discovery counts as searched.
+ * `private`, in either layout. A store whose settings cannot be read counts as `private`, so that a read failure never
+ * hides a store. Paths are compared after symlink resolution, so that a store reached through discovery counts as
+ * searched.
  */
 export async function listUnsearchedPrivateStores(input: {
   registeredStores: readonly RegisteredStore[];
@@ -29,11 +29,11 @@ export async function listUnsearchedPrivateStores(input: {
 
 // region | Helpers
 
-/** Reports whether the store at `storePath` is `private`, treating any failure to read its config as `private`. */
+/** Reports whether the store at `storePath` is `private`, treating any failure to read its settings as `private`. */
 async function isPrivate(storePath: string): Promise<boolean> {
   try {
-    const config = await loadKbConfig({ kbRoot: { path: storePath, kbDir: resolveKbDir(storePath) } });
-    return config.visibility === 'private';
+    const { visibility } = await loadStoreSettings(storePath);
+    return visibility === 'private';
   } catch {
     return true;
   }

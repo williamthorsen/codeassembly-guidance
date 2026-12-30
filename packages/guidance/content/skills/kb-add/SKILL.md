@@ -33,7 +33,7 @@ A value-bearing flag accepts both `--diataxis howto` and `--diataxis=howto`. The
 
 By default the helper writes to the knowledge base discovered by walking up from the current directory for a `.kb/` folder. When the walk does not discover a `.kb/` and the caller does not pass `--kb`, the helper refuses to write rather than guessing a destination. `--kb <name>` names a specific entry from the merged `kb.yaml` registry and overrides discovery; `--kb @default` is the only way to reach the registry's `default_kb`. The chosen KB is shown in the proposal so that the user can redirect the write via `--kb` if it is wrong.
 
-Choose the KB by the note's domain, as the KBs' declared scopes state. Each KB's `.kb/config.yaml` declares a `scope`, one sentence stating what belongs in it, and a `kind`: `project` for a KB that serves one repository, named by its `repo`, or `domain` for a subject area. The survey reports the discovered KB's declaration and lists every registered KB with its own under `knowledgeBases`:
+Choose the KB by the note's domain, as the KBs' declared scopes state. Each KB declares a `scope`, one sentence stating what belongs in it, in its `store.yaml`, or in `.kb/config.yaml` in a KB not yet converted to the memex layout, and declares a `kind` in `.kb/config.yaml`: `project` for a KB that serves one repository, named by its `repo`, or `domain` for a subject area. The survey reports the discovered KB's declaration and lists every registered KB with its own under `knowledgeBases`:
 
 - Check the note against the discovered KB's `scope` too. Discovery names where you are working, not what the note is about: When another KB's scope fits the note better, redirect the write with `--kb <name>`.
 - A `project` KB fits a note whose subject is that `repo`. The working directory's repository is evidence of the subject, not the subject itself: A lesson about general practice learned in one repository belongs in a `domain` KB.
@@ -43,7 +43,7 @@ Choose the KB by the note's domain, as the KBs' declared scopes state. Each KB's
 
 ### Shared KBs
 
-A KB's `.kb/config.yaml` declares its `visibility`: `shared` for a KB published to collaborators, `private` otherwise; a KB that does not declare it counts as `private`. The helper refuses a write into a `shared` KB unless the invocation passes `--shared`, because a note published in that KB's history cannot be withdrawn.
+A KB declares its `visibility` in the same file as its `scope`: `shared` for a KB published to collaborators, `private` otherwise; a KB that does not declare it counts as `private`. The helper refuses a write into a `shared` KB unless the invocation passes `--shared`, because a note published in that KB's history cannot be withdrawn.
 
 Never pass `--shared` by habit. Read the note's title, tags, sources, and body as a collaborator would, and pass the flag only when they contain nothing unfit for that audience, such as a credential, a personal detail, or a workplace-internal fact. Otherwise, redirect the note to a private KB with `--kb <name>`, or report it uncaptured. When you cannot tell, do not pass the flag. In default mode, the user's confirmation of a proposal that names the KB as shared is the opt-in; in auto mode, the check is yours.
 
@@ -174,7 +174,7 @@ On `ok: false`, act on the `error` code:
 - `readonly-kb`: The resolved KB is marked `readonly: true` in `kb.yaml`, so the write was refused. Report the message; have the user choose a writable KB with `--kb <name>`.
 - `shared-kb`: The resolved KB is shared and the invocation did not pass `--shared`. Act per [Shared KBs](#shared-kbs).
 - `invalid-args` / `invalid-title`: Report the helper's message and propose a corrected invocation.
-- `invalid-config`: A survey found a malformed `.kb/config.yaml` or `.kb/taxonomy.yaml`, or a write found a malformed `.kb/config.yaml` and refused because the KB's visibility is unknown. The message names the file; report it and have the user repair it before capturing.
+- `invalid-config`: A survey found a malformed `store.yaml`, `.kb/config.yaml`, or `.kb/taxonomy.yaml`, or a write found a malformed `store.yaml` or `.kb/config.yaml` and refused because the KB's visibility is unknown. The message names the file; report it and have the user repair it before capturing.
 - `collision`: A note already exists at the target path. Decide whether to re-title, append the new material to the existing note (read it first, then write a follow-up edit), or abort.
 
 ## Completion

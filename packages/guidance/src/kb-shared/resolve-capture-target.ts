@@ -36,8 +36,8 @@ export type ResolveCaptureTargetOutcome =
  * Resolution reads only the user registries, `~/.agents/kb.yaml` and `~/.agents/kb.local.yaml`, never a project's
  * `.agents/kb.yaml`: A tracked project file, possibly in a third-party clone, must not redirect a capture, `@default`,
  * `@feedback`, or the `codeassembly` lede-decision corpus to a destination of its choosing. The `--shared` guard does
- * not cover that case, because it reads a `.kb/config.yaml` that the same repository controls. A store that only one
- * machine has is registered in `~/.agents/kb.local.yaml`. See williamthorsen/codeassembly#1224.
+ * not cover that case, because it reads a visibility that the same repository declares. A store that only one machine
+ * has is registered in `~/.agents/kb.local.yaml`. See williamthorsen/codeassembly#1224.
  *
  * `home` overrides the directory from which the user-global `kb.yaml` is read; it defaults to the real `$HOME`
  * and exists so that tests can isolate registry resolution from the developer's environment.

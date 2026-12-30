@@ -341,8 +341,9 @@ async function resolveKb(input: {
 }
 
 /**
- * Runs the read-only survey. A malformed `.kb/config.yaml` or `.kb/taxonomy.yaml` is a defect that the operator can
- * fix, so it is returned as a structured `invalid-config`; any other throw is a system failure and propagates.
+ * Runs the read-only survey. A malformed `store.yaml`, `.kb/config.yaml`, or `.kb/taxonomy.yaml` is a defect that the
+ * operator can fix, so it is returned as a structured `invalid-config`; any other throw is a system failure and
+ * propagates.
  */
 async function runSurvey(input: { startDir: string; explicitKb: string | null; home?: string }): Promise<SurveyResult> {
   const resolved = await resolveKb({ ...input, requireWritable: false });

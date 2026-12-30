@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import { writeMemexManifest } from '../../test-utils/write-memex-manifest.ts';
 import { checkSharedOptIn } from '../check-shared-opt-in.ts';
 
 describe(checkSharedOptIn, () => {
@@ -40,6 +41,29 @@ describe(checkSharedOptIn, () => {
     const result = await checkSharedOptIn({ storePath, optedIn: true });
 
     expect(result).toEqual({ ok: false, reason: 'invalid-config', message: expect.stringContaining('config.yaml') });
+  });
+
+  it.each(['shared', 'public'])(
+    'refuses a memex store whose store.yaml declares %s until the caller opts in',
+    async (visibility) => {
+      const storePath = await makeStoreWithConfig('visibility: private\n');
+      await writeMemexManifest(storePath, { scope: 'Fixture records.', visibility });
+
+      await expect(checkSharedOptIn({ storePath, optedIn: false })).resolves.toEqual({
+        ok: false,
+        reason: 'shared-without-opt-in',
+      });
+      await expect(checkSharedOptIn({ storePath, optedIn: true })).resolves.toEqual({ ok: true, visibility: 'shared' });
+    },
+  );
+
+  it('fails closed on a malformed store.yaml', async () => {
+    const storePath = await makeStoreWithConfig(null);
+    await writeMemexManifest(storePath, '- not a mapping\n');
+
+    const result = await checkSharedOptIn({ storePath, optedIn: true });
+
+    expect(result).toEqual({ ok: false, reason: 'invalid-config', message: expect.stringContaining('store.yaml') });
   });
 });
 
