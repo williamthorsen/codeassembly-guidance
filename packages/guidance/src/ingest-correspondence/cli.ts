@@ -93,7 +93,7 @@ export async function runIngest(input: {
       if (invalid !== undefined) {
         return invalidExternalId(target.feed, invalid);
       }
-      return { ok: true, statuses: await readIngestionStatus({ storePath: target.kb.path, externalIds: ids }) };
+      return { ok: true, ...(await readIngestionStatus({ storePath: target.kb.path, externalIds: ids })) };
     }
     case 'write-source':
       return runWriteSource({ parsed, target, stdin: input.stdin });
