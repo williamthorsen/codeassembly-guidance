@@ -314,6 +314,16 @@ describe('searchNotes outside the records', () => {
     expect(result.warnings).toEqual([]);
   });
 
+  it('drops a memex hit on a record of a type that the commands do not recall, without a warning', async () => {
+    const fixture = await createKbStoreFixture({ layout: 'memex', records: RECORDS });
+    const source = await writeNote(join(fixture.root, 'records/sources/deploy-notes.md'), 'title: Deploy notes');
+
+    const result = await searchFixture({ fixture, keys: ['hooks'], extraHits: [source], filters: {} });
+
+    expect(result.hits.map((hit) => summarizeHit(hit))).toEqual(['assertion: React hooks']);
+    expect(result.warnings).toEqual([]);
+  });
+
   it('warns about a store that the reader cannot open and drops its hits', async () => {
     const fixture = await createKbStoreFixture({ layout: 'memex', records: RECORDS });
     await writeFile(join(fixture.root, 'store.yaml'), 'spec-version: [\n');

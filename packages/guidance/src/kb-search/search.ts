@@ -6,7 +6,7 @@ import {
   loadKbConfig,
   type NoteScopeMatcher,
 } from '@williamthorsen/kb/config';
-import { resolveKbDir } from '@williamthorsen/kb/layout';
+import { KB_MEMEX_RECORD_TYPES, resolveKbDir } from '@williamthorsen/kb/layout';
 import { type KbObservation, type KbStoredAssertion, openKbStore } from '@williamthorsen/kb/store';
 import { type AliasMap, canonicalize } from '@williamthorsen/kb/tags';
 import { describeError } from '@williamthorsen/toolbelt.errors';
@@ -18,7 +18,11 @@ import { type RecallFn, recallNotes } from './recall.ts';
 import { resolveScope } from './scope.ts';
 import type { RawHit, RecallFilters, ScopedKb, SearchedStore, SearchHit, SearchResult } from './types.ts';
 
-const MEMEX_RECORDS_DIR = 'records';
+// The folders of a memex store that contain the assertions and the observations that the reader maps.
+const MEMEX_RECORD_FOLDERS = ['assertion', 'observation']
+  .map((recordType) => KB_MEMEX_RECORD_TYPES[recordType]?.directory)
+  .filter((directory) => directory !== undefined)
+  .map((directory) => `records/${directory}/`);
 
 /**
  * Recalls the notes matching `query` across every in-scope knowledge base, types each hit through its store's reader,
@@ -138,8 +142,8 @@ async function typeHits(input: {
     }
     const relativePath = toRelativePath(hit.kbPath, hit.path);
     if (index.layout === 'memex') {
-      // memex reports neither a record nor a problem for a file under its records that it cannot parse.
-      if (relativePath.startsWith(`${MEMEX_RECORDS_DIR}/`)) {
+      // memex reports neither a record nor a problem for a file in a record folder that it cannot parse.
+      if (MEMEX_RECORD_FOLDERS.some((folder) => relativePath.startsWith(folder))) {
         warnings.push(`record at "${hit.path}" could not be read: the store does not read it as a record`);
       }
       continue;
