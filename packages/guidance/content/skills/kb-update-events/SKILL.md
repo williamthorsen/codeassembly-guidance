@@ -1,29 +1,29 @@
 ---
 name: kb-update-events
-description: Edit existing events in the knowledge store (mark one or more events addressed-by a reference, add tags to them, retag them, or set their impact) in a single batch invocation. The curatorial mutable set only; substantive content is edited via `capture-event --amend`.
+description: Edit existing observations in the knowledge store (mark one or more observations addressed-by a reference, add tags to them, retag them, or set their impact) in a single batch invocation. The curatorial mutable set only; substantive content is edited via `capture-event --amend`.
 user-invocable: true
 ---
 
-# Update existing events
+# Update existing observations
 
-Apply one mutation to one or more existing event records in a single invocation. A bundled helper does the mechanical work: It resolves the event store by name, resolves each id to its record, reads it through the type-blind note I/O layer, parses it to a typed `KbEvent`, applies the operation, and writes it back atomically. You supply the store, the operation, and the event ids.
+Apply one mutation to one or more existing observation records in a single invocation. A bundled helper does the mechanical work: It resolves the store by name, reads each id's observation through `@williamthorsen/kb`, applies the operation, and writes the changed fields back through `@williamthorsen/kb` in the layout that the store has, which validates the record and writes it atomically. You supply the store, the operation, and the observation ids.
 
-The operation surface is the **curatorial mutable set** only: `addressed-by` (mark an event as addressed by a reference), `tags` (add tags, or retag), and `impact` (set the impact rating). These are curatorial annotations; none of them writes a timestamp. Impact is a subjective assessment that may legitimately change, which is why it belongs to the mutable set rather than to the substantive fields. They are not substantive edits: To change an event's summary or body, use `capture-event --amend`. For new events, use `capture-event`. For editing assertions, use `kb-edit`.
+The operation surface is the **curatorial mutable set** only: `addressed-by` (mark an observation as addressed by a reference), `tags` (add tags, or retag), and `impact` (set the impact rating). These are curatorial annotations; none of them writes a timestamp. Impact is a subjective assessment that may legitimately change, which is why it belongs to the mutable set rather than to the substantive fields. They are not substantive edits: To change an observation's `title` or body, use `capture-event --amend`. For new observations, use `capture-event`. For editing assertions, use `kb-edit`.
 
-**Announce at start:** "Using kb-update-events to {mark|tag|retag|rate} {N} event(s)."
+**Announce at start:** "Using kb-update-events to {mark|tag|retag|rate} {N} observation(s)."
 
 ## Arguments
 
-| Argument                    | Description                                                                                        | Required |
-| --------------------------- | -------------------------------------------------------------------------------------------------- | -------- |
-| `--store`                   | Registry name, `@default` for the `default_kb`, or `@feedback` for the `feedback_kb`.              | Yes      |
-| `--add-addressed-by <refs>` | Append comma-separated reference(s) to each event's `addressed-by` list.                           | One op   |
-| `--add-tag <list>`          | Append the comma-separated tags to each event's `tags`, keeping the existing ones. Canonicalizes.  | One op   |
-| `--retag <list>`            | Replace each event's `tags` with the comma-separated list. Canonicalizes.                          | One op   |
-| `--set-impact <level>`      | Set each event's `impact` to one of `low`, `medium`, `high`, `critical`. Replaces any prior value. | One op   |
-| `<event-id>`                | One or more event ids; each resolves to `{store}/content/events/{id}.md`.                          | Yes      |
+| Argument                    | Description                                                                                         | Required |
+| --------------------------- | --------------------------------------------------------------------------------------------------- | -------- |
+| `--store`                   | Registry name, `@default` for the `default_kb`, or `@feedback` for the `feedback_kb`.               | Yes      |
+| `--add-addressed-by <refs>` | Append comma-separated reference(s) to each observation's `addressed-by` list.                      | One op   |
+| `--add-tag <list>`          | Append the comma-separated tags to each observation's `tags`, keeping the existing ones.            | One op   |
+| `--retag <list>`            | Replace each observation's `tags` with the comma-separated list.                                    | One op   |
+| `--set-impact <level>`      | Set each observation's `impact` to `low`, `medium`, `high`, or `critical`, replacing any prior one. | One op   |
+| `<event-id>`                | One or more observation ids, each the record's ULID.                                                | Yes      |
 
-A value-bearing flag accepts both `--retag fix,observation` and `--retag=fix,observation`. Exactly one operation flag is required per invocation; combining more than one is rejected with `invalid-args`. `--add-tag` canonicalizes only the tags that it adds and leaves an event whose tags already include all of them untouched, which makes it the operation for applying one tag across events whose tags differ; `--retag` replaces the whole set and canonicalizes all of it. `--help` prints the helper's usage. References are free-form (a KB wikilink or relative path, a commit SHA, a PR/issue ref, or a URL); they are stored verbatim and de-duplicated after any existing entries. A reference that begins with `--` is otherwise read as the next flag, so pass it with the inline `--add-addressed-by=<ref>` form.
+A value-bearing flag accepts both `--retag fix,observation` and `--retag=fix,observation`. Exactly one operation flag is required per invocation; combining more than one is rejected with `invalid-args`. `--add-tag` and `--retag` canonicalize through the store's tag aliases. `--add-tag` canonicalizes only the tags that it adds and leaves an observation whose tags already include all of them untouched, which makes it the operation for applying one tag across observations whose tags differ; `--retag` replaces the whole set and canonicalizes all of it. `--help` prints the helper's usage. References are free-form (a KB wikilink or relative path, a commit SHA, a PR/issue ref, or a URL); they are stored verbatim and de-duplicated after any existing entries. A reference that begins with `--` is otherwise read as the next flag, so pass it with the inline `--add-addressed-by=<ref>` form.
 
 ### Store selection
 
@@ -37,9 +37,9 @@ A value-bearing flag accepts both `--retag fix,observation` and `--retag=fix,obs
 
 ## Process
 
-### 1. Gather the event ids
+### 1. Gather the observation ids
 
-Collect the ids of the events to edit (typically from a prior recall). Each id is the event's ULID, the filename stem under `content/events/`.
+Collect the ids of the observations to edit (typically from a prior recall). Each id is the record's ULID: its `id` field, and in the legacy layout also the filename stem under `content/events/`.
 
 ### 2. Invoke the helper
 
@@ -59,12 +59,12 @@ The helper prints a JSON object to stdout:
 
 ### 3. Handle the result
 
-On `ok: true`, report the per-event outcomes. A per-event `error` is one of:
+On `ok: true`, report the outcome for each id. A per-id `error` is one of:
 
 - `invalid-id`: The id is not a bare filename stem (contains a path separator). Correct the id.
-- `not-found`: The store does not contain an event at the resolved path. Confirm the id and store.
-- `parse`: The file is not a valid event record. Inspect it.
-- `validation`: The rendered record failed re-validation (unexpected); report the message.
+- `not-found`: The store does not contain an observation with the id. Confirm the id and store.
+- `parse`: The id's record file is not a valid observation. Inspect it.
+- `validation`: The edited record failed validation (unexpected); report the message.
 
 On `ok: false`, act on the `error` code:
 
@@ -77,4 +77,4 @@ On `ok: false`, act on the `error` code:
 
 ## Completion
 
-Each named event updated in place and re-validated, written atomically, or left untouched when the operation changes nothing. A mixed batch is partial by design: The helper writes the events that succeed and reports the ids that fail, leaving those untouched. These `addressed-by`, `tags`, and `impact` annotations are curatorial; make substantive content edits with `capture-event --amend`.
+Each named observation updated in place and validated, written atomically, or left untouched when the operation changes nothing. A mixed batch is partial by design: The helper writes the observations that succeed and reports the ids that fail, leaving those untouched. These `addressed-by`, `tags`, and `impact` annotations are curatorial; make substantive content edits with `capture-event --amend`.

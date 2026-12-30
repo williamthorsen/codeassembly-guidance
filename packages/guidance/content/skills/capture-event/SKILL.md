@@ -1,20 +1,20 @@
 ---
 name: capture-event
-description: 'Capture an event into the shared knowledge substrate. Use when noticing something worth recording for later recall: an observation, a pattern, a refinement, a surprising API surface, a workaround, or a problem that you hit and resolved. A fast pure append, without a survey, recall, or dedup.'
+description: 'Capture an observation into the shared knowledge substrate. Use when noticing something worth recording for later recall: a behavior, a pattern, a refinement, a surprising API surface, a workaround, or a problem that you hit and resolved. A fast pure append, without a survey, recall, or dedup.'
 user-invocable: true
 ---
 
-# Capture an event
+# Capture an observation
 
-Append an event record to the shared knowledge substrate, or amend an existing one. A bundled helper does the mechanical work: It resolves the event store by name, auto-fills the record's context (a ULID `id`, the capture timestamp, the working directory, and a best-effort `session` and `repo`), validates the event record's required fields, and writes the record atomically. You supply the `summary` and the event body.
+Append an observation record to the shared knowledge substrate, or amend an existing one. A bundled helper does the mechanical work: It resolves the store by name, auto-fills the record's context (a ULID `id`, the capture timestamp, the working directory, and a best-effort `session` and `repo`), and writes the record through `@williamthorsen/kb` in the layout that the store has, which validates the record's required fields and writes it atomically. You supply the summary, which becomes the record's `title`, and the body.
 
-This is a pure append. Unlike `kb-add`, it does not run a survey, `kb-retrieve` cross-referencing, or dedup. The point is to capture the event cheaply and move on; a later pass recalls and triages the record via `kb-retrieve`.
+This is a pure append. Unlike `kb-add`, it does not run a survey, `kb-retrieve` cross-referencing, or dedup. The point is to capture the observation cheaply and move on; a later pass recalls and triages the record via `kb-retrieve`.
 
-**Announce at start:** "Using capture-event to record this event."
+**Announce at start:** "Using capture-event to record this observation."
 
 ## When to capture
 
-Capture anything worth recalling later: a behavior, a pattern, a refinement, a surprising API surface, a workaround. Problem→solution and pattern-plus-refinement are useful shapes, but an event may simply be an observation; do not force it into a template.
+Capture anything worth recalling later: a behavior, a pattern, a refinement, a surprising API surface, a workaround. Problem→solution and pattern-plus-refinement are useful shapes, but an observation does not need a shape; do not force it into a template.
 
 A **solved-problem episode**, a problem that you hit and resolved, is worth tagging so that you can recall past fixes as a group: Capture it with `--tags fix` (plus any topical tags), putting the problem and its resolution in the body. The `fix` tag lets you recall past fixes together later.
 
@@ -24,23 +24,23 @@ A **skill-caused mistake**, an error that a clearer skill definition would have 
 
 | Argument    | Description                                                                                              | Required |
 | ----------- | -------------------------------------------------------------------------------------------------------- | -------- |
-| `--summary` | A human-readable one-line summary; becomes the record's label on recall.                                 | Yes      |
+| `--summary` | A human-readable one-line summary; becomes the record's `title`, its label on recall.                    | Yes      |
 | `--store`   | Registry name, `@default` for the `default_kb`, or `@feedback` for the `feedback_kb`.                    | Yes      |
-| `--skill`   | The skill to which the event relates.                                                                    | No       |
+| `--skill`   | The skill to which the observation relates.                                                              | No       |
 | `--model`   | The model identifier in play.                                                                            | No       |
 | `--harness` | The agent platform (`claude`, `rovo`); install-injected. Keep as-is.                                     | Injected |
 | `--tags`    | Comma-separated tag list.                                                                                | No       |
 | `--impact`  | Impact rating: one of `low`, `medium`, `high`, `critical`. Omit to leave unrated.                        | No       |
-| `--amend`   | Id of an existing event to rewrite in place instead of capturing a new one.                              | No       |
+| `--amend`   | Id of an existing observation to rewrite in place instead of capturing a new one.                        | No       |
 | `--shared`  | Permit a fresh capture into a store whose `visibility` is `shared`. See [Shared stores](#shared-stores). | No       |
 
-A value-bearing flag accepts both `--summary text` and `--summary=text`. The event body is read from stdin to EOF; an empty body is allowed.
+A value-bearing flag accepts both `--summary text` and `--summary=text`. The record's body is read from stdin to EOF; an empty body is allowed.
 
 ### Auto-filled vs agent-supplied
 
-- **Auto-filled by the helper:** `recordType` (`event`), `id` (ULID), `captured-at`, `cwd`, `session` (`CLAUDE_CODE_SESSION_ID`, best-effort; omitted silently on a harness that does not expose a session id), and `repo` (the `owner/name` git remote at `cwd`, best-effort; omitted silently when the helper cannot resolve a remote at `cwd`).
+- **Auto-filled by the helper:** `record-type` (`observation`), `id` (ULID), `created-at`, `cwd`, `session` (`CLAUDE_CODE_SESSION_ID`, best-effort; omitted silently on a harness that does not expose a session id), and `repo` (the `owner/name` git remote at `cwd`, best-effort; omitted silently when the helper cannot resolve a remote at `cwd`). A store in the legacy layout names these fields `recordType` (`event`) and `captured-at`, and the `title` `summary`.
 - **Template-injected:** `harness`. `codeassembly` writes the agent platform (`claude` or `rovo`) into the `--harness` flag when it installs this skill. Unlike `model`, which varies per session and is self-reported, the harness is fixed at install time; keep the injected `--harness` flag verbatim rather than filling in a value yourself.
-- **Agent-supplied:** `summary`, the optional `skill`/`model`/`tags`/`impact`, and the body.
+- **Agent-supplied:** the `title` (from `--summary`), the optional `skill`/`model`/`tags`/`impact`, and the body.
 
 ### Store selection
 
@@ -54,13 +54,13 @@ A caller whose destination is a configured role rather than a per-lesson judgmen
 
 A store's `.kb/config.yaml` declares its `visibility`: `shared` for a store published to collaborators, `private` otherwise; a store that does not declare it counts as `private`. The helper refuses a fresh capture into a `shared` store unless the invocation passes `--shared`, because a record published in that store's history cannot be withdrawn.
 
-Never pass `--shared` by habit. On a `shared-store` refusal, read the event's summary and body as a collaborator would: Retry with `--shared` only when they contain nothing unfit for that audience, such as a credential, a personal detail, or a workplace-internal fact. Otherwise, capture into a private store, or report the event uncaptured. When you cannot tell, do not pass the flag. `--amend` is exempt, because it rewrites an event already in the named store.
+Never pass `--shared` by habit. On a `shared-store` refusal, read the record's title and body as a collaborator would: Retry with `--shared` only when they contain nothing unfit for that audience, such as a credential, a personal detail, or a workplace-internal fact. Otherwise, capture into a private store, or report the observation uncaptured. When you cannot tell, do not pass the flag. `--amend` is exempt, because it rewrites an observation already in the named store.
 
-### Amending an event
+### Amending an observation
 
-`--amend <id>` rewrites an existing capture in place (for example, an event that a `capture-feedback` pass got wrong). Prefer amending over capturing a near-duplicate. Amend always rewrites `summary` and the body from the invocation. It overwrites `--skill`, `--model`, `--tags`, or `--impact` only when you pass that flag; any that you omit keep their existing value, as do the provenance fields (`id`, `captured-at`, `session`, `cwd`, `repo`, `harness`) and any `addressed-by` marks. To clear a curatorial field rather than edit content, use its `kb-update-events` mutator.
+`--amend <id>` rewrites an existing capture in place (for example, an observation that a `capture-feedback` pass got wrong). Prefer amending over capturing a near-duplicate. Amend always rewrites the `title` and the body from the invocation. It overwrites `--skill`, `--model`, `--tags`, or `--impact` only when you pass that flag; any that you omit keep their existing value, as do the provenance fields (`id`, `created-at`, `session`, `cwd`, `repo`, `harness`) and any `addressed-by` marks. Amend never renames the record's file. To clear a curatorial field rather than edit content, use its `kb-update-events` mutator.
 
-Amend is a plain in-place edit and does not consult push state. To correct an event that may already have been shared, prefer appending a supersession with `kb-update-events --add-addressed-by` over rewriting it, so that the correction becomes a new record rather than a change to history.
+Amend is a plain in-place edit and does not consult push state. To correct an observation that may already have been shared, prefer appending a supersession with `kb-update-events --add-addressed-by` over rewriting it, so that the correction becomes a new record rather than a change to history.
 
 <!-- include: ../../_partials/kb-standard-tags.md / -->
 
@@ -74,9 +74,9 @@ Amend is a plain in-place edit and does not consult push state. To correct an ev
 
 ### 1. Compose the summary and body
 
-Write a one-line `--summary` that reads well on its own (it is the record's recall label). Put the detail (context, the problem and its resolution, the pattern and its refinement) in the body on stdin. Capture enough context that the event is intelligible months later without the surrounding conversation.
+Write a one-line `--summary` that reads well on its own (it is the record's recall label). Put the detail (context, the problem and its resolution, the pattern and its refinement) in the body on stdin. Capture enough context that the observation is intelligible months later without the surrounding conversation.
 
-Optionally rate `--impact` (`low`, `medium`, `high`, or `critical`): your subjective read of how much addressing the event matters, which applies equally to a bug and to a beneficial change. Omit it when you do not have a clear read; an unrated event is left for a later triage pass. The rating is revisable later with `kb-update-events`.
+Optionally rate `--impact` (`low`, `medium`, `high`, or `critical`): your subjective read of how much addressing the observation matters, which applies equally to a bug and to a beneficial change. Omit it when you do not have a clear read; an unrated observation is left for a later triage pass. The rating is revisable later with `kb-update-events`.
 
 ### 2. Invoke the helper
 
@@ -88,7 +88,7 @@ cat <<'EOF' | node {harness_home_dir}/skills/capture-event/capture-event.mjs \
   --store <name|@default|@feedback> \
   --harness {harness_id} \
   [--skill <skill>] [--model <model>] [--tags <comma,separated>] [--impact <level>] [--shared]
-<event body, may span multiple lines and contain any characters>
+<body, may span multiple lines and contain any characters>
 EOF
 ```
 
@@ -112,9 +112,9 @@ On `ok: false`, handle the `error` code as follows:
 - `no-default-store`: `--store @default` was given but the user registries do not configure a `default_kb`. Name a store explicitly or configure a default with `kb set-default`.
 - `no-feedback-store`: `--store @feedback` was given but the user registries do not configure a `feedback_kb`. Set `feedback_kb` in `~/.agents/kb.yaml` or `~/.agents/kb.local.yaml` to the KB that receives feedback about agent guidance.
 - `schema-validation`: Report the `errors`, then supply the missing field and retry.
-- `amend-not-found`: `--amend` named an id that does not match an event in the store. Confirm the id and store.
-- `amend-parse`: The event to amend is not a valid event record. Inspect the file.
+- `amend-not-found`: `--amend` named an id that does not match an observation in the store. Confirm the id and store.
+- `amend-parse`: The record to amend is not a valid observation. Inspect its file.
 
 ## Completion
 
-A written record at the reported path, validated as an event record. A fresh capture never overwrites an existing event; use `--amend` to rewrite one in place.
+A written observation record at the reported path, in the store's layout and validated. A fresh capture never overwrites an existing observation; use `--amend` to rewrite one in place.

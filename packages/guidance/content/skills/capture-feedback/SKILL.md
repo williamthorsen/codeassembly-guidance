@@ -55,7 +55,7 @@ Invoke the `{skill:capture-event}` skill to append the record, composing its arg
 - `--tags feedback`: Always. Add `,mistake` when existing guidance was misapplied (step 1, "Yes").
 - `--skill <slug>`: When the refinement target is a skill.
 - `--impact <level>`: Optionally rate how much addressing this feedback would improve the agent's future behavior: `low`, `medium`, `high`, or `critical`. Omit it when you do not have a clear read; the rating is revisable later with `kb-update-events`.
-- `--summary`: A one-line recall label, for example "Agent title-cased a heading; sentence case is the rule."
+- `--summary`: A one-line recall label, which becomes the record's `title`, for example "Agent title-cased a heading; sentence case is the rule."
 - **Body**: The generalized lesson, only to the extent needed to act on it later:
   - The **error→correction pair** (misapplied-guidance mode) or the **desired behavior** (no-guidance mode), generalized, not the raw artifact or diff.
   - A **best-effort candidate refinement target**: The guidance artifact and its type (skill, subagent, rulebook, general guidance, or helper), with the provenance that the artifact's file states: its `<!-- codeassembly-* -->` ownership marker or its `Source:` line. Use `--skill` for a skill target; name the artifact in the body for the other four. Write "candidate: undetermined" when you genuinely cannot place it.
