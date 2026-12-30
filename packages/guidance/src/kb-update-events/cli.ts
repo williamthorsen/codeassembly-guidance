@@ -1,11 +1,18 @@
 /* eslint n/no-process-exit: off -- CLI entry point: The process must exit with the helper's resolved exit code, and `main` runs only behind the `isEntryPoint()` guard, never on import as a library. */
 /* eslint unicorn/no-process-exit: off -- same as above. */
+import { basename, join } from 'node:path';
 import process from 'node:process';
 
 import type { AliasMap, KbRoot } from '@williamthorsen/kb';
 import { resolveEventPath, resolveKbDir } from '@williamthorsen/kb/layout';
-import { type ReadNote, readNote, writeNote } from '@williamthorsen/kb/note-io';
-import { EVENT_IMPACT_LEVELS, isEventImpact, type KbEvent, parseEvent, renderEvent } from '@williamthorsen/kb/records';
+import { EVENT_IMPACT_LEVELS, isEventImpact } from '@williamthorsen/kb/records';
+import {
+  type KbObservation,
+  type KbReadProblem,
+  type KbStoreReader,
+  openKbStore,
+  updateObservation,
+} from '@williamthorsen/kb/store';
 import { loadAliases } from '@williamthorsen/kb/tags';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
@@ -16,7 +23,6 @@ import { resolveCaptureTarget, type ResolveCaptureTargetOutcome } from '../kb-sh
 import { parseTagList } from '../kb-shared/tag-helpers.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { type FlagSpec, scanFlags, valueFlagMap } from '../lib/parse-flags.ts';
-import { isMissingFile } from '../lib/type-guards.ts';
 import { addAddressedBy } from './operations/add-addressed-by.ts';
 import { addTag } from './operations/add-tag.ts';
 import { retag } from './operations/retag.ts';
@@ -84,7 +90,12 @@ export async function runUpdate(input: { argv: readonly string[]; home?: string 
       ? await loadAliasesForStore(store.path)
       : new Map<string, string>();
 
-  const results = await Array.fromAsync(args.ids, (id) => editOne({ storePath: store.path, id, args, aliases }));
+  // Open the store once, because a memex open reads the whole store.
+  const reader = await openKbStore({ root: store.path });
+  const problems = createProblemLookup(reader);
+  const results = await Array.fromAsync(args.ids, (id) =>
+    editOne({ reader, problems, storeName: store.name, id, args, aliases }),
+  );
 
   return { ok: true, operation: args.operation, store: store.name, results };
 }
@@ -156,7 +167,7 @@ export function buildHelp(): string {
     'Usage: kb-update-events --store <name|@default|@feedback> <operation> <event-id> [<event-id> ...]',
     '',
     'Arguments:',
-    '  <event-id>                    An event ULID, resolved to {store}/content/events/{id}.md',
+    '  <event-id>                    The ULID of an observation (an event in the legacy layout) in the store',
     '',
     'Options:',
     '  --store <name>                A store registered in kb.yaml; @default or @feedback selects that role',
@@ -179,12 +190,13 @@ export function buildHelp(): string {
 // region | Helpers
 
 /**
- * Applies the parsed operation to an event, returning the mutated record.
+ * Applies the parsed operation to an observation, returning the changed record, or the record itself when nothing
+ * changed.
  *
  * Every operation here is a curatorial annotation and does not stamp a timestamp. `capture-event --amend` makes a
  * substantive content edit instead.
  */
-function applyOperation(record: KbEvent, args: ParsedArgs, aliases: AliasMap): KbEvent {
+function applyOperation(record: KbObservation, args: ParsedArgs, aliases: AliasMap): KbObservation {
   switch (args.operation) {
     case 'add-addressed-by':
       return addAddressedBy(record, args.references);
@@ -202,17 +214,31 @@ function applyOperation(record: KbEvent, args: ParsedArgs, aliases: AliasMap): K
 }
 
 /**
- * Applies the operation to a single event id, mapping any recoverable failure onto a per-event result. It re-parses
- * the rendered output before the write, so that it never overwrites the file with an invalid event, and skips the
- * write when the operation returns the parsed record itself, which signals that nothing changed.
+ * Returns a lookup of the store's record files that do not map onto an observation, which lists the store's
+ * observations on its first call and reuses that listing for every later one.
+ */
+function createProblemLookup(reader: KbStoreReader): (id: string) => Promise<KbReadProblem | undefined> {
+  let problems: KbReadProblem[] | undefined;
+  return async (id) => {
+    problems ??= (await reader.listObservations()).problems;
+    return problems.find((problem) => isRecordFileOf(problem.path, id));
+  };
+}
+
+/**
+ * Applies the operation to a single observation id, mapping any recoverable failure onto a per-event result. It skips
+ * the write when the operation returns the record itself, which signals that nothing changed, and otherwise writes the
+ * curatorial fields through `kb`'s writer, which validates the record before it writes.
  */
 async function editOne(input: {
-  storePath: string;
+  reader: KbStoreReader;
+  problems: (id: string) => Promise<KbReadProblem | undefined>;
+  storeName: string;
   id: string;
   args: ParsedArgs;
   aliases: AliasMap;
 }): Promise<EventResult> {
-  const { storePath, id, args, aliases } = input;
+  const { reader, id, args, aliases } = input;
 
   if (!isSafeEventId(id)) {
     return {
@@ -223,41 +249,66 @@ async function editOne(input: {
     };
   }
 
-  const path = resolveEventPath({ storePath, id });
+  const storePath = reader.root;
+  const observation = await reader.getObservation(id);
+  if (observation === undefined) {
+    const problem = await input.problems(id);
+    return problem === undefined
+      ? { ok: false, id, error: 'not-found', message: describeNotFound({ reader, storeName: input.storeName, id }) }
+      : { ok: false, id, error: 'parse', message: problem.errors.join('; ') };
+  }
 
-  let read: ReadNote;
-  try {
-    read = await readNote(path);
-  } catch (error) {
-    if (isMissingFile(error)) {
-      return { ok: false, id, error: 'not-found', message: `could not find an event at ${path}` };
+  const updated = applyOperation(observation, args, aliases);
+  if (updated === observation) {
+    return { ok: true, id, path: join(storePath, observation.path) };
+  }
+
+  const result = await updateObservation({
+    root: storePath,
+    id,
+    changes: {
+      tags: updated.tags,
+      addressedBy: updated.addressedBy,
+      ...(updated.impact !== undefined && { impact: updated.impact }),
+    },
+  });
+  if (result.ok) {
+    return { ok: true, id, path: join(storePath, result.record.path) };
+  }
+  switch (result.reason) {
+    case 'not-found':
+      return {
+        ok: false,
+        id,
+        error: 'not-found',
+        message: describeNotFound({ reader, storeName: input.storeName, id }),
+      };
+    case 'invalid':
+      return { ok: false, id, error: 'validation', message: result.errors.join('; ') };
+    case 'exists':
+      throw new Error(`kb refused the edit of ${id} as exists: ${result.errors.join('; ')}`);
+    default: {
+      const _exhaustive: never = result.reason;
+      throw new Error(`unhandled updateObservation refusal: ${String(_exhaustive)}`);
     }
-    throw error;
   }
+}
 
-  if (read.error !== undefined) {
-    return { ok: false, id, error: 'parse', message: read.error };
-  }
+/** Describes an id that the store does not contain, naming the path that the legacy layout derives from it. */
+function describeNotFound(input: { reader: KbStoreReader; storeName: string; id: string }): string {
+  const { reader, storeName, id } = input;
+  return reader.layout === 'memex'
+    ? `could not find an observation with the id ${id} in store "${storeName}"`
+    : `could not find an event at ${resolveEventPath({ storePath: reader.root, id })}`;
+}
 
-  const parsed = parseEvent(read.fields, read.body);
-  if (!parsed.ok) {
-    return { ok: false, id, error: 'parse', message: parsed.errors.join('; ') };
-  }
-
-  const updated = applyOperation(parsed.record, args, aliases);
-  if (updated === parsed.record) {
-    return { ok: true, id, path };
-  }
-
-  const rendered = renderEvent(updated);
-
-  const reparsed = parseEvent(rendered.fields, rendered.body);
-  if (!reparsed.ok) {
-    return { ok: false, id, error: 'validation', message: reparsed.errors.join('; ') };
-  }
-
-  await writeNote(path, rendered.fields, rendered.body);
-  return { ok: true, id, path };
+/**
+ * Reports whether a store-relative record path names the record file of `id`: `{id}.md`, or `<slug>--{id}.md` for a
+ * memex file name that leads with a slug of the title.
+ */
+function isRecordFileOf(path: string, id: string): boolean {
+  const name = basename(path);
+  return name === `${id}.md` || name.endsWith(`--${id}.md`);
 }
 
 /**

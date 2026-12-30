@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { computeAgeDays, dedupeInOrder, formatUtcTimestamp, readStringList, splitCommaList } from '../note-helpers.ts';
+import {
+  computeAgeDays,
+  dedupeInOrder,
+  formatUtcTimestamp,
+  readStringList,
+  splitCommaList,
+  toObservationBody,
+} from '../note-helpers.ts';
 
 describe(formatUtcTimestamp, () => {
   it('formats midnight UTC as a second-precision timestamp', () => {
@@ -117,5 +124,15 @@ describe(readStringList, () => {
 
   it('returns an empty list for a whitespace-only scalar', () => {
     expect(readStringList({ 'addressed-by': ' '.repeat(3) }, 'addressed-by')).toEqual([]);
+  });
+});
+
+describe(toObservationBody, () => {
+  it('drops the one leading newline that separates the body from the frontmatter fence', () => {
+    expect(toObservationBody('\n\nBody.\n')).toBe('\nBody.\n');
+  });
+
+  it('leaves a body without a leading newline as it is', () => {
+    expect(toObservationBody('Body.\n')).toBe('Body.\n');
   });
 });

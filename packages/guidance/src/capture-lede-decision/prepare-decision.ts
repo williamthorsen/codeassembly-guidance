@@ -1,5 +1,4 @@
-import { readNoteContent, renderNote } from '@williamthorsen/kb/note-io';
-import { type KbEvent, parseEvent, renderEvent } from '@williamthorsen/kb/records';
+import type { NewObservation } from '@williamthorsen/kb/store';
 
 import type { LedeQuality } from '../lede-corpus/lede-quality.ts';
 import {
@@ -10,26 +9,18 @@ import {
 } from '../lede-corpus/lede-sections.ts';
 import type { LedeEpisode, LedeVerdict } from './types.ts';
 
-/** A prepared decision ready to write: its ULID-keyed filename stem and the full rendered note content. */
+/** A prepared decision: the observation to write and the verdict that it declares. */
 export interface PreparedDecision {
-  /** The decision's ULID, also the filename stem. */
-  id: string;
-  /** ISO-8601 capture timestamp. */
-  capturedAt: string;
   /** The verdict derived for this decision, reported so that a caller states the same one that the record declares. */
   verdict: LedeVerdict;
-  /** The full note content (frontmatter fence plus body) to write. */
-  content: string;
+  observation: NewObservation;
 }
 
-/** The outcome of preparing a decision for write: the rendered note, or the errors that blocked it. */
-export type PrepareDecisionOutcome = { ok: true; prepared: PreparedDecision } | { ok: false; errors: string[] };
-
 /**
- * Composes a lede decision as a knowledge-base `event`, renders it through the record module's `renderEvent`, and
- * validates the serialized note by re-parsing it. A decision is a third consumer of the event substrate rather than a
- * record type of its own, so it has the same typed core fields that every captured event does and stores its change
- * identity, doctrine fingerprint, and provenance in `extra`.
+ * Composes a lede decision as a knowledge-base observation, which `kb`'s writer renders and validates. A decision is a
+ * third consumer of the observation substrate rather than a record type of its own, so it has the same typed core
+ * fields that every captured observation does and stores its change identity, doctrine fingerprint, and provenance in
+ * `extra`.
  *
  * Tags name the group (`lede-decision`), the work type under a `type:` namespace, `breaking` for a change whose type
  * declared the marker, the verdict, and the rating under a `quality:` namespace. The namespaces keep a work type or a
@@ -48,7 +39,7 @@ export function prepareDecision(input: {
   harness: string | null;
   id: string;
   capturedAt: string;
-}): PrepareDecisionOutcome {
+}): PreparedDecision {
   const { episode, quality, context, harness, id, capturedAt } = input;
   const { identity } = episode;
   const verdict: LedeVerdict = episode.differ ? 'revised' : 'accepted';
@@ -68,13 +59,12 @@ export function prepareDecision(input: {
     ...(harness !== null && { harness }),
   };
 
-  const record: KbEvent = {
-    recordType: 'event',
+  const observation: NewObservation = {
     id,
-    capturedAt,
+    createdAt: capturedAt,
     ...(context.session !== undefined && { session: context.session }),
     cwd: context.cwd,
-    summary: `Lede ${verdict} for ${identity.scope === undefined ? '' : `${identity.scope} `}#${identity.pr}, rated ${quality}`,
+    title: `Lede ${verdict} for ${identity.scope === undefined ? '' : `${identity.scope} `}#${identity.pr}, rated ${quality}`,
     tags: [
       LEDE_DECISION_TAG,
       `type:${identity.type}`,
@@ -87,15 +77,7 @@ export function prepareDecision(input: {
     body: composeBody({ episode, comment: input.comment }),
   };
 
-  const rendered = renderEvent(record);
-  const content = renderNote(rendered.fields, rendered.body);
-
-  const errors = validate(content);
-  if (errors.length > 0) {
-    return { ok: false, errors };
-  }
-
-  return { ok: true, prepared: { id, capturedAt, verdict, content } };
+  return { verdict, observation };
 }
 
 // region | Helpers
@@ -111,13 +93,6 @@ function composeBody(input: { episode: LedeEpisode; comment: string }): string {
     sections.push(`## ${COMMENT_HEADING}\n\n${comment}`);
   }
   return `${sections.join('\n\n')}\n`;
-}
-
-/** Re-parses the rendered note and validates it as an `event` record, returning any validation errors. */
-function validate(content: string): string[] {
-  const { fields, body } = readNoteContent(content);
-  const result = parseEvent(fields, body);
-  return result.ok ? [] : result.errors;
 }
 
 // endregion | Helpers

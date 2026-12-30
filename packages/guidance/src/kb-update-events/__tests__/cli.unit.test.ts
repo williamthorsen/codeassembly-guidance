@@ -1,14 +1,23 @@
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
+import type { StoreLayout } from '@williamthorsen/kb/layout';
 import { readNoteContent } from '@williamthorsen/kb/note-io';
 import { parseEvent } from '@williamthorsen/kb/records';
+import { openKbStore } from '@williamthorsen/kb/store';
 import { describe, expect, it } from 'vitest';
 
+import { createKbStoreFixture } from '../../test-utils/create-kb-store-fixture.ts';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import { registerKbStore } from '../../test-utils/register-kb-store.ts';
+import { snapshotStoreFiles } from '../../test-utils/snapshot-store-files.ts';
 import { buildHelp, parseArgs, runUpdate } from '../cli.ts';
 
 const EVENT_ID = '01HZCEVENTAAAAAAAAAAAAAAAA';
+const LAYOUTS: readonly StoreLayout[] = ['legacy', 'memex'];
+// A ULID, which a memex store requires of an id.
+const OBSERVATION_ID = '01HZZZZZZZZZZZZZZZZZZZZZZZ';
+const MISSING_ID = '01HZZZZZZZZZZZZZZZZZZZZZZY';
 
 /** Creates a temp event store plus an isolated home that registers it under `name` and marks it `default_kb`. */
 async function makeStore(name: string): Promise<{ storePath: string; home: string }> {
@@ -316,3 +325,124 @@ describe(runUpdate, () => {
     expect(parseEvent(fields, body).ok).toBe(true);
   });
 });
+
+describe('runUpdate in each store layout', () => {
+  it.each(LAYOUTS)('edits a %s observation through every operation', async (layout) => {
+    const { root, home, path } = await makeLayoutStore(layout);
+    const run = (operation: string[]) =>
+      runUpdate({ argv: ['--store', 'codeassembly', ...operation, OBSERVATION_ID], home });
+
+    for (const operation of [
+      ['--add-tag', 'review'],
+      ['--retag', 'fix, review'],
+      ['--add-addressed-by', '#849'],
+      ['--set-impact', 'high'],
+    ]) {
+      expect(await run(operation)).toMatchObject({ ok: true, results: [{ ok: true, id: OBSERVATION_ID, path }] });
+    }
+
+    const observation = await (await openKbStore({ root })).getObservation(OBSERVATION_ID);
+    expect(observation).toMatchObject({
+      title: 'Noticed a thing',
+      createdAt: '2026-06-18T09:41:02Z',
+      tags: ['fix', 'review'],
+      addressedBy: ['#849'],
+      impact: 'high',
+      body: 'Body.\n',
+    });
+  });
+
+  it.each(LAYOUTS)('does not rewrite a %s observation that the operation leaves unchanged', async (layout) => {
+    const { root, home, path } = await makeLayoutStore(layout);
+    const before = await snapshotStoreFiles(root);
+    const { mtimeMs } = await stat(path);
+
+    const result = await runUpdate({ argv: ['--store', 'codeassembly', '--add-tag', 'fix', OBSERVATION_ID], home });
+
+    expect(result).toMatchObject({ ok: true, results: [{ ok: true, path }] });
+    expect(await snapshotStoreFiles(root)).toEqual(before);
+    expect((await stat(path)).mtimeMs).toBe(mtimeMs);
+  });
+
+  it('reports the path of a memex record whose file name leads with a slug', async () => {
+    const { root, home, path } = await makeLayoutStore('memex');
+    const slugged = join(dirname(path), `noticed-a-thing--${OBSERVATION_ID}.md`);
+    await rename(path, slugged);
+
+    const result = await runUpdate({ argv: ['--store', 'codeassembly', '--add-tag', 'review', OBSERVATION_ID], home });
+
+    expect(result).toMatchObject({ ok: true, results: [{ ok: true, path: slugged }] });
+    const observation = await (await openKbStore({ root })).getObservation(OBSERVATION_ID);
+    expect(observation?.tags).toEqual(['fix', 'review']);
+  });
+
+  it.each(LAYOUTS)('reports not-found for an id that a %s store does not contain, writing nothing', async (layout) => {
+    const { root, home } = await makeLayoutStore(layout);
+    const before = await snapshotStoreFiles(root);
+
+    const result = await runUpdate({ argv: ['--store', 'codeassembly', '--add-tag', 'review', MISSING_ID], home });
+
+    const message =
+      layout === 'memex'
+        ? `could not find an observation with the id ${MISSING_ID} in store "codeassembly"`
+        : `could not find an event at ${join(root, 'content', 'events', `${MISSING_ID}.md`)}`;
+    expect(result).toMatchObject({ ok: true, results: [{ ok: false, id: MISSING_ID, error: 'not-found', message }] });
+    expect(await snapshotStoreFiles(root)).toEqual(before);
+  });
+
+  it.each(LAYOUTS)(
+    'reports parse for a %s record that does not read as an observation, writing nothing',
+    async (layout) => {
+      const { root, home, path } = await makeLayoutStore(layout);
+      await writeFile(path, (await readFile(path, 'utf8')).replace(/^cwd: .*\n/m, ''), 'utf8');
+      const before = await snapshotStoreFiles(root);
+
+      const result = await runUpdate({
+        argv: ['--store', 'codeassembly', '--add-tag', 'review', OBSERVATION_ID],
+        home,
+      });
+
+      expect(result).toMatchObject({
+        ok: true,
+        results: [{ ok: false, id: OBSERVATION_ID, error: 'parse', message: expect.stringContaining('cwd') }],
+      });
+      expect(await snapshotStoreFiles(root)).toEqual(before);
+    },
+  );
+});
+
+// region | Helpers
+
+/**
+ * Creates a store of `layout` that contains one observation tagged `fix`, and a scratch home that registers the store
+ * as the default, and returns the observation's absolute path.
+ */
+async function makeLayoutStore(layout: StoreLayout): Promise<{ root: string; home: string; path: string }> {
+  const fixture = await createKbStoreFixture({
+    layout,
+    records: [
+      {
+        key: 'observation',
+        kind: 'observation',
+        observation: {
+          id: OBSERVATION_ID,
+          createdAt: '2026-06-18T09:41:02Z',
+          session: 'session-abc',
+          cwd: '/tmp/work',
+          title: 'Noticed a thing',
+          tags: ['fix'],
+          addressedBy: [],
+          extra: {},
+          body: 'Body.\n',
+        },
+      },
+    ],
+  });
+  const path = fixture.paths.get('observation');
+  if (path === undefined) {
+    throw new Error('the fixture did not write its observation');
+  }
+  return { root: fixture.root, home: await registerKbStore({ name: 'codeassembly', storePath: fixture.root }), path };
+}
+
+// endregion | Helpers

@@ -13,7 +13,7 @@ A **memory store** is one project's memory directory under `~/.claude/projects/`
 
 The three destinations:
 
-- **Capture**: A generalizable lesson that should propagate is recorded as a `capture-feedback`-style candidate event in the feedback KB (the registry's `feedback_kb`), and the source memory is then removed from its store; a capture migrates the memory out, it does not copy it. A later distillation pass codifies the event into shared guidance.
+- **Capture**: A generalizable lesson that should propagate is recorded as a `capture-feedback`-style candidate observation in the feedback KB (the registry's `feedback_kb`), and the source memory is then removed from its store; a capture migrates the memory out, it does not copy it. A later distillation pass codifies the observation into shared guidance.
 - **Retain**: A genuinely local, non-propagating fact (a project-specific deadline or quirk) stays a memory, untouched.
 - **Delete**: A memory already captured (including one migrated from another machine) or otherwise redundant is removed.
 
@@ -67,17 +67,17 @@ Then decide one destination per memory:
 
 ### 3. Dedup capture candidates by origin
 
-For each capture candidate, invoke the {skill:kb-retrieve-events} skill on the memory's topic. That skill finds candidates by term and tag overlap, so a hit may share only a tag (e.g. `feedback`) with the memory rather than its actual lesson; treat every hit as a _candidate_ duplicate, not a confirmed one. For each returned event, read the `Origin: project …, machine …, session …` line that each migration writes into an event body (step 5), when present.
+For each capture candidate, invoke the {skill:kb-retrieve-events} skill on the memory's topic. That skill finds candidates by term and tag overlap, so a hit may share only a tag (e.g. `feedback`) with the memory rather than its actual lesson; treat every hit as a _candidate_ duplicate, not a confirmed one. For each returned observation, read the `Origin: project …, machine …, session …` line that each migration writes into an observation body (step 5), when present.
 
-An event is this memory (already captured) only when **both** conditions hold: Its topic records the memory's lesson **and** its origin matches. A session id does not uniquely identify a source memory: One working session routinely emits several feedback memories and/or captured events, each on a different topic. A shared `originSessionId` (or `memoryStore`) establishes common origin, not common lesson.
+An observation is this memory (already captured) only when **both** conditions hold: Its topic records the memory's lesson **and** its origin matches. A session id does not uniquely identify a source memory: One working session routinely emits several feedback memories and/or captured observations, each on a different topic. A shared `originSessionId` (or `memoryStore`) establishes common origin, not common lesson.
 
-- **Delete** the candidate only when a returned event both records the memory's lesson and shares its origin (origin matched on the `originSessionId` when the memory has one, else on the origin `memoryStore` by judgment). Such an event _is_ this memory, already captured on an earlier run or migrated from another machine. Re-capturing would double-count. This rule makes a re-run, and a second machine's run, converge.
-- **Keep the capture** when a returned event's topic _diverges_ from the memory's, even if the origins match. Deleting on the origin match alone would remove the memory without ever capturing its lesson, an unrecoverable loss.
-- **Keep the capture** when an equivalent event has a _different_ origin. A lesson that recurred in separate projects is genuine recurrence, and the KB counts and ranks events by it (see {skill:kb-retrieve-events}), so each occurrence is captured as its own event; do not collapse distinct origins into one.
+- **Delete** the candidate only when a returned observation both records the memory's lesson and shares its origin (origin matched on the `originSessionId` when the memory has one, else on the origin `memoryStore` by judgment). Such an observation _is_ this memory, already captured on an earlier run or migrated from another machine. Re-capturing would double-count. This rule makes a re-run, and a second machine's run, converge.
+- **Keep the capture** when a returned observation's topic _diverges_ from the memory's, even if the origins match. Deleting on the origin match alone would remove the memory without ever capturing its lesson, an unrecoverable loss.
+- **Keep the capture** when an equivalent observation has a _different_ origin. A lesson that recurred in separate projects is genuine recurrence, and the KB counts and ranks observations by it (see {skill:kb-retrieve-events}), so each occurrence is captured as its own observation; do not collapse distinct origins into one.
 
 The lone exception is a memory _deliberately replicated_ as scaffolding (one rule copied verbatim into many stores rather than arising independently in each), which is one rule in many copies, not many occurrences. Collapse those to a single capture by judgment.
 
-> **Worked example.** During the node-monorepo-tools migration, the retrieval for memory `merge-title-multiscope-bare-type` (origin session `187b2cdd`) returned a same-session event about an unrelated gradient-marker mistake. The session ids matched; the topics did not. Deleting on the session-id match would have removed the memory without capturing its merge-title lesson; only reading the matched event's topic revealed the collision.
+> **Worked example.** During the node-monorepo-tools migration, the retrieval for memory `merge-title-multiscope-bare-type` (origin session `187b2cdd`) returned a same-session observation about an unrelated gradient-marker mistake. The session ids matched; the topics did not. Deleting on the session-id match would have removed the memory without capturing its merge-title lesson; only reading the matched observation's topic revealed the collision.
 
 ### 4. Present the routing plan (default mode)
 
@@ -105,9 +105,9 @@ On approval, run all captures first, then a single deletion pass:
    )
    ```
 
-   `--store @feedback` here names the **KB store** (the capture's destination, not the memory store from which it came). It resolves to the `feedback_kb` of `~/.agents/kb.yaml`, or of `~/.agents/kb.local.yaml` when that file sets one, independently of the working directory, so the capture writes the event to the same store wherever it runs. When the memory's `repoPath` is null (the memory-store slug does not resolve to a live repo on this machine), omit the `(cd "<repoPath>" && … )` wrapper and run the capture from the current directory as today; `capture-event` then stamps this run's `cwd`/`repo`, and the body's `Origin:` line still records the origin.
+   `--store @feedback` here names the **KB store** (the capture's destination, not the memory store from which it came). It resolves to the `feedback_kb` of `~/.agents/kb.yaml`, or of `~/.agents/kb.local.yaml` when that file sets one, independently of the working directory, so the capture writes the observation to the same store wherever it runs. When the memory's `repoPath` is null (the memory-store slug does not resolve to a live repo on this machine), omit the `(cd "<repoPath>" && … )` wrapper and run the capture from the current directory as today; `capture-event` then stamps this run's `cwd`/`repo`, and the body's `Origin:` line still records the origin.
 
-   Only when `capture-event` returns `ok: true`, add that memory's source `path` to the deletion batch: Because a capture migrates the memory out of its store, its source is removed once the event is recorded. When a capture fails, leave the source in place and report the failure; never delete a memory whose capture did not succeed.
+   Only when `capture-event` returns `ok: true`, add that memory's source `path` to the deletion batch: Because a capture migrates the memory out of its store, its source is removed once the observation is recorded. When a capture fails, leave the source in place and report the failure; never delete a memory whose capture did not succeed.
 
 2. **Delete**: Pipe every deletion path, newline-separated, to the helper's `delete` subcommand in a single call. The batch is the union of the memories routed to delete-as-redundant and the sources of successful captures, so that each store's `MEMORY.md` is reconciled once:
 
@@ -127,7 +127,7 @@ On approval, run all captures first, then a single deletion pass:
 - `--skill <slug>` when the lesson targets a specific skill.
 - `--impact <low|medium|high|critical>`: Rate on the merits of the memory's content: how much acting on the lesson would improve future behavior. Omit only on a genuine toss-up.
 - `--harness {harness_id}`: Keep verbatim; the installer injects the value.
-- **Provenance**: Running the capture from the origin `repoPath` (step 5) records the origin's `cwd` and `repo` in the event's structured fields. `session` is still this migration run's, and the origin machine and `memoryStore` do not have a structured field, so record the origin project (`memoryStore`), machine, and `originSessionId` in the body's `Origin:` line.
+- **Provenance**: Running the capture from the origin `repoPath` (step 5) records the origin's `cwd` and `repo` in the observation's structured fields. `session` is still this migration run's, and the origin machine and `memoryStore` do not have a structured field, so record the origin project (`memoryStore`), machine, and `originSessionId` in the body's `Origin:` line.
 
 ### 6. Report
 
@@ -135,4 +135,4 @@ Summarize the counts (captured, deleted, retained, skipped) with the ids and pat
 
 ## Completion
 
-Every feedback memory in the run's scope (the whole machine, or the single store named by `--memory-store`) is routed: captured then removed, deleted as redundant, or retained locally. Each affected `MEMORY.md` matches its post-migration store; every capture records the origin's `cwd`/`repo` in its structured fields, with the origin project, machine, and session in its body; and a lesson that recurred across separate stores is preserved as one event per origin, not collapsed. Because the migration removes captured and deleted memories from their store, a processed store contains only retained-local memories, so a re-run is a no-op and a second machine's run converges rather than duplicating.
+Every feedback memory in the run's scope (the whole machine, or the single store named by `--memory-store`) is routed: captured then removed, deleted as redundant, or retained locally. Each affected `MEMORY.md` matches its post-migration store; every capture records the origin's `cwd`/`repo` in its structured fields, with the origin project, machine, and session in its body; and a lesson that recurred across separate stores is preserved as one observation per origin, not collapsed. Because the migration removes captured and deleted memories from their store, a processed store contains only retained-local memories, so a re-run is a no-op and a second machine's run converges rather than duplicating.

@@ -6,9 +6,9 @@ user-invocable: true
 
 # Capture a lede decision
 
-Record how good the lede in the merged pull request is. A bundled helper does the mechanical work: It reads the lede that the agent published and the lede that was merged from the ticket's own artifacts, fingerprints the doctrine that applied to the first, and writes one event record. You present what was merged and relay the author's rating.
+Record how good the lede in the merged pull request is. A bundled helper does the mechanical work: It reads the lede that the agent published and the lede that was merged from the ticket's own artifacts, fingerprints the doctrine that applied to the first, and writes one observation record, in the layout that the store has. You present what was merged and relay the author's rating.
 
-Every lede decision belongs to one corpus, the `codeassembly` event store, whichever repository the pull request merged in. The helper targets it without being told, so a caller never chooses a destination.
+Every lede decision belongs to one corpus, the `codeassembly` store, whichever repository the pull request merged in. The helper targets it without being told, so a caller never chooses a destination.
 
 **Announce at start:** "Using capture-lede-decision to record the lede decision for #{pr}."
 
@@ -138,9 +138,10 @@ Read the printed path and pass it to `--merged-lede-file` as literal text, becau
 
 ## The record
 
-One event per decision, in the corpus:
+One observation per decision, in the corpus:
 
 - **Tags**: `lede-decision`, `type:{work type}`, `breaking` for a change whose work type had the marker, the derived verdict, and `quality:{level}`. Recall the corpus as a group with `kb-retrieve-events --tag lede-decision`, by work type with `--tag type:feat`, by rating with `--tag quality:exemplary`, and the breaking changes alone with `--tag breaking`.
+- **Title**: `Lede {verdict} for {scope} #{pr}, rated {level}`, without the scope when the change names none.
 - **Frontmatter**: The rating; the work type and tier, and the scope when the change names one; `breaking: true` for a breaking change, and nothing for any other; the pull-request number, merge commit, and ticket; `doctrine-hash`, a digest of the `entry-drafter` body in force when the agent wrote; and `agents-version` when the home-provenance stamp supplies one.
 - **Body**: `## Agent lede`, then `## Merged lede` whenever the two texts differ, then `## Comment` when one was given.
 

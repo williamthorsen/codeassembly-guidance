@@ -9,12 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 import { ulid } from 'ulid';
 
-import { writeEvent } from '../capture-event/write-event.ts';
 import { formatMissingStoreMessage } from '../kb-shared/format-missing-store.ts';
 import { formatRoleFailure } from '../kb-shared/format-role-failure.ts';
 import { DEFAULT_KB_SENTINEL, FEEDBACK_KB_SENTINEL } from '../kb-shared/kb-role-sentinels.ts';
 import { formatUtcTimestamp } from '../kb-shared/note-helpers.ts';
 import { resolveCaptureTarget } from '../kb-shared/resolve-capture-target.ts';
+import { writeNewObservation } from '../kb-shared/write-new-observation.ts';
 import { isLedeQuality, LEDE_QUALITY_LEVELS, type LedeQuality } from '../lede-corpus/lede-quality.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { type FlagSpec, scanFlags, valueFlagMap } from '../lib/parse-flags.ts';
@@ -193,29 +193,24 @@ export async function runDecision(input: {
     id: ulid(),
     capturedAt: formatUtcTimestamp(input.now),
   });
-  if (!prep.ok) {
+  const written = await writeNewObservation({ storePath: target.store.path, observation: prep.observation });
+  if (!written.ok) {
     return {
       ok: false,
       error: 'schema-validation',
-      message: `decision did not pass validation: ${prep.errors.join('; ')}`,
-      errors: prep.errors,
+      message: `decision did not pass validation: ${written.errors.join('; ')}`,
+      errors: written.errors,
     };
   }
-
-  const recordPath = await writeEvent({
-    storePath: target.store.path,
-    id: prep.prepared.id,
-    content: prep.prepared.content,
-  });
 
   return {
     ok: true,
     mode: 'commit',
     quality,
-    verdict: prep.prepared.verdict,
-    id: prep.prepared.id,
-    capturedAt: prep.prepared.capturedAt,
-    path: recordPath,
+    verdict: prep.verdict,
+    id: prep.observation.id,
+    capturedAt: written.capturedAt,
+    path: written.path,
     store: target.store.name,
   };
 }

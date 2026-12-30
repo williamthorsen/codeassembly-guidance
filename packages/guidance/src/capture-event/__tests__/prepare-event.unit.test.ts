@@ -25,8 +25,8 @@ function argsFor(overrides: Partial<ParsedArgs>): ParsedArgs {
 }
 
 describe(prepareEvent, () => {
-  it('writes recordType: event as the stored discriminant', () => {
-    const result = prepareEvent({
+  it('composes the observation from the auto-derived id and capture timestamp and the agent-supplied summary', () => {
+    const observation = prepareEvent({
       args: argsFor({}),
       context: CONTEXT,
       id: ID,
@@ -34,65 +34,21 @@ describe(prepareEvent, () => {
       body: 'Noticed a thing.',
     });
 
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.prepared.content).toMatch(/^recordType: event$/m);
-    }
-  });
-
-  it('does not write a bare type field', () => {
-    const result = prepareEvent({
-      args: argsFor({}),
-      context: CONTEXT,
+    expect(observation).toEqual({
       id: ID,
-      capturedAt: CAPTURED_AT,
+      createdAt: CAPTURED_AT,
+      session: 'session-abc',
+      cwd: '/tmp/work',
+      title: 'Something noticed',
+      tags: [],
+      addressedBy: [],
+      extra: { repo: 'owner/name' },
       body: 'Noticed a thing.',
     });
-
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.prepared.content).not.toMatch(/^type:/m);
-    }
   });
 
-  it('writes an event containing the auto-derived id and capturedAt', () => {
-    const result = prepareEvent({
-      args: argsFor({}),
-      context: CONTEXT,
-      id: ID,
-      capturedAt: CAPTURED_AT,
-      body: 'Noticed a thing.',
-    });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) {
-      return;
-    }
-
-    expect(result.prepared.id).toBe(ID);
-    expect(result.prepared.capturedAt).toBe(CAPTURED_AT);
-  });
-
-  it('omits updated and last-verified from the rendered record', () => {
-    const result = prepareEvent({
-      args: argsFor({}),
-      context: CONTEXT,
-      id: ID,
-      capturedAt: CAPTURED_AT,
-      body: 'Noticed a thing.',
-    });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) {
-      return;
-    }
-
-    expect(result.prepared.content).not.toMatch(/^updated:/m);
-    expect(result.prepared.content).not.toMatch(/^last-verified:/m);
-  });
-
-  it('writes an event with repo absent when the context does not include a resolvable remote', () => {
-    const result = prepareEvent({
+  it('omits repo when the context does not include a resolvable remote', () => {
+    const observation = prepareEvent({
       args: argsFor({}),
       context: { session: 'session-abc', cwd: '/tmp/work' },
       id: ID,
@@ -100,29 +56,23 @@ describe(prepareEvent, () => {
       body: '',
     });
 
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.prepared.content).not.toMatch(/^repo:/m);
-    }
+    expect(observation.extra).not.toHaveProperty('repo');
   });
 
-  it('writes an event with session absent when the harness does not expose a session id', () => {
-    const result = prepareEvent({
+  it('omits session when the harness does not expose a session id', () => {
+    const observation = prepareEvent({
       args: argsFor({}),
-      context: { cwd: '/tmp/work', repo: 'owner/name' },
+      context: { cwd: '/tmp/work' },
       id: ID,
       capturedAt: CAPTURED_AT,
       body: '',
     });
 
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.prepared.content).not.toMatch(/^session:/m);
-    }
+    expect(observation).not.toHaveProperty('session');
   });
 
-  it('renders the agent-supplied skill, model, harness, and tags into the record', () => {
-    const result = prepareEvent({
+  it('records the agent-supplied skill, model, harness, and tags', () => {
+    const observation = prepareEvent({
       args: argsFor({ skill: 'kb-retrieve', model: 'claude-opus-4-8', harness: 'claude', tags: ['recall', 'kb'] }),
       context: CONTEXT,
       id: ID,
@@ -130,19 +80,17 @@ describe(prepareEvent, () => {
       body: '',
     });
 
-    expect(result.ok).toBe(true);
-    if (!result.ok) {
-      return;
-    }
-
-    expect(result.prepared.content).toContain('skill: kb-retrieve');
-    expect(result.prepared.content).toContain('model: claude-opus-4-8');
-    expect(result.prepared.content).toContain('harness: claude');
-    expect(result.prepared.content).toContain('tags: [recall, kb]');
+    expect(observation.extra).toEqual({
+      repo: 'owner/name',
+      skill: 'kb-retrieve',
+      model: 'claude-opus-4-8',
+      harness: 'claude',
+    });
+    expect(observation.tags).toEqual(['recall', 'kb']);
   });
 
-  it('renders the supplied impact into the record', () => {
-    const result = prepareEvent({
+  it('records the supplied impact', () => {
+    const observation = prepareEvent({
       args: argsFor({ impact: 'high' }),
       context: CONTEXT,
       id: ID,
@@ -150,14 +98,11 @@ describe(prepareEvent, () => {
       body: '',
     });
 
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.prepared.content).toMatch(/^impact: high$/m);
-    }
+    expect(observation.impact).toBe('high');
   });
 
   it('omits impact when none is supplied', () => {
-    const result = prepareEvent({
+    const observation = prepareEvent({
       args: argsFor({}),
       context: CONTEXT,
       id: ID,
@@ -165,35 +110,6 @@ describe(prepareEvent, () => {
       body: '',
     });
 
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.prepared.content).not.toMatch(/^impact:/m);
-    }
-  });
-
-  it('renders repo, skill, model, and harness after the typed spine, matching the amend path', () => {
-    const result = prepareEvent({
-      args: argsFor({
-        skill: 'kb-retrieve',
-        model: 'claude-opus-4-8',
-        harness: 'claude',
-        tags: ['recall', 'kb'],
-        impact: 'high',
-      }),
-      context: CONTEXT,
-      id: ID,
-      capturedAt: CAPTURED_AT,
-      body: '',
-    });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-
-    const lines = result.prepared.content.split('\n');
-    const lineOf = (field: string): number => lines.findIndex((line) => line.startsWith(`${field}:`));
-    // Pinning the order keeps a fresh capture identical in field order to its later amendment.
-    const lastTyped = Math.max(lineOf('summary'), lineOf('tags'), lineOf('impact'));
-    const firstExtra = Math.min(lineOf('repo'), lineOf('skill'), lineOf('model'), lineOf('harness'));
-    expect(lastTyped).toBeLessThan(firstExtra);
+    expect(observation).not.toHaveProperty('impact');
   });
 });

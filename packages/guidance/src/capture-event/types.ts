@@ -36,7 +36,7 @@ export interface CaptureContext {
 /** The helper's stdout payload on success. */
 export interface CaptureSuccess {
   ok: true;
-  /** The generated ULID, which is also the record's filename stem. */
+  /** The generated ULID, the record's `id`. */
   id: string;
   /** ISO-8601 capture timestamp. */
   capturedAt: string;
