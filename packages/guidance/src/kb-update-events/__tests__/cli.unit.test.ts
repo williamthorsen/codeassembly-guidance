@@ -414,8 +414,8 @@ describe('runUpdate in each store layout', () => {
 // region | Helpers
 
 /**
- * Creates a store of `layout` that contains one observation tagged `fix`, and a scratch home that registers the store as
- * the default, and returns the observation's absolute path.
+ * Creates a store of `layout` that contains one observation tagged `fix`, and a scratch home that registers the store
+ * as the default, and returns the observation's absolute path.
  */
 async function makeLayoutStore(layout: StoreLayout): Promise<{ root: string; home: string; path: string }> {
   const fixture = await createKbStoreFixture({
