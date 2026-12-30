@@ -1,7 +1,7 @@
 ---
 recordType: event
 id: 01HZCCCCCCCCCCCCCCCCCCCCCC
-captured-at: 2026-05-22T10:00:00.000Z
+captured-at: 2026-05-22T10:00:00Z
 session: session-3
 cwd: /tmp/other
 repo: owner/repo-y
