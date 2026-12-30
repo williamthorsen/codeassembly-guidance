@@ -1,10 +1,10 @@
 import { join } from 'node:path';
 
-import { enumerateNotePaths } from '@williamthorsen/kb/check';
 import { loadKbConfig, type StoreVisibility } from '@williamthorsen/kb/config';
 import { resolveKbDir, TAXONOMY_FILE } from '@williamthorsen/kb/layout';
 import { loadTaxonomy, resolveDomain } from '@williamthorsen/kb/taxonomy';
 
+import { readStoreAssertions } from '../kb-shared/read-store-assertions.ts';
 import { type DeclarationReport, reportDeclaration } from './list-knowledge-bases.ts';
 
 /** A store's declaration, and its declared taxonomy compared with the folders that its notes actually occupy. */
@@ -40,25 +40,29 @@ export interface SurveyedFolder {
 }
 
 /**
- * Reads a store's shape without opening a note.
+ * Reads a store's shape: its declaration, its taxonomy, and the folders that its assertions occupy.
  *
- * The note set comes from the same enumeration that `kb check` runs, so the survey sees exactly the notes admitted by
- * the store's `targets` and `exclude` and cannot disagree with what a later check reports. A folder is undeclared here
- * on the same terms that `taxonomy.undeclared` uses: the folder that directly contains a note, matched against the
- * taxonomy exactly. A folder nested under a declared domain is therefore still reported. The survey still runs for a
- * store declaring nothing: Every folder containing notes is then undeclared.
+ * The assertions come from `kb`'s reader, whichever layout the store is in, and an assertion file that the reader
+ * cannot map still counts toward its folder. A folder is undeclared on the same terms that `taxonomy.undeclared` uses:
+ * the folder that directly contains an assertion, matched against the taxonomy exactly. A folder nested under a
+ * declared domain is therefore still reported. The survey still runs for a store declaring nothing: Every folder
+ * containing assertions is then undeclared.
  *
  * A malformed `.kb/config.yaml` or `.kb/taxonomy.yaml` throws a `KbLoaderError` from the loader that read it.
  */
 export async function surveyKb(input: { kbPath: string }): Promise<KbSurvey> {
   const kbRoot = { path: input.kbPath, kbDir: resolveKbDir(input.kbPath) };
-  const [config, taxonomy] = await Promise.all([loadKbConfig({ kbRoot }), loadTaxonomy({ kbRoot })]);
-  const relativePaths = await enumerateNotePaths({ kbRoot: input.kbPath, config });
+  const [config, taxonomy, store] = await Promise.all([
+    loadKbConfig({ kbRoot }),
+    loadTaxonomy({ kbRoot }),
+    readStoreAssertions({ storePath: input.kbPath }),
+  ]);
+  const relativePaths = [...store.assertions, ...store.problems].map((entry) => entry.relativePath);
 
   // A note at the assertions root does not resolve to a domain and so does not count toward any folder.
   const notesByFolder = new Map<string, number>();
   for (const relativePath of relativePaths) {
-    const folder = resolveDomain(relativePath);
+    const folder = resolveDomain(relativePath, store.assertionsDir);
     if (folder !== undefined) {
       notesByFolder.set(folder, (notesByFolder.get(folder) ?? 0) + 1);
     }
