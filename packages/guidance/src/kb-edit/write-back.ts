@@ -46,8 +46,8 @@ export interface WriteBackFailure {
 export type WriteBackOutcome = WriteBackSuccess | WriteBackFailure;
 
 /**
- * Guards the rendered record and, on pass, atomically rewrites the file at `path`. Every operation writes through this
- * function, so the round-trip guard cannot be bypassed.
+ * Guards the rendered record and, on pass, atomically rewrites the legacy note at `path`. Every single-file write to a
+ * legacy store goes through this function, so the round-trip guard cannot be bypassed.
  */
 export async function writeBackNote(input: { path: string; record: KbAssertion }): Promise<WriteBackOutcome> {
   const rendered = renderGuarded(input.record);
