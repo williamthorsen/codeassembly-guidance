@@ -1,12 +1,20 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { StoreLayout } from '@williamthorsen/kb/layout';
 import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
-import { seedFeedbackStore } from '../../test-utils/seed-feedback-store.ts';
+import { buildTestUlid, seedFeedbackStore } from '../../test-utils/seed-feedback-store.ts';
 import { buildHelp, runCli } from '../cli.ts';
 import type { CurateGit } from '../git.ts';
+
+const LAYOUTS: readonly StoreLayout[] = ['legacy', 'memex'];
+const ID = {
+  A: buildTestUlid('A'),
+  B: buildTestUlid('B'),
+  Z: buildTestUlid('Z'),
+};
 
 const SHA = 'b'.repeat(40);
 const TICKET = 'https://github.com/acme/guide/issues/7';
@@ -21,10 +29,10 @@ const fakeGit: CurateGit = {
 };
 
 describe(runCli, () => {
-  it('runs references, pin, assign, validate, and render end to end', async () => {
+  it.each(LAYOUTS)('runs references, pin, assign, validate, and render end to end over a %s store', async (layout) => {
     const { home } = await seedFeedbackStore({
-      layout: 'legacy',
-      events: [{ id: '01A' }, { id: '01B' }, { id: '01Z', addressedBy: [TICKET] }],
+      layout,
+      events: [{ id: ID.A }, { id: ID.B }, { id: ID.Z, addressedBy: [TICKET] }],
     });
     const work = makeScratchDir('curate-cli-');
     const context = { cwd: work, home, git: fakeGit };
@@ -34,7 +42,7 @@ describe(runCli, () => {
       join(work, 'inventory.json'),
       JSON.stringify({
         store: 'fixture',
-        pool: ['01A', '01B'].map((id) => ({ id, summary: id, capturedAt: '2026-01-01T00:00:00Z', excerpt: '' })),
+        pool: [ID.A, ID.B].map((id) => ({ id, summary: id, capturedAt: '2026-01-01T00:00:00Z', excerpt: '' })),
         deferred: [],
         skipped: [],
       }),
@@ -42,7 +50,7 @@ describe(runCli, () => {
     );
     await writeFile(
       join(work, 'map.json'),
-      JSON.stringify({ clusters: [{ id: 'one', lesson: 'One.', eventIds: ['01A', '01B'] }] }),
+      JSON.stringify({ clusters: [{ id: 'one', lesson: 'One.', eventIds: [ID.A, ID.B] }] }),
       'utf8',
     );
 
@@ -77,14 +85,14 @@ describe(runCli, () => {
       JSON.stringify({
         events: [
           {
-            id: '01A',
+            id: ID.A,
             bin: 'covered',
             source: 'acme/guide',
             path: 'rules/a.md',
             quote: 'Headings use sentence case.',
             reason: 'States it.',
           },
-          { id: '01B', bin: 'duplicate', duplicateOf: '01Z', reason: 'Same lesson.' },
+          { id: ID.B, bin: 'duplicate', duplicateOf: ID.Z, reason: 'Same lesson.' },
         ],
       }),
       'utf8',

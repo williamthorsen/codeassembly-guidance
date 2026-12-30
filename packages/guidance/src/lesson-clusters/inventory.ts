@@ -1,12 +1,6 @@
-import { readdir } from 'node:fs/promises';
-
-import { readNote } from '@williamthorsen/kb/note-io';
-import { type KbEvent, parseEvent } from '@williamthorsen/kb/records';
 import type { KbObservation } from '@williamthorsen/kb/store';
-import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { readStoreObservations } from '../kb-shared/read-store-observations.ts';
-import { isEnoent } from '../lib/type-guards.ts';
 import { findLatestDeferral } from './deferral.ts';
 import type { Inventory, InventoryEntry, SkippedEvent } from './types.ts';
 
@@ -66,36 +60,6 @@ export function buildExcerpt(body: string): string {
       .split(/\n\s*\n/, 1)[0]
       ?.replaceAll(/\s+/g, ' ') ?? '';
   return paragraph.length <= EXCERPT_LIMIT ? paragraph : `${paragraph.slice(0, EXCERPT_LIMIT - 1)}…`;
-}
-
-/** Lists the store's event files in name order, which is capture order for ULID ids; a missing directory is empty. */
-export async function listEventFiles(eventsDir: string): Promise<string[]> {
-  try {
-    const names = await readdir(eventsDir);
-    return names.filter((name) => name.endsWith('.md')).toSorted();
-  } catch (error) {
-    if (isEnoent(error)) {
-      return [];
-    }
-    throw error;
-  }
-}
-
-/** Reads and parses one event file, mapping a read or validation defect onto a message. */
-export async function loadEvent(
-  filePath: string,
-): Promise<{ ok: true; event: KbEvent } | { ok: false; message: string }> {
-  let read;
-  try {
-    read = await readNote(filePath);
-  } catch (error) {
-    return { ok: false, message: describeError(error) };
-  }
-  if (read.error !== undefined) {
-    return { ok: false, message: read.error };
-  }
-  const parsed = parseEvent(read.fields, read.body);
-  return parsed.ok ? { ok: true, event: parsed.record } : { ok: false, message: parsed.errors.join('; ') };
 }
 
 // region | Helpers

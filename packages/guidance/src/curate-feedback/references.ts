@@ -1,9 +1,6 @@
-import path from 'node:path';
-
-import { resolveEventsDir } from '@williamthorsen/kb/layout';
-
+import { readStoreObservations } from '../kb-shared/read-store-observations.ts';
 import { parseTriageReferenceDate } from '../lesson-clusters/deferral.ts';
-import { buildExcerpt, listEventFiles, loadEvent } from '../lesson-clusters/inventory.ts';
+import { buildExcerpt } from '../lesson-clusters/inventory.ts';
 import type { ReferenceEntry } from './types.ts';
 
 /** A reference that a covered mark writes: a GitHub permalink to a file at a full commit SHA. */
@@ -13,21 +10,18 @@ const COVERED_PERMALINK = /^https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/[0-9a-f]{
 const CLOSED_TAGS: ReadonlySet<string> = new Set(['obsolete', 'rejected']);
 
 /**
- * Reads every event in the store and returns the addressed feedback events that a duplicate can point to: those with
- * at least one eligible reference. Each entry lists only its eligible references.
+ * Reads every observation in the store, in capture order, and returns the addressed feedback events that a duplicate
+ * can point to: those with at least one eligible reference. Each entry lists only its eligible references. A record
+ * file that the store's reader reports as a problem is left out.
  */
 export async function buildReferences(input: { storePath: string }): Promise<ReferenceEntry[]> {
-  const eventsDir = resolveEventsDir(input.storePath);
-  const files = await listEventFiles(eventsDir);
+  const { observations } = await readStoreObservations({ storePath: input.storePath });
   const entries: ReferenceEntry[] = [];
-  for (const file of files) {
-    const loaded = await loadEvent(path.join(eventsDir, file));
-    if (!loaded.ok) continue;
-    const event = loaded.event;
+  for (const event of observations) {
     if (!event.tags.includes('feedback') || event.tags.some((tag) => CLOSED_TAGS.has(tag))) continue;
     const references = event.addressedBy.filter((reference) => isEligibleReference(reference));
     if (references.length === 0) continue;
-    entries.push({ id: event.id, summary: event.summary, excerpt: buildExcerpt(event.body), references });
+    entries.push({ id: event.id, summary: event.title, excerpt: buildExcerpt(event.body), references });
   }
   return entries;
 }
