@@ -2,6 +2,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 
 import type { Finding } from '@williamthorsen/kb';
 
+import { extractMemexReferenceId } from '../kb-shared/extract-memex-reference-id.ts';
 import type { StoreAssertion, StoreAssertions } from '../kb-shared/read-store-assertions.ts';
 
 /** One end of a supersede edge: the absolute path that the reference resolves to, and the reference as written. */
@@ -16,9 +17,6 @@ interface SupersedeNode {
   /** The note that this one supersedes; `null` when absent. */
   supersedes: SupersedeRef | null;
 }
-
-/** The length of a ULID, which ends a memex reference. */
-const ULID_LENGTH = 26;
 
 /**
  * Validates the store-wide supersede graph, emitting one finding per dangling target, per cycle member, and per
@@ -109,7 +107,7 @@ function buildMemexGraph(assertions: readonly StoreAssertion[]): Map<string, Sup
   for (const assertion of assertions) {
     const raw = assertion.supersedes?.trim();
     if (raw === undefined || raw === '') continue;
-    const target = pathById.get(raw.slice(-ULID_LENGTH));
+    const target = pathById.get(extractMemexReferenceId(raw));
     const node = graph.get(assertion.path);
     const predecessor = target === undefined ? undefined : graph.get(target);
     if (target === undefined || node === undefined || predecessor === undefined) continue;

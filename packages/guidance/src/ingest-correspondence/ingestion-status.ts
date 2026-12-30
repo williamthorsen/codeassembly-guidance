@@ -4,6 +4,7 @@ import type { StoreLayout } from '@williamthorsen/kb/layout';
 import { asStringList } from '@williamthorsen/kb/note-io';
 import { findSource, type FindSourceResult } from '@williamthorsen/kb/sources';
 
+import { extractMemexReferenceId } from '../kb-shared/extract-memex-reference-id.ts';
 import { readStoreAssertions } from '../kb-shared/read-store-assertions.ts';
 
 /** The source-record field in which `write-source --assertions` records how many assertions the message yields. */
@@ -67,24 +68,17 @@ export async function readIngestionStatus(input: {
 
 // region | Helpers
 
-/** The length of a ULID, which ends a memex reference and a memex record's file stem. */
-const ULID_LENGTH = 26;
-
 /**
  * Keys an assertion's `sources` entry: the link as written in a legacy store, and the ULID that ends the reference in
  * a memex store, whose entries are `[<slug>--]<ULID>` references rather than the links that `findSource` returns.
  */
 function buildCitationKey(source: string, layout: StoreLayout): string {
-  if (layout === 'legacy') {
-    return source;
-  }
-  const target = source.startsWith('[[') && source.endsWith(']]') ? source.slice(2, -2) : source;
-  return target.slice(-ULID_LENGTH);
+  return layout === 'legacy' ? source : extractMemexReferenceId(source);
 }
 
 /** Keys a found source on the same terms as {@link buildCitationKey}. */
 function buildSourceKey(found: Extract<FindSourceResult, { status: 'present' }>, layout: StoreLayout): string {
-  return layout === 'legacy' ? found.link : path.basename(found.relativePath, '.md').slice(-ULID_LENGTH);
+  return layout === 'legacy' ? found.link : extractMemexReferenceId(path.basename(found.relativePath, '.md'));
 }
 
 // endregion | Helpers
