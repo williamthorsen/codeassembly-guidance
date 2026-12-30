@@ -1,20 +1,21 @@
 import type { AliasMap } from '@williamthorsen/kb';
-import type { KbEvent } from '@williamthorsen/kb/records';
+import type { KbObservation } from '@williamthorsen/kb/store';
 import { describe, expect, it } from 'vitest';
 
 import { retag } from '../retag.ts';
 
 const noAliases: AliasMap = new Map();
 
-/** Builds a minimal valid event record, overridable per test. */
-function makeEvent(overrides: Partial<KbEvent> = {}): KbEvent {
+/** Builds a minimal valid observation, overridable per test. */
+function makeObservation(overrides: Partial<KbObservation> = {}): KbObservation {
   return {
-    recordType: 'event',
+    recordType: 'observation',
     id: '01HZCEVENTAAAAAAAAAAAAAAAA',
-    capturedAt: '2026-06-18T09:41:02Z',
+    path: 'content/events/01HZCEVENTAAAAAAAAAAAAAAAA.md',
+    createdAt: '2026-06-18T09:41:02Z',
     session: 'session-abc',
     cwd: '/tmp/work',
-    summary: 'Noticed a thing',
+    title: 'Noticed a thing',
     tags: [],
     addressedBy: [],
     extra: {},
@@ -25,13 +26,13 @@ function makeEvent(overrides: Partial<KbEvent> = {}): KbEvent {
 
 describe(retag, () => {
   it('replaces the existing tag list', () => {
-    const result = retag(makeEvent({ tags: ['old'] }), ['new', 'fresh'], noAliases);
+    const result = retag(makeObservation({ tags: ['old'] }), ['new', 'fresh'], noAliases);
     expect(result.tags).toEqual(['new', 'fresh']);
   });
 
   it('canonicalizes each tag through the alias map', () => {
     const aliases: AliasMap = new Map([['js', 'javascript']]);
-    const result = retag(makeEvent(), ['js', 'react'], aliases);
+    const result = retag(makeObservation(), ['js', 'react'], aliases);
     expect(result.tags).toEqual(['javascript', 'react']);
   });
 
@@ -40,23 +41,23 @@ describe(retag, () => {
       ['js', 'javascript'],
       ['ecmascript', 'javascript'],
     ]);
-    const result = retag(makeEvent(), ['js', 'ecmascript'], aliases);
+    const result = retag(makeObservation(), ['js', 'ecmascript'], aliases);
     expect(result.tags).toEqual(['javascript']);
   });
 
   it('clears the tags when given an empty list', () => {
-    const result = retag(makeEvent({ tags: ['old'] }), [], noAliases);
+    const result = retag(makeObservation({ tags: ['old'] }), [], noAliases);
     expect(result.tags).toEqual([]);
   });
 
   it('leaves addressedBy and extra unchanged', () => {
-    const result = retag(makeEvent({ addressedBy: ['#789'], extra: { repo: 'owner/name' } }), ['new'], noAliases);
+    const result = retag(makeObservation({ addressedBy: ['#789'], extra: { repo: 'owner/name' } }), ['new'], noAliases);
     expect(result.addressedBy).toEqual(['#789']);
     expect(result.extra).toEqual({ repo: 'owner/name' });
   });
 
   it('does not mutate the input record', () => {
-    const input = makeEvent({ tags: ['old'] });
+    const input = makeObservation({ tags: ['old'] });
     retag(input, ['new'], noAliases);
     expect(input.tags).toEqual(['old']);
   });

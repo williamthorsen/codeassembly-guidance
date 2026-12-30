@@ -1,17 +1,18 @@
-import type { KbEvent } from '@williamthorsen/kb/records';
+import type { KbObservation } from '@williamthorsen/kb/store';
 import { describe, expect, it } from 'vitest';
 
 import { setImpact } from '../set-impact.ts';
 
-/** Builds a minimal valid event record, overridable per test. */
-function makeEvent(overrides: Partial<KbEvent> = {}): KbEvent {
+/** Builds a minimal valid observation, overridable per test. */
+function makeObservation(overrides: Partial<KbObservation> = {}): KbObservation {
   return {
-    recordType: 'event',
+    recordType: 'observation',
     id: '01HZCEVENTAAAAAAAAAAAAAAAA',
-    capturedAt: '2026-06-18T09:41:02Z',
+    path: 'content/events/01HZCEVENTAAAAAAAAAAAAAAAA.md',
+    createdAt: '2026-06-18T09:41:02Z',
     session: 'session-abc',
     cwd: '/tmp/work',
-    summary: 'Noticed a thing',
+    title: 'Noticed a thing',
     tags: [],
     addressedBy: [],
     extra: {},
@@ -22,18 +23,18 @@ function makeEvent(overrides: Partial<KbEvent> = {}): KbEvent {
 
 describe(setImpact, () => {
   it('sets the impact on an unrated event', () => {
-    const result = setImpact(makeEvent(), 'high');
+    const result = setImpact(makeObservation(), 'high');
     expect(result.impact).toBe('high');
   });
 
   it('overwrites a prior impact', () => {
-    const result = setImpact(makeEvent({ impact: 'low' }), 'critical');
+    const result = setImpact(makeObservation({ impact: 'low' }), 'critical');
     expect(result.impact).toBe('critical');
   });
 
   it('leaves tags, addressedBy, and extra unchanged', () => {
     const result = setImpact(
-      makeEvent({ tags: ['fix'], addressedBy: ['#789'], extra: { repo: 'owner/name' } }),
+      makeObservation({ tags: ['fix'], addressedBy: ['#789'], extra: { repo: 'owner/name' } }),
       'medium',
     );
     expect(result.tags).toEqual(['fix']);
@@ -42,7 +43,7 @@ describe(setImpact, () => {
   });
 
   it('does not mutate the input record', () => {
-    const input = makeEvent({ impact: 'low' });
+    const input = makeObservation({ impact: 'low' });
     setImpact(input, 'high');
     expect(input.impact).toBe('low');
   });
