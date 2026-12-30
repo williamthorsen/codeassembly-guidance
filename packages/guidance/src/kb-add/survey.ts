@@ -1,11 +1,11 @@
 import { join } from 'node:path';
 
-import { loadKbConfig, type StoreVisibility } from '@williamthorsen/kb/config';
+import type { StoreVisibility } from '@williamthorsen/kb/config';
 import { resolveKbDir, TAXONOMY_FILE } from '@williamthorsen/kb/layout';
 import { loadTaxonomy, resolveDomain } from '@williamthorsen/kb/taxonomy';
 
 import { readStoreAssertions } from '../kb-shared/read-store-assertions.ts';
-import { type DeclarationReport, reportDeclaration } from './list-knowledge-bases.ts';
+import { type DeclarationReport, loadStoreDeclaration, reportDeclaration } from './list-knowledge-bases.ts';
 
 /** A store's declaration, and its declared taxonomy compared with the folders that its notes actually occupy. */
 export interface KbSurvey extends DeclarationReport {
@@ -48,12 +48,13 @@ export interface SurveyedFolder {
  * declared domain is therefore still reported. The survey still runs for a store declaring nothing: Every folder
  * containing assertions is then undeclared.
  *
- * A malformed `.kb/config.yaml` or `.kb/taxonomy.yaml` throws a `KbLoaderError` from the loader that read it.
+ * A malformed `store.yaml`, `.kb/config.yaml`, or `.kb/taxonomy.yaml` throws a `KbLoaderError` from the loader that
+ * read it.
  */
 export async function surveyKb(input: { kbPath: string }): Promise<KbSurvey> {
   const kbRoot = { path: input.kbPath, kbDir: resolveKbDir(input.kbPath) };
-  const [config, taxonomy, store] = await Promise.all([
-    loadKbConfig({ kbRoot }),
+  const [declaration, taxonomy, store] = await Promise.all([
+    loadStoreDeclaration(input.kbPath),
     loadTaxonomy({ kbRoot }),
     readStoreAssertions({ storePath: input.kbPath }),
   ]);
@@ -87,9 +88,9 @@ export async function surveyKb(input: { kbPath: string }): Promise<KbSurvey> {
     .toSorted(compareByPath);
 
   return {
-    ...reportDeclaration(config),
+    ...reportDeclaration(declaration.keys),
     taxonomyPath: join(input.kbPath, TAXONOMY_FILE),
-    visibility: config.visibility,
+    visibility: declaration.visibility,
     domains,
     undeclaredFolders,
   };

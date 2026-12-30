@@ -116,6 +116,23 @@ describe(surveyKb, () => {
     });
   });
 
+  it('reports scope and visibility from store.yaml and kind and repo from .kb/config.yaml in a memex store', async () => {
+    const kbPath = await makeStore({
+      '.kb/config.yaml': 'kind: project\nrepo: acme/app\n',
+      'store.yaml': 'spec-version: 1\nid: app\nscope: Decisions about the app.\nvisibility: shared\n',
+    });
+
+    const survey = await surveyKb({ kbPath });
+
+    expect(survey).toMatchObject({
+      scope: 'Decisions about the app.',
+      kind: 'project',
+      repo: 'acme/app',
+      declared: true,
+      visibility: 'shared',
+    });
+  });
+
   it('reports a store without a declaration as undeclared', async () => {
     const kbPath = await makeStore({});
 
