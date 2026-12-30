@@ -5,11 +5,11 @@ import process from 'node:process';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import type { RecallFn } from '../kb-search/recall.ts';
-import { recordTypeOf, searchNotes } from '../kb-search/search.ts';
-import type { RecallFilters } from '../kb-search/types.ts';
+import { searchNotes } from '../kb-search/search.ts';
+import type { RecallFilters, SearchHit } from '../kb-search/types.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { type FlagSpec, scanFlags, valueFlagMap } from '../lib/parse-flags.ts';
-import { normalizeHits } from './normalize.ts';
+import { type AssertionSearchHit, normalizeHits } from './normalize.ts';
 import { collectTypelessCandidates } from './typeless-tolerance.ts';
 import type { RetrieveResult } from './types.ts';
 
@@ -134,11 +134,11 @@ export async function runRetrieve(input: {
     };
   }
 
-  // kb-retrieve owns assertions; a record of another declared type belongs to its own retrieve command.
-  const assertionHits = search.hits.filter((hit) => recordTypeOf(hit) === ASSERTION);
-  const typelessHits = search.hits.filter((hit) => recordTypeOf(hit) === '');
+  // kb-retrieve owns assertions; a record of another type belongs to its own retrieve command.
+  const assertionHits = search.hits.filter((hit) => isAssertionHit(hit));
+  const typelessHits = search.hits.filter((hit) => isTypelessHit(hit));
   const candidates = [
-    ...(await normalizeHits({ hits: assertionHits, now: input.now })),
+    ...(await normalizeHits({ hits: assertionHits, stores: search.stores, now: input.now })),
     ...(await collectTypelessCandidates({ hits: typelessHits, now: input.now })),
   ];
 
@@ -155,6 +155,16 @@ export async function runRetrieve(input: {
     });
   }
   return result;
+}
+
+/** Reports whether a hit is an assertion record, or an unlisted note that declares the assertion record type. */
+function isAssertionHit(hit: SearchHit): hit is AssertionSearchHit {
+  return hit.kind === 'assertion' || (hit.kind === 'unlisted' && hit.note.frontmatter?.recordType === ASSERTION);
+}
+
+/** Reports whether a hit is an unlisted note that does not declare a record type. */
+function isTypelessHit(hit: SearchHit): hit is Extract<SearchHit, { kind: 'unlisted' }> {
+  return hit.kind === 'unlisted' && (hit.note.frontmatter?.recordType ?? '') === '';
 }
 
 /**

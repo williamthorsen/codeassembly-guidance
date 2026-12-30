@@ -1,8 +1,16 @@
-import { join } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
+import type { StoreLayout } from '@williamthorsen/kb/layout';
 import { describe, expect, it } from 'vitest';
 
 import { buildRecallStub } from '../../test-utils/build-recall-stub.ts';
+import {
+  createKbStoreFixture,
+  type KbFixtureRecord,
+  type KbStoreFixture,
+  writeUnmappableAssertion,
+} from '../../test-utils/create-kb-store-fixture.ts';
 import { parseArgs, runRetrieve } from '../cli.ts';
 
 // The vault and registry fixtures are stored with the shared search primitive (kb-search), which owns scope and recall;
@@ -21,6 +29,54 @@ const SCOPED_VAULT = join(FIXTURES, 'scoped-vault');
 const DEFAULT_SCOPE_VAULT = join(FIXTURES, 'default-scope-vault');
 const INVALID_CONFIG_VAULT = join(FIXTURES, 'invalid-config-vault');
 const NOW = new Date('2026-05-01T00:00:00Z');
+const LAYOUTS: readonly StoreLayout[] = ['legacy', 'memex'];
+
+const RECORDS: readonly KbFixtureRecord[] = [
+  {
+    key: 'old',
+    kind: 'assertion',
+    folder: 'ops',
+    assertion: {
+      title: 'Deploy guide',
+      createdAt: '2026-04-01',
+      updatedAt: '2026-04-01',
+      verifiedAt: '2026-04-21',
+      tags: ['deploy'],
+      addressedBy: [],
+      extra: { diataxis: 'howto' },
+      body: 'Deploy with the old script.\n',
+    },
+  },
+  {
+    key: 'new',
+    kind: 'assertion',
+    folder: 'ops',
+    supersedes: 'old',
+    assertion: {
+      title: 'Deploy guide, revised',
+      createdAt: '2026-04-25',
+      updatedAt: '2026-04-25',
+      tags: ['deploy'],
+      addressedBy: ['#9'],
+      extra: { diataxis: 'howto' },
+      body: 'Deploy with the release script.\n',
+    },
+  },
+  {
+    key: 'stall',
+    kind: 'observation',
+    observation: {
+      id: '01HZCEVENTAAAAAAAAAAAAAAAA',
+      createdAt: '2026-04-10T12:00:00Z',
+      title: 'A deploy stalled',
+      cwd: '/work/app',
+      tags: ['deploy'],
+      addressedBy: [],
+      extra: {},
+      body: 'The deploy stalled.\n',
+    },
+  },
+];
 
 describe(parseArgs, () => {
   it('joins non-flag tokens into the query', () => {
@@ -425,6 +481,100 @@ describe(runRetrieve, () => {
     expect(result.diagnostic).toBeUndefined();
   });
 });
+
+describe.each(LAYOUTS)('runRetrieve against a %s store', (layout) => {
+  it('returns the assertion records as candidates, resolving supersession, and leaves out the observation', async () => {
+    const fixture = await createKbStoreFixture({ layout, records: RECORDS });
+
+    const result = await retrieveFixture(fixture, ['old', 'new', 'stall']);
+
+    expect(result.candidates.map((candidate) => summarizeCandidate(fixture, candidate))).toEqual([
+      {
+        key: 'old',
+        title: 'Deploy guide',
+        diataxis: 'howto',
+        tags: ['deploy'],
+        lastVerifiedAgeDays: 10,
+        supersession: { superseded: true, canonicalPath: 'new' },
+      },
+      {
+        key: 'new',
+        title: 'Deploy guide, revised',
+        diataxis: 'howto',
+        tags: ['deploy'],
+        lastVerifiedAgeDays: null,
+        addressedBy: ['#9'],
+        supersession: { superseded: false, canonicalPath: null },
+      },
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('reports a record file that the reader cannot map as a warning rather than a candidate', async () => {
+    const fixture = await createKbStoreFixture({ layout, records: RECORDS });
+    const broken = await writeUnmappableAssertion({ fixture, name: 'broken' });
+
+    const result = await retrieveFixture(fixture, ['new'], [broken]);
+
+    expect(result.candidates.map((candidate) => candidate.title)).toEqual(['Deploy guide, revised']);
+    expect(result.warnings).toEqual([expect.stringContaining(`record at "${broken}" could not be read`)]);
+  });
+});
+
+describe('runRetrieve against a legacy store with notes outside its records', () => {
+  it('returns a note in the note scope as a degraded candidate, with or without a recordType', async () => {
+    const fixture = await createKbStoreFixture({ layout: 'legacy', records: RECORDS });
+    const typed = await writeNote(
+      join(fixture.root, 'content/_triage/typed.md'),
+      'recordType: assertion\ntitle: Typed',
+    );
+    const untyped = await writeNote(join(fixture.root, 'content/_triage/untyped.md'), 'title: Untyped');
+
+    const result = await retrieveFixture(fixture, [], [typed, untyped]);
+
+    expect(result.candidates.map(({ title, diagnostic }) => ({ title, diagnostic }))).toEqual([
+      { title: 'Typed', diagnostic: undefined },
+      { title: 'Untyped', diagnostic: 'note does not declare a recordType; degraded to a low-signal candidate' },
+    ]);
+  });
+});
+
+/** Runs the helper against a store fixture, recalling the records named by `keys` and the files in `extraHits`. */
+function retrieveFixture(fixture: KbStoreFixture, keys: readonly string[], extraHits: readonly string[] = []) {
+  const recalled = keys.map((key) => {
+    const path = fixture.paths.get(key);
+    if (path === undefined) throw new Error(`fixture does not contain "${key}"`);
+    return path;
+  });
+  return runRetrieve({
+    argv: ['deploy'],
+    startDir: fixture.root,
+    now: NOW,
+    home: FIXTURES,
+    recall: buildRecallStub({ hits: [...recalled, ...extraHits] }),
+  });
+}
+
+/** Renders a candidate's layout-independent fields, naming the candidate and its successor by fixture key. */
+function summarizeCandidate(
+  fixture: KbStoreFixture,
+  candidate: Awaited<ReturnType<typeof runRetrieve>>['candidates'][number],
+) {
+  const keyOf = (path: string | null) => [...fixture.paths].find(([, written]) => written === path)?.[0] ?? null;
+  const { path, snippet: _snippet, kbName: _kbName, supersession, ...fields } = candidate;
+  return {
+    key: keyOf(path),
+    ...fields,
+    supersession: { ...supersession, canonicalPath: keyOf(supersession.canonicalPath) },
+  };
+}
+
+/** Writes a Markdown note with the given frontmatter lines and returns its path. */
+async function writeNote(path: string, frontmatter: string): Promise<string> {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, `---\n${frontmatter}\n---\n\nBody.\n`);
+  return path;
+}
 
 /** Resolves an event record's filename to its absolute path in the shared fixture vault. */
 function eventNote(name: string): string {
