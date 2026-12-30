@@ -6,11 +6,11 @@ import { EVENT_IMPACT_LEVELS, type EventImpact, isEventImpact } from '@williamth
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import type { RecallFn } from '../kb-search/recall.ts';
-import { recordTypeOf, searchNotes } from '../kb-search/search.ts';
-import type { RecallFilters } from '../kb-search/types.ts';
+import { searchNotes } from '../kb-search/search.ts';
+import type { RecallFilters, SearchHit } from '../kb-search/types.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { type FlagSpec, type MatchedFlag, scanFlags, valueFlagMap } from '../lib/parse-flags.ts';
-import { normalizeEvents } from './normalize.ts';
+import { type EventSearchHit, normalizeEvents } from './normalize.ts';
 import type { EventCandidate, EventRetrieveResult } from './types.ts';
 
 const EVENT = 'event';
@@ -130,7 +130,7 @@ export async function runRetrieveEvents(input: {
     };
   }
 
-  const eventCandidates = normalizeEvents({ hits: search.hits.filter((hit) => recordTypeOf(hit) === EVENT) });
+  const eventCandidates = normalizeEvents({ hits: search.hits.filter((hit) => isEventHit(hit)) });
   const candidates =
     minImpact === null ? eventCandidates : eventCandidates.filter((candidate) => meetsMinImpact(candidate, minImpact));
 
@@ -158,6 +158,11 @@ function emptyResultDiagnostic(input: { recalledCount: number; filteredHits: num
     return 'all matches were filtered out';
   }
   return 'matches were found but none are events; use kb-retrieve for assertion recall';
+}
+
+/** Reports whether a hit is an observation record, or an unlisted note that declares the event record type. */
+function isEventHit(hit: SearchHit): hit is EventSearchHit {
+  return hit.kind === 'observation' || (hit.kind === 'unlisted' && hit.note.frontmatter?.recordType === EVENT);
 }
 
 /** Reports whether a candidate's impact is set and ranks at or above `floor` by the declared level ordering. */

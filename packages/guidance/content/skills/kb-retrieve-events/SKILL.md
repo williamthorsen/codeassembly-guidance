@@ -67,7 +67,7 @@ The helper prints a JSON object to stdout:
 
 - `candidates`: An array of event candidates, each with `path`, `summary` (the event's human-readable summary, or the file basename when absent), `capturedAt` (its ISO-8601 capture timestamp, or `null`), `tags`, `snippet`, and `kbName`. Each also has `occurrences` (a coarse recurrence count of how many query-matched events share its `repo`) and, when present, `repo` (its `owner/name` repository), `addressedBy` (references recording what was done about the problem that it notes), and `impact` (the author's rating, one of `low` < `medium` < `high` < `critical`; absent when the event is unrated).
 - `scopedKbs`: The knowledge bases that were actually searched.
-- `warnings`: An array (possibly empty) of registry-health problems, present even when candidates are returned.
+- `warnings`: An array (possibly empty) of registry-health and store-health problems, such as a record that could not be read, present even when candidates are returned.
 - `unsearchedPrivateStores`: The registered `private` stores that the recall did not search, each with `name` and `path`; an array, possibly empty, present even when candidates are returned.
 - `diagnostic`: Present only when scope is empty or the query did not match any events.
 
@@ -97,12 +97,11 @@ When the helper returns a `diagnostic` without any candidates, report the empty 
 - `all matches were below the --min-impact threshold of <level>`: Events matched, but every one was rated below the `--min-impact` floor or was unrated; suggest lowering or dropping the filter.
 - `matches were found but none are events; use kb-retrieve for assertion recall`: The query matched only non-event records; the reader likely wants `kb-retrieve`.
 
-### 5. Relay registry-health warnings
+### 5. Relay registry-health and store-health warnings
 
-`warnings` is separate from `diagnostic`: It reports **what is wrong with the registry**, and it is present even when candidates are returned. Always relay any warning to the user as a setup problem to fix, not as a failed query:
+`warnings` is separate from `diagnostic`: It reports **what is wrong with the registry or a store**, and it is present even when candidates are returned. Always relay any warning to the user as a setup problem to fix, not as a failed query:
 
-- `registry invalid: …`: The `kb.yaml` registry could not be loaded; entries that it would have contributed are missing from the search.
-- `… path does not exist: …`: A registry entry names a knowledge base whose directory is absent on disk, so that KB was skipped; the entry or the directory needs fixing.
+<!-- include: ../../_partials/kb-health-warnings.md / -->
 
 ### 6. Disclose partial recall
 

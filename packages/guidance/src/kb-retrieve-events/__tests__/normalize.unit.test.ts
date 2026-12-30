@@ -1,10 +1,10 @@
 import { join } from 'node:path';
 
 import { parseNote } from '@williamthorsen/kb/frontmatter';
+import type { KbObservation } from '@williamthorsen/kb/store';
 import { describe, expect, it } from 'vitest';
 
-import type { SearchHit } from '../../kb-search/types.ts';
-import { normalizeEvents } from '../normalize.ts';
+import { type EventSearchHit, normalizeEvents } from '../normalize.ts';
 
 // The event fixtures are stored with the shared search primitive.
 const EVENTS = join(import.meta.dirname, '..', '..', 'kb-search', '__tests__', 'fixtures', 'events');
@@ -19,7 +19,7 @@ describe(normalizeEvents, () => {
   it('copies captured-at and repo onto an event candidate', async () => {
     const candidates = normalizeEvents({ hits: [await hitFor(join(EVENTS, 'event-a.md'))] });
 
-    expect(candidates[0]?.capturedAt).toBe('2026-05-20T10:00:00.000Z');
+    expect(candidates[0]?.capturedAt).toBe('2026-05-20T10:00:00Z');
     expect(candidates[0]?.repo).toBe('owner/repo-x');
   });
 
@@ -60,7 +60,7 @@ describe(normalizeEvents, () => {
     const candidates = normalizeEvents({ hits: [await hitFor(join(EVENTS, 'event-addressed.md'))] });
 
     expect(candidates[0]).toMatchObject({
-      capturedAt: '2026-05-23T10:00:00.000Z',
+      capturedAt: '2026-05-23T10:00:00Z',
       repo: 'owner/repo-x',
       addressedBy: ['abc1234', 'owner/repo-x#42', 'https://example.com/fix'],
     });
@@ -86,10 +86,45 @@ describe(normalizeEvents, () => {
   });
 });
 
-/** Builds a `SearchHit` for a fixture event by parsing it. */
-async function hitFor(path: string): Promise<SearchHit> {
+describe('normalizeEvents for an observation record', () => {
+  it('projects the record, reading the summary from its title and the capture time from its creation time', () => {
+    const record: KbObservation = {
+      recordType: 'observation',
+      id: '01HZCEVENTAAAAAAAAAAAAAAAA',
+      path: 'records/observations/01HZCEVENTAAAAAAAAAAAAAAAA.md',
+      createdAt: '2026-04-10T12:00:00Z',
+      title: 'A deploy stalled',
+      cwd: '/work/app',
+      tags: ['deploy'],
+      addressedBy: ['#3'],
+      impact: 'high',
+      extra: { repo: 'owner/app' },
+      body: 'The deploy stalled.\n',
+    };
+    const hit = { path: '/store/records/observations/x.md', kbName: 'store', kbPath: '/store', snippet: 'snippet' };
+
+    expect(normalizeEvents({ hits: [{ hit, kind: 'observation', record }] })).toEqual([
+      {
+        path: hit.path,
+        summary: 'A deploy stalled',
+        capturedAt: '2026-04-10T12:00:00Z',
+        occurrences: 1,
+        tags: ['deploy'],
+        snippet: 'snippet',
+        kbName: 'store',
+        repo: 'owner/app',
+        addressedBy: ['#3'],
+        impact: 'high',
+      },
+    ]);
+  });
+});
+
+/** Builds an unlisted search hit for a fixture event by parsing it. */
+async function hitFor(path: string): Promise<EventSearchHit> {
   return {
     hit: { path, kbName: 'events', kbPath: EVENTS, snippet: 'snippet text' },
+    kind: 'unlisted',
     note: await parseNote({ path }),
   };
 }

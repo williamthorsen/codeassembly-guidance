@@ -1,0 +1,4 @@
+- `registry invalid: …`: The `kb.yaml` registry could not be loaded; entries that it would have contributed are missing from the search.
+- `… path does not exist: …`: A registry entry names a knowledge base whose directory is absent on disk, so that KB was skipped; the entry or the directory needs fixing.
+- `… could not be read: …`, naming a KB: The store itself could not be opened, so none of its notes were returned; its `store.yaml` needs fixing.
+- `record at "…" could not be read: …`: A matching file in a store's records folders is not a readable record, so it is left out of the candidates; the file needs fixing.

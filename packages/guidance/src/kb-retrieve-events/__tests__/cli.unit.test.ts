@@ -1,14 +1,38 @@
 import { join } from 'node:path';
 
+import type { StoreLayout } from '@williamthorsen/kb/layout';
+import type { NewObservation } from '@williamthorsen/kb/store';
 import { describe, expect, it } from 'vitest';
 
 import { buildRecallStub } from '../../test-utils/build-recall-stub.ts';
+import { createKbStoreFixture, type KbFixtureRecord } from '../../test-utils/create-kb-store-fixture.ts';
 import { parseArgs, runRetrieveEvents } from '../cli.ts';
 
 // The vault and registry fixtures are stored with the shared search primitive (kb-search), which owns scope and recall.
 const FIXTURES = join(import.meta.dirname, '..', '..', 'kb-search', '__tests__', 'fixtures');
 const NOTES_VAULT = join(FIXTURES, 'notes-vault');
 const VISIBILITY_REGISTRY = join(FIXTURES, 'visibility-registry');
+const LAYOUTS: readonly StoreLayout[] = ['legacy', 'memex'];
+
+const RECORDS: readonly KbFixtureRecord[] = [
+  buildObservation('01HZCEVENTAAAAAAAAAAAAAAAA', 'A retry stalled', { repo: 'owner/app', impact: 'high' }),
+  buildObservation('01HZCEVENTBBBBBBBBBBBBBBBB', 'A retry stalled again', { repo: 'owner/app', impact: 'low' }),
+  buildObservation('01HZCEVENTCCCCCCCCCCCCCCCC', 'A retry stalled elsewhere', { repo: 'owner/lib' }),
+  {
+    key: 'guide',
+    kind: 'assertion',
+    folder: null,
+    assertion: {
+      title: 'Retry guide',
+      createdAt: '2026-04-01',
+      updatedAt: '2026-04-01',
+      tags: ['retry'],
+      addressedBy: [],
+      extra: {},
+      body: 'Retry with backoff.\n',
+    },
+  },
+];
 
 describe(parseArgs, () => {
   it('joins non-flag tokens into the query', () => {
@@ -115,7 +139,7 @@ describe(runRetrieveEvents, () => {
     expect(result.candidates).toHaveLength(1);
     expect(result.candidates[0]).toMatchObject({
       summary: 'Noticed a phantomwidget glitch in the content events log',
-      capturedAt: '2026-04-20T09:00:00.000Z',
+      capturedAt: '2026-04-20T09:00:00Z',
       repo: 'owner/repo-content',
       occurrences: 1,
     });
@@ -270,6 +294,82 @@ function quillfrondEvents(): string[] {
 /** Resolves an event record's filename to its absolute path in the shared fixture vault. */
 function eventNote(name: string): string {
   return join(NOTES_VAULT, 'content', 'events', name);
+}
+
+describe.each(LAYOUTS)('runRetrieveEvents against a %s store', (layout) => {
+  it('returns the observations with their occurrences, leaving out the assertion', async () => {
+    const result = await retrieveFixture(layout, []);
+
+    expect(
+      result.candidates.map(({ summary, capturedAt, repo, occurrences, impact }) => ({
+        summary,
+        capturedAt,
+        repo,
+        occurrences,
+        impact,
+      })),
+    ).toEqual([
+      {
+        summary: 'A retry stalled',
+        capturedAt: '2026-04-10T12:00:00Z',
+        repo: 'owner/app',
+        occurrences: 2,
+        impact: 'high',
+      },
+      {
+        summary: 'A retry stalled again',
+        capturedAt: '2026-04-10T12:00:00Z',
+        repo: 'owner/app',
+        occurrences: 2,
+        impact: 'low',
+      },
+      {
+        summary: 'A retry stalled elsewhere',
+        capturedAt: '2026-04-10T12:00:00Z',
+        repo: 'owner/lib',
+        occurrences: 1,
+        impact: undefined,
+      },
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('keeps only the observations rated at or above --min-impact', async () => {
+    const result = await retrieveFixture(layout, ['--min-impact', 'medium']);
+
+    expect(result.candidates.map((candidate) => candidate.summary)).toEqual(['A retry stalled']);
+  });
+});
+
+/** Builds an observation record of the fixture store, named by its id. */
+function buildObservation(
+  id: string,
+  title: string,
+  options: { repo: string; impact?: 'high' | 'low' },
+): KbFixtureRecord {
+  const observation: NewObservation = {
+    id,
+    createdAt: '2026-04-10T12:00:00Z',
+    title,
+    cwd: '/work/app',
+    tags: ['retry'],
+    addressedBy: [],
+    ...(options.impact !== undefined && { impact: options.impact }),
+    extra: { repo: options.repo },
+    body: 'The retry stalled.\n',
+  };
+  return { key: id, kind: 'observation', observation };
+}
+
+/** Runs the helper against a store fixture of `layout` that recalls every record of `RECORDS`. */
+async function retrieveFixture(layout: StoreLayout, flags: readonly string[]) {
+  const fixture = await createKbStoreFixture({ layout, records: RECORDS });
+  return runRetrieveEvents({
+    argv: ['retry', ...flags],
+    startDir: fixture.root,
+    home: FIXTURES,
+    recall: buildRecallStub({ hits: fixture.paths.values().toArray() }),
+  });
 }
 
 /** The fixture events mentioning `snorkleweft`: one rated high, one rated lower, one left unrated. */
