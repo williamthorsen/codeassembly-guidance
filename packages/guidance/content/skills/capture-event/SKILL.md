@@ -52,7 +52,7 @@ A caller whose destination is a configured role rather than a per-lesson judgmen
 
 ### Shared stores
 
-A store's `.kb/config.yaml` declares its `visibility`: `shared` for a store published to collaborators, `private` otherwise; a store that does not declare it counts as `private`. The helper refuses a fresh capture into a `shared` store unless the invocation passes `--shared`, because a record published in that store's history cannot be withdrawn.
+A store declares its `visibility` in its `store.yaml`, or in `.kb/config.yaml` in a store not yet converted to the memex layout: `shared` for a store published to collaborators, `private` otherwise; a store that does not declare it counts as `private`. The helper refuses a fresh capture into a `shared` store unless the invocation passes `--shared`, because a record published in that store's history cannot be withdrawn.
 
 Never pass `--shared` by habit. On a `shared-store` refusal, read the record's title and body as a collaborator would: Retry with `--shared` only when they contain nothing unfit for that audience, such as a credential, a personal detail, or a workplace-internal fact. Otherwise, capture into a private store, or report the observation uncaptured. When you cannot tell, do not pass the flag. `--amend` is exempt, because it rewrites an observation already in the named store.
 
@@ -108,7 +108,7 @@ On `ok: false`, handle the `error` code as follows:
 - `store-not-registered`: The named store is not in the user registries. Confirm the store name or register it.
 - `readonly-store`: The store is marked readonly; captures are refused.
 - `shared-store`: The store is shared and the invocation did not pass `--shared`. Act per [Shared stores](#shared-stores).
-- `invalid-config`: The store's `.kb/config.yaml` is malformed, so its visibility is unknown and the capture is refused. The message names the file; report it and have the user repair it.
+- `invalid-config`: The store's `store.yaml` or `.kb/config.yaml` is malformed, so its visibility is unknown and the capture is refused. The message names the file; report it and have the user repair it.
 - `no-default-store`: `--store @default` was given but the user registries do not configure a `default_kb`. Name a store explicitly or configure a default with `kb set-default`.
 - `no-feedback-store`: `--store @feedback` was given but the user registries do not configure a `feedback_kb`. Set `feedback_kb` in `~/.agents/kb.yaml` or `~/.agents/kb.local.yaml` to the KB that receives feedback about agent guidance.
 - `schema-validation`: Report the `errors`, then supply the missing field and retry.
