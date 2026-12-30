@@ -219,7 +219,10 @@ const CAPTURE_ARGV = [
   'claude',
 ];
 
-/** Builds a working directory whose git adapter lists a single named remote, from which `resolveRepo` derives an `owner/name`. */
+/**
+ * Builds a working directory whose git adapter lists a single named remote, from which `resolveRepo` derives an
+ * `owner/name`.
+ */
 function buildRepoWithRemote(url: string): { cwd: string; git: SharedGit } {
   return { cwd: '/tmp/capture-cli-repo', git: makeFakeGit({ remotes: [{ name: 'origin', url }] }) };
 }

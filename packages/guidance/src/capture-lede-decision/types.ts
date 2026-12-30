@@ -82,7 +82,7 @@ export interface CommitSuccess {
   quality: LedeQuality;
   /** Derived from whether the ledes differ, so it always agrees with the sections that the record contains. */
   verdict: LedeVerdict;
-  /** The generated ULID, which is also the record's filename stem. */
+  /** The generated ULID, the record's `id`. */
   id: string;
   capturedAt: string;
   path: string;
