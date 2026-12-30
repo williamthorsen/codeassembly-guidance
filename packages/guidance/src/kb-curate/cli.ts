@@ -8,6 +8,7 @@ import { isKbLoaderError } from '@williamthorsen/kb/config';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { formatKbResolutionFailure } from '../kb-shared/format-kb-resolution-failure.ts';
+import { readStoreAssertions } from '../kb-shared/read-store-assertions.ts';
 import { type ResolvedKb, resolveWritableKb } from '../kb-shared/resolve-writable-kb.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { applyFixes } from './apply.ts';
@@ -159,8 +160,8 @@ async function guardedCurateCheck(input: { kbRoot: string; now: Date; staleAfter
 }
 
 /**
- * Runs the shared `check` for a KB and runs curate's own detectors over the same enumeration, returning the sorted
- * union. A loader defect propagates as a `KbLoaderError`.
+ * Runs the shared `check` for a KB and runs curate's own detectors over its assertions as `kb`'s reader returns them,
+ * returning `check`'s notes and the sorted union of findings. A loader defect propagates as a `KbLoaderError`.
  */
 async function curateCheck(input: {
   kbRoot: string;
@@ -168,7 +169,13 @@ async function curateCheck(input: {
   staleAfterDays: number;
 }): Promise<{ notes: readonly EnumeratedNote[]; findings: Finding[] }> {
   const { notes, findings: base } = await check({ kbRoot: input.kbRoot });
-  const curateFindings = detectCurateFindings({ notes, now: input.now, staleAfterDays: input.staleAfterDays });
+  const store = await readStoreAssertions({ storePath: input.kbRoot });
+  const curateFindings = detectCurateFindings({
+    storePath: input.kbRoot,
+    store,
+    now: input.now,
+    staleAfterDays: input.staleAfterDays,
+  });
   return { notes, findings: sortFindings([...base, ...curateFindings]) };
 }
 

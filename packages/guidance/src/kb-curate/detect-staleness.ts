@@ -1,27 +1,30 @@
 import type { Finding } from '@williamthorsen/kb';
-import type { EnumeratedNote } from '@williamthorsen/kb/check';
+import type { StoreLayout } from '@williamthorsen/kb/layout';
 
-import { computeAgeDays, extractString } from '../kb-shared/note-helpers.ts';
+import { computeAgeDays } from '../kb-shared/note-helpers.ts';
+import type { StoreAssertion } from '../kb-shared/read-store-assertions.ts';
 
 /**
- * Reports verification-staleness findings for one note, both at `warning` severity:
+ * Reports verification-staleness findings for one assertion, both at `warning` severity:
  *
- * - `verification.unmarked`: The note doesn't have a parseable `last-verified` date. Emitted only when
+ * - `verification.unmarked`: The assertion doesn't have a verification date. Emitted only when
  *   `vaultUsesVerification` is true.
- * - `verification.stale`: `last-verified` is older than `staleAfterDays` whole days before `now`. Emitted regardless
- *   of `vaultUsesVerification`.
+ * - `verification.stale`: The verification date is older than `staleAfterDays` whole days before `now`. Emitted
+ *   regardless of `vaultUsesVerification`.
  *
- * A note without parseable frontmatter doesn't have a `last-verified` value, so it counts as unmarked.
+ * Each message names the verification field of the store's `layout`.
  */
 export function detectStaleness(input: {
-  note: EnumeratedNote;
+  assertion: StoreAssertion;
+  layout: StoreLayout;
   now: Date;
   staleAfterDays: number;
   vaultUsesVerification: boolean;
 }): Finding[] {
-  const { note, now, staleAfterDays, vaultUsesVerification } = input;
-  const lastVerified = extractString(note.fields, 'last-verified');
-  const ageDays = lastVerified === null ? null : computeAgeDays(lastVerified, now);
+  const { assertion, now, staleAfterDays, vaultUsesVerification } = input;
+  const field = input.layout === 'memex' ? 'verified-at' : 'last-verified';
+  const verifiedAt = assertion.verifiedAt ?? null;
+  const ageDays = computeAgeDays(verifiedAt, now);
 
   if (ageDays === null) {
     if (!vaultUsesVerification) {
@@ -29,11 +32,10 @@ export function detectStaleness(input: {
     }
     return [
       {
-        path: note.path,
+        path: assertion.path,
         rule: 'verification.unmarked',
         severity: 'warning',
-        message:
-          'the note does not have a last-verified field; run kb-edit --verify after confirming the note still holds',
+        message: `the note does not have a ${field} field; run kb-edit --verify after confirming the note still holds`,
       },
     ];
   }
@@ -41,10 +43,10 @@ export function detectStaleness(input: {
   if (ageDays > staleAfterDays) {
     return [
       {
-        path: note.path,
+        path: assertion.path,
         rule: 'verification.stale',
         severity: 'warning',
-        message: `last-verified "${lastVerified}" is ${ageDays} days old (threshold ${staleAfterDays}); re-verify with kb-edit --verify`,
+        message: `${field} "${verifiedAt}" is ${ageDays} days old (threshold ${staleAfterDays}); re-verify with kb-edit --verify`,
       },
     ];
   }
@@ -52,13 +54,7 @@ export function detectStaleness(input: {
   return [];
 }
 
-/**
- * Reports whether a vault has adopted verification stamps: true when at least one note has a parseable
- * `last-verified` value.
- */
-export function vaultUsesVerification(notes: readonly EnumeratedNote[], now: Date): boolean {
-  return notes.some((note) => {
-    const lastVerified = extractString(note.fields, 'last-verified');
-    return lastVerified !== null && computeAgeDays(lastVerified, now) !== null;
-  });
+/** Reports whether a store has adopted verification stamps: true when at least one assertion has a usable one. */
+export function vaultUsesVerification(assertions: readonly StoreAssertion[], now: Date): boolean {
+  return assertions.some((assertion) => computeAgeDays(assertion.verifiedAt ?? null, now) !== null);
 }

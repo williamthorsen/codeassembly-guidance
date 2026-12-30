@@ -1,25 +1,40 @@
 import type { Finding } from '@williamthorsen/kb';
-import type { EnumeratedNote } from '@williamthorsen/kb/check';
 
+import type { StoreAssertions } from '../kb-shared/read-store-assertions.ts';
 import { detectStaleness, vaultUsesVerification } from './detect-staleness.ts';
 import { detectSupersede } from './detect-supersede.ts';
 
 /**
- * Produces the curate-only findings over an already-enumerated note set: verification staleness (threshold
- * `staleAfterDays`) and supersede-graph defects. Whole-vault integrity and the shared lints belong to
- * `@williamthorsen/kb/check`, which runs over the same enumeration.
+ * Produces the curate-only findings over a store's assertions as `kb`'s reader returns them: verification staleness
+ * (threshold `staleAfterDays`), supersede-graph defects, and each assertion file that the reader could not map.
+ * Whole-vault integrity and the shared lints belong to `@williamthorsen/kb/check`.
  */
 export function detectCurateFindings(input: {
-  notes: readonly EnumeratedNote[];
+  storePath: string;
+  store: StoreAssertions;
   now: Date;
   staleAfterDays: number;
 }): Finding[] {
-  const { notes, now, staleAfterDays } = input;
-  const usesVerification = vaultUsesVerification(notes, now);
+  const { storePath, store, now, staleAfterDays } = input;
+  const usesVerification = vaultUsesVerification(store.assertions, now);
 
   return [
-    ...notes.flatMap((note) => detectStaleness({ note, now, staleAfterDays, vaultUsesVerification: usesVerification })),
-    ...detectSupersede(notes),
+    ...store.assertions.flatMap((assertion) =>
+      detectStaleness({
+        assertion,
+        layout: store.layout,
+        now,
+        staleAfterDays,
+        vaultUsesVerification: usesVerification,
+      }),
+    ),
+    ...detectSupersede({ storePath, store }),
+    ...store.problems.map((problem): Finding => ({
+      path: problem.path,
+      rule: 'assertion.unreadable',
+      severity: 'error',
+      message: `the assertion could not be read: ${problem.errors.join('; ')}`,
+    })),
   ];
 }
 

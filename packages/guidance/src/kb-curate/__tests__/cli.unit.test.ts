@@ -229,8 +229,8 @@ describe(runCurate, () => {
 
   it('produces the generic and curate findings together for a content-structured vault', async () => {
     const { kbPath, home } = await makeVault({
-      'Bad.md':
-        '---\ntitle: Bad\nrecordType: assertion\ncreated: 2026-05-01\nlast-verified: 2025-01-01\ntags: [x]\ntype: howto\n---\n\nSee [[Ghost]].\n',
+      'assertions/Bad.md':
+        '---\ntitle: Bad\nrecordType: assertion\ncreated: 2026-05-01\nupdated: 2026-05-01\nlast-verified: 2025-01-01\ntags: [x]\ntype: howto\n---\n\nSee [[Ghost]].\n',
     });
 
     const result = await runCurate({ argv: [], startDir: kbPath, now: NOW, home });
