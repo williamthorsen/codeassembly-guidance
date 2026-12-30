@@ -32,7 +32,8 @@ The store's `.kb/config.yaml` decides which notes are curated: By default, only 
 
 ## Runtime dependencies
 
-- **`node` ≥ 24**: The bundled helper inherits the Node version floor of `@williamthorsen/kb`.
+<!-- include: ../../_partials/kb-node-floor.md / -->
+
 - **Sibling `kb-edit.mjs`**: Required only for `--apply` tag canonicalization. The helper resolves it next to its own bundle; if the skills are deployed without co-location, tag fixes fail with a clear message while the read-only report and the wikilink sweep are unaffected.
 
 ## Detection categories

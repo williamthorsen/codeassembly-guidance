@@ -99,5 +99,6 @@ Report the files written, the deny rules added and removed, the exclude lines ad
 
 ## Runtime dependencies
 
-- **`node` ≥ 24**: The bundled helper inherits the Node version floor of `@williamthorsen/kb`.
+<!-- include: ../../_partials/kb-node-floor.md / -->
+
 - **`codeassembly` on `PATH`**: Step 5 runs it.

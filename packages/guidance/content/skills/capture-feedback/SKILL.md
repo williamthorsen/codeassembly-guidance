@@ -23,7 +23,7 @@ Both are captured the same way; the difference is recorded in the tags.
 
 ## Runtime dependencies
 
-- **`node` ≥ 24**: The capture runs through `{skill:capture-event}`'s bundled helper, which inherits the Node version floor of `@williamthorsen/kb`.
+- **`node` ≥ 24.16.0**: The capture runs through `{skill:capture-event}`'s bundled helper, which inherits the Node version floor of `@williamthorsen/kb`.
 - **A `kb.yaml` registry declaring `feedback_kb`**: `--store @feedback` resolves through `~/.agents/kb.yaml`, with `~/.agents/kb.local.yaml` merged over it, and only when the merged registry sets `feedback_kb` to a registered, writable KB. If it does not, apply the immediate fix, then report that the record went uncaptured and that `feedback_kb` must be set in `~/.agents/kb.yaml`, or in `~/.agents/kb.local.yaml` for this machine alone. Never retry against another store.
 
 ## Process

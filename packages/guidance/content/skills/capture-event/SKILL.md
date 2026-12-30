@@ -66,7 +66,8 @@ Amend is a plain in-place edit and does not consult push state. To correct an ev
 
 ## Runtime dependencies
 
-- **`node` ≥ 24**: The bundled helper inherits the Node version floor of `@williamthorsen/kb`.
+<!-- include: ../../_partials/kb-node-floor.md / -->
+
 - **A user registry naming the store**: The helper resolves `--store` through `~/.agents/kb.yaml` merged with `~/.agents/kb.local.yaml`, per the "Merge semantics" section of the `@williamthorsen/kb` README, and does not read a project's `.agents/kb.yaml`. When the user registries do not declare the named store, every capture is refused rather than written somewhere else.
 
 ## Process

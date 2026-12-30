@@ -51,7 +51,7 @@ Never pass `--shared` by habit. Read the note's title, tags, sources, and body a
 
 ## Runtime dependencies
 
-- **`node` ≥ 24**: The bundled helper inherits the Node version floor of `@williamthorsen/kb`.
+<!-- include: ../../_partials/kb-node-floor.md / -->
 
 ## Modes
 

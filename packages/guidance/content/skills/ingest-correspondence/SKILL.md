@@ -110,5 +110,6 @@ Report, per feed, the source records written and those already present, the asse
 
 ## Runtime dependencies
 
-- **`node` ≥ 24**: The bundled helper inherits the Node version floor of `@williamthorsen/kb`.
+<!-- include: ../../_partials/kb-node-floor.md / -->
+
 - **A mail connector** with the capabilities that step 2 names.

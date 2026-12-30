@@ -37,7 +37,8 @@ Within each knowledge base, recall is limited to the notes declared by the store
 
 ## Runtime dependencies
 
-- **`node` ≥ 24**: The bundled helper inherits the Node version floor of `@williamthorsen/kb`.
+<!-- include: ../../_partials/kb-node-floor.md / -->
+
 - **`ripgrep` (`rg`)**: The recall backend; the helper exits with a remediation hint when it is missing.
 
 ## Process
