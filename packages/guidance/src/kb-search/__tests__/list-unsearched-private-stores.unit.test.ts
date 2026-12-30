@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import { writeMemexManifest } from '../../test-utils/write-memex-manifest.ts';
 import { listUnsearchedPrivateStores } from '../list-unsearched-private-stores.ts';
 
 const FIXTURES = join(import.meta.dirname, 'fixtures');
@@ -29,6 +30,23 @@ describe(listUnsearchedPrivateStores, () => {
       'private-vault',
       'undeclared-vault',
     ]);
+  });
+
+  it("reads a memex store's visibility from store.yaml", async () => {
+    const sharedStore = makeScratchDir('unsearched-shared-');
+    await writeMemexManifest(sharedStore, { scope: 'Shared records.', visibility: 'shared' });
+    const privateStore = makeScratchDir('unsearched-private-');
+    await writeMemexManifest(privateStore, { scope: 'Private records.', visibility: 'private' });
+
+    const result = await listUnsearchedPrivateStores({
+      registeredStores: [
+        { name: 'memex-private', path: privateStore },
+        { name: 'memex-shared', path: sharedStore },
+      ],
+      searchedPaths: [],
+    });
+
+    expect(result.map((store) => store.name)).toEqual(['memex-private']);
   });
 
   it('omits a searched store', async () => {
