@@ -1,9 +1,12 @@
 import { readFile } from 'node:fs/promises';
+import { basename } from 'node:path';
 
 import type { StoreLayout } from '@williamthorsen/kb/layout';
 import { openKbStore } from '@williamthorsen/kb/store';
 import { describe, expect, it } from 'vitest';
 
+import { runRetrieve } from '../../kb-retrieve/cli.ts';
+import { buildRecallStub } from '../../test-utils/build-recall-stub.ts';
 import {
   createKbStoreFixture,
   type KbFixtureRecord,
@@ -117,6 +120,75 @@ describe.each(LAYOUTS)('runEdit against a %s store', (layout) => {
     ]);
     expect(await readStored(fixture, sample)).toMatchObject({ addressedBy: ['#7'], updatedAt: TODAY });
     expect(await readStored(fixture, other)).toMatchObject({ addressedBy: ['#1', '#7'], updatedAt: TODAY });
+  });
+});
+
+describe('runEdit --supersede-with against a memex store', () => {
+  it("sets the new record's supersedes and leaves the old record unchanged", async () => {
+    const fixture = await createKbStoreFixture({ layout: 'memex', records: RECORDS });
+    const oldPath = requirePath(fixture, 'sample');
+    const newPath = requirePath(fixture, 'other');
+    const oldBefore = await readFile(oldPath, 'utf8');
+
+    const result = await edit(fixture, [oldPath, '--supersede-with', newPath]);
+
+    expect(result).toMatchObject({
+      ok: true,
+      operation: 'supersede-with',
+      oldRecord: { title: 'Sample', tags: ['sample'], updatedAt: CREATED },
+      newRecord: { title: 'Other', supersedes: basename(oldPath, '.md'), updatedAt: TODAY },
+    });
+    expect(await readFile(oldPath, 'utf8')).toBe(oldBefore);
+    expect(await readStored(fixture, newPath)).toMatchObject({ supersedes: basename(oldPath, '.md') });
+  });
+
+  it('leaves kb-retrieve reporting the old record as superseded by the new one', async () => {
+    const fixture = await createKbStoreFixture({ layout: 'memex', records: RECORDS });
+    const oldPath = requirePath(fixture, 'sample');
+    const newPath = requirePath(fixture, 'other');
+    await edit(fixture, [oldPath, '--supersede-with', newPath]);
+
+    const retrieved = await runRetrieve({
+      argv: ['sample'],
+      startDir: fixture.root,
+      now: NOW,
+      home: fixture.root,
+      recall: buildRecallStub({ hits: [oldPath] }),
+    });
+
+    expect(retrieved.candidates.map(({ path, supersession }) => ({ path, supersession }))).toEqual([
+      { path: oldPath, supersession: { superseded: true, canonicalPath: newPath } },
+    ]);
+  });
+
+  it('returns supersede-target-missing when the new record does not exist', async () => {
+    const fixture = await createKbStoreFixture({ layout: 'memex', records: RECORDS });
+    const oldPath = requirePath(fixture, 'sample');
+    const missing = `${fixture.root}/records/assertions/ops/absent.md`;
+
+    const result = await edit(fixture, [oldPath, '--supersede-with', missing]);
+
+    expect(result).toMatchObject({ ok: false, error: 'supersede-target-missing', details: { missingPath: missing } });
+  });
+});
+
+describe('runEdit --supersede-with against a legacy store', () => {
+  it('marks the old note superseded and deprecated and sets supersedes on the new note', async () => {
+    const fixture = await createKbStoreFixture({ layout: 'legacy', records: RECORDS });
+    const oldPath = requirePath(fixture, 'sample');
+    const newPath = requirePath(fixture, 'other');
+    const oldRelative = oldPath.slice(fixture.root.length + 1);
+    const newRelative = newPath.slice(fixture.root.length + 1);
+
+    const result = await edit(fixture, [oldPath, '--supersede-with', newPath]);
+
+    expect(result).toMatchObject({
+      ok: true,
+      oldRecord: { path: oldRelative, tags: ['sample', 'deprecated'], extra: { 'superseded-by': newRelative } },
+      newRecord: { path: newRelative, supersedes: oldRelative, updatedAt: TODAY },
+    });
+    expect(await readFile(oldPath, 'utf8')).toContain(`superseded-by: ${newRelative}`);
+    expect(await readFile(newPath, 'utf8')).toContain(`supersedes: ${oldRelative}`);
   });
 });
 
