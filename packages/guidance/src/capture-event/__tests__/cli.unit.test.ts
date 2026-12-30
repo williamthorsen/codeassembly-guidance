@@ -1,18 +1,26 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { StoreLayout } from '@williamthorsen/kb/layout';
+import { renderNote } from '@williamthorsen/kb/note-io';
+import { renderEvent } from '@williamthorsen/kb/records';
+import { openKbStore } from '@williamthorsen/kb/store';
 import { describe, expect, it } from 'vitest';
 
 import type { SharedGit } from '../../shared/git.ts';
+import { createKbStoreFixture } from '../../test-utils/create-kb-store-fixture.ts';
 import { makeBodyStream } from '../../test-utils/make-body-stream.ts';
 import { makeFakeGit } from '../../test-utils/make-fake-git.ts';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import { registerKbStore } from '../../test-utils/register-kb-store.ts';
+import { snapshotStoreFiles } from '../../test-utils/snapshot-store-files.ts';
 import { parseArgs, runCapture } from '../cli.ts';
 import { makeStore } from '../test-utils/make-store.ts';
 import { NO_REMOTE_GIT } from '../test-utils/no-remote-git.ts';
 import { NOW } from '../test-utils/now.ts';
 
 const ID = '01HZZZZZZZZZZZZZZZZZZZZZZZZ';
+const LAYOUTS: readonly StoreLayout[] = ['legacy', 'memex'];
 
 describe(parseArgs, () => {
   it('parses every value-bearing flag in long form', () => {
@@ -420,11 +428,139 @@ describe(runCapture, () => {
   });
 });
 
+describe('runCapture in each store layout', () => {
+  it('writes the same legacy event that the event renderer produces', async () => {
+    const { storePath, home } = await makeStore('codeassembly');
+    const { cwd, git } = buildRepoWithRemote('git@github.com:williamthorsen/codeassembly.git');
+
+    const result = await runCapture({
+      argv: CAPTURE_ARGV,
+      stdin: makeBodyStream('Body text.\n'),
+      cwd,
+      git,
+      env: { CLAUDE_CODE_SESSION_ID: 'session-xyz' },
+      now: NOW,
+      home,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.path).toBe(join(storePath, 'content', 'events', `${result.id}.md`));
+    const rendered = renderEvent({
+      recordType: 'event',
+      id: result.id,
+      capturedAt: '2026-06-04T06:57:22Z',
+      session: 'session-xyz',
+      cwd,
+      summary: 'Noticed a thing',
+      tags: ['one'],
+      addressedBy: [],
+      impact: 'high',
+      extra: { repo: 'williamthorsen/codeassembly', skill: 'kb-retrieve', model: 'claude-opus-4-8', harness: 'claude' },
+      body: 'Body text.\n',
+    });
+    expect(await readFile(result.path, 'utf8')).toBe(renderNote(rendered.fields, rendered.body));
+  });
+
+  it.each(LAYOUTS)('writes a %s record that the store reads back as the captured observation', async (layout) => {
+    const { root, home } = await makeLayoutStore(layout);
+    const { cwd, git } = buildRepoWithRemote('git@github.com:williamthorsen/codeassembly.git');
+
+    const result = await runCapture({
+      argv: CAPTURE_ARGV,
+      stdin: makeBodyStream('Body text.\n'),
+      cwd,
+      git,
+      env: { CLAUDE_CODE_SESSION_ID: 'session-xyz' },
+      now: NOW,
+      home,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.capturedAt).toBe('2026-06-04T06:57:22Z');
+    const observation = await (await openKbStore({ root })).getObservation(result.id);
+    expect(observation).toMatchObject({
+      createdAt: '2026-06-04T06:57:22Z',
+      title: 'Noticed a thing',
+      session: 'session-xyz',
+      cwd,
+      tags: ['one'],
+      impact: 'high',
+      extra: { repo: 'williamthorsen/codeassembly', skill: 'kb-retrieve', model: 'claude-opus-4-8', harness: 'claude' },
+    });
+    expect(observation === undefined ? undefined : join(root, observation.path)).toBe(result.path);
+  });
+
+  it('names the memex type and fields in a memex record', async () => {
+    const { home } = await makeLayoutStore('memex');
+
+    const result = await runCapture({
+      argv: CAPTURE_ARGV,
+      stdin: makeBodyStream('Body text.\n'),
+      cwd: '/tmp/capture-cli-repo',
+      git: NO_REMOTE_GIT,
+      env: {},
+      now: NOW,
+      home,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const written = await readFile(result.path, 'utf8');
+    expect(written).toMatch(/^record-type: observation$/m);
+    expect(written).toMatch(/^created-at: 2026-06-04T06:57:22Z$/m);
+    expect(written).toMatch(/^title: Noticed a thing$/m);
+    expect(written).not.toMatch(/^(recordType|captured-at|summary):/m);
+  });
+
+  it.each(LAYOUTS)('reports a %s record that kb refuses as schema-validation and writes nothing', async (layout) => {
+    const { root, home } = await makeLayoutStore(layout);
+    const before = await snapshotStoreFiles(root);
+
+    const result = await runCapture({
+      argv: CAPTURE_ARGV,
+      stdin: makeBodyStream('Body text.'),
+      cwd: '',
+      git: NO_REMOTE_GIT,
+      env: {},
+      now: NOW,
+      home,
+    });
+
+    expect(result).toMatchObject({ ok: false, error: 'schema-validation', errors: ['missing required field: cwd'] });
+    expect(await snapshotStoreFiles(root)).toEqual(before);
+  });
+});
+
 // region | Helpers
+
+const CAPTURE_ARGV = [
+  '--store',
+  '@default',
+  '--summary',
+  'Noticed a thing',
+  '--tags',
+  'one',
+  '--impact',
+  'high',
+  '--skill',
+  'kb-retrieve',
+  '--model',
+  'claude-opus-4-8',
+  '--harness',
+  'claude',
+];
 
 /** Builds a working directory whose git adapter lists a single named remote, from which `resolveRepo` derives an `owner/name`. */
 function buildRepoWithRemote(url: string, name = 'origin'): { cwd: string; git: SharedGit } {
   return { cwd: '/tmp/capture-cli-repo', git: makeFakeGit({ remotes: [{ name, url }] }) };
+}
+
+/** Creates an empty store of `layout` and a scratch home that registers it as the default store. */
+async function makeLayoutStore(layout: StoreLayout): Promise<{ root: string; home: string }> {
+  const { root } = await createKbStoreFixture({ layout, records: [] });
+  return { root, home: await registerKbStore({ name: 'codeassembly', storePath: root }) };
 }
 
 // endregion | Helpers

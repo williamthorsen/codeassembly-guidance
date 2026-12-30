@@ -2,10 +2,15 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
+import type { StoreLayout } from '@williamthorsen/kb/layout';
+import { openKbStore } from '@williamthorsen/kb/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createKbStoreFixture } from '../../test-utils/create-kb-store-fixture.ts';
 import { makeFakeGit } from '../../test-utils/make-fake-git.ts';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import { registerKbStore } from '../../test-utils/register-kb-store.ts';
+import { snapshotStoreFiles } from '../../test-utils/snapshot-store-files.ts';
 import { parseArgs, runDecision } from '../cli.ts';
 import { createLedeFixture, FIXTURE_AGENT_LEDE, type LedeFixture } from '../test-utils/create-lede-fixture.ts';
 import type { DecisionResult } from '../types.ts';
@@ -14,6 +19,7 @@ const NOW = new Date('2026-07-30T20:41:17.000Z');
 const STORE_NAME = 'codeassembly';
 // A registry name that the helper does not serve, so an assertion on it cannot be satisfied by the bound default.
 const OTHER_STORE_NAME = 'some-other-corpus';
+const LAYOUTS: readonly StoreLayout[] = ['legacy', 'memex'];
 
 describe(parseArgs, () => {
   it('parses every value-bearing flag in long form', () => {
@@ -303,6 +309,42 @@ describe(runDecision, () => {
     const result = await runDecision(runInput({ argv: ['--inspect'], fixture }));
 
     expect(expectFailure(result)).toBe('invalid-args');
+  });
+});
+
+describe('runDecision in each store layout', () => {
+  it.each(LAYOUTS)('records a decision as a %s observation that the store reads back', async (layout) => {
+    const fixture = await createLedeFixture();
+    const { root } = await createKbStoreFixture({ layout, records: [] });
+    const home = await registerKbStore({ name: STORE_NAME, storePath: root });
+
+    const result = await runDecision(runInput({ argv: ['--quality', 'strong', ...flagsFor(fixture)], fixture, home }));
+
+    const written = expectCommit(result);
+    const observation = await (await openKbStore({ root })).getObservation(written.id);
+    expect(observation).toMatchObject({
+      createdAt: '2026-07-30T20:41:17Z',
+      title: 'Lede revised for agents #1124, rated strong',
+      tags: ['lede-decision', 'type:feat', 'revised', 'quality:strong'],
+      extra: { quality: 'strong', pr: '1124', 'merge-commit': '35aa58d7' },
+    });
+    expect(observation === undefined ? undefined : join(root, observation.path)).toBe(written.path);
+    expect(written.capturedAt).toBe('2026-07-30T20:41:17Z');
+  });
+
+  it.each(LAYOUTS)('reports a %s decision that kb refuses as schema-validation and writes nothing', async (layout) => {
+    const fixture = await createLedeFixture();
+    const { root } = await createKbStoreFixture({ layout, records: [] });
+    const home = await registerKbStore({ name: STORE_NAME, storePath: root });
+    const before = await snapshotStoreFiles(root);
+
+    const result = await runDecision({
+      ...runInput({ argv: ['--quality', 'strong', ...flagsFor(fixture)], fixture, home }),
+      cwd: '',
+    });
+
+    expect(result).toMatchObject({ ok: false, error: 'schema-validation', errors: ['missing required field: cwd'] });
+    expect(await snapshotStoreFiles(root)).toEqual(before);
   });
 });
 

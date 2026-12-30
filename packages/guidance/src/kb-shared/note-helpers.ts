@@ -49,6 +49,14 @@ export function dedupeInOrder<T>(values: readonly T[]): T[] {
   return result;
 }
 
+/**
+ * Returns a note body in the form that `kb`'s domain model holds it: without the one leading newline that separates
+ * the body from the frontmatter fence, which `kb`'s writers restore and its note renderer collapses.
+ */
+export function toObservationBody(body: string): string {
+  return body.startsWith('\n') ? body.slice(1) : body;
+}
+
 /** Reports whether an id is a bare filename stem, so that a lookup cannot escape `content/events/`. */
 export function isSafeEventId(id: string): boolean {
   return id.length > 0 && !id.includes('/') && !id.includes('\\') && !id.includes('..') && !id.includes('\0');

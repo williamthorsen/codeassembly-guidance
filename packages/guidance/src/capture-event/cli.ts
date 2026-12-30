@@ -22,6 +22,7 @@ import { formatRoleFailure } from '../kb-shared/format-role-failure.ts';
 import { formatUtcTimestamp, isSafeEventId } from '../kb-shared/note-helpers.ts';
 import { resolveCaptureTarget } from '../kb-shared/resolve-capture-target.ts';
 import { parseTagList } from '../kb-shared/tag-helpers.ts';
+import { writeNewObservation } from '../kb-shared/write-new-observation.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { type FlagSpec, scanFlags, valueFlagMap } from '../lib/parse-flags.ts';
 import { readAll } from '../lib/stream-helpers.ts';
@@ -31,7 +32,6 @@ import { resolveRepo } from '../shared/resolve-repo.ts';
 import { resolveSession } from '../shared/resolve-session.ts';
 import { prepareEvent } from './prepare-event.ts';
 import type { CaptureContext, CaptureResult, ParsedArgs } from './types.ts';
-import { writeEvent } from './write-event.ts';
 
 const FLAGS: readonly FlagSpec[] = [
   { name: 'store', takesValue: true },
@@ -153,25 +153,24 @@ export async function runCapture(input: {
     ...(repo !== undefined && { repo }),
   };
 
-  const prep = prepareEvent({
+  const observation = prepareEvent({
     args,
     context,
     id: ulid(),
     capturedAt: formatUtcTimestamp(input.now),
     body,
   });
-  if (!prep.ok) {
+  const written = await writeNewObservation({ storePath: store.path, observation });
+  if (!written.ok) {
     return {
       ok: false,
       error: 'schema-validation',
-      message: `event did not pass validation: ${prep.errors.join('; ')}`,
-      errors: prep.errors,
+      message: `event did not pass validation: ${written.errors.join('; ')}`,
+      errors: written.errors,
     };
   }
 
-  const path = await writeEvent({ storePath: store.path, id: prep.prepared.id, content: prep.prepared.content });
-
-  return { ok: true, id: prep.prepared.id, capturedAt: prep.prepared.capturedAt, path, store: store.name };
+  return { ok: true, id: observation.id, capturedAt: written.capturedAt, path: written.path, store: store.name };
 }
 
 /**
