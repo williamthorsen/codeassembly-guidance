@@ -42,6 +42,7 @@ describe(checkSharedOptIn, () => {
 
     expect(result).toEqual({ ok: false, reason: 'invalid-config', message: expect.stringContaining('config.yaml') });
   });
+
   it.each(['shared', 'public'])(
     'refuses a memex store whose store.yaml declares %s until the caller opts in',
     async (visibility) => {
