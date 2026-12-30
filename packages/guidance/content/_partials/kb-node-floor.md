@@ -1,0 +1,1 @@
+- **`node` ≥ 24.16.0**: The bundled helper inherits the Node version floor of `@williamthorsen/kb`.

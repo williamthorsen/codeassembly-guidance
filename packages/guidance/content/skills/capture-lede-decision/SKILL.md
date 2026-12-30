@@ -54,7 +54,8 @@ The change's identity comes wholly from one source. If any of `--type`, `--scope
 
 ## Runtime dependencies
 
-- **`node` ≥ 24**: The bundled helper inherits the Node version floor of `@williamthorsen/kb`.
+<!-- include: ../../_partials/kb-node-floor.md / -->
+
 - **A user registry registering the `codeassembly` store**: The corpus to which every lede decision is written, resolved from the user registries, `~/.agents/kb.yaml` and `~/.agents/kb.local.yaml`, and never from a project's `.agents/kb.yaml`, which a tracked file in any clone could point elsewhere. If the user registries do not declare it, the skill says so and records nothing, rather than filing the decision somewhere else.
 
 ## Process

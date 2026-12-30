@@ -33,7 +33,7 @@ A value-bearing flag accepts both `--retag fix,observation` and `--retag=fix,obs
 
 ## Runtime dependencies
 
-- **`node` ≥ 24**: The bundled helper inherits the Node version floor of `@williamthorsen/kb`.
+<!-- include: ../../_partials/kb-node-floor.md / -->
 
 ## Process
 

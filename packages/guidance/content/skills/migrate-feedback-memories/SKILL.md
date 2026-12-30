@@ -32,7 +32,7 @@ You act on the `--auto` flag, which controls whether you present the routing pla
 
 ## Runtime dependencies
 
-- **`node` ≥ 24**: The bundled helper has the same Node version floor as `@williamthorsen/kb`.
+- **`node` ≥ 24.16.0**: The bundled helper has the same Node version floor as `@williamthorsen/kb`.
 
 ## Modes
 

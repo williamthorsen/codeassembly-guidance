@@ -265,7 +265,7 @@ describe(runCurate, () => {
     const { kbPath, home } = await makeVault({ 'Note.md': VALID });
     // First (pre-apply) check is clean; the residual re-check throws a loader defect (e.g. config corrupted by a race).
     vi.mocked(check)
-      .mockResolvedValueOnce({ config: defaultKbConfig, notes: [], findings: [] })
+      .mockResolvedValueOnce({ layout: 'legacy', config: defaultKbConfig, notes: [], findings: [] })
       .mockRejectedValueOnce(new KbLoaderError('config.yaml: malformed YAML'));
 
     const result = await runCurate({ argv: ['--apply'], startDir: kbPath, now: NOW, home });
