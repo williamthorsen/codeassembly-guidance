@@ -27,8 +27,8 @@ const MEMEX_RECORDS_DIR = 'records';
  * A hit on a record that the reader lists becomes an assertion or an observation hit. A hit on a record file that the
  * reader cannot map is reported in `warnings`. In a legacy store, a hit that the reader does not list is kept as an
  * `unlisted` note when the store's configured note scope admits it; a note that parses but does not have frontmatter
- * is kept as well. Any other hit is dropped. A store that the reader cannot open is reported in `warnings`, and its
- * hits are dropped.
+ * is kept as well, and a note whose file cannot be read is reported in `warnings`. Any other hit is dropped. A store
+ * that the reader cannot open is reported in `warnings`, and its hits are dropped.
  *
  * Returns an empty hit list and an `emptyScopeDiagnostic` for an empty scope. Names every registered `private` store
  * that the search did not cover in `unsearchedPrivateStores`.
