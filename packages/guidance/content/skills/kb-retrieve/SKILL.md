@@ -6,7 +6,7 @@ user-invocable: true
 
 # Retrieve knowledge-base assertions
 
-Find the knowledge-base assertions most relevant to a query. A bundled helper does the mechanical recall: It resolves which knowledge bases to search, runs ripgrep over note files, expands query terms through the tag aliases, and emits a structured candidate table. You then rank those candidates by genuine relevance and present a ranked list.
+Find the knowledge-base assertions most relevant to a query. A bundled helper does the mechanical recall: It resolves which knowledge bases to search, runs ripgrep over the store's Markdown files, expands query terms through the tag aliases, and emits a structured candidate table. You then rank those candidates by genuine relevance and present a ranked list.
 
 The split is deliberate: The helper is wide and mechanical; the ranking is narrow and judgment-driven. Treat the helper's output as evidence, not as a finished answer.
 
@@ -33,7 +33,7 @@ By default the helper searches the knowledge base discovered by walking up from 
 
 `--store <name>` (alias `--kb <name>`) narrows the search to a single registered knowledge base, resolved by name against the merged `kb.yaml` registry (user-global, user-local `kb.local.yaml`, and project): The helper does not run a `.kb/` discovery walk, so a project-local `.kb/` near which the helper happened to be invoked is never in scope. A name that does not match any registry entry yields an empty result with an explanatory diagnostic.
 
-Within each knowledge base, recall is limited to the notes declared by the store, the files matching its configured `targets`/`exclude` (the same note set that `kb check` enforces; `content/**/*.md` by default). Inside a git working tree, that set also excludes every note that the repository ignores. Markdown outside that set, such as a root `README.md` or an excluded draft, is not recalled even when it contains the query terms.
+Within each knowledge base, the helper searches every Markdown file outside `.kb/`, then keeps the hits on the records that the store's reader lists as assertions. `@williamthorsen/kb`'s Records documentation (`docs/records.md`) states where each layout keeps them. In a store in the legacy layout, the helper also keeps a note that the reader does not list when the store's configured `targets`/`exclude` admit it (the same note set that `kb check` enforces; `content/**/*.md` by default) and its frontmatter declares the assertion record type or does not declare any. Inside a git working tree, the search skips every file that the repository ignores. Other Markdown, such as a root `README.md` or an excluded draft, is not recalled even when it contains the query terms.
 
 ## Runtime dependencies
 
