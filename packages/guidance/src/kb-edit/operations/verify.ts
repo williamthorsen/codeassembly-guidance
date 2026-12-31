@@ -1,11 +1,11 @@
-import type { KbAssertion } from '@williamthorsen/kb/records';
+import type { AssertionChanges } from '@williamthorsen/kb/store';
 
 import { formatUtcTimestamp } from '../../kb-shared/note-helpers.ts';
 
 /**
- * Sets `lastVerified` to `now` (UTC). Does **not** bump `updated`: Re-verification is a curatorial event, not a
- * content edit.
+ * Returns the change that sets `verifiedAt` to `now` (UTC). Does **not** bump `updatedAt`: Re-verification is a
+ * curatorial event, not a content edit.
  */
-export function verify(record: KbAssertion, now: Date): KbAssertion {
-  return { ...record, lastVerified: formatUtcTimestamp(now) };
+export function verify(now: Date): AssertionChanges {
+  return { verifiedAt: formatUtcTimestamp(now) };
 }

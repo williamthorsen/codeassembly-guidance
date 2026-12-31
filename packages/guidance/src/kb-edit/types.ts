@@ -3,7 +3,7 @@
 // A recoverable failure returns `{ ok: false, error, details? }` on stdout. A system error (out of disk, permission
 // denied) is out of band: The helper prints it to stderr and exits non-zero.
 
-import type { KbAssertion } from '@williamthorsen/kb/records';
+import type { KbStoredAssertion } from '@williamthorsen/kb/store';
 
 import type { KbDiscoveryErrorCode, ResolvedKb } from '../kb-shared/resolve-writable-kb.ts';
 
@@ -29,8 +29,8 @@ export interface EditSingleSuccess {
   path: string;
   /** The KB to which the note belongs. */
   kb: ResolvedKb;
-  /** The assertion record that was written, post-canonicalization. */
-  record: KbAssertion;
+  /** The assertion as written, in `kb`'s layout-independent model, post-canonicalization. */
+  record: KbStoredAssertion;
   /** Tag list as the agent supplied it before canonicalization. Set only for `retag`. */
   originalTags?: string[];
   /** Tag list as written to disk, after canonicalization. Set only for `retag`. */
@@ -41,21 +41,24 @@ export interface EditSingleSuccess {
 export interface EditSupersedeSuccess {
   ok: true;
   operation: 'supersede-with';
-  /** Absolute path of the old note (now marked superseded). */
+  /** Absolute path of the old (superseded) note. */
   oldPath: string;
   /** Absolute path of the new (superseding) note. */
   newPath: string;
   /** The KB to which both notes belong. */
   kb: ResolvedKb;
-  /** The old note's record as written, including `supersededBy` and the `deprecated` tag. */
-  oldRecord: KbAssertion;
+  /**
+   * The old note's record after the supersede, in `kb`'s layout-independent model. A legacy store adds the
+   * `deprecated` tag and `superseded-by` (in `extra`) to it; a memex store leaves it unchanged.
+   */
+  oldRecord: KbStoredAssertion;
   /** The new note's record as written, including `supersedes`. */
-  newRecord: KbAssertion;
+  newRecord: KbStoredAssertion;
 }
 
 /** Per-record outcome for the multi-target `add-addressed-by` operation. */
 export type AddAddressedByResult =
-  | { ok: true; path: string; kb: ResolvedKb; record: KbAssertion }
+  | { ok: true; path: string; kb: ResolvedKb; record: KbStoredAssertion }
   | { ok: false; path: string; error: EditErrorCode; message: string; details?: EditErrorDetails };
 
 /**

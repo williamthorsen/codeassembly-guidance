@@ -4,19 +4,19 @@ import type { Readable } from 'node:stream';
 
 import type { AliasMap, KbRoot } from '@williamthorsen/kb';
 import { resolveKbDir } from '@williamthorsen/kb/layout';
-import type { KbAssertion } from '@williamthorsen/kb/records';
+import type { AssertionChanges, KbStoredAssertion } from '@williamthorsen/kb/store';
 import { loadAliases } from '@williamthorsen/kb/tags';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { formatKbResolutionFailure } from '../kb-shared/format-kb-resolution-failure.ts';
 import { discoverWritableKb, type ResolvedKb } from '../kb-shared/resolve-writable-kb.ts';
 import { readAll } from '../lib/stream-helpers.ts';
-import type { loadNote } from './load-note.ts';
+import type { LoadFailure } from './load-note.ts';
 import { append } from './operations/append.ts';
 import { bumpUpdated } from './operations/bump-updated.ts';
 import { retag } from './operations/retag.ts';
 import { verify } from './operations/verify.ts';
-import type { EditFailure, EditResult, ParsedArgs } from './types.ts';
+import type { EditFailure, ParsedArgs } from './types.ts';
 
 /** Resolves a possibly-relative note path against the caller's start directory. */
 export function absoluteNotePath(input: { path: string; startDir: string }): string {
@@ -28,8 +28,8 @@ export async function loadAliasesForKb(input: { kb: ResolvedKb }): Promise<Alias
   return loadAliasesWithWarning({ kbRoot: kbRootFor(input.kb) });
 }
 
-/** Translates a `loadNote` failure outcome into a top-level `EditResult`. */
-export function loadFailureToResult(outcome: Exclude<Awaited<ReturnType<typeof loadNote>>, { ok: true }>): EditResult {
+/** Translates a load failure outcome into a top-level `EditFailure`. */
+export function loadFailureToResult(outcome: LoadFailure): EditFailure {
   if (outcome.reason === 'note-not-found') {
     return {
       ok: false,
@@ -46,37 +46,35 @@ export function loadFailureToResult(outcome: Exclude<Awaited<ReturnType<typeof l
   };
 }
 
-/** Dispatches an operation to its module and returns the prepared record, or a top-level failure. */
+/** Dispatches an operation to its module and returns the changes to write, or a top-level failure. */
 export async function prepareOperation(input: {
   args: Exclude<ParsedArgs, { operation: 'supersede-with' | 'add-addressed-by' }>;
-  record: KbAssertion;
+  record: KbStoredAssertion;
   aliases: AliasMap;
   now: Date;
   stdin: Readable;
-}): Promise<PreparedOperation | { ok: false; failure: EditResult }> {
-  const { record } = input;
-
+}): Promise<PreparedOperation | { ok: false; failure: EditFailure }> {
   switch (input.args.operation) {
     case 'bump-updated':
-      return { ok: true, record: bumpUpdated(record, input.now) };
+      return { ok: true, changes: bumpUpdated(input.now) };
     case 'verify':
-      return { ok: true, record: verify(record, input.now) };
+      return { ok: true, changes: verify(input.now) };
     case 'retag': {
-      const result = retag(record, input.args.tags, input.aliases);
+      const result = retag(input.args.tags, input.aliases);
       return {
         ok: true,
-        record: result.record,
+        changes: result.changes,
         originalTags: result.originalTags,
         canonicalTags: result.canonicalTags,
       };
     }
     case 'append': {
       const addition = await readAll(input.stdin);
-      const result = append(record, addition, input.now);
+      const result = append(input.record, addition, input.now);
       if (!result.ok) {
         return { ok: false, failure: { ok: false, error: 'invalid-args', message: result.message } };
       }
-      return { ok: true, record: result.record };
+      return { ok: true, changes: result.changes };
     }
     default: {
       const _exhaustive: never = input.args;
@@ -92,7 +90,7 @@ export async function prepareOperation(input: {
 export async function resolveKbForPath(input: {
   notePath: string;
   home?: string;
-}): Promise<{ ok: true; kb: ResolvedKb } | { ok: false; failure: EditResult }> {
+}): Promise<{ ok: true; kb: ResolvedKb } | { ok: false; failure: EditFailure }> {
   const resolved = await discoverWritableKb({
     startDir: dirname(input.notePath),
     ...(input.home !== undefined && { home: input.home }),
@@ -160,7 +158,7 @@ async function loadAliasesWithWarning(input: { kbRoot: KbRoot }): Promise<AliasM
 
 interface PreparedOperation {
   ok: true;
-  record: KbAssertion;
+  changes: AssertionChanges;
   originalTags?: string[];
   canonicalTags?: string[];
 }

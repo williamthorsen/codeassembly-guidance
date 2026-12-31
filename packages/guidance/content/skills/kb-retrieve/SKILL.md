@@ -69,7 +69,7 @@ The helper prints a JSON object to stdout:
 
 Parse the JSON and rank the `candidates` by genuine relevance to the query's intent. Tag, Diátaxis, and folder overlap with the query are **evidence**, not terms in a weighted sum: A note in the right folder with the wrong intent ranks below a note that directly answers the question. Read each `snippet` to judge whether the note actually addresses the query rather than merely mentioning its terms.
 
-Once relevance is established, rank by freshness: A recently verified note outranks a stale one of equal relevance. `lastVerifiedAgeDays` is the freshness signal, the whole days since the note was last verified.
+Once relevance is established, rank by freshness: A recently verified note outranks a stale one of equal relevance. `lastVerifiedAgeDays` is the freshness signal, the whole days since the note's `verified-at`.
 
 ### 3. Present a ranked list
 
@@ -77,7 +77,7 @@ Present the ranked notes, each showing `path`, `title`, `snippet`, and `diataxis
 
 - **Stale notes**: When `lastVerifiedAgeDays` exceeds 90, annotate the note as not recently verified.
 - **Volatile notes**: When a note's `tags` include `volatile`, flag it prominently: Its claims may be out of date and should be re-confirmed before use.
-- **Deprecated notes**: When a note's `tags` include `deprecated`, or its `supersession.superseded` is `true`, refer the reader to the successor: Prefer `supersession.canonicalPath` and present the canonical note in place of the deprecated one. When `supersession.diagnostic` is set (a broken or cyclic `superseded-by` chain), report that the chain could not be fully followed.
+- **Superseded notes**: When a note's `supersession.superseded` is `true`, or, in a legacy store, its `tags` include `deprecated`, refer the reader to the successor: Prefer `supersession.canonicalPath` and present the canonical note in place of the superseded one. The helper finds the successor through the record whose `supersedes` names the note in a memex store, and through the note's own `superseded-by` in a legacy one. When `supersession.diagnostic` is set (a broken or cyclic chain), report that the chain could not be fully followed.
 - **Addressed problems**: When a candidate has `addressedBy`, show its references so that a recurring-but-addressed problem reads as _addressed_ rather than _unaddressed_. The references are heterogeneous (a KB note, a commit, a PR/issue, or a URL), and the relation is neutral: It records what was done about the problem, not that the problem is verifiably resolved. Unlike supersession, it does not redirect the reader; the record remains a true observation worth keeping.
 
 ### 4. Report empty results plainly

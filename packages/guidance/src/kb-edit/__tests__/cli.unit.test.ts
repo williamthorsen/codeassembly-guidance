@@ -37,7 +37,7 @@ describe(runEdit, () => {
     expect(result.ok).toBe(true);
     if (!result.ok || result.operation !== 'bump-updated') return;
 
-    expect(result.record.updated).toBe(TODAY);
+    expect(result.record.updatedAt).toBe(TODAY);
     const written = await readFile(notePath, 'utf8');
     expect(written).toContain(`updated: ${TODAY}`);
     expect(written).toContain('Original body.');
@@ -57,8 +57,8 @@ describe(runEdit, () => {
     expect(result.ok).toBe(true);
     if (!result.ok || result.operation !== 'verify') return;
 
-    expect(result.record.lastVerified).toBe(TODAY);
-    expect(result.record.updated).toBe('2026-05-01T08:17:23Z');
+    expect(result.record.verifiedAt).toBe(TODAY);
+    expect(result.record.updatedAt).toBe('2026-05-01T08:17:23Z');
     const written = await readFile(notePath, 'utf8');
     expect(written).toContain(`last-verified: ${TODAY}`);
     expect(written).toContain('updated: 2026-05-01T08:17:23Z');
@@ -81,7 +81,7 @@ describe(runEdit, () => {
     expect(result.originalTags).toEqual(['one', 'two', 'three']);
     expect(result.canonicalTags).toEqual(['one', 'two', 'three']);
     expect(result.record.tags).toEqual(['one', 'two', 'three']);
-    expect(result.record.updated).toBe('2026-05-01T08:17:23Z');
+    expect(result.record.updatedAt).toBe('2026-05-01T08:17:23Z');
     const written = await readFile(notePath, 'utf8');
     expect(written).toContain('updated: 2026-05-01T08:17:23Z');
   });
@@ -102,7 +102,7 @@ describe(runEdit, () => {
 
     const written = await readFile(notePath, 'utf8');
     expect(written).toContain('Original body.\n\nAppended paragraph.');
-    expect(result.record.updated).toBe(TODAY);
+    expect(result.record.updatedAt).toBe(TODAY);
   });
 
   it('returns invalid-args when --append receives empty stdin', async () => {
@@ -257,11 +257,11 @@ describe(runEdit, () => {
 
     expect(result.ok).toBe(true);
     if (result.ok && result.operation === 'supersede-with') {
-      expect(result.oldRecord.supersededBy).toBe('New.md');
+      expect(result.oldRecord.extra['superseded-by']).toBe('New.md');
       expect(result.newRecord.supersedes).toBe('Sample.md');
       expect(result.oldRecord.tags).toContain('deprecated');
-      expect(result.oldRecord.updated).toBe(TODAY);
-      expect(result.newRecord.updated).toBe(TODAY);
+      expect(result.oldRecord.updatedAt).toBe(TODAY);
+      expect(result.newRecord.updatedAt).toBe(TODAY);
     }
 
     const oldOnDisk = await readFile(oldPath, 'utf8');
@@ -431,7 +431,7 @@ describe(runEdit, () => {
     expect(entry?.ok).toBe(true);
     if (entry?.ok) {
       expect(entry.record.addressedBy).toEqual(['[[fix]]']);
-      expect(entry.record.updated).toBe(TODAY);
+      expect(entry.record.updatedAt).toBe(TODAY);
     }
     const written = await readFile(notePath, 'utf8');
     expect(written).toContain('addressed-by');

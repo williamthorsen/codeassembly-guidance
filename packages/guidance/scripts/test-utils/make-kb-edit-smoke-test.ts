@@ -32,7 +32,7 @@ export function makeKbEditSmokeTest(): SmokeTestInvocation {
 
 // region | Helpers
 
-/** Asserts that the kb-edit smoke produced an ok bump-updated result with second-precision UTC `updated:` timestamp. */
+/** Asserts that the kb-edit smoke produced an ok bump-updated result with a second-precision UTC `updatedAt`. */
 function assertKbEditSmokeResult(result: unknown): void {
   if (!isRecord(result)) {
     throw new TypeError('expected object result from kb-edit');
@@ -47,8 +47,8 @@ function assertKbEditSmokeResult(result: unknown): void {
   if (!isRecord(record)) {
     throw new TypeError('expected record object on kb-edit result');
   }
-  if (typeof record['updated'] !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(record['updated'])) {
-    throw new Error(`expected updated to be YYYY-MM-DDTHH:MM:SSZ, got ${JSON.stringify(record['updated'])}`);
+  if (typeof record['updatedAt'] !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(record['updatedAt'])) {
+    throw new Error(`expected updatedAt to be YYYY-MM-DDTHH:MM:SSZ, got ${JSON.stringify(record['updatedAt'])}`);
   }
 }
 
