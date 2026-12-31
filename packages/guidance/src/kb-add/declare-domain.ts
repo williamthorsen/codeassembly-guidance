@@ -1,7 +1,13 @@
 import { join, relative, sep } from 'node:path';
 
 import { pathExists } from '@williamthorsen/kb/filesystem';
-import { resolveKbDir, TAXONOMY_FILE } from '@williamthorsen/kb/layout';
+import {
+  ASSERTIONS_DIR,
+  MEMEX_ASSERTIONS_DIR,
+  resolveKbDir,
+  type StoreLayout,
+  TAXONOMY_FILE,
+} from '@williamthorsen/kb/layout';
 import {
   loadTaxonomy,
   resolveDomain,
@@ -34,8 +40,8 @@ export interface AddedDomain {
  * on the next `kb check`. A folder that some domain already declares is left alone, ancestors included: That is
  * pre-existing drift that the lints own.
  *
- * The note's domain comes from its written path through the same mapping that the drift rules use, so this cannot
- * disagree with what a later `kb check` observes.
+ * The note's domain comes from its written path, relative to the assertions root of the store's layout, through the
+ * same mapping that the drift rules use, so this cannot disagree with what a later `kb check` observes.
  *
  * A declaration failure never fails the capture. The note is already on disk, and propagating the failure would exit
  * non-zero and read as a capture that never happened; instead the result contains a warning naming what went
@@ -45,13 +51,15 @@ export async function declareDomain(input: {
   kbPath: string;
   /** Absolute path of the note that was written. */
   notePath: string;
+  layout: StoreLayout;
   /** The leaf domain's description, or `null` when none was supplied. */
   description: string | null;
   /** Whether the capture ran unconfirmed, which puts the leaf under `provisional:` however it was described. */
   auto: boolean;
 }): Promise<DomainPlacement | undefined> {
   const relativePath = relative(input.kbPath, input.notePath).split(sep).join('/');
-  const domain = resolveDomain(relativePath) ?? null;
+  const assertionsDir = input.layout === 'memex' ? MEMEX_ASSERTIONS_DIR : ASSERTIONS_DIR;
+  const domain = resolveDomain(relativePath, assertionsDir) ?? null;
 
   try {
     if (!(await pathExists(join(input.kbPath, TAXONOMY_FILE)))) {

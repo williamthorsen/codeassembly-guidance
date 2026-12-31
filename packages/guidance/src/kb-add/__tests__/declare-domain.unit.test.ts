@@ -1,6 +1,7 @@
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { StoreLayout } from '@williamthorsen/kb/layout';
 import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
@@ -17,6 +18,7 @@ describe(declareDomain, () => {
     const placement = await declareDomain({
       kbPath,
       notePath,
+      layout: 'legacy',
       description: 'The TypeScript language',
       auto: false,
     });
@@ -38,7 +40,7 @@ describe(declareDomain, () => {
     const kbPath = await makeStore({ '.kb/taxonomy.yaml': original });
     const notePath = await writeNoteAt(kbPath, 'languages/Types.md');
 
-    const placement = await declareDomain({ kbPath, notePath, description: 'Ignored', auto: false });
+    const placement = await declareDomain({ kbPath, notePath, layout: 'legacy', description: 'Ignored', auto: false });
 
     expect(placement).toEqual({ domain: 'languages', added: [] });
     expect(await readTaxonomy(kbPath)).toBe(original);
@@ -48,7 +50,7 @@ describe(declareDomain, () => {
     const kbPath = await makeStore({ '.kb/taxonomy.yaml': 'domains:\n' });
     const notePath = await writeNoteAt(kbPath, 'languages/Types.md');
 
-    await declareDomain({ kbPath, notePath, description: null, auto: false });
+    await declareDomain({ kbPath, notePath, layout: 'legacy', description: null, auto: false });
 
     expect(await readTaxonomy(kbPath)).toContain('provisional:\n  languages:\n');
   });
@@ -57,7 +59,13 @@ describe(declareDomain, () => {
     const kbPath = await makeStore({ '.kb/taxonomy.yaml': 'domains:\n' });
     const notePath = await writeNoteAt(kbPath, 'languages/Types.md');
 
-    const placement = await declareDomain({ kbPath, notePath, description: 'Programming languages', auto: true });
+    const placement = await declareDomain({
+      kbPath,
+      notePath,
+      layout: 'legacy',
+      description: 'Programming languages',
+      auto: true,
+    });
 
     expect(placement?.added).toEqual([{ path: 'languages', provisional: true }]);
     expect(await readTaxonomy(kbPath)).toContain('provisional:\n  languages: Programming languages\n');
@@ -67,7 +75,13 @@ describe(declareDomain, () => {
     const kbPath = await makeStore({});
     const notePath = await writeNoteAt(kbPath, 'languages/Types.md');
 
-    const placement = await declareDomain({ kbPath, notePath, description: 'Languages', auto: false });
+    const placement = await declareDomain({
+      kbPath,
+      notePath,
+      layout: 'legacy',
+      description: 'Languages',
+      auto: false,
+    });
 
     expect(placement).toBeUndefined();
     await expect(readTaxonomy(kbPath)).rejects.toThrow();
@@ -77,7 +91,13 @@ describe(declareDomain, () => {
     const kbPath = await makeStore({ '.kb/taxonomy.yaml': '' });
     const notePath = await writeNoteAt(kbPath, 'languages/Types.md');
 
-    const placement = await declareDomain({ kbPath, notePath, description: 'Programming languages', auto: false });
+    const placement = await declareDomain({
+      kbPath,
+      notePath,
+      layout: 'legacy',
+      description: 'Programming languages',
+      auto: false,
+    });
 
     expect(placement).toEqual({ domain: 'languages', added: [{ path: 'languages', provisional: false }] });
     expect(await readTaxonomy(kbPath)).toBe('domains:\n  languages: Programming languages\n');
@@ -87,7 +107,7 @@ describe(declareDomain, () => {
     const kbPath = await makeStore({ '.kb/taxonomy.yaml': 'domains:\n  languages: Programming languages\n' });
     const notePath = await writeNoteAt(kbPath, 'Loose.md');
 
-    const placement = await declareDomain({ kbPath, notePath, description: null, auto: false });
+    const placement = await declareDomain({ kbPath, notePath, layout: 'legacy', description: null, auto: false });
 
     expect(placement).toEqual({ domain: null, added: [] });
     expect(await readTaxonomy(kbPath)).toBe('domains:\n  languages: Programming languages\n');
@@ -97,7 +117,13 @@ describe(declareDomain, () => {
     const kbPath = await makeStore({ '.kb/taxonomy.yaml': 'domains: not-a-mapping\n' });
     const notePath = await writeNoteAt(kbPath, 'languages/Types.md');
 
-    const placement = await declareDomain({ kbPath, notePath, description: 'Languages', auto: false });
+    const placement = await declareDomain({
+      kbPath,
+      notePath,
+      layout: 'legacy',
+      description: 'Languages',
+      auto: false,
+    });
 
     expect(placement?.domain).toBe('languages');
     expect(placement?.added).toEqual([]);
@@ -109,10 +135,34 @@ describe(declareDomain, () => {
     const notePath = await writeNoteAt(kbPath, 'languages/Types.md');
     await chmod(join(kbPath, '.kb', 'taxonomy.yaml'), 0o000);
 
-    const placement = await declareDomain({ kbPath, notePath, description: null, auto: false });
+    const placement = await declareDomain({ kbPath, notePath, layout: 'legacy', description: null, auto: false });
 
     await chmod(join(kbPath, '.kb', 'taxonomy.yaml'), 0o644);
     expect(placement?.warning).toContain('could not declare domain "languages"');
+  });
+
+  it('resolves the domain of a memex note against records/assertions', async () => {
+    const kbPath = await makeStore({ '.kb/taxonomy.yaml': 'domains:\n' });
+    const notePath = await writeNoteAt(kbPath, 'ops/deploy/sample--01JH5Z3V8Q9W2X4Y6Z8A0B2C4D.md', 'memex');
+
+    const placement = await declareDomain({ kbPath, notePath, layout: 'memex', description: 'Deploys', auto: false });
+
+    expect(placement).toEqual({
+      domain: 'ops/deploy',
+      added: [
+        { path: 'ops', provisional: true },
+        { path: 'ops/deploy', provisional: false },
+      ],
+    });
+  });
+
+  it('reports a memex note at records/assertions as not being under any domain', async () => {
+    const kbPath = await makeStore({ '.kb/taxonomy.yaml': 'domains:\n' });
+    const notePath = await writeNoteAt(kbPath, 'sample--01JH5Z3V8Q9W2X4Y6Z8A0B2C4D.md', 'memex');
+
+    const placement = await declareDomain({ kbPath, notePath, layout: 'memex', description: null, auto: false });
+
+    expect(placement).toEqual({ domain: null, added: [] });
   });
 });
 
@@ -133,9 +183,10 @@ async function readTaxonomy(kbPath: string): Promise<string> {
   return readFile(join(kbPath, '.kb', 'taxonomy.yaml'), 'utf8');
 }
 
-/** Writes a note at an assertions-root-relative path and returns its absolute path. */
-async function writeNoteAt(kbPath: string, relativePath: string): Promise<string> {
-  const notePath = join(kbPath, 'content', 'assertions', relativePath);
+/** Writes a note at a path relative to the assertions root of `layout` and returns its absolute path. */
+async function writeNoteAt(kbPath: string, relativePath: string, layout: StoreLayout = 'legacy'): Promise<string> {
+  const root = [layout === 'memex' ? 'records' : 'content', 'assertions'];
+  const notePath = join(kbPath, ...root, relativePath);
   await mkdir(join(notePath, '..'), { recursive: true });
   await writeFile(notePath, NOTE, 'utf8');
   return notePath;

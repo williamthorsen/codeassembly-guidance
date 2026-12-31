@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
 import type { StoreLayout } from '@williamthorsen/kb/layout';
@@ -43,6 +43,15 @@ describe.each(LAYOUTS)('runAdd against a %s store', (layout) => {
       extra: { diataxis: 'howto' },
       body: 'The body.\n',
     });
+  });
+
+  it('declares the folder of the assertion in the taxonomy', async () => {
+    const fixture = await createKbStoreFixture({ layout, records: [] });
+    await writeFile(join(fixture.root, '.kb', 'taxonomy.yaml'), 'domains:\n');
+
+    const result = await add(fixture, ['--title', 'Sample', '--folder', 'ops/deploy']);
+
+    expect(result).toMatchObject({ ok: true, placement: { domain: 'ops/deploy' } });
   });
 
   it('reports a folder that leaves the assertions root as invalid-args', async () => {

@@ -100,6 +100,7 @@ export async function writeAssertion(input: {
   const placement = await declareDomain({
     kbPath: input.storePath,
     notePath: write.path,
+    layout,
     description: null,
     auto: false,
   });

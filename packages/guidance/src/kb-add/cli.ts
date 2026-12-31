@@ -209,6 +209,7 @@ export async function runAdd(input: {
   const placement = await declareDomain({
     kbPath: kb.path,
     notePath: write.path,
+    layout,
     description: args.domainDescription,
     auto: args.auto,
   });
