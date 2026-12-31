@@ -40,7 +40,6 @@ describe(readSiteCheck, () => {
     expect(diagnosis).toEqual({
       check: { activeSite: SITE, match: true, targetSite: SITE },
       failure: null,
-      reachableSites: [SITE],
       reason: null,
     });
   });
@@ -50,7 +49,6 @@ describe(readSiteCheck, () => {
 
     expect(diagnosis).toMatchObject({
       check: { activeSite: null, match: false, targetSite: SITE },
-      reachableSites: ['other.atlassian.net'],
       reason: 'unreachable',
     });
   });
@@ -94,18 +92,9 @@ describe(readSiteCheck, () => {
 describe(describeSiteRefusal, () => {
   const check = { activeSite: null, match: false, targetSite: SITE };
 
-  it('names the reachable sites and the sign-in command for an unreachable site', () => {
-    expect(
-      describeSiteRefusal({ check, failure: null, reachableSites: ['other.atlassian.net'], reason: 'unreachable' }),
-    ).toBe(
-      `twg's token cannot reach ${SITE}; it reaches other.atlassian.net. ` +
-        `Run \`twg login --site ${SITE}\` in a terminal to sign in to it.`,
-    );
-  });
-
-  it('says that the token reaches none when the list is empty', () => {
-    expect(describeSiteRefusal({ check, failure: null, reachableSites: [], reason: 'unreachable' })).toContain(
-      'it reaches none.',
+  it('names the sign-in command for an unreachable site', () => {
+    expect(describeSiteRefusal({ check, failure: null, reason: 'unreachable' })).toBe(
+      `twg's token cannot reach ${SITE}. Run \`twg login --site ${SITE}\` in a terminal to sign in to it.`,
     );
   });
 
@@ -138,7 +127,6 @@ describe(describeSiteRefusal, () => {
         ok: false,
         remediation: 'twg login --force',
       },
-      reachableSites: [],
       reason,
     };
   }

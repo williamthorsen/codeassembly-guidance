@@ -115,8 +115,8 @@ describe('manage-jira-ticket CLI', () => {
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ activeSite: 'example.atlassian.net', key: 'ABC-7' });
     expect(await readSubcommands()).toEqual(['twg access', 'twg workitem get', CREATE_CALL]);
-    const calls = await readCalls();
-    for (const call of calls) {
+    const [, ...workItemCalls] = await readCalls();
+    for (const call of workItemCalls) {
       expect(call).toMatchObject({
         args: expect.arrayContaining(['--site', 'example.atlassian.net', '-o', 'json', '--output-summary', 'none']),
       });
@@ -139,8 +139,7 @@ describe('manage-jira-ticket CLI', () => {
       targetSite: 'example.atlassian.net',
     });
     expect(result.stderr).toContain(
-      "twg's token cannot reach example.atlassian.net; it reaches other.atlassian.net. " +
-        'Run `twg login --site example.atlassian.net`',
+      "twg's token cannot reach example.atlassian.net. Run `twg login --site example.atlassian.net`",
     );
     expect(await readSubcommands()).toEqual(['twg access']);
   });
@@ -163,7 +162,7 @@ describe('manage-jira-ticket CLI', () => {
     expect(await readSubcommands()).toEqual(['twg access', 'twg consent']);
   });
 
-  it('passes the site and the JSON flags on every site-check call', async () => {
+  it('names the site through --site-filter alone on the site-check calls', async () => {
     await writePreferences(SITE_PREFERENCES);
     const bodyFile = await writeInput('body.md', 'Body\n');
 
@@ -172,12 +171,12 @@ describe('manage-jira-ticket CLI', () => {
     });
 
     const calls = await readCalls();
-    expect(calls).toHaveLength(2);
-    for (const call of calls) {
-      expect(call).toMatchObject({
-        args: expect.arrayContaining(['--site', 'example.atlassian.net', '-o', 'json', '--output-summary', 'none']),
-      });
-    }
+    expect(calls).toEqual([
+      expect.objectContaining({
+        args: ['access', '--site-filter', 'example.atlassian.net', '-o', 'json', '--output-summary', 'none'],
+      }),
+      expect.objectContaining({ args: ['consent', '--status', '-o', 'json', '--output-summary', 'none'] }),
+    ]);
   });
 
   it('refuses to create on another site when only the global preferences set the base URL', async () => {
@@ -376,14 +375,13 @@ describe('manage-jira-ticket CLI', () => {
     });
   });
 
-  it('names the reachable sites and the sign-in command when the token does not reach the target', async () => {
+  it('names the sign-in command when the token does not reach the target', async () => {
     const result = await runCli(['check-site', '--target', 'example.atlassian.net'], {
       STUB_SITES: '["https://other.atlassian.net"]',
     });
 
     expect(result.exitCode).toBe(1);
     expect(JSON.parse(result.stdout)).toEqual({ activeSite: null, match: false, targetSite: 'example.atlassian.net' });
-    expect(result.stderr).toContain('it reaches other.atlassian.net');
     expect(result.stderr).toContain('twg login --site example.atlassian.net');
   });
 

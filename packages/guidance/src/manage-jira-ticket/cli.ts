@@ -169,7 +169,7 @@ async function refuseOnSiteMismatch(baseUrl: string | undefined, action: string)
     return null;
   }
   const site = normalizeSite(baseUrl);
-  const diagnosis = await readSiteCheck(site, bindTwg(runTwg, site));
+  const diagnosis = await readSiteCheck(site, bindTwg(runTwg, undefined));
   const { check } = diagnosis;
   if (check.match) {
     return check.activeSite;
@@ -193,7 +193,7 @@ async function refuseOnSiteMismatch(baseUrl: string | undefined, action: string)
 async function runCheckSite(argv: readonly string[]): Promise<void> {
   const { values } = parseFlags(argv, [{ name: 'target', takesValue: true }], ['target']);
   const site = normalizeSite(values['target'] ?? '');
-  const diagnosis = await readSiteCheck(site, bindTwg(runTwg, site));
+  const diagnosis = await readSiteCheck(site, bindTwg(runTwg, undefined));
   writeJson(diagnosis.check);
   if (diagnosis.check.match) {
     return;

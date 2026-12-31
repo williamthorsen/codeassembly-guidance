@@ -14,11 +14,10 @@ export interface SiteCheck {
 /** Why a site check failed: the token does not reach the site, consent or a sign-in is missing, or `access` failed. */
 export type SiteCheckReason = 'access-failed' | 'no-consent' | 'not-signed-in' | 'unreachable';
 
-/** A site check, with the reason and the facts that its refusal states when it does not match. */
+/** A site check, with the reason for a refusal and the failed `access` call behind it, when there is one. */
 export interface SiteDiagnosis {
   check: SiteCheck;
   failure: TwgFailure | null;
-  reachableSites: string[];
   reason: SiteCheckReason | null;
 }
 
@@ -28,10 +27,8 @@ export function describeSiteRefusal(diagnosis: SiteDiagnosis): string {
   switch (diagnosis.reason) {
     case null:
       return `twg's token reaches ${site}.`;
-    case 'unreachable': {
-      const reached = diagnosis.reachableSites.length === 0 ? 'none' : diagnosis.reachableSites.join(', ');
-      return `twg's token cannot reach ${site}; it reaches ${reached}. Run \`twg login --site ${site}\` in a terminal to sign in to it.`;
-    }
+    case 'unreachable':
+      return `twg's token cannot reach ${site}. Run \`twg login --site ${site}\` in a terminal to sign in to it.`;
     case 'no-consent':
       return "TWG's terms consent is not recorded. Run `twg setup` in a terminal, which records consent and signs in.";
     case 'not-signed-in': {
@@ -63,19 +60,19 @@ export function normalizeSite(target: string): string {
 }
 
 /**
- * Asks `twg access` whether the token reaches `target`'s site, without changing any state. When `access` fails, reads
+ * Asks `twg access` whether the token reaches `target`'s site, without changing any state. `runTwg` passes no
+ * `--site`, which would make `twg` connect to the site, so that a site that the token cannot reach is reported as such
+ * rather than as a connection failure. When `access` fails, reads
  * `twg consent --status` to tell missing consent, which `twg setup` fixes along with a sign-in, from other failures.
  */
 export async function readSiteCheck(target: string, runTwg: RunTwg): Promise<SiteDiagnosis> {
   const targetSite = normalizeSite(target);
   const access = parseEnvelope(await runTwg(['access', '--site-filter', targetSite]));
   if (access.ok) {
-    const reachableSites = readSites(access.data);
-    const match = reachableSites.includes(targetSite);
+    const match = readSites(access.data).includes(targetSite);
     return {
       check: { activeSite: match ? targetSite : null, match, targetSite },
       failure: null,
-      reachableSites,
       reason: match ? null : 'unreachable',
     };
   }
@@ -87,7 +84,7 @@ export async function readSiteCheck(target: string, runTwg: RunTwg): Promise<Sit
   } else if (access.code === 'AUTH_REQUIRED') {
     reason = 'not-signed-in';
   }
-  return { check: { activeSite: null, match: false, targetSite }, failure: access, reachableSites: [], reason };
+  return { check: { activeSite: null, match: false, targetSite }, failure: access, reason };
 }
 
 // region | Helpers
