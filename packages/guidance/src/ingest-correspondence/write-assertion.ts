@@ -1,3 +1,5 @@
+import { basename } from 'node:path';
+
 import type { AliasMap } from '@williamthorsen/kb';
 import { detectStoreLayout } from '@williamthorsen/kb/layout';
 import { findSource } from '@williamthorsen/kb/sources';
@@ -30,8 +32,8 @@ export type WriteAssertionOutcome =
 
 /**
  * Writes an assertion that cites the source record of `externalId`, refusing one whose quote does not occur in that
- * record's document. The body opens with the quote as a blockquote that links the record, followed by the statement,
- * so that the evidence for every assertion has one form.
+ * record's document, in the layout that the store has. The body opens with the quote as a blockquote that links the
+ * record, followed by the statement, so that the evidence for every assertion has one form.
  */
 export async function writeAssertion(input: {
   storePath: string;
@@ -66,7 +68,7 @@ export async function writeAssertion(input: {
       title: assertion.title,
       tags: assertion.tags,
       domainDescription: null,
-      sources: [found.link],
+      sources: [],
       auto: false,
       shared: false,
     },
@@ -76,11 +78,13 @@ export async function writeAssertion(input: {
     body: composeBody({ quote: assertion.quote, link: found.link, statement: assertion.statement }),
   });
 
+  // A memex store cites a record by its filename stem; the legacy layout cites it by the link that the body uses.
+  const citation = layout === 'memex' ? basename(found.relativePath, '.md') : found.link;
   const write = await writeNewAssertion({
     storePath: input.storePath,
     layout,
     folder: assertion.folder,
-    assertion: prepared.record,
+    assertion: { ...prepared.record, sources: [{ record: citation }] },
   });
   if (!write.ok) {
     switch (write.reason) {
