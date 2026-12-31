@@ -15,13 +15,13 @@ export function flattenTaskLists(markdown: string): string {
   return markdown
     .split('\n')
     .map((line) => {
-      const opener = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+      const opener = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
       if (fence === undefined && opener !== undefined) {
         fence = opener;
         return line;
       }
       if (fence !== undefined) {
-        if (new RegExp(String.raw`^ {0,3}${fence.charAt(0)}{${String(fence.length)},}\s*$`).test(line)) {
+        if (new RegExp(String.raw`^\s*${fence.charAt(0)}{${String(fence.length)},}\s*$`).test(line)) {
           fence = undefined;
         }
         return line;

@@ -62,8 +62,8 @@ export function normalizeSite(target: string): string {
 /**
  * Asks `twg access` whether the token reaches `target`'s site, without changing any state. `runTwg` passes no
  * `--site`, which would make `twg` connect to the site, so that a site that the token cannot reach is reported as such
- * rather than as a connection failure. When `access` fails, reads
- * `twg consent --status` to tell missing consent, which `twg setup` fixes along with a sign-in, from other failures.
+ * rather than as a connection failure. When `access` fails, reads `twg consent --status` to tell missing consent,
+ * which `twg setup` fixes along with a sign-in, from other failures.
  */
 export async function readSiteCheck(target: string, runTwg: RunTwg): Promise<SiteDiagnosis> {
   const targetSite = normalizeSite(target);

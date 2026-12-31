@@ -60,6 +60,14 @@ describe(flattenTaskLists, () => {
     expect(flattenTaskLists(markdown)).toBe('```md\n- [ ] kept\n```\n  ~~~~\n- [x] kept\n  ~~~~\n- flattened\n');
   });
 
+  it('leaves lines inside a fence nested in a list item alone', () => {
+    const markdown = '- [ ] item\n  - [x] nested\n      ```\n      - [ ] kept\n      ```\n- [ ] flattened\n';
+
+    expect(flattenTaskLists(markdown)).toBe(
+      '- item\n  - nested\n      ```\n      - [ ] kept\n      ```\n- flattened\n',
+    );
+  });
+
   it('does not close a fence on a shorter or different fence', () => {
     const markdown = '````\n```\n~~~\n- [ ] kept\n````\n- [ ] flattened\n';
 
