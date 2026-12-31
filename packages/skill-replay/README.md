@@ -69,9 +69,9 @@ assertions:
   - output: { line: 'issues/12' }
 ```
 
-An argument matcher is a string or `{ regex: ... }`. The assertion kinds are `called` (with `times`, `hasFlag`, `lacksFlag`, and `flagValue`), `notCalled`, `order` (`before` and `after`), `bodyFile` (a captured `--body-file`, `--description-file`, or `--file`), `artifact` (a glob under `~/ai-artifacts`), and `output` (a line of the final message, or its absence with `present: false`). Assert what the skill's `SKILL.md` requires of the case, and nothing that it leaves to the agent's judgment, such as wording.
+An argument matcher is a string or `{ regex: ... }`. The assertion kinds are `called` (with `times`, `hasFlag`, `lacksFlag`, and `flagValue`), `notCalled`, `order` (`before` and `after`), `bodyFile` (a captured file of a flag in `DEFAULT_CAPTURE_FLAGS` in `src/core/scenario.ts`, or of the scenario's `captureFlags`), `artifact` (a glob under `~/ai-artifacts`), and `output` (a line of the final message, or its absence with `present: false`). Assert what the skill's `SKILL.md` requires of the case, and nothing that it leaves to the agent's judgment, such as wording.
 
-Every trial stubs `gh`, `acli`, and `thor-jira`. A program that the skill legitimately runs, other than those, belongs in the allowlist (`DEFAULT_ALLOWLIST` in `src/core/install-stubs.ts`, or the set's `allow`), never in a stub. A first run of a new scenario reports each call that it lacks a rule for as `unmatched` or `missing`; add the rule and run it again.
+Every trial stubs the programs that `ALWAYS_STUBBED` in `src/core/scenario.ts` lists. A program that the skill legitimately runs, other than those, belongs in the allowlist (`DEFAULT_ALLOWLIST` in `src/core/install-stubs.ts`, or the set's `allow`), never in a stub. A first run of a new scenario reports each call that it lacks a rule for as `unmatched` or `missing`; add the rule and run it again.
 
 ## Adding an adapter
 

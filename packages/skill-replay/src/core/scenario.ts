@@ -6,10 +6,10 @@ import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 
 /** The programs that every trial stubs, so that any call to one is logged whether or not a rule answers it. */
-export const ALWAYS_STUBBED = ['acli', 'gh', 'thor-jira'] as const;
+export const ALWAYS_STUBBED = ['gh', 'thor-jira', 'twg'] as const;
 
 /** The flags whose file a stub copies into the call log when a scenario does not name its own. */
-export const DEFAULT_CAPTURE_FLAGS = ['--body-file', '--description-file', '--file'] as const;
+export const DEFAULT_CAPTURE_FLAGS = ['--body-file', '--fields-json-input', '--file'] as const;
 
 /** The name of the file in a set's `_base/` directory that configures the set rather than the repository. */
 export const SET_FILE = 'set.yaml';
