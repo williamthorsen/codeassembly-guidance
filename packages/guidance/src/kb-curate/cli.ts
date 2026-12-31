@@ -5,6 +5,7 @@ import process from 'node:process';
 import type { Finding } from '@williamthorsen/kb';
 import { check, type EnumeratedNote } from '@williamthorsen/kb/check';
 import { isKbLoaderError } from '@williamthorsen/kb/config';
+import type { StoreLayout } from '@williamthorsen/kb/layout';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { formatKbResolutionFailure } from '../kb-shared/format-kb-resolution-failure.ts';
@@ -122,6 +123,7 @@ export async function runCurate(input: {
 
   const applyOutcome = await applyFixes({
     kbPath: kb.path,
+    layout: checked.value.layout,
     notes: checked.value.notes,
     findings: checked.value.findings,
   });
@@ -141,8 +143,14 @@ export async function runCurate(input: {
 
 // region | Helpers
 
-type GuardedCheck =
-  { ok: true; value: { notes: readonly EnumeratedNote[]; findings: Finding[] } } | { ok: false; failure: CurateResult };
+/** What a curate check found, in the layout whose rules found it. */
+interface CurateCheckResult {
+  layout: StoreLayout;
+  notes: readonly EnumeratedNote[];
+  findings: Finding[];
+}
+
+type GuardedCheck = { ok: true; value: CurateCheckResult } | { ok: false; failure: CurateResult };
 
 /**
  * Runs {@link curateCheck} and maps a `KbLoaderError` (malformed config, aliases, or taxonomy) to a structured
@@ -161,14 +169,10 @@ async function guardedCurateCheck(input: { kbRoot: string; now: Date; staleAfter
 
 /**
  * Runs the shared `check` for a KB and runs curate's own detectors over its assertions as `kb`'s reader returns them,
- * returning `check`'s notes and the sorted union of findings. A loader defect propagates as a `KbLoaderError`.
+ * returning `check`'s layout and notes and the sorted union of findings. A loader defect propagates as a `KbLoaderError`.
  */
-async function curateCheck(input: {
-  kbRoot: string;
-  now: Date;
-  staleAfterDays: number;
-}): Promise<{ notes: readonly EnumeratedNote[]; findings: Finding[] }> {
-  const { notes, findings: base } = await check({ kbRoot: input.kbRoot });
+async function curateCheck(input: { kbRoot: string; now: Date; staleAfterDays: number }): Promise<CurateCheckResult> {
+  const { layout, notes, findings: base } = await check({ kbRoot: input.kbRoot });
   const store = await readStoreAssertions({ storePath: input.kbRoot });
   const curateFindings = detectCurateFindings({
     storePath: input.kbRoot,
@@ -176,7 +180,7 @@ async function curateCheck(input: {
     now: input.now,
     staleAfterDays: input.staleAfterDays,
   });
-  return { notes, findings: sortFindings([...base, ...curateFindings]) };
+  return { layout, notes, findings: sortFindings([...base, ...curateFindings]) };
 }
 
 /** Partitions a finding set into total, error, and warning counts. */

@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 
 import type { Finding } from '@williamthorsen/kb';
 import type { EnumeratedNote } from '@williamthorsen/kb/check';
+import type { StoreLayout } from '@williamthorsen/kb/layout';
 import { asStringList } from '@williamthorsen/kb/note-io';
 import { buildVaultIndex } from '@williamthorsen/kb/vault-integrity';
 import { describeError } from '@williamthorsen/toolbelt.errors';
@@ -11,14 +12,19 @@ import { rewriteWikilinks } from './apply/rewrite-wikilinks.ts';
 import type { AppliedFix } from './types.ts';
 
 /**
- * Performs the two mechanically safe fixes for a `--apply` run, tag canonicalization then path-only wikilink
- * rewrites, and returns one {@link AppliedFix} per attempted fix. A failing fix is recorded and the run continues.
+ * Performs the mechanically safe fixes for a `--apply` run in the store's layout, and returns one {@link AppliedFix}
+ * per attempted fix. A legacy store gets tag canonicalization then path-only wikilink rewrites. A memex store's links
+ * name filename stems rather than paths, so it gets only the tag fix. A failing fix is recorded and the run continues.
  */
 export async function applyFixes(input: {
   kbPath: string;
+  layout: StoreLayout;
   notes: readonly EnumeratedNote[];
   findings: readonly Finding[];
 }): Promise<AppliedFix[]> {
+  if (input.layout === 'memex') {
+    return [];
+  }
   const tagFixes = await canonicalizeAffectedNotes(input);
   const linkFixes = await rewriteStalePathLinks(input);
   return [...tagFixes, ...linkFixes];
