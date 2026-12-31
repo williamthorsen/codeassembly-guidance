@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { isEnoent, isRecord } from '../lib/type-guards.ts';
 import type { AcliResult } from './create-work-item.ts';
 import type { ThorJiraResult } from './record-repo.ts';
+import type { CommandResult } from './twg.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -14,6 +15,22 @@ export async function runAcli(args: readonly string[]): Promise<AcliResult> {
   } catch (error) {
     if (isEnoent(error)) {
       throw new Error('acli is not installed or not on PATH', { cause: error });
+    }
+    throw error;
+  }
+}
+
+/** Runs `twg` without a shell and reports its exit code and output; throws when `twg` cannot be started. */
+export async function runTwg(args: readonly string[]): Promise<CommandResult> {
+  try {
+    return await runCommand('twg', args, { maxBuffer: 16_777_216 });
+  } catch (error) {
+    if (isEnoent(error)) {
+      throw new Error(
+        'twg is not installed or not on PATH. Install the TWG CLI, then run `twg setup`, which records consent and ' +
+          'signs in. Until then, use the connected Jira tool.',
+        { cause: error },
+      );
     }
     throw error;
   }
