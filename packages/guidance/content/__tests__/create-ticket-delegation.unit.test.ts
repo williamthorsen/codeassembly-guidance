@@ -14,7 +14,7 @@ import { splitFrontmatter } from '../test-utils/split-frontmatter.ts';
 /** Text that only a platform call or a platform rule contains. */
 const PLATFORM_TEXT: ReadonlyArray<string> = [
   'gh issue',
-  'acli',
+  'twg',
   'manage-jira-ticket',
   'integrations.jira',
   'integrations.linear',

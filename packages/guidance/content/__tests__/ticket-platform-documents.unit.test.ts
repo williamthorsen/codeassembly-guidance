@@ -22,7 +22,7 @@ const PART_HEADINGS: ReadonlyArray<string> = ['## Fetch', '## Open blockers', '#
 /** Text that only a platform's command, tool call, or rule contains. */
 const PLATFORM_TEXT: ReadonlyArray<string> = [
   'gh issue',
-  'acli',
+  'twg',
   'manage-jira-ticket',
   'check-public-references',
   'get_issue',

@@ -14,7 +14,7 @@ import { DOCTRINE_REACH } from '../test-utils/doctrine-reach.ts';
 const CONTRACT = readContract();
 
 /**
- * A body-file argument and the variable that it passes; `acli` names the description flag on its create call, and
+ * A body-file argument and the variable that it passes; `--description-file` names a description, and
  * `describe-change.mjs` names the pull-request body `--pr-body-file`. Capturing the variable ties the guard to the
  * path that the call actually passes, rather than to any guard that the block happens to contain: A carrier is created
  * by copying an existing block, and a renamed path with an un-renamed guard is the drift that copying produces.
