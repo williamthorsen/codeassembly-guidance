@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 
 import type { StoreLayout } from '@williamthorsen/kb/layout';
 import { writeSource } from '@williamthorsen/kb/sources';
-import { createAssertion } from '@williamthorsen/kb/store';
+import { createAssertion, type KbAssertionSource } from '@williamthorsen/kb/store';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -53,6 +53,16 @@ describe.each(LAYOUTS)('readIngestionStatus in a %s store', (layout) => {
 
     expect(done.statuses).toMatchObject([{ externalId: MESSAGE_ID, status: 'done' }]);
   });
+
+  it('does not count an external source as a citation', async () => {
+    const fixture = await createKbStoreFixture({ layout, records: [] });
+    await storeSource(fixture, MESSAGE_ID, 1);
+    await storeAssertion(fixture, 'External', { url: 'https://example.com/thread' });
+
+    const { statuses } = await readIngestionStatus({ storePath: fixture.root, externalIds: [MESSAGE_ID] });
+
+    expect(statuses).toMatchObject([{ externalId: MESSAGE_ID, status: 'uncited' }]);
+  });
 });
 
 describe('readIngestionStatus in a legacy store', () => {
@@ -69,8 +79,12 @@ describe('readIngestionStatus in a legacy store', () => {
 
 // region | Helpers
 
-/** Writes an assertion that cites `citation`, and returns its absolute path. */
-async function storeAssertion(fixture: KbStoreFixture, title: string, citation: string): Promise<string> {
+/** Writes an assertion that cites `citation`, a record reference or an external source, and returns its path. */
+async function storeAssertion(
+  fixture: KbStoreFixture,
+  title: string,
+  citation: string | KbAssertionSource,
+): Promise<string> {
   const result = await createAssertion({
     root: fixture.root,
     folder: 'correspondence',
@@ -80,7 +94,8 @@ async function storeAssertion(fixture: KbStoreFixture, title: string, citation: 
       updatedAt: '2026-05-01',
       tags: ['client'],
       addressedBy: [],
-      extra: { sources: [citation] },
+      sources: [typeof citation === 'string' ? { record: citation } : citation],
+      extra: {},
       body: '\nBody.\n',
     },
   });
