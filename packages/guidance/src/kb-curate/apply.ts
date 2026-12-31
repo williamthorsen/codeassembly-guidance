@@ -7,6 +7,7 @@ import { asStringList } from '@williamthorsen/kb/note-io';
 import { buildVaultIndex } from '@williamthorsen/kb/vault-integrity';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
+import { canonicalizeMemexTags } from './apply/canonicalize-memex-tags.ts';
 import { canonicalizeTags } from './apply/canonicalize-tags.ts';
 import { rewriteWikilinks } from './apply/rewrite-wikilinks.ts';
 import type { AppliedFix } from './types.ts';
@@ -23,7 +24,7 @@ export async function applyFixes(input: {
   findings: readonly Finding[];
 }): Promise<AppliedFix[]> {
   if (input.layout === 'memex') {
-    return [];
+    return canonicalizeMemexTags(input);
   }
   const tagFixes = await canonicalizeAffectedNotes(input);
   const linkFixes = await rewriteStalePathLinks(input);
