@@ -6,7 +6,7 @@ user-invocable: true
 
 # Retrieve knowledge-base observations
 
-Find the knowledge-base observations most relevant to a query. Observations are the raw records captured to refine the knowledge proper; this skill recalls them and ranks by how often a pattern recurs. A bundled helper does the mechanical recall: It resolves which knowledge bases to search, runs ripgrep over the observation files, expands query terms through the tag aliases, and emits a structured candidate table. You then rank those candidates by genuine relevance and present a ranked list.
+Find the knowledge-base observations most relevant to a query. Observations are the raw records captured to refine the knowledge proper; this skill recalls them and ranks by how often a pattern recurs. A bundled helper does the mechanical recall: It resolves which knowledge bases to search, runs ripgrep over the store's Markdown files, expands query terms through the tag aliases, and emits a structured candidate table. You then rank those candidates by genuine relevance and present a ranked list.
 
 For assertion recall (the canonical knowledge-base notes), use `kb-retrieve` instead. This skill returns only observations.
 
@@ -31,7 +31,7 @@ By default the helper searches the knowledge base discovered by walking up from 
 
 `--store <name>` (alias `--kb <name>`) narrows the search to a single registered knowledge base, resolved by name against the merged `kb.yaml` registry (user-global, user-local `kb.local.yaml`, and project): The helper does not run a `.kb/` discovery walk. A name that does not match any registry entry yields an empty result with an explanatory diagnostic.
 
-Within each knowledge base, recall is limited to the notes declared by the store, the files matching its configured `targets`/`exclude` (the same note set that `kb check` enforces). Observations are stored under `records/observations/` in a memex store, and under `content/events/` in a store in the legacy layout.
+Within each knowledge base, the helper searches every Markdown file outside `.kb/`, then keeps the hits on the records that the store's reader lists as observations. `@williamthorsen/kb`'s Records documentation (`docs/records.md`) states where each layout keeps them. In a store in the legacy layout, the helper also keeps a note that the reader does not list when the store's configured `targets`/`exclude` admit it (the same note set that `kb check` enforces) and its frontmatter declares the event record type.
 
 <!-- include: ../../_partials/kb-standard-tags.md / -->
 
