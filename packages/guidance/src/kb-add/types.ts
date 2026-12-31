@@ -4,7 +4,7 @@
 // successes further on `mode`. A system error (out-of-disk, permission denied) is out of band: The helper prints it to
 // stderr and exits non-zero.
 
-import type { KbAssertion } from '@williamthorsen/kb/records';
+import type { KbStoredAssertion, NewAssertion } from '@williamthorsen/kb/store';
 
 import type { KbResolutionErrorCode, ResolvedKb } from '../kb-shared/resolve-writable-kb.ts';
 import type { DomainPlacement } from './declare-domain.ts';
@@ -26,18 +26,19 @@ export interface WriteArgs {
   mode: 'write';
   /** Optional explicit KB name; when set, takes precedence over discovery and registry-default. */
   kb: string | null;
-  /** Optional topic subpath beneath the assertions root (`content/assertions/`) under which the note is written; the
-   * archetype segment is owned by the tool, not named here. Defaults to `content/assertions/` itself. */
+  /** Optional topic subpath beneath the assertions root (`records/assertions/`, or `content/assertions/` in a legacy
+   * store) under which the note is written; the archetype segment is owned by the tool, not named here. Defaults to
+   * the assertions root itself. */
   folder: string | null;
   /** Optional Diátaxis label (e.g. `howto`); written to the note's extra fields, not a top-level field. */
   diataxis: string | null;
-  /** The note title; also used as the filename stem. */
+  /** The note title; in a legacy store, also the filename stem. */
   title: string;
   /** The proposed tag list, in the order in which the agent supplied them. */
   tags: string[];
   /** Description for a domain that the write declares; with `null`, the write declares it bare. */
   domainDescription: string | null;
-  /** URLs or references from which the note's knowledge came, in the order supplied; written to the note's extra
+  /** URLs or references from which the note's knowledge came, in the order supplied; written to the note's
    * `sources` field when non-empty. */
   sources: string[];
   /** Whether the capture ran unconfirmed, which puts a declared domain under `provisional:`. */
@@ -46,10 +47,10 @@ export interface WriteArgs {
   shared: boolean;
 }
 
-/** The prepared note ready to be written: the assertion record and the canonicalization audit trail. */
+/** The prepared note ready to be written: the assertion and the canonicalization audit trail. */
 export interface PreparedNote {
-  /** The born-verified assertion record: `created`, `updated`, and `lastVerified` stamped from one instant. */
-  record: KbAssertion;
+  /** The born-verified assertion: `createdAt`, `updatedAt`, and `verifiedAt` stamped from one instant. */
+  record: NewAssertion;
   /** Tag list as the agent supplied it, before alias canonicalization. */
   originalTags: string[];
   /** Tag list as written to disk, after alias canonicalization. */
@@ -64,8 +65,8 @@ export interface AddSuccess {
   path: string;
   /** The KB to which the note was written. */
   kb: ResolvedKb;
-  /** The assertion record that was written, post-canonicalization. */
-  record: KbAssertion;
+  /** The assertion as written, in `kb`'s layout-independent model, with `path` relative to the store's root. */
+  record: KbStoredAssertion;
   /** Tag list as the agent supplied it, before alias canonicalization. */
   originalTags: string[];
   /** Tag list as written to disk, after alias canonicalization. */

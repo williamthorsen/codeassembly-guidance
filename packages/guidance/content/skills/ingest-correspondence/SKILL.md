@@ -98,11 +98,13 @@ cat <<'EOF' | node {harness_home_dir}/skills/ingest-correspondence/ingest-corres
 EOF
 ```
 
+On success the result contains `path`, the assertion's absolute path, `sourceLink`, the source record's link, `record`, the assertion in `kb`'s layout-independent model, with `sources` citing the source record and `path` relative to the KB's root, and `placement` when the write declared a domain.
+
 Act on a failure by its `error`:
 
 - `quote-not-found`: The quote does not occur in the sender's own text of the source record. Copy it again from the record's document, outside its quoted history, and retry once; report the assertion unwritten if it still fails.
 - `source-not-found`: The source record was not written. Write it first.
-- `collision`: A note with that title already exists. Choose a title that distinguishes the term.
+- `collision`: In a KB not yet converted to the memex layout, a note with that title already exists. Choose a title that distinguishes the term.
 - `shared-kb`: The KB is shared, and the call did not pass `--shared`. Pass it only when the developer confirmed the shared write at the checkpoint.
 - Any other error: Report the helper's message.
 

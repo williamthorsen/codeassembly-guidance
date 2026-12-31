@@ -1,20 +1,24 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { check } from '@williamthorsen/kb/check';
 import type { StoreVisibility } from '@williamthorsen/kb/config';
+import type { StoreLayout } from '@williamthorsen/kb/layout';
 import { readNote } from '@williamthorsen/kb/note-io';
 import { findSource } from '@williamthorsen/kb/sources';
+import { openKbStore } from '@williamthorsen/kb/store';
 import { describe, expect, it } from 'vitest';
 
 import { makeKb } from '../../kb-shared/test-utils/make-kb.ts';
 import { writeRegistry } from '../../kb-shared/test-utils/write-registry.ts';
+import { createKbStoreFixture } from '../../test-utils/create-kb-store-fixture.ts';
 import { makeBodyStream } from '../../test-utils/make-body-stream.ts';
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
 import { type IngestResult, runIngest } from '../cli.ts';
 
 const NOW = new Date('2026-12-15T12:00:00Z');
 const MESSAGE_ID = 'email:gmail:18c2a7f0';
+const LAYOUTS: readonly StoreLayout[] = ['legacy', 'memex'];
 
 // A body containing an instruction addressed to an agent, non-ASCII text, and CRLF line endings, all of which the
 // source record must keep.
@@ -164,6 +168,27 @@ describe(runIngest, () => {
   });
 });
 
+describe.each(LAYOUTS)('runIngest against a %s store', (layout) => {
+  it('writes an assertion that cites its source record in the form of the layout, which status counts', async () => {
+    const fixture = await makeFixture({ layout });
+    const source = await fixture.writeSource(DOCUMENT);
+    const written = await fixture.writeAssertion({});
+    expect(written).toMatchObject({ ok: true, record: { title: 'Payment terms', extra: { diataxis: 'reference' } } });
+
+    const link = readField(source, 'link');
+    const citation = layout === 'memex' ? basename(readField(source, 'path'), '.md') : link;
+    const path = readField(written, 'path');
+    expect(written).toMatchObject({ record: { sources: [{ record: citation }] } });
+    const { records } = await (await openKbStore({ root: fixture.kbPath })).listAssertions();
+    const stored = records.find((record) => join(fixture.kbPath, record.path) === path);
+    expect(stored?.sources).toStrictEqual([{ record: citation }]);
+    expect(stored?.body).toContain(`> Source: ${link}`);
+    await expect(fixture.run(['status', '--feed', 'client', '--id', MESSAGE_ID])).resolves.toMatchObject({
+      statuses: [{ status: 'done' }],
+    });
+  });
+});
+
 // region | Helpers
 
 /** Builds a feed declaration, overriding any field. */
@@ -172,11 +197,16 @@ function feed(overrides: Partial<Record<'name' | 'channel' | 'query' | 'kb', str
 }
 
 /**
- * Builds a registered KB, a home directory whose registry names it `client`, and a project directory whose preferences
- * declare the feeds, and returns runners bound to them.
+ * Builds a registered KB, in the legacy layout unless `layout` names another, a home directory whose registry names
+ * it `client`, and a project directory whose preferences declare the feeds, and returns runners bound to them.
  */
-async function makeFixture(options: { feeds?: Record<string, string>[]; visibility?: StoreVisibility } = {}) {
-  const kbPath = await makeKb(options.visibility === undefined ? {} : { visibility: options.visibility });
+async function makeFixture(
+  options: { feeds?: Record<string, string>[]; layout?: StoreLayout; visibility?: StoreVisibility } = {},
+) {
+  const kbPath =
+    options.layout === 'memex'
+      ? (await createKbStoreFixture({ layout: 'memex', records: [] })).root
+      : await makeKb(options.visibility === undefined ? {} : { visibility: options.visibility });
   const home = await writeRegistry({ client: { path: kbPath } });
   const projectDir = makeScratchDir('ingest-project-');
   await mkdir(join(projectDir, '.agents'), { recursive: true });

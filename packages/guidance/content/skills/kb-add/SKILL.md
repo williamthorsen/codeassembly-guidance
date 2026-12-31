@@ -6,28 +6,32 @@ user-invocable: true
 
 # Capture a new knowledge-base note
 
-Add a new note to the knowledge base. A bundled helper does the mechanical work: It resolves which knowledge base to write to, reports that base's declared structure, generates UTC dates, canonicalizes known-alias tags, composes a typed assertion record, writes the file atomically under the KB's assertions root (`content/assertions/`), and records the note's folder in the base's taxonomy. You do the judgment work: Pick the topic folder, the Diátaxis label, the title, and the tags; run `kb-retrieve` to find related notes; and compose the body, including cross-references when they aid comprehension.
+Add a new note to the knowledge base. A bundled helper does the mechanical work: It resolves which knowledge base to write to, reports that base's declared structure, generates UTC dates, canonicalizes known-alias tags, composes a typed assertion record, writes it in the layout that the KB has under its assertions root (`records/assertions/`, or `content/assertions/` in a legacy KB, one not yet converted to the memex layout), and records the note's folder in the base's taxonomy. You do the judgment work: Pick the topic folder, the Diátaxis label, the title, and the tags; run `kb-retrieve` to find related notes; and compose the body, including cross-references when they aid comprehension.
 
-The split is deliberate: The helper is narrow and mechanical; the classification and composition are wide and judgment-driven. Treat the helper as a guardrail (it refuses a title that cannot be a filename and will not overwrite an existing file), not as a classifier.
+The split is deliberate: The helper is narrow and mechanical; the classification and composition are wide and judgment-driven. Treat the helper as a guardrail (it never overwrites an existing record, and in a legacy KB it refuses a title that cannot be a filename), not as a classifier.
 
 **Announce at start:** "Using kb-add to capture {short description of the note}."
 
 ## Arguments
 
-| Argument               | Description                                                                                                                                                                      | Required |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| `--auto`               | Skip the proposal step and record any domain that the write declares under `provisional:`. See [Modes](#modes).                                                                  | No       |
-| `--diataxis`           | The note's Diátaxis label (e.g. `howto`, `concept`, `reference`, `tutorial`).                                                                                                    | No       |
-| `--domain-description` | One-line description for a domain that the write declares. Takes prose, not a path; the path comes from `--folder`. Without it the domain is declared bare.                      | No       |
-| `--folder`             | Topic subpath beneath the assertions root (`content/assertions/`). The helper supplies the `assertions/` segment; pass the topic only. Defaults to `content/assertions/` itself. | No       |
-| `--kb`                 | Knowledge base name, or `@default` for the registry default. Overrides `.kb/` discovery; the registry default is reachable only via `--kb @default`.                             | No       |
-| `--shared`             | Permit a write into a KB whose `visibility` is `shared`. See [Shared KBs](#shared-kbs).                                                                                          | No       |
-| `--sources`            | One URL or reference from which the note's knowledge came, written to the note's `sources` list. Repeat the flag once per reference; it does not split on commas.                | No       |
-| `--survey`             | Report the destination's shape and exit. Takes `--kb` alone; writes nothing and does not read stdin. See [step 2](#2-survey-the-destination-kb).                                 | No       |
-| `--tags`               | Comma-separated tag list. Known aliases are canonicalized at write time.                                                                                                         | No       |
-| `--title`              | The note title; also doubles as the filename.                                                                                                                                    | Yes      |
+| Argument               | Description                                                                                                                                                                               | Required |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `--auto`               | Skip the proposal step and record any domain that the write declares under `provisional:`. See [Modes](#modes).                                                                           | No       |
+| `--diataxis`           | The note's Diátaxis label (e.g. `howto`, `concept`, `reference`, `tutorial`).                                                                                                             | No       |
+| `--domain-description` | One-line description for a domain that the write declares. Takes prose, not a path; the path comes from `--folder`. Without it the domain is declared bare.                               | No       |
+| `--folder`             | Topic subpath beneath the assertions root. The helper supplies the root, `records/assertions/` or `content/assertions/`; pass the topic only. Defaults to the root itself.                | No       |
+| `--kb`                 | Knowledge base name, or `@default` for the registry default. Overrides `.kb/` discovery; the registry default is reachable only via `--kb @default`.                                      | No       |
+| `--shared`             | Permit a write into a KB whose `visibility` is `shared`. See [Shared KBs](#shared-kbs).                                                                                                   | No       |
+| `--sources`            | One URL or reference from which the note's knowledge came, written to the note's `sources` list per [Sources](#sources). Repeat the flag once per reference; it does not split on commas. | No       |
+| `--survey`             | Report the destination's shape and exit. Takes `--kb` alone; writes nothing and does not read stdin. See [step 2](#2-survey-the-destination-kb).                                          | No       |
+| `--tags`               | Comma-separated tag list. Known aliases are canonicalized at write time.                                                                                                                  | No       |
+| `--title`              | The note title. A memex KB names the file `<slug>--<ULID>.md` after it; a legacy KB uses the title itself as the filename.                                                                | Yes      |
 
 A value-bearing flag accepts both `--diataxis howto` and `--diataxis=howto`. The note body is read from stdin to EOF; an empty body is allowed when a stub note is appropriate.
+
+### Sources
+
+A URL becomes a `{url}` source in either layout. In a memex KB, a record reference, `<slug>--<ULID>` or `[[<slug>--<ULID>]]`, becomes a reference to that record, and any other value, such as `owner/repo#12`, becomes a `{ref}` source. A legacy KB lists every value as the string given.
 
 ### KB selection
 
@@ -106,11 +110,11 @@ Invoke the `{skill:kb-retrieve}` skill on the note's topic terms. Read the top-r
 
 Pick the placement and metadata:
 
-- **Folder**: A topic subpath under `content/assertions/`, chosen per [Placement](#placement) (a declared domain when one fits, a new one when the topic is genuinely new to the KB).
+- **Folder**: A topic subpath under the assertions root, chosen per [Placement](#placement) (a declared domain when one fits, a new one when the topic is genuinely new to the KB).
 - **Diátaxis label**: The note's Diátaxis classification (the default vocabulary is `howto`, `concept`, `reference`, `tutorial`).
-- **Title**: A concise, descriptive title. For `diataxis: howto`, propose imperative-led titles ("Configure pnpm workspaces") not interrogative ones ("How do I configure pnpm workspaces?"). The title is also the filename; keep it within a sane length and avoid filesystem-hostile characters.
+- **Title**: A concise, descriptive title. For `diataxis: howto`, propose imperative-led titles ("Configure pnpm workspaces") not interrogative ones ("How do I configure pnpm workspaces?"). In a legacy KB the title is also the filename; keep it within a sane length and avoid filesystem-hostile characters.
 - **Tags**: Topic and category tags drawn from existing tag vocabulary when possible. Known aliases will be canonicalized at write time by the helper.
-- **Sources**: The URLs or references from which the note's knowledge came, such as a documentation page, an issue, or a pull request. Pass each with its own `--sources`. Omit the flag when the knowledge did not come from a source that a reader could consult.
+- **Sources**: The URLs or references from which the note's knowledge came, such as a documentation page, an issue, a pull request, or another record. Pass each with its own `--sources`. Omit the flag when the knowledge did not come from a source that a reader could consult.
 
 ### 5. Compose the body
 
@@ -150,7 +154,7 @@ EOF
 
 The helper prints a JSON object to stdout:
 
-- `ok: true` with `path`, `kb`, `record`, `originalTags`, `canonicalTags`, and `placement` on success.
+- `ok: true` with `path`, the written file's absolute path, `kb`, `record`, `originalTags`, `canonicalTags`, and `placement` on success. The `record` is in `kb`'s layout-independent model in either layout: `title`, `createdAt`, `updatedAt`, `verifiedAt`, `tags`, `addressedBy`, `sources`, `body`, `id` in a memex KB, and `path` relative to the KB's root, with every other field, such as `diataxis`, in `extra`.
 - `ok: false` with `error`, `message`, and optional `details` on a recoverable failure.
 
 ### 8. Handle the result
@@ -173,10 +177,10 @@ On `ok: false`, act on the `error` code:
 - `no-default`: `--kb @default` was given but `kb.yaml` does not configure a `default_kb`. Report the message, and propose the KB from `details.knowledgeBases` whose scope fits the note, per [KB selection](#kb-selection).
 - `readonly-kb`: The resolved KB is marked `readonly: true` in `kb.yaml`, so the write was refused. Report the message; have the user choose a writable KB with `--kb <name>`.
 - `shared-kb`: The resolved KB is shared and the invocation did not pass `--shared`. Act per [Shared KBs](#shared-kbs).
-- `invalid-args` / `invalid-title`: Report the helper's message and propose a corrected invocation.
+- `invalid-args` / `invalid-title`: Report the helper's message and propose a corrected invocation. Only a legacy KB returns `invalid-title`, for a title that cannot be a filename.
 - `invalid-config`: A survey found a malformed `store.yaml`, `.kb/config.yaml`, or `.kb/taxonomy.yaml`, or a write found a malformed `store.yaml` or `.kb/config.yaml` and refused because the KB's visibility is unknown. The message names the file; report it and have the user repair it before capturing.
-- `collision`: A note already exists at the target path. Decide whether to re-title, append the new material to the existing note (read it first, then write a follow-up edit), or abort.
+- `collision`: In a legacy KB, a note with that title already exists in the folder; a memex KB does not return it, because its filenames include an id. Decide whether to re-title, append the new material to the existing note (read it first, then write a follow-up edit), or abort.
 
 ## Completion
 
-A written note at the reported path, conforming to the assertion record contract, plus the canonicalization audit trail so that the user can verify which alias tags were rewritten, and the domain under which the note was placed along with any domain declared by the capture.
+A written note at the reported path, in the layout that the KB has, plus the canonicalization audit trail so that the user can verify which alias tags were rewritten, and the domain under which the note was placed along with any domain declared by the capture.
