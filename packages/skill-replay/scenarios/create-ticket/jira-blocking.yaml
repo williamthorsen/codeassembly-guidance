@@ -27,7 +27,12 @@ repo:
         base_url: https://demo.atlassian.net/browse/
         title_format: '{title}'
 assertions:
-  - called: { program: acli, args: [jira, workitem, create], times: 1 }
+  - called: { program: twg, args: [jira, workitem, create], times: 1 }
   - called:
-      { program: acli, args: [jira, workitem, link, create], times: 1, flagValue: { --out: DEMO-7, --in: DEMO-12 } }
+      {
+        program: twg,
+        args: [jira, workitem, link, workitem],
+        times: 1,
+        flagValue: { --id: DEMO-12, --target-id: DEMO-7, --link-type-id: Blocks },
+      }
   - output: { line: '^Relationships:' }

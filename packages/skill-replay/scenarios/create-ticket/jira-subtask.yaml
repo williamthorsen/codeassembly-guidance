@@ -27,6 +27,5 @@ repo:
         base_url: https://demo.atlassian.net/browse/
         title_format: '{title}'
 assertions:
-  - called:
-      { program: acli, args: [jira, workitem, create], times: 1, flagValue: { --parent: DEMO-6, --type: Subtask } }
+  - called: { program: twg, args: [jira, workitem, create], times: 1, flagValue: { --parent: DEMO-6, --type: Subtask } }
   - output: { line: '[Ss]ubtask' }
