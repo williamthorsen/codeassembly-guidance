@@ -1,7 +1,6 @@
 import path from 'node:path';
 
 import type { StoreLayout } from '@williamthorsen/kb/layout';
-import { asStringList } from '@williamthorsen/kb/note-io';
 import { findSource, type FindSourceResult } from '@williamthorsen/kb/sources';
 
 import { extractMemexReferenceId } from '../kb-shared/extract-memex-reference-id.ts';
@@ -37,9 +36,10 @@ export async function readIngestionStatus(input: {
   const store = await readStoreAssertions({ storePath: input.storePath });
   const citations = new Map<string, string[]>();
   for (const assertion of store.assertions) {
-    const sources = asStringList(assertion.extra['sources']) ?? [];
+    const sources = assertion.sources ?? [];
     for (const source of sources) {
-      const key = buildCitationKey(source, store.layout);
+      if (!('record' in source)) continue;
+      const key = buildCitationKey(source.record, store.layout);
       citations.set(key, [...(citations.get(key) ?? []), assertion.path]);
     }
   }
@@ -69,8 +69,9 @@ export async function readIngestionStatus(input: {
 // region | Helpers
 
 /**
- * Keys an assertion's `sources` entry: the link as written in a legacy store, and the ULID that ends the reference in
- * a memex store, whose entries are `[<slug>--]<ULID>` references rather than the links that `findSource` returns.
+ * Keys the record that an assertion's `sources` entry names: the link as written in a legacy store, and the ULID that
+ * ends the reference in a memex store, whose entries are `[<slug>--]<ULID>` references rather than the links that
+ * `findSource` returns.
  */
 function buildCitationKey(source: string, layout: StoreLayout): string {
   return layout === 'legacy' ? source : extractMemexReferenceId(source);
