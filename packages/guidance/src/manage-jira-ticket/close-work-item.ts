@@ -1,5 +1,5 @@
 import { isRecord } from '../lib/type-guards.ts';
-import type { CommandResult as AcliResult, RunTwg as RunAcli } from './twg.ts';
+import { describeTwgFailure, parseEnvelope, type RunTwg, type TwgEnvelope } from './twg.ts';
 
 /** What a close run does: post the body unless already posted, then transition the work item unless already done. */
 export interface CloseRequest {
@@ -8,10 +8,10 @@ export interface CloseRequest {
   post: PostRequest | undefined;
 }
 
-/** A post's ADF file, which the caller has already written, and the plain text of its first block. */
+/** A post's Markdown file, which the caller has already written, and the plain text of its first block. */
 export interface PostRequest {
-  adfPath: string;
   firstLine: string;
+  markdownPath: string;
 }
 
 /** What became of one write: made, skipped by its check, not asked for, or not reached because an earlier call failed. */
@@ -25,7 +25,7 @@ export interface CloseResult {
   transitioned: StepOutcome;
 }
 
-/** A close run's result. `ok` is false when an `acli` call failed or returned output that could not be read. */
+/** A close run's result. `ok` is false when a `twg` call failed or returned output that could not be read. */
 export interface CloseOutcome {
   ok: boolean;
   result: CloseResult;
@@ -33,12 +33,12 @@ export interface CloseOutcome {
 
 /**
  * Posts a comment on a Jira work item and transitions it to `doneStatus`, deciding each write on its own so that a
- * rerun neither posts twice nor transitions a done item. The post is skipped when a comment already opens with the
- * post's first line, and the transition when the status category is `done`, whatever the status's name.
+ * rerun neither posts twice nor transitions a done item. The post is skipped when a comment's text already opens with
+ * the post's first line, and the transition when the status category is `done`, whatever the status's name.
  *
  * A failed call ends the run at that call; a write is never retried, because a second comment would duplicate the post.
  */
-export async function closeWorkItem(request: CloseRequest, runAcli: RunAcli): Promise<CloseOutcome> {
+export async function closeWorkItem(request: CloseRequest, runTwg: RunTwg): Promise<CloseOutcome> {
   const result: CloseResult = {
     posted: request.post === undefined ? 'not-requested' : 'not-run',
     status: null,
@@ -46,37 +46,43 @@ export async function closeWorkItem(request: CloseRequest, runAcli: RunAcli): Pr
   };
 
   if (request.post !== undefined) {
-    const listed = await runAcli(['jira', 'workitem', 'comment', 'list', '--key', request.key, '--paginate', '--json']);
-    const bodies = listed.exitCode === 0 ? parseCommentBodies(listed.stdout) : null;
-    if (bodies === null) {
-      return fail(result, describeFailure('comment list', listed));
+    const texts = await readCommentTexts(request.key, runTwg);
+    if (typeof texts === 'string') {
+      return fail(result, texts);
     }
 
     const firstLine = collapseWhitespace(request.post.firstLine);
-    if (bodies.some((body) => collapseWhitespace(body).startsWith(firstLine))) {
+    if (texts.some((text) => text.startsWith(firstLine))) {
       result.posted = 'skipped';
     } else {
-      const created = await runAcli([
-        'jira',
-        'workitem',
-        'comment',
-        'create',
-        '--key',
-        request.key,
-        '--body-file',
-        request.post.adfPath,
-      ]);
-      if (created.exitCode !== 0) {
-        return fail(result, `${describeFailure('comment create', created)}; check the work item before posting again`);
+      const created = parseEnvelope(
+        await runTwg([
+          'jira',
+          'workitem',
+          'comment',
+          'create',
+          '--issue-id',
+          request.key,
+          '--body-file',
+          request.post.markdownPath,
+          '--body-format',
+          'markdown',
+        ]),
+      );
+      if (!created.ok) {
+        return fail(
+          result,
+          `${describeTwgFailure('jira workitem comment create', created)}; check the work item before posting again`,
+        );
       }
       result.posted = 'made';
     }
   }
 
-  const viewed = await runAcli(['jira', 'workitem', 'view', request.key, '--json', '--fields', 'status']);
-  const status = viewed.exitCode === 0 ? parseStatus(viewed.stdout) : null;
+  const viewed = parseEnvelope(await runTwg(['jira', 'workitem', 'get', request.key, '--fields', 'status']));
+  const status = viewed.ok ? parseStatus(viewed.data) : null;
   if (status === null) {
-    return fail(result, describeFailure('view', viewed));
+    return fail(result, describeCallFailure('jira workitem get', viewed));
   }
   result.status = status;
 
@@ -85,18 +91,11 @@ export async function closeWorkItem(request: CloseRequest, runAcli: RunAcli): Pr
     return { ok: true, result };
   }
 
-  const transitioned = await runAcli([
-    'jira',
-    'workitem',
-    'transition',
-    '--key',
-    request.key,
-    '--status',
-    request.doneStatus,
-    '--yes',
-  ]);
-  if (transitioned.exitCode !== 0) {
-    return fail(result, describeFailure('transition', transitioned));
+  const transitioned = parseEnvelope(
+    await runTwg(['jira', 'workitem', 'transition', '--id', request.key, '--transition-id', request.doneStatus]),
+  );
+  if (!transitioned.ok) {
+    return fail(result, describeTwgFailure('jira workitem transition', transitioned));
   }
   result.transitioned = 'made';
   return { ok: true, result };
@@ -113,6 +112,8 @@ export function readFirstLine(adf: unknown): string {
 }
 
 // region | Helpers
+
+const COMMENT_PAGE_SIZE = 100;
 
 const TEXT_BLOCKS: ReadonlySet<string> = new Set(['codeBlock', 'heading', 'paragraph']);
 
@@ -141,11 +142,9 @@ function collapseWhitespace(text: string): string {
   return text.replaceAll(/\s+/g, ' ').trim();
 }
 
-/** States which `acli` call failed, with its exit code and stderr, or that its output could not be read. */
-function describeFailure(call: string, outcome: AcliResult): string {
-  return outcome.exitCode === 0
-    ? `could not read the output of acli jira workitem ${call}`
-    : `acli jira workitem ${call} exited ${outcome.exitCode}: ${outcome.stderr.trim()}`;
+/** States that a call failed, or that its output did not have the expected shape. */
+function describeCallFailure(call: string, envelope: TwgEnvelope): string {
+  return envelope.ok ? `could not read the output of twg ${call}` : describeTwgFailure(call, envelope);
 }
 
 /** Records `error` on `result` and returns the failed outcome. */
@@ -153,43 +152,10 @@ function fail(result: CloseResult, error: string): CloseOutcome {
   return { ok: false, result: { ...result, error } };
 }
 
-/**
- * Reads each comment's plain-text body from `comment list --paginate --json` output, which prints one JSON object per
- * page, one after another. Returns null when any page has another shape.
- */
-function parseCommentBodies(stdout: string): string[] | null {
-  const pages = splitJsonObjects(stdout);
-  if (pages === null) {
-    return null;
-  }
-  const bodies: string[] = [];
-  for (const page of pages) {
-    const parsed = parseJson(page);
-    const comments = isRecord(parsed) ? parsed['comments'] : undefined;
-    if (!Array.isArray(comments)) {
-      return null;
-    }
-    for (const comment of comments) {
-      bodies.push(isRecord(comment) && typeof comment['body'] === 'string' ? comment['body'] : '');
-    }
-  }
-  return bodies;
-}
-
-/** Parses `text` as JSON, returning undefined when it is not valid JSON. */
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-/** Reads the status name and status-category key from `view --json --fields status` output, or null when absent. */
-function parseStatus(stdout: string): CloseResult['status'] {
-  const parsed = parseJson(stdout);
-  const fields = isRecord(parsed) ? parsed['fields'] : undefined;
-  const status = isRecord(fields) ? fields['status'] : undefined;
+/** Reads `[0].status`'s name and status-category key from `get`'s data, or null when either is absent. */
+function parseStatus(data: unknown): CloseResult['status'] {
+  const item: unknown = Array.isArray(data) ? data[0] : undefined;
+  const status = isRecord(item) ? item['status'] : undefined;
   const category = isRecord(status) ? status['statusCategory'] : undefined;
   if (!isRecord(status) || typeof status['name'] !== 'string' || !isRecord(category)) {
     return null;
@@ -198,49 +164,34 @@ function parseStatus(stdout: string): CloseResult['status'] {
 }
 
 /**
- * Splits concatenated top-level JSON objects into their source texts, tracking strings so that a brace inside one does
- * not count. Returns null when the text contains anything other than whitespace between objects, or none at all.
+ * Reads the plain text of every comment on the work item, following `pageInfo.nextCursor` until `hasNextPage` is
+ * false. Returns the error to report when a page fails, has another shape, or reports a next page without a cursor.
  */
-function splitJsonObjects(text: string): string[] | null {
-  const objects: string[] = [];
-  let depth = 0;
-  let start = -1;
-  let inString = false;
-  let escaped = false;
-  for (let index = 0; index < text.length; index += 1) {
-    if (escaped) {
-      escaped = false;
-      continue;
+async function readCommentTexts(key: string, runTwg: RunTwg): Promise<string[] | string> {
+  const call = 'jira workitem comment query';
+  const texts: string[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const args = ['jira', 'workitem', 'comment', 'query', '--issue-id', key, '--first', String(COMMENT_PAGE_SIZE)];
+    if (cursor !== undefined) {
+      args.push('--after', cursor);
     }
-    const char = text.charAt(index);
-    if (inString) {
-      escaped = char === '\\';
-      inString = char !== '"';
-      continue;
+    const page = parseEnvelope(await runTwg(args));
+    if (!page.ok || !Array.isArray(page.data) || !isRecord(page.pageInfo)) {
+      return describeCallFailure(call, page);
     }
-    switch (char) {
-      case '"':
-        inString = true;
-        break;
-      case '{':
-        if (depth === 0) {
-          start = index;
-        }
-        depth += 1;
-        break;
-      case '}':
-        depth -= 1;
-        if (depth === 0) {
-          objects.push(text.slice(start, index + 1));
-        }
-        break;
-      default:
-        if (depth === 0 && !/\s/.test(char)) {
-          return null;
-        }
+    for (const comment of page.data) {
+      texts.push(collapseWhitespace(collectText(isRecord(comment) ? comment['body'] : undefined)));
     }
+    if (page.pageInfo['hasNextPage'] !== true) {
+      return texts;
+    }
+    const next = page.pageInfo['nextCursor'];
+    if (typeof next !== 'string' || next === '') {
+      return `twg ${call} reported another page without a cursor`;
+    }
+    cursor = next;
   }
-  return depth === 0 && !inString && objects.length > 0 ? objects : null;
 }
 
 // endregion | Helpers

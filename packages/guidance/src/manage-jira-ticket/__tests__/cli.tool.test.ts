@@ -14,31 +14,6 @@ const execFileAsync = promisify(execFile);
 
 const CLI_PATH = fileURLToPath(new URL('../cli.ts', import.meta.url));
 
-// An `acli` stand-in: It appends its argv, and the content of any `--description-file` or `--body-file`, to the log as
-// one JSON line. `comment list` reports `STUB_COMMENTS`, a JSON array of bodies, and `view` reports `STUB_STATUS_CATEGORY` and
-// an issue type at `STUB_HIERARCHY_LEVEL`.
-const ACLI_STUB = String.raw`#!${process.execPath}
-const fs = require('node:fs');
-const args = process.argv.slice(2);
-const fileIndex = Math.max(args.indexOf('--description-file'), args.indexOf('--body-file'));
-const description = fileIndex === -1 ? null : JSON.parse(fs.readFileSync(args[fileIndex + 1], 'utf8'));
-fs.appendFileSync(process.env.STUB_LOG, JSON.stringify({ command: 'acli', args, description }) + '\n');
-if (args[2] === 'comment' && args[3] === 'list') {
-  const comments = JSON.parse(process.env.STUB_COMMENTS || '[]').map((body) => ({ author: 'Example User', body }));
-  process.stdout.write(JSON.stringify({ comments, isLast: true, total: comments.length }));
-} else if (args[2] === 'view') {
-  const category = process.env.STUB_STATUS_CATEGORY || 'new';
-  const hierarchyLevel = Number(process.env.STUB_HIERARCHY_LEVEL || '1');
-  process.stdout.write(
-    JSON.stringify({
-      fields: { issuetype: { hierarchyLevel }, status: { name: 'Status', statusCategory: { key: category } } },
-    }),
-  );
-} else {
-  process.stdout.write(args[2] === 'create' ? '{"key":"ABC-7"}' : '');
-}
-`;
-
 // A `twg` stand-in: It appends its argv, and the content of any `--fields-json-input` (parsed) or `--body-file` (as
 // text), to the log as one JSON line, then answers with TWG's JSON envelopes. `access` reports `STUB_SITES`, a JSON
 // array of site URLs that defaults to the example site, or fails as a signed-out `twg` when `STUB_SIGNED_OUT` is set;
@@ -136,7 +111,6 @@ describe('manage-jira-ticket CLI', () => {
     homeDir = path.join(workDir, 'home');
     await mkdir(path.join(projectDir, '.agents'), { recursive: true });
     await mkdir(homeDir);
-    await writeStub('acli', ACLI_STUB);
     await writeStub('twg', TWG_STUB);
     await writeStub('git', GIT_STUB);
   });
@@ -300,7 +274,7 @@ describe('manage-jira-ticket CLI', () => {
     expect(await readSubcommands()).toEqual(['twg access']);
   });
 
-  it('refuses an empty body without calling acli', async () => {
+  it('refuses an empty body without calling twg', async () => {
     await writePreferences('integrations:\n  jira:\n    project_key: ABC\n');
     const bodyFile = await writeInput('body.md', '');
 
@@ -311,7 +285,7 @@ describe('manage-jira-ticket CLI', () => {
     expect(await readCalls()).toEqual([]);
   });
 
-  it('prints the fallback and exits non-zero without calling acli when the preferences do not set a project key', async () => {
+  it('prints the fallback and exits non-zero without calling twg when the preferences do not set a project key', async () => {
     const bodyFile = await writeInput('body.md', 'Body\n');
 
     const result = await runCli(['create', '--summary', 'Fix it', '--body-file', bodyFile, '--work-type', 'fix']);
@@ -335,14 +309,15 @@ describe('manage-jira-ticket CLI', () => {
     });
     const calls = await readCalls();
     expect(calls[1]).toMatchObject({
-      description: { type: 'doc', content: [{ type: 'paragraph' }, { type: 'taskList' }] },
+      args: expect.arrayContaining(['--body-format', 'markdown']),
+      input: '**Conclusion** of the spike\n\n- answered\n',
     });
-    expect(calls[3]).toMatchObject({ args: expect.arrayContaining(['--status', 'Closed', '--yes']) });
+    expect(calls[3]).toMatchObject({ args: expect.arrayContaining(['--id', 'ABC-7', '--transition-id', 'Closed']) });
     expect(await readSubcommands()).toEqual([
-      'acli workitem comment list',
-      'acli workitem comment create',
-      'acli workitem view',
-      'acli workitem transition',
+      'twg workitem comment query',
+      'twg workitem comment create',
+      'twg workitem get',
+      'twg workitem transition',
     ]);
   });
 
@@ -350,13 +325,30 @@ describe('manage-jira-ticket CLI', () => {
     const postFile = await writeInput('post.md', '**Conclusion** of the spike\n\nDetails.\n');
 
     const result = await runCli(['close', '--key', 'ABC-7', '--post', postFile], {
-      STUB_COMMENTS: JSON.stringify([' Conclusion of the spike Details.']),
+      STUB_COMMENTS: JSON.stringify(['Unrelated note', 'Conclusion of the spike Details.']),
+      STUB_COMMENTS_PAGED: '1',
       STUB_STATUS_CATEGORY: 'done',
     });
 
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ posted: 'skipped', transitioned: 'skipped' });
-    expect(await readSubcommands()).toEqual(['acli workitem comment list', 'acli workitem view']);
+    expect(await readSubcommands()).toEqual([
+      'twg workitem comment query',
+      'twg workitem comment query',
+      'twg workitem get',
+    ]);
+  });
+
+  it('reads the first line of a post that opens with a task item from the flattened text', async () => {
+    const postFile = await writeInput('post.md', '- [ ] Conclusion of the spike\n');
+
+    const result = await runCli(['close', '--key', 'ABC-7', '--post', postFile], {
+      STUB_COMMENTS: JSON.stringify(['Conclusion of the spike']),
+      STUB_STATUS_CATEGORY: 'done',
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ posted: 'skipped' });
   });
 
   it('refuses to close on a site that the token does not reach, without any other call', async () => {
@@ -373,7 +365,7 @@ describe('manage-jira-ticket CLI', () => {
     expect(await readSubcommands()).toEqual(['twg access']);
   });
 
-  it('refuses a post whose first block does not contain any text, without calling acli', async () => {
+  it('refuses a post whose first block does not contain any text, without calling twg', async () => {
     const postFile = await writeInput('post.md', '---\n\nConclusion\n');
 
     const result = await runCli(['close', '--key', 'ABC-7', '--post', postFile]);
@@ -383,7 +375,7 @@ describe('manage-jira-ticket CLI', () => {
     expect(await readCalls()).toEqual([]);
   });
 
-  it('prints the configured done status without calling acli', async () => {
+  it('prints the configured done status without calling twg', async () => {
     await writePreferences('integrations:\n  jira:\n    done_status: Closed\n');
 
     const result = await runCli(['done-status']);
@@ -531,7 +523,7 @@ describe('manage-jira-ticket CLI', () => {
 
   // region | Helpers
 
-  /** Reads the calls that the `acli` stand-in recorded, in call order. */
+  /** Reads the calls that the `twg` stand-in recorded, in call order. */
   async function readCalls(): Promise<unknown[]> {
     let log: string;
     try {

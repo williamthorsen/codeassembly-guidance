@@ -101,7 +101,7 @@ describe(createWorkItem, () => {
   it.each([
     ['missing the issue type', '{"data":[{"key":"ABC-1"}]}'],
     ['a level that is not an integer', '{"data":[{"key":"ABC-1","issuetype":{"hierarchyLevel":"0"}}]}'],
-    ['an acli-shaped view', '{"key":"ABC-1","fields":{"issuetype":{"hierarchyLevel":0}}}'],
+    ['a view with the issue type under fields', '{"key":"ABC-1","fields":{"issuetype":{"hierarchyLevel":0}}}'],
   ])('skips a parent whose view is %s', async (_label, stdout) => {
     const twg = fakeTwg({ create: ok(createOutput('ABC-17')), view: ok(stdout) });
 

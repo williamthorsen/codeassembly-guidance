@@ -7,18 +7,6 @@ import type { CommandResult } from './twg.ts';
 
 const execFileAsync = promisify(execFile);
 
-/** Runs `acli` without a shell and reports its exit code and output; throws when `acli` cannot be started. */
-export async function runAcli(args: readonly string[]): Promise<CommandResult> {
-  try {
-    return await runCommand('acli', args, { maxBuffer: 16_777_216 });
-  } catch (error) {
-    if (isEnoent(error)) {
-      throw new Error('acli is not installed or not on PATH', { cause: error });
-    }
-    throw error;
-  }
-}
-
 /** Runs `twg` without a shell and reports its exit code and output; throws when `twg` cannot be started. */
 export async function runTwg(args: readonly string[]): Promise<CommandResult> {
   try {

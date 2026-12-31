@@ -1,7 +1,7 @@
 /* eslint n/no-process-exit: off -- CLI entry point: The process must exit with the helper's resolved exit code, and `main` runs only behind the `isEntryPoint()` guard, never on import as a library. */
 /* eslint unicorn/no-process-exit: off -- same as above. */
-// CLI entry point for the manage-jira-ticket helper: resolves where a Jira work item goes, compares `acli`'s active site
-// with a ticket's site, converts a Markdown body to ADF, creates the work item through `acli` exactly once, records a
+// CLI entry point for the manage-jira-ticket helper: resolves where a Jira work item goes, checks that TWG's token
+// reaches a ticket's site, converts a Markdown body to ADF, creates the work item through `twg` exactly once, records a
 // work item's repo in `thor-jira`'s ledger, closes a work item with an optional post, and prints the status to which a
 // close transitions a work item.
 
@@ -19,10 +19,10 @@ import { isEnoent } from '../lib/type-guards.ts';
 import { loadWorkTypes } from '../lib/work-types.ts';
 import { resolveProjectRoot } from '../shared/resolve-project-root.ts';
 import { describeSiteRefusal, normalizeSite, readSiteCheck } from './check-site.ts';
-import { closeWorkItem, readFirstLine } from './close-work-item.ts';
-import { convertMarkdownToAdf } from './convert-body.ts';
+import { closeWorkItem, type PostRequest, readFirstLine } from './close-work-item.ts';
+import { convertMarkdownToAdf, flattenTaskLists } from './convert-body.ts';
 import { createWorkItem } from './create-work-item.ts';
-import { runAcli, runThorJira, runTwg } from './effects.ts';
+import { runThorJira, runTwg } from './effects.ts';
 import { recordRepo } from './record-repo.ts';
 import {
   readJiraPreferences,
@@ -217,25 +217,28 @@ async function runClose(argv: readonly string[]): Promise<void> {
     ['key'],
   );
   const postFile = values['post'] === '' ? undefined : values['post'];
-  const adf = postFile === undefined ? undefined : convertMarkdownToAdf(await readBody(postFile));
-  const firstLine = adf === undefined ? '' : readFirstLine(adf);
-  if (adf !== undefined && firstLine === '') {
+  const markdown = postFile === undefined ? undefined : flattenTaskLists(await readBody(postFile));
+  const firstLine = markdown === undefined ? '' : readFirstLine(convertMarkdownToAdf(markdown));
+  if (markdown !== undefined && firstLine === '') {
     throw new Error(`the post's first block does not contain any text: ${postFile}`);
   }
 
   const projectRoot = resolveProjectRoot();
   const doneStatus = await readDoneStatus(projectRoot);
-  await refuseOnSiteMismatch(await readTicketBaseUrl(projectRoot), 'Jira work item not closed');
+  const site = await refuseOnSiteMismatch(await readTicketBaseUrl(projectRoot), 'Jira work item not closed');
 
   const scratchDir = await mkdtemp(path.join(tmpdir(), 'manage-jira-ticket-'));
   try {
-    let post: { adfPath: string; firstLine: string } | undefined;
-    if (adf !== undefined) {
-      const adfPath = path.join(scratchDir, 'post.json');
-      await writeFile(adfPath, JSON.stringify(adf));
-      post = { adfPath, firstLine };
+    let post: PostRequest | undefined;
+    if (markdown !== undefined) {
+      const markdownPath = path.join(scratchDir, 'post.md');
+      await writeFile(markdownPath, markdown);
+      post = { firstLine, markdownPath };
     }
-    const outcome = await closeWorkItem({ doneStatus, key: values['key'] ?? '', post }, runAcli);
+    const outcome = await closeWorkItem(
+      { doneStatus, key: values['key'] ?? '', post },
+      bindTwg(runTwg, site ?? undefined),
+    );
     writeJson(outcome.result);
     if (!outcome.ok) {
       process.stderr.write(`manage-jira-ticket: ${outcome.result.error ?? 'close failed'}\n`);
@@ -315,7 +318,7 @@ async function runCreate(argv: readonly string[]): Promise<void> {
   }
 }
 
-/** Prints the status to which a close transitions a work item, without any `acli` call. */
+/** Prints the status to which a close transitions a work item, without any `twg` call. */
 async function runDoneStatus(argv: readonly string[]): Promise<void> {
   parseFlags(argv, [], []);
   writeJson({ doneStatus: await readDoneStatus(resolveProjectRoot()) });
