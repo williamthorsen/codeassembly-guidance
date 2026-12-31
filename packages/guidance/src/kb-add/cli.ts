@@ -5,7 +5,7 @@ import type { Readable } from 'node:stream';
 
 import type { AliasMap, KbRoot } from '@williamthorsen/kb';
 import { isKbLoaderError } from '@williamthorsen/kb/config';
-import { resolveKbDir } from '@williamthorsen/kb/layout';
+import { detectStoreLayout, resolveKbDir } from '@williamthorsen/kb/layout';
 import { loadAliases } from '@williamthorsen/kb/tags';
 import { describeError } from '@williamthorsen/toolbelt.errors';
 
@@ -13,6 +13,7 @@ import { checkSharedOptIn, type SharedOptInOutcome } from '../kb-shared/check-sh
 import { formatKbResolutionFailure } from '../kb-shared/format-kb-resolution-failure.ts';
 import { type ResolvedKb, resolveWritableKb } from '../kb-shared/resolve-writable-kb.ts';
 import { parseTagList } from '../kb-shared/tag-helpers.ts';
+import { writeNewAssertion } from '../kb-shared/write-new-assertion.ts';
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { readAll } from '../lib/stream-helpers.ts';
 import { declareDomain } from './declare-domain.ts';
@@ -20,7 +21,6 @@ import { listKnowledgeBases } from './list-knowledge-bases.ts';
 import { prepareNote } from './prepare-note.ts';
 import { surveyKb } from './survey.ts';
 import type { AddFailure, AddResult, ParsedArgs, SurveyResult, WriteArgs } from './types.ts';
-import { writeNote } from './write-note.ts';
 
 const VALUE_FLAGS = ['kb', 'folder', 'diataxis', 'title', 'tags', 'domain-description', 'sources'] as const;
 type ValueFlag = (typeof VALUE_FLAGS)[number];
@@ -172,14 +172,15 @@ export async function runAdd(input: {
   const kbRoot = { path: kb.path, kbDir: resolveKbDir(kb.path) };
   const aliases = await loadAliasesWithWarning({ kbRoot });
 
+  const layout = await detectStoreLayout(kb.path);
   const body = await readAll(input.stdin);
-  const prepared = prepareNote({ args, aliases, now: input.now, body });
+  const prepared = prepareNote({ args, aliases, now: input.now, body, layout });
 
-  const write = await writeNote({
-    kbPath: kb.path,
+  const write = await writeNewAssertion({
+    storePath: kb.path,
+    layout,
     folder: args.folder,
-    title: args.title,
-    record: prepared.record,
+    assertion: prepared.record,
   });
 
   if (!write.ok) {
@@ -191,13 +192,13 @@ export async function runAdd(input: {
           message: `a note already exists at the target path; pick a different title or merge into the existing note`,
           details: { existingPath: write.existingPath },
         };
-      case 'invalid-folder':
+      case 'invalid-args':
         return { ok: false, error: 'invalid-args', message: write.message };
       case 'invalid-title':
         return { ok: false, error: 'invalid-title', message: write.message };
       default: {
         const _exhaustive: never = write;
-        throw new Error(`unhandled WriteFailure: ${JSON.stringify(_exhaustive)}`);
+        throw new Error(`unhandled write refusal: ${JSON.stringify(_exhaustive)}`);
       }
     }
   }
@@ -217,7 +218,7 @@ export async function runAdd(input: {
     mode: 'write',
     path: write.path,
     kb,
-    record: prepared.record,
+    record: write.record,
     originalTags: prepared.originalTags,
     canonicalTags: prepared.canonicalTags,
     ...(placement !== undefined && { placement }),

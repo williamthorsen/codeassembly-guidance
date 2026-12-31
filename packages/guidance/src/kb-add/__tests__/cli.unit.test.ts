@@ -169,9 +169,9 @@ describe(runAdd, () => {
     expect(result.path).toBe(join(kbPath, 'content', 'assertions', 'Working with streams.md'));
     expect(result.kb.source).toBe('discovered');
     expect(result.record.title).toBe('Working with streams');
-    expect(result.record.created).toBe(TODAY);
-    expect(result.record.updated).toBe(TODAY);
-    expect(result.record.lastVerified).toBe(TODAY);
+    expect(result.record.createdAt).toBe(TODAY);
+    expect(result.record.updatedAt).toBe(TODAY);
+    expect(result.record.verifiedAt).toBe(TODAY);
     const content = await readFile(result.path, 'utf8');
     expect(content).toContain('title: Working with streams');
     expect(content).toContain('How to work with Node streams.');

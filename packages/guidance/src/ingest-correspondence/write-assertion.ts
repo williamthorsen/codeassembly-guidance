@@ -1,10 +1,11 @@
 import type { AliasMap } from '@williamthorsen/kb';
-import type { KbAssertion } from '@williamthorsen/kb/records';
+import { detectStoreLayout } from '@williamthorsen/kb/layout';
 import { findSource } from '@williamthorsen/kb/sources';
+import type { KbStoredAssertion } from '@williamthorsen/kb/store';
 
 import { declareDomain, type DomainPlacement } from '../kb-add/declare-domain.ts';
 import { prepareNote } from '../kb-add/prepare-note.ts';
-import { writeNote } from '../kb-add/write-note.ts';
+import { writeNewAssertion } from '../kb-shared/write-new-assertion.ts';
 import { matchQuote } from './match-quote.ts';
 
 /** What the agent derived from one source record: the quote on which it rests and its own statement. */
@@ -20,7 +21,7 @@ export interface AssertionInput {
 
 /** The outcome of writing an assertion. */
 export type WriteAssertionOutcome =
-  | { ok: true; path: string; sourceLink: string; record: KbAssertion; placement?: DomainPlacement }
+  | { ok: true; path: string; sourceLink: string; record: KbStoredAssertion; placement?: DomainPlacement }
   | {
       ok: false;
       error: 'source-not-found' | 'quote-not-found' | 'collision' | 'invalid-args' | 'invalid-title';
@@ -55,6 +56,7 @@ export async function writeAssertion(input: {
     };
   }
 
+  const layout = await detectStoreLayout(input.storePath);
   const prepared = prepareNote({
     args: {
       mode: 'write',
@@ -70,26 +72,27 @@ export async function writeAssertion(input: {
     },
     aliases: input.aliases,
     now: input.now,
+    layout,
     body: composeBody({ quote: assertion.quote, link: found.link, statement: assertion.statement }),
   });
 
-  const write = await writeNote({
-    kbPath: input.storePath,
+  const write = await writeNewAssertion({
+    storePath: input.storePath,
+    layout,
     folder: assertion.folder,
-    title: assertion.title,
-    record: prepared.record,
+    assertion: prepared.record,
   });
   if (!write.ok) {
     switch (write.reason) {
       case 'collision':
         return { ok: false, error: 'collision', message: `a note already exists at ${write.existingPath}` };
-      case 'invalid-folder':
+      case 'invalid-args':
         return { ok: false, error: 'invalid-args', message: write.message };
       case 'invalid-title':
         return { ok: false, error: 'invalid-title', message: write.message };
       default: {
         const _exhaustive: never = write;
-        throw new Error(`unhandled WriteFailure: ${JSON.stringify(_exhaustive)}`);
+        throw new Error(`unhandled write refusal: ${JSON.stringify(_exhaustive)}`);
       }
     }
   }
@@ -104,7 +107,7 @@ export async function writeAssertion(input: {
     ok: true,
     path: write.path,
     sourceLink: found.link,
-    record: prepared.record,
+    record: write.record,
     ...(placement !== undefined && { placement }),
   };
 }

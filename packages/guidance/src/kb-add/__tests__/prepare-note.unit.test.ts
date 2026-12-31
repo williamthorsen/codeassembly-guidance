@@ -1,5 +1,4 @@
 import type { AliasMap } from '@williamthorsen/kb';
-import { parseAssertion, renderAssertion } from '@williamthorsen/kb/records';
 import { parseAliases } from '@williamthorsen/kb/tags';
 import { describe, expect, it } from 'vitest';
 
@@ -29,14 +28,8 @@ aliases:
 `);
 
 describe(prepareNote, () => {
-  it('writes recordType: assertion as the stored discriminant', () => {
-    const { record } = prepareNote({ args: baseArgs, aliases: emptyAliases, now: NOW, body: '' });
-
-    expect(record.recordType).toBe('assertion');
-  });
-
   it('writes the Diátaxis --diataxis label into extra, not a top-level field', () => {
-    const { record } = prepareNote({ args: baseArgs, aliases: emptyAliases, now: NOW, body: '' });
+    const { record } = prepareNote({ args: baseArgs, aliases: emptyAliases, now: NOW, body: '', layout: 'legacy' });
 
     expect(record.extra['diataxis']).toBe('howto');
     expect(record).not.toHaveProperty('diataxis');
@@ -44,43 +37,51 @@ describe(prepareNote, () => {
 
   it('omits the extra diataxis field when --diataxis is not supplied', () => {
     const args: WriteArgs = { ...baseArgs, diataxis: null };
-    const { record } = prepareNote({ args, aliases: emptyAliases, now: NOW, body: '' });
+    const { record } = prepareNote({ args, aliases: emptyAliases, now: NOW, body: '', layout: 'legacy' });
 
     expect(record.extra).not.toHaveProperty('diataxis');
   });
 
-  it('writes --sources into extra, deduplicated in first-occurrence order', () => {
+  it('writes --sources as typed sources in the layout of the store, deduplicated in first-occurrence order', () => {
     const args: WriteArgs = { ...baseArgs, sources: ['https://example.com/a', '#12', 'https://example.com/a'] };
-    const { record } = prepareNote({ args, aliases: emptyAliases, now: NOW, body: '' });
 
-    expect(record.extra['sources']).toEqual(['https://example.com/a', '#12']);
-    expect(renderAssertion(record).fields['sources']).toEqual(['https://example.com/a', '#12']);
+    const legacy = prepareNote({ args, aliases: emptyAliases, now: NOW, body: '', layout: 'legacy' });
+    const memex = prepareNote({ args, aliases: emptyAliases, now: NOW, body: '', layout: 'memex' });
+
+    expect(legacy.record.sources).toStrictEqual([{ url: 'https://example.com/a' }, { record: '#12' }]);
+    expect(memex.record.sources).toStrictEqual([{ url: 'https://example.com/a' }, { ref: '#12' }]);
+    expect(legacy.record.extra).not.toHaveProperty('sources');
   });
 
   it('omits the sources field when --sources is not supplied', () => {
-    const { record } = prepareNote({ args: baseArgs, aliases: emptyAliases, now: NOW, body: '' });
+    const { record } = prepareNote({ args: baseArgs, aliases: emptyAliases, now: NOW, body: '', layout: 'legacy' });
 
-    expect(record.extra).not.toHaveProperty('sources');
-    expect(renderAssertion(record).fields).not.toHaveProperty('sources');
+    expect(record).not.toHaveProperty('sources');
   });
 
-  it('stamps created, updated, and last-verified from one second-precision instant', () => {
-    const { record } = prepareNote({ args: baseArgs, aliases: emptyAliases, now: NOW, body: '' });
+  it('stamps createdAt, updatedAt, and verifiedAt from one second-precision instant', () => {
+    const { record } = prepareNote({ args: baseArgs, aliases: emptyAliases, now: NOW, body: '', layout: 'legacy' });
 
-    expect(record.created).toBe(TODAY);
-    expect(record.updated).toBe(TODAY);
-    expect(record.lastVerified).toBe(TODAY);
+    expect(record.createdAt).toBe(TODAY);
+    expect(record.updatedAt).toBe(TODAY);
+    expect(record.verifiedAt).toBe(TODAY);
   });
 
   it('copies the note body onto the record', () => {
-    const { record } = prepareNote({ args: baseArgs, aliases: emptyAliases, now: NOW, body: 'The body.\n' });
+    const { record } = prepareNote({
+      args: baseArgs,
+      aliases: emptyAliases,
+      now: NOW,
+      body: 'The body.\n',
+      layout: 'legacy',
+    });
 
     expect(record.body).toBe('The body.\n');
   });
 
   it('canonicalizes known-alias tags while preserving the agent-supplied order in originalTags', () => {
     const args: WriteArgs = { ...baseArgs, tags: ['node.js', 'streams', 'node'] };
-    const result = prepareNote({ args, aliases, now: NOW, body: '' });
+    const result = prepareNote({ args, aliases, now: NOW, body: '', layout: 'legacy' });
 
     expect(result.originalTags).toEqual(['node.js', 'streams', 'node']);
     expect(result.canonicalTags).toEqual(['nodejs', 'streams']);
@@ -89,7 +90,7 @@ describe(prepareNote, () => {
 
   it('deduplicates exact-repeat canonical tags in first-occurrence order', () => {
     const args: WriteArgs = { ...baseArgs, tags: ['streams', 'streams', 'nodejs'] };
-    const result = prepareNote({ args, aliases, now: NOW, body: '' });
+    const result = prepareNote({ args, aliases, now: NOW, body: '', layout: 'legacy' });
 
     expect(result.originalTags).toEqual(['streams', 'streams', 'nodejs']);
     expect(result.canonicalTags).toEqual(['streams', 'nodejs']);
@@ -97,16 +98,8 @@ describe(prepareNote, () => {
 
   it('passes unknown tags through unchanged', () => {
     const args: WriteArgs = { ...baseArgs, tags: ['newvocab'] };
-    const result = prepareNote({ args, aliases, now: NOW, body: '' });
+    const result = prepareNote({ args, aliases, now: NOW, body: '', layout: 'legacy' });
 
     expect(result.canonicalTags).toEqual(['newvocab']);
-  });
-
-  it('round-trips: the rendered record re-parses back to the prepared record', () => {
-    const args: WriteArgs = { ...baseArgs, tags: ['node.js', 'streams'] };
-    const { record } = prepareNote({ args, aliases, now: NOW, body: '\nThe body.\n' });
-
-    const { fields, body } = renderAssertion(record);
-    expect(parseAssertion(fields, body)).toEqual({ ok: true, record });
   });
 });

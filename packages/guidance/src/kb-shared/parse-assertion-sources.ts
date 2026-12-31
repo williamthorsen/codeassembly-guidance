@@ -19,7 +19,7 @@ export function parseAssertionSources(values: readonly string[], layout: StoreLa
     const key = JSON.stringify(source);
     if (!sources.has(key)) sources.set(key, source);
   }
-  return [...sources.values()];
+  return sources.values().toArray();
 }
 
 // region | Helpers
