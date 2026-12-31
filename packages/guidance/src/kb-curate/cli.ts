@@ -169,7 +169,8 @@ async function guardedCurateCheck(input: { kbRoot: string; now: Date; staleAfter
 
 /**
  * Runs the shared `check` for a KB and runs curate's own detectors over its assertions as `kb`'s reader returns them,
- * returning `check`'s layout and notes and the sorted union of findings. A loader defect propagates as a `KbLoaderError`.
+ * returning `check`'s layout and notes and the sorted union of findings. A loader defect propagates as a
+ * `KbLoaderError`.
  */
 async function curateCheck(input: { kbRoot: string; now: Date; staleAfterDays: number }): Promise<CurateCheckResult> {
   const { layout, notes, findings: base } = await check({ kbRoot: input.kbRoot });
