@@ -120,7 +120,7 @@ if (process.env.STUB_THOR_ERROR) {
 }
 `;
 
-const CREATE_CALL = 'acli workitem create';
+const CREATE_CALL = 'twg workitem create';
 
 const SITE_PREFERENCES =
   'integrations:\n  jira:\n    project_key: ABC\nticket:\n  base_url: https://example.atlassian.net/browse/\n';
@@ -153,14 +153,16 @@ describe('manage-jira-ticket CLI', () => {
       issueType: 'Bug',
       key: 'ABC-7',
       parentSkipped: false,
-      rawOutput: '{"key":"ABC-7"}',
+      rawOutput: '{"data":{"issue":{"key":"ABC-7"}}}',
     });
     const calls = await readCalls();
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
-      args: expect.arrayContaining(['--project', 'ABC', '--type', 'Bug', '--summary', 'Fix it', '--json']),
-      description: { type: 'doc', content: [{ type: 'heading' }, { type: 'taskList' }] },
+      args: expect.arrayContaining(['--space', 'ABC', '--type', 'Bug', '--summary', 'Fix it', '-o', 'json']),
+      input: { description: { type: 'doc', content: [{ type: 'heading' }, { type: 'taskList' }] } },
     });
+    // Without `ticket.base_url`, `twg` uses its default site.
+    expect(calls[0]).toMatchObject({ args: expect.not.arrayContaining(['--site']) });
   });
 
   it('creates an umbrella at the umbrella issue type', async () => {
@@ -195,7 +197,7 @@ describe('manage-jira-ticket CLI', () => {
 
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ issueType: 'Sub-task', parentSkipped: false });
-    expect(await readSubcommands()).toEqual(['acli workitem view', CREATE_CALL]);
+    expect(await readSubcommands()).toEqual(['twg workitem get', CREATE_CALL]);
     const calls = await readCalls();
     expect(calls[1]).toMatchObject({ args: expect.arrayContaining(['--type', 'Sub-task', '--parent', 'ABC-1']) });
   });
@@ -204,11 +206,27 @@ describe('manage-jira-ticket CLI', () => {
     await writePreferences(SITE_PREFERENCES);
     const bodyFile = await writeInput('body.md', 'Body\n');
 
-    const result = await runCli(['create', '--summary', 'Fix it', '--body-file', bodyFile, '--work-type', 'fix']);
+    const result = await runCli([
+      'create',
+      '--summary',
+      'Fix it',
+      '--body-file',
+      bodyFile,
+      '--work-type',
+      'fix',
+      '--parent',
+      'ABC-1',
+    ]);
 
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ activeSite: 'example.atlassian.net', key: 'ABC-7' });
-    expect(await readSubcommands()).toEqual(['twg access', CREATE_CALL]);
+    expect(await readSubcommands()).toEqual(['twg access', 'twg workitem get', CREATE_CALL]);
+    const calls = await readCalls();
+    for (const call of calls) {
+      expect(call).toMatchObject({
+        args: expect.arrayContaining(['--site', 'example.atlassian.net', '-o', 'json', '--output-summary', 'none']),
+      });
+    }
   });
 
   it('refuses to create on a site that the token does not reach, without any other call', async () => {

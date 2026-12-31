@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { type CloseRequest, closeWorkItem, readFirstLine } from '../close-work-item.ts';
 import { convertMarkdownToAdf } from '../convert-body.ts';
-import type { AcliResult } from '../create-work-item.ts';
+import type { CommandResult as AcliResult } from '../twg.ts';
 
 // The shapes follow `acli`'s JSON output: `comment list --paginate --json` prints one object per page, one after
 // another, and gives each body as plain text with collapsed whitespace; `view --json --fields status` nests the status

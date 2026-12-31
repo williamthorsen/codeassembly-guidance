@@ -291,14 +291,18 @@ async function runCreate(argv: readonly string[]): Promise<void> {
     process.exit(1);
   }
 
-  const activeSite = await refuseOnSiteMismatch(await readTicketBaseUrl(projectRoot), 'Jira work item not created');
+  const baseUrl = await readTicketBaseUrl(projectRoot);
+  const activeSite = await refuseOnSiteMismatch(baseUrl, 'Jira work item not created');
 
   const scratchDir = await mkdtemp(path.join(tmpdir(), 'manage-jira-ticket-'));
   try {
-    const adfPath = path.join(scratchDir, 'description.json');
-    await writeFile(adfPath, JSON.stringify(convertMarkdownToAdf(markdown)));
+    const fieldsPath = path.join(scratchDir, 'fields.json');
+    await writeFile(fieldsPath, JSON.stringify({ description: convertMarkdownToAdf(markdown) }));
     const parent = values['parent'] === '' ? undefined : values['parent'];
-    const outcome = await createWorkItem({ ...target, adfPath, parent, summary: values['summary'] ?? '' }, runAcli);
+    const outcome = await createWorkItem(
+      { ...target, fieldsPath, parent, summary: values['summary'] ?? '' },
+      bindTwg(runTwg, activeSite ?? undefined),
+    );
     for (const diagnostic of outcome.diagnostics) {
       process.stderr.write(`manage-jira-ticket: ${diagnostic}\n`);
     }

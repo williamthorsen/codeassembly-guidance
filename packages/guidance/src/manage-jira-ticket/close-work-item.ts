@@ -1,5 +1,5 @@
 import { isRecord } from '../lib/type-guards.ts';
-import type { AcliResult, RunAcli } from './create-work-item.ts';
+import type { CommandResult as AcliResult, RunTwg as RunAcli } from './twg.ts';
 
 /** What a close run does: post the body unless already posted, then transition the work item unless already done. */
 export interface CloseRequest {
