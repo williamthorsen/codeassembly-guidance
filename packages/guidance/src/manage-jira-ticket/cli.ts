@@ -1,9 +1,9 @@
 /* eslint n/no-process-exit: off -- CLI entry point: The process must exit with the helper's resolved exit code, and `main` runs only behind the `isEntryPoint()` guard, never on import as a library. */
 /* eslint unicorn/no-process-exit: off -- same as above. */
 // CLI entry point for the manage-jira-ticket helper: resolves where a Jira work item goes, checks that TWG's token
-// reaches a ticket's site, converts a Markdown body to ADF, creates the work item through `twg` exactly once, records a
-// work item's repo in `thor-jira`'s ledger, closes a work item with an optional post, and prints the status to which a
-// close transitions a work item.
+// reaches a ticket's site, converts a Markdown body to ADF, creates the work item through `twg` exactly once, replaces
+// its description, posts a comment once, records a work item's repo in `thor-jira`'s ledger, closes a work item with
+// an optional post, and prints the status to which a close transitions a work item.
 
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -19,7 +19,8 @@ import { isEnoent } from '../lib/type-guards.ts';
 import { loadWorkTypes } from '../lib/work-types.ts';
 import { resolveProjectRoot } from '../shared/resolve-project-root.ts';
 import { describeSiteRefusal, normalizeSite, readSiteCheck } from './check-site.ts';
-import { closeWorkItem, type PostRequest, readFirstLine } from './close-work-item.ts';
+import { closeWorkItem } from './close-work-item.ts';
+import { postComment, type PostRequest, readFirstLine } from './comment-work-item.ts';
 import { convertMarkdownToAdf, flattenTaskLists } from './convert-body.ts';
 import { createWorkItem } from './create-work-item.ts';
 import { runThorJira, runTwg } from './effects.ts';
@@ -32,15 +33,18 @@ import {
   type Target,
 } from './resolve-target.ts';
 import { bindTwg } from './twg.ts';
+import { updateWorkItem } from './update-work-item.ts';
 
 const USAGE = `usage:
   manage-jira-ticket check-site --target <url-or-host>
   manage-jira-ticket close --key <key> [--post <md>]
+  manage-jira-ticket comment --key <key> --post <md>
   manage-jira-ticket resolve-target --work-type <type> [--umbrella] [--parent-level <n>]
   manage-jira-ticket convert-body --body-file <md> --out <path>
   manage-jira-ticket create --summary <text> --body-file <md> --work-type <type> [--parent <key>] [--umbrella]
   manage-jira-ticket done-status
-  manage-jira-ticket record-repo --key <key>`;
+  manage-jira-ticket record-repo --key <key>
+  manage-jira-ticket update --key <key> --body-file <md>`;
 
 /** Runs the subcommand named by `process.argv`, writing its JSON result to stdout and every diagnostic to stderr. */
 async function main(): Promise<void> {
@@ -52,6 +56,9 @@ async function main(): Promise<void> {
         break;
       case 'close':
         await runClose(argv);
+        break;
+      case 'comment':
+        await runComment(argv);
         break;
       case 'convert-body':
         await runConvertBody(argv);
@@ -67,6 +74,9 @@ async function main(): Promise<void> {
         break;
       case 'resolve-target':
         await runResolveTarget(argv);
+        break;
+      case 'update':
+        await runUpdate(argv);
         break;
       default:
         throw new Error(subcommand === undefined ? 'missing subcommand' : `unknown subcommand '${subcommand}'`);
@@ -131,6 +141,19 @@ function readParentLevel(value: string | undefined): number | undefined {
     throw new Error(`--parent-level must be an integer, not '${value}'`);
   }
   return Number(value);
+}
+
+/**
+ * Reads a post's Markdown with its task lists flattened, which TWG's Markdown input would otherwise render as bullets
+ * reading `[ ]`. Throws when the file is absent or empty, or when its first block does not contain any text, which the
+ * check for an earlier post compares.
+ */
+async function readPost(postFile: string): Promise<string> {
+  const markdown = flattenTaskLists(await readBody(postFile));
+  if (readFirstLine(convertMarkdownToAdf(markdown)) === '') {
+    throw new Error(`the post's first block does not contain any text: ${postFile}`);
+  }
+  return markdown;
 }
 
 /**
@@ -217,11 +240,7 @@ async function runClose(argv: readonly string[]): Promise<void> {
     ['key'],
   );
   const postFile = values['post'] === '' ? undefined : values['post'];
-  const markdown = postFile === undefined ? undefined : flattenTaskLists(await readBody(postFile));
-  const firstLine = markdown === undefined ? '' : readFirstLine(convertMarkdownToAdf(markdown));
-  if (markdown !== undefined && firstLine === '') {
-    throw new Error(`the post's first block does not contain any text: ${postFile}`);
-  }
+  const markdown = postFile === undefined ? undefined : await readPost(postFile);
 
   const projectRoot = resolveProjectRoot();
   const doneStatus = await readDoneStatus(projectRoot);
@@ -229,12 +248,7 @@ async function runClose(argv: readonly string[]): Promise<void> {
 
   const scratchDir = await mkdtemp(path.join(tmpdir(), 'manage-jira-ticket-'));
   try {
-    let post: PostRequest | undefined;
-    if (markdown !== undefined) {
-      const markdownPath = path.join(scratchDir, 'post.md');
-      await writeFile(markdownPath, markdown);
-      post = { firstLine, markdownPath };
-    }
+    const post = markdown === undefined ? undefined : await writePost(scratchDir, markdown);
     const outcome = await closeWorkItem(
       { doneStatus, key: values['key'] ?? '', post },
       bindTwg(runTwg, site ?? undefined),
@@ -244,6 +258,45 @@ async function runClose(argv: readonly string[]): Promise<void> {
       process.stderr.write(`manage-jira-ticket: ${outcome.result.error ?? 'close failed'}\n`);
       process.exitCode = 1;
     }
+  } finally {
+    await rm(scratchDir, { force: true, recursive: true });
+  }
+}
+
+/**
+ * Posts `--post` as a comment on the work item unless a comment already opens with its first line, and prints the id of
+ * the comment made or found. Exits non-zero, after printing the result, when the site check refuses or a call fails.
+ */
+async function runComment(argv: readonly string[]): Promise<void> {
+  const { values } = parseFlags(
+    argv,
+    [
+      { name: 'key', takesValue: true },
+      { name: 'post', takesValue: true },
+    ],
+    ['key', 'post'],
+  );
+  const markdown = await readPost(values['post'] ?? '');
+  const site = await refuseOnSiteMismatch(await readTicketBaseUrl(resolveProjectRoot()), 'Jira comment not posted');
+
+  const scratchDir = await mkdtemp(path.join(tmpdir(), 'manage-jira-ticket-'));
+  try {
+    const outcome = await postComment(
+      values['key'] ?? '',
+      await writePost(scratchDir, markdown),
+      bindTwg(runTwg, site ?? undefined),
+      { readBack: true },
+    );
+    if (!outcome.ok) {
+      writeJson({ activeSite: site, error: outcome.error });
+      process.stderr.write(`manage-jira-ticket: ${outcome.error}\n`);
+      process.exitCode = 1;
+      return;
+    }
+    if (outcome.diagnostic !== null) {
+      process.stderr.write(`manage-jira-ticket: ${outcome.diagnostic}\n`);
+    }
+    writeJson({ ...outcome.result, activeSite: site });
   } finally {
     await rm(scratchDir, { force: true, recursive: true });
   }
@@ -370,9 +423,52 @@ async function runResolveTarget(argv: readonly string[]): Promise<void> {
   writeJson({ ...resolveChildIssueType(target, parentLevel), projectKey: target.projectKey });
 }
 
+/**
+ * Converts the body to ADF and replaces the work item's description with it. Exits non-zero, after printing the
+ * result, when the site check refuses or the update fails.
+ */
+async function runUpdate(argv: readonly string[]): Promise<void> {
+  const { values } = parseFlags(
+    argv,
+    [
+      { name: 'body-file', takesValue: true },
+      { name: 'key', takesValue: true },
+    ],
+    ['body-file', 'key'],
+  );
+  const markdown = await readBody(values['body-file'] ?? '');
+  const site = await refuseOnSiteMismatch(
+    await readTicketBaseUrl(resolveProjectRoot()),
+    'Jira description not updated',
+  );
+
+  const scratchDir = await mkdtemp(path.join(tmpdir(), 'manage-jira-ticket-'));
+  try {
+    const fieldsPath = path.join(scratchDir, 'fields.json');
+    await writeFile(fieldsPath, JSON.stringify({ description: convertMarkdownToAdf(markdown) }));
+    const outcome = await updateWorkItem(values['key'] ?? '', fieldsPath, bindTwg(runTwg, site ?? undefined));
+    if (!outcome.ok) {
+      writeJson({ activeSite: site, error: outcome.error });
+      process.stderr.write(`manage-jira-ticket: ${outcome.error}\n`);
+      process.exitCode = 1;
+      return;
+    }
+    writeJson({ activeSite: site, updated: true });
+  } finally {
+    await rm(scratchDir, { force: true, recursive: true });
+  }
+}
+
 /** Writes `value` to stdout as indented JSON. */
 function writeJson(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+}
+
+/** Writes the post's Markdown to `post.md` in `scratchDir` and returns the request that posts it. */
+async function writePost(scratchDir: string, markdown: string): Promise<PostRequest> {
+  const markdownPath = path.join(scratchDir, 'post.md');
+  await writeFile(markdownPath, markdown);
+  return { firstLine: readFirstLine(convertMarkdownToAdf(markdown)), markdownPath };
 }
 
 // endregion | Helpers

@@ -294,6 +294,101 @@ describe('manage-jira-ticket CLI', () => {
     expect(await readCalls()).toEqual([]);
   });
 
+  it('posts a comment with its task lists flattened and reports that the read-back did not find it', async () => {
+    const postFile = await writeInput('post.md', '## Dispositions\n\n- [ ] item\n');
+
+    const result = await runCli(['comment', '--key', 'ABC-7', '--post', postFile]);
+
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ activeSite: null, commentId: null, posted: 'made' });
+    expect(result.stderr).toContain('the comment was posted, but the comments read after the post did not contain it');
+    const calls = await readCalls();
+    expect(calls[1]).toMatchObject({
+      args: expect.arrayContaining(['--issue-id', 'ABC-7', '--body-format', 'markdown']),
+      input: '## Dispositions\n\n- item\n',
+    });
+    expect(await readSubcommands()).toEqual([
+      'twg workitem comment query',
+      'twg workitem comment create',
+      'twg workitem comment query',
+    ]);
+  });
+
+  it('skips a comment that is already posted and reports its id', async () => {
+    const postFile = await writeInput('post.md', '## Dispositions\n\nBody.\n');
+
+    const result = await runCli(['comment', '--key', 'ABC-7', '--post', postFile], {
+      STUB_COMMENTS: JSON.stringify(['Unrelated note', 'Dispositions Body.']),
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ activeSite: null, commentId: '10001', posted: 'skipped' });
+    expect(await readSubcommands()).toEqual(['twg workitem comment query']);
+  });
+
+  it('refuses to comment on a site that the token does not reach, without any other call', async () => {
+    await writePreferences(SITE_PREFERENCES);
+    const postFile = await writeInput('post.md', 'Dispositions\n');
+
+    const result = await runCli(['comment', '--key', 'ABC-7', '--post', postFile], {
+      STUB_SITES: '["https://other.atlassian.net"]',
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({ fallback: 'wrong-site', targetSite: 'example.atlassian.net' });
+    expect(result.stderr).toContain('Jira comment not posted');
+    expect(await readSubcommands()).toEqual(['twg access']);
+  });
+
+  it('refuses an empty comment without calling twg', async () => {
+    const postFile = await writeInput('post.md', '');
+
+    const result = await runCli(['comment', '--key', 'ABC-7', '--post', postFile]);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('Body file missing or empty');
+    expect(await readCalls()).toEqual([]);
+  });
+
+  it('replaces the description with an ADF document that keeps its task lists', async () => {
+    const bodyFile = await writeInput('body.md', '## Acceptance criteria\n\n- [ ] works\n');
+
+    const result = await runCli(['update', '--key', 'ABC-7', '--body-file', bodyFile]);
+
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ activeSite: null, updated: true });
+    const calls = await readCalls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      args: expect.arrayContaining(['update', '--id', 'ABC-7']),
+      input: { description: { type: 'doc', content: [{ type: 'heading' }, { type: 'taskList' }] } },
+    });
+  });
+
+  it('refuses to update on a site that the token does not reach, without any other call', async () => {
+    await writePreferences(SITE_PREFERENCES);
+    const bodyFile = await writeInput('body.md', 'Body\n');
+
+    const result = await runCli(['update', '--key', 'ABC-7', '--body-file', bodyFile], {
+      STUB_SITES: '["https://other.atlassian.net"]',
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({ fallback: 'wrong-site' });
+    expect(result.stderr).toContain('Jira description not updated');
+    expect(await readSubcommands()).toEqual(['twg access']);
+  });
+
+  it('refuses an empty description without calling twg', async () => {
+    const bodyFile = await writeInput('body.md', '');
+
+    const result = await runCli(['update', '--key', 'ABC-7', '--body-file', bodyFile]);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('Body file missing or empty');
+    expect(await readCalls()).toEqual([]);
+  });
+
   it('prints the configured done status without calling twg', async () => {
     await writePreferences('integrations:\n  jira:\n    done_status: Closed\n');
 

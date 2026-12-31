@@ -1,4 +1,5 @@
 import { isRecord } from '../lib/type-guards.ts';
+import { postComment, type PostRequest } from './comment-work-item.ts';
 import { describeTwgFailure, parseEnvelope, type RunTwg, type TwgEnvelope } from './twg.ts';
 
 /** What a close run does: post the body unless already posted, then transition the work item unless already done. */
@@ -6,12 +7,6 @@ export interface CloseRequest {
   doneStatus: string;
   key: string;
   post: PostRequest | undefined;
-}
-
-/** A post's Markdown file, which the caller has already written, and the plain text of its first block. */
-export interface PostRequest {
-  firstLine: string;
-  markdownPath: string;
 }
 
 /** What became of one write: made, skipped by its check, not asked for, or not reached because an earlier call failed. */
@@ -46,37 +41,11 @@ export async function closeWorkItem(request: CloseRequest, runTwg: RunTwg): Prom
   };
 
   if (request.post !== undefined) {
-    const texts = await readCommentTexts(request.key, runTwg);
-    if (typeof texts === 'string') {
-      return fail(result, texts);
+    const posted = await postComment(request.key, request.post, runTwg, { readBack: false });
+    if (!posted.ok) {
+      return fail(result, posted.error);
     }
-
-    const firstLine = collapseWhitespace(request.post.firstLine);
-    if (texts.some((text) => text.startsWith(firstLine))) {
-      result.posted = 'skipped';
-    } else {
-      const created = parseEnvelope(
-        await runTwg([
-          'jira',
-          'workitem',
-          'comment',
-          'create',
-          '--issue-id',
-          request.key,
-          '--body-file',
-          request.post.markdownPath,
-          '--body-format',
-          'markdown',
-        ]),
-      );
-      if (!created.ok) {
-        return fail(
-          result,
-          `${describeTwgFailure('jira workitem comment create', created)}; check the work item before posting again`,
-        );
-      }
-      result.posted = 'made';
-    }
+    result.posted = posted.result.posted;
   }
 
   const viewed = parseEnvelope(await runTwg(['jira', 'workitem', 'get', request.key, '--fields', 'status']));
@@ -101,46 +70,7 @@ export async function closeWorkItem(request: CloseRequest, runTwg: RunTwg): Prom
   return { ok: true, result };
 }
 
-/**
- * Reads the plain text of an ADF document's first top-level block, whatever its type: its text nodes in order, with
- * hard breaks read as spaces and whitespace collapsed. Returns an empty string when the document does not have one.
- */
-export function readFirstLine(adf: unknown): string {
-  const content = isRecord(adf) ? adf['content'] : undefined;
-  const first: unknown = Array.isArray(content) ? content[0] : undefined;
-  return collapseWhitespace(collectText(first));
-}
-
 // region | Helpers
-
-const COMMENT_PAGE_SIZE = 100;
-
-const TEXT_BLOCKS: ReadonlySet<string> = new Set(['codeBlock', 'heading', 'paragraph']);
-
-/** Joins the text of `node` and its descendants, separating nested blocks and reading a hard break as a space. */
-function collectText(node: unknown): string {
-  if (!isRecord(node)) {
-    return '';
-  }
-  if (node['type'] === 'text') {
-    return typeof node['text'] === 'string' ? node['text'] : '';
-  }
-  if (node['type'] === 'hardBreak') {
-    return ' ';
-  }
-  const content = node['content'];
-  if (!Array.isArray(content)) {
-    return '';
-  }
-  // A text block holds inline nodes, which join directly; any other node holds blocks, which join with a space.
-  const separator = typeof node['type'] === 'string' && TEXT_BLOCKS.has(node['type']) ? '' : ' ';
-  return content.map((child) => collectText(child)).join(separator);
-}
-
-/** Collapses each whitespace run to one space and trims the ends. */
-function collapseWhitespace(text: string): string {
-  return text.replaceAll(/\s+/g, ' ').trim();
-}
 
 /** States that a call failed, or that its output did not have the expected shape. */
 function describeCallFailure(call: string, envelope: TwgEnvelope): string {
@@ -161,37 +91,6 @@ function parseStatus(data: unknown): CloseResult['status'] {
     return null;
   }
   return typeof category['key'] === 'string' ? { category: category['key'], name: status['name'] } : null;
-}
-
-/**
- * Reads the plain text of every comment on the work item, following `pageInfo.nextCursor` until `hasNextPage` is
- * false. Returns the error to report when a page fails, has another shape, or reports a next page without a cursor.
- */
-async function readCommentTexts(key: string, runTwg: RunTwg): Promise<string[] | string> {
-  const call = 'jira workitem comment query';
-  const texts: string[] = [];
-  let cursor: string | undefined;
-  for (;;) {
-    const args = ['jira', 'workitem', 'comment', 'query', '--issue-id', key, '--first', String(COMMENT_PAGE_SIZE)];
-    if (cursor !== undefined) {
-      args.push('--after', cursor);
-    }
-    const page = parseEnvelope(await runTwg(args));
-    if (!page.ok || !Array.isArray(page.data) || !isRecord(page.pageInfo)) {
-      return describeCallFailure(call, page);
-    }
-    for (const comment of page.data) {
-      texts.push(collapseWhitespace(collectText(isRecord(comment) ? comment['body'] : undefined)));
-    }
-    if (page.pageInfo['hasNextPage'] !== true) {
-      return texts;
-    }
-    const next = page.pageInfo['nextCursor'];
-    if (typeof next !== 'string' || next === '') {
-      return `twg ${call} reported another page without a cursor`;
-    }
-    cursor = next;
-  }
 }
 
 // endregion | Helpers
