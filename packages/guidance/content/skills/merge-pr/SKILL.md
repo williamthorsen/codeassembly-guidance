@@ -378,13 +378,13 @@ This step runs only when step 10 continued, which it does only when the delegate
 node {harness_home_dir}/scripts/manage-jira-ticket.mjs close --key {key}
 ```
 
-It checks `acli`'s active site, reads the ticket's status, and transitions the ticket to the repository's `integrations.jira.done_status` only while the status category is not `done`. Read its JSON and compose one line for step 13:
+It checks that TWG's token reaches the ticket's site, reads the ticket's status, and transitions the ticket to the repository's `integrations.jira.done_status` only while the status category is not `done`. Read its JSON and compose one line for step 13:
 
 - **`transitioned` is `made`**: `Jira {key}: ✅ Transitioned to {doneStatus}`, with `{doneStatus}` as step 6 rendered it. The result reports the status before the transition, not the one after it.
 - **`transitioned` is `skipped`**: `Jira {key}: ⏩ Already {status.name}`.
-- **A non-zero exit**, including the refusal of a site mismatch, or an `acli` that is unavailable: Make the same status check and transition through the Jira client that {skill?:update-jira-ticket} names. When that also fails, or no client remains, the line is `Jira {key}: ❌ Not transitioned: {reason}`, with the helper's stderr or the client's error as the reason.
+- **A non-zero exit**, including a site refusal, or a `twg` that is unavailable: Make the same status check and transition through the Jira client that {skill?:update-jira-ticket} names. When that also fails, or no client remains, the line is `Jira {key}: ❌ Not transitioned: {reason}`, with the helper's stderr or the client's error as the reason.
 
-Never retry the transition, and never run `acli jira auth switch`, because the active site is shared by every session on the machine. A failed transition does not stop the run: The merge has already happened, and step 13 reports both.
+Never retry the transition. A failed transition does not stop the run: The merge has already happened, and step 13 reports both.
 
 ### 12. Record the change in the usability report
 

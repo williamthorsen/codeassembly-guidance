@@ -105,7 +105,7 @@ Before writing, read the ticket's comments and its state, and decide each write 
 
 - Post the conclusion unless a comment already opens with the post's first line. Pass the body through a file, per [gh body file](ticket-platform-github.md#gh-body-file).
 - Close a GitHub ticket with `gh issue close {number} --reason completed` only while its state is `OPEN`.
-- Make both writes on a Jira ticket with `node {harness_home_dir}/scripts/manage-jira-ticket.mjs close --key {key} --post {body file}`, which makes both checks and transitions the ticket only while its status category is not `done`. The repository's `integrations.jira.done_status` preference names the status to which it transitions. When `acli` is unavailable or signed in to another site, make the same two checks through the Jira client that {skill?:update-jira-ticket} names.
+- Make both writes on a Jira ticket with `node {harness_home_dir}/scripts/manage-jira-ticket.mjs close --key {key} --post {body file}`, which makes both checks and transitions the ticket only while its status category is not `done`. The repository's `integrations.jira.done_status` preference names the status to which it transitions. When `twg` is unavailable or its token does not reach the ticket's site, make the same two checks through the Jira client that {skill?:update-jira-ticket} names.
 
 ## Assessment tickets
 
