@@ -44,7 +44,7 @@ describe(applyFixes, () => {
     const linkerPath = join(kbPath, 'content', 'Linker.md');
     await writeFile(linkerPath, `${CANONICALIZED_FRONTMATTER}\nSee [[old/Foo]].\n`, 'utf8');
 
-    const fixes = await applyFixes({ kbPath, notes, findings: [] });
+    const fixes = await applyFixes({ kbPath, layout: 'legacy', notes, findings: [] });
 
     const onDisk = await readFile(linkerPath, 'utf8');
     expect(onDisk).toContain('tags: [todo]');
@@ -63,7 +63,7 @@ describe(applyFixes, () => {
     const linkerPath = join(kbPath, 'content', 'Linker.md');
     await writeFile(linkerPath, `${ORIGINAL_FRONTMATTER}\nEntirely different body.\n`, 'utf8');
 
-    const fixes = await applyFixes({ kbPath, notes, findings: [] });
+    const fixes = await applyFixes({ kbPath, layout: 'legacy', notes, findings: [] });
 
     const rewrite = fixes.find((fix) => fix.operation === 'rewrite-wikilink');
     expect(rewrite).toMatchObject({ ok: false });
