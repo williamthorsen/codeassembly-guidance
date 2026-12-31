@@ -63,7 +63,8 @@ Identify the client per {skill:update-jira-ticket}, which ranks the three client
 
 - **`contentFormat` tool** (e.g. `createJiraIssue`): `projectKey`, `issueTypeName`, `summary` (`ticket_title`), and `body` as a top-level `description` with `contentFormat: "markdown"`. Take any further required argument from the tool's own schema, which a connected server may extend.
 - **HTML tool** (e.g. `create_jira_issue`): The same target and summary, with the body as `description_html`, rendered to the allowlist and passed through that skill's pre-flight checker before the call.
-  Return `parent_applied` as true when the creation call set the parent: through `twg` unless it printed `parentSkipped: true`, and for a subtask on a connected tool.
+
+Return `parent_applied` as true when the creation call set the parent: through `twg` unless it printed `parentSkipped: true`, and for a subtask on a connected tool.
 
 ### Record the identifiers
 
