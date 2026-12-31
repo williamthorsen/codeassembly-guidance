@@ -6,8 +6,9 @@ export function convertMarkdownToAdf(markdown: string): ReturnType<typeof markdo
 }
 
 /**
- * Removes the `[ ]` or `[x]` marker of each GFM task-list item, keeping its bullet, so that a Markdown client that does
- * not map task lists posts plain bullets rather than escaped brackets. Lines inside fenced code blocks stay as they are.
+ * Removes the `[ ]` or `[x]` marker of each GFM task-list item, keeping its bullet, so that a Markdown client that
+ * does not map task lists posts plain bullets rather than escaped brackets. Lines inside fenced code blocks stay as
+ * they are.
  */
 export function flattenTaskLists(markdown: string): string {
   let fence: string | undefined;

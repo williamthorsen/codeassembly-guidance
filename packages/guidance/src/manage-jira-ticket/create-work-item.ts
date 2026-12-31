@@ -40,7 +40,7 @@ export interface CreateOutcome {
  * whose level cannot be read, or that cannot take the work item at that level is dropped and reported as skipped rather
  * than failing the create, which is the only call that can set one.
  *
- * The create command runs exactly once. When it fails, or its output does not yield a top-level `key`, the outcome is
+ * The create command runs exactly once. When it fails, or its output does not yield `data.issue.key`, the outcome is
  * not ok and contains the raw output, from which the caller reads the key: A second create would duplicate the item.
  */
 export async function createWorkItem(request: CreateRequest, runTwg: RunTwg): Promise<CreateOutcome> {
