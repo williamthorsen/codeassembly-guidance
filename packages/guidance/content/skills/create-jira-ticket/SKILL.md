@@ -45,25 +45,26 @@ Identify the client per {skill:update-jira-ticket}, which ranks the three client
 
 **A parent on a connected tool.** When `parent` is set, read its `issuetype.hierarchyLevel` before creating, through the Jira read tool that [Jira's fetch](../_data/ticket-platform-jira.md#fetch) ranks, asked for the `issuetype` field. Pass it to `resolve-target` as `--parent-level {level}`, which then also prints `parentAllowed`, and create with the `issueType` that it prints. When it prints `parentAllowed: false`, or the read fails, report the parent skipped. When the type is a subtask, pass the parent in the creation call, because a subtask cannot exist without one; a tool that does not take a parent at creation cannot create the child, so report the parent skipped and create at the type that `resolve-target` prints without `--parent-level`.
 
-- **`contentFormat` tool** (e.g. `createJiraIssue`): `projectKey`, `issueTypeName`, `summary` (`ticket_title`), and `body` as a top-level `description` with `contentFormat: "markdown"`. Take any further required argument from the tool's own schema, which a connected server may extend.
-- **HTML tool** (e.g. `create_jira_issue`): The same target and summary, with the body as `description_html`, rendered to the allowlist and passed through that skill's pre-flight checker before the call.
-- **`acli`**: Write `body` as Markdown to a scratch file per [gh body file](#gh-body-file), naming it `jira-body-{timestamp}.md`, and run the helper once:
+- **`twg`**: Write `body` as Markdown to a scratch file per [gh body file](#gh-body-file), naming it `jira-body-{timestamp}.md`, and run the helper once:
 
   ```bash
   node {harness_home_dir}/scripts/manage-jira-ticket.mjs create --summary "{ticket_title}" --body-file {absolute body path} --work-type {type} {parent_flag} {umbrella_flag}
   ```
 
-  `{parent_flag}` is `--parent {parent}` when `parent` is set, and empty otherwise; `{umbrella_flag}` is as for `resolve-target`. Pass the body path as the literal absolute path, unquoted, without a shell variable or a guard: The helper refuses a missing or empty file before it calls `acli`.
+  `{parent_flag}` is `--parent {parent}` when `parent` is set, and empty otherwise; `{umbrella_flag}` is as for `resolve-target`. Pass the body path as the literal absolute path, unquoted, without a shell variable or a guard: The helper refuses a missing or empty file before it calls `twg`.
 
-  When `ticket.base_url` is set, in the repository's preferences or the global file, the helper first compares `acli`'s active site with the base URL's host, because `acli` creates on whichever site it is signed in to. It then converts the body to ADF, reads a parent's hierarchy level with `acli jira workitem view`, and runs `acli jira workitem create` exactly once. It prints `{"issueType": "Task", "key": "ABC-123", "rawOutput": "...", "parentSkipped": false, "activeSite": "..."}`, in which `issueType` is the type with which the work item was created and `activeSite` is null when `ticket.base_url` is unset. `parentSkipped: true` means that Jira rejected the parent reference, or that the parent's level could not be read or cannot take the work item, and the work item was created without it; report the parent skipped, with the reason that stderr states. Report a child created at the subtask type as a subtask.
+  When `ticket.base_url` is set, in the repository's preferences or the global file, the helper first checks that TWG's token reaches the base URL's host, and passes that site to every call. It then converts the body to ADF, reads a parent's hierarchy level with `twg jira workitem get`, and runs `twg jira workitem create` exactly once. It prints `{"issueType": "Task", "key": "ABC-123", "rawOutput": "...", "parentSkipped": false, "activeSite": "..."}`, in which `issueType` is the type with which the work item was created and `activeSite` is null when `ticket.base_url` is unset. `parentSkipped: true` means that Jira rejected the parent reference, or that the parent's level could not be read or cannot take the work item, and the work item was created without it; report the parent skipped, with the reason that stderr states. Report a child created at the subtask type as a subtask.
 
   On a non-zero exit, read what it printed:
-  - `{"fallback": "no-project-key"}`: As under [Resolve the target](#resolve-the-target), and `acli` was not called.
-  - `{"fallback": "wrong-site"}` or `{"fallback": "site-unreadable"}`: `acli` is signed in to another site, or its site could not be read, and nothing was created. Create through the next client that {skill:update-jira-ticket} ranks, including a client that the machine adds. When none remains, return `fallback` with the helper's warning, which names both sites and the `acli jira auth switch` command. Never run that command, because the active site is shared by every session on the machine.
+  - `{"fallback": "no-project-key"}`: As under [Resolve the target](#resolve-the-target), and `twg` was not called.
+  - `{"fallback": "wrong-site"}` or `{"fallback": "site-unreadable"}`: The token does not reach the site, or `twg` could not report the sites that it reaches, and nothing was created. Create through the next client that {skill:update-jira-ticket} ranks, including a client that the machine adds. When none remains, return `fallback` with the helper's warning, which names the step that fixes it, such as `twg login --site {site}`, for the developer to run in a terminal.
   - `"key": null`: The create call ran, and stderr says why the key is missing. Read the key from `rawOutput` when it contains one, and otherwise check Jira for the work item. Never run `create` again: A second call creates a second work item.
-  - Nothing: An argument or the body file was rejected before any `acli` call, as stderr states. Fix it and run the helper again.
+  - Nothing: An argument or the body file was rejected before any `twg` call, as stderr states. Fix it and run the helper again.
 
-Return `parent_applied` as true when the creation call set the parent: through `acli` unless it printed `parentSkipped: true`, and for a subtask on a connected tool.
+- **`contentFormat` tool** (e.g. `createJiraIssue`): `projectKey`, `issueTypeName`, `summary` (`ticket_title`), and `body` as a top-level `description` with `contentFormat: "markdown"`. Take any further required argument from the tool's own schema, which a connected server may extend.
+- **HTML tool** (e.g. `create_jira_issue`): The same target and summary, with the body as `description_html`, rendered to the allowlist and passed through that skill's pre-flight checker before the call.
+
+Return `parent_applied` as true when the creation call set the parent: through `twg` unless it printed `parentSkipped: true`, and for a subtask on a connected tool.
 
 ### Record the identifiers
 
@@ -94,40 +95,40 @@ Repo record failed: {error}                <- when `thor-jira` failed
 
 **Parent.** On a connected tool the parent is set here, after the work item exists, through the update tool's `fields`, which takes it as an object rather than a bare key: `"parent": { "key": "{parent}" }`. A reference rejected by Jira then fails only the relationship, as `create-ticket`'s step 7 intends. Report the parent skipped when the update tool does not expose a parent field. A subtask is the exception: Its parent is set in the creation call, per [Create](#create).
 
-`acli` is the exception, and the only one: `acli jira workitem edit` does not have a `--parent` flag, so the [Create](#create) helper sets the parent in the creation call, after checking the reference.
+`twg` is the exception, and the only one: The [Create](#create) helper sets the parent in the creation call, after checking the reference.
 
-**blocked-by and blocking.** Both are Jira links, and the client that creates them is ranked as [Create](#create) ranks the creation clients: a connected issue-link tool when one is available, `acli` next, a reported skip only when neither is. The link client need not be the one that created the work item, because a link call does not include a description and the creation client's format contract does not apply to it.
+**blocked-by and blocking.** Both are Jira links, and the client that creates them is ranked as [Create](#create) ranks the creation clients: `twg` when it is available, a connected issue-link tool next, a reported skip only when neither is. The link client need not be the one that created the work item, because a link call does not include a description and the creation client's format contract does not apply to it.
 
 Through a connected tool, use the link type named `Blocks`, falling back to a type whose outward description reads `blocks` when the site does not define a type of that name; `getIssueLinkTypes` lists them. Place the blocker in `inwardIssue` and the blocked work item in `outwardIssue`, the mapping stated by the tool's own argument documentation and confirmed by a live call.
 
-The two clients take opposite argument orders for the same relationship: `acli --out` names the blocker, whereas a connected tool's `inwardIssue` does. A link type's inward and outward descriptions describe how Jira stores the link, and only `acli`'s argument names follow that orientation, so take each client's mapping from its own documentation and the descriptions only to select the type.
+Through `twg`, `--id` names the blocker and `--target-id` the blocked work item, as a connected tool's `inwardIssue` names the blocker. A link type's inward and outward descriptions describe how Jira stores the link, so take each client's mapping from its own documentation and the descriptions only to select the type.
 
-After a create through `acli`, the work item is on the active site; link through `acli` without a further check. After a create through another client, first compare the active site with `ticket_base_url` when it is set, and report each link skipped with the helper's stderr line when it exits non-zero:
+After a create through `twg`, the helper has already checked the site; link without a further check. After a create through another client, first check the site when `ticket_base_url` is set, and report each link skipped with the helper's stderr line when it exits non-zero:
 
 ```bash
 node {harness_home_dir}/scripts/manage-jira-ticket.mjs check-site --target {ticket_base_url}
 ```
 
-Then:
+Then, leaving out `--site` when `ticket_base_url` is unset:
 
 ```bash
-acli jira workitem link create --out "{blocked}" --in "{blocker}" --type Blocks --yes
+twg jira workitem link workitem --id "{blocker}" --target-id "{blocked}" --link-type-id Blocks --site {host} -o json --output-summary none
 ```
 
-`--in` names the blocker, although the confirmation that `acli` prints names the `--out` side as the blocker. The two relationships differ only in which side the new key occupies: blocked-by puts the referenced key in `--in`, and blocking puts the new key there.
+The two relationships differ only in which side the new key occupies: blocked-by puts the referenced key in `--id`, and blocking puts the new key there.
 
 If the available clients do not offer a link surface, report each link as skipped, naming the client.
 
 ## Comment
 
-Comment through the client that created the work item, in the format assigned to that client by {skill:update-jira-ticket}: a connected tool's own comment surface, or `acli` reading the comment as ADF from a scratch file. Flatten task lists for a connected tool as [Create the work item](#create-the-work-item) states. When the client does not offer a comment surface, return the comment skipped.
+Comment through the client that created the work item, in the format assigned to that client by {skill:update-jira-ticket}: a connected tool's own comment surface, or `twg` through the helper. Flatten task lists for a connected tool as [Create the work item](#create-the-work-item) states; the helper flattens them itself. When the client does not offer a comment surface, return the comment skipped.
 
-The scratch file follows [gh body file](#gh-body-file), whose rules are about the path rather than the platform: `acli` reads a file the same way `gh` does, and a path passed between Bash invocations resolves to nothing either way.
+Through `twg`, write the comment as Markdown to a scratch file per [gh body file](#gh-body-file), and pass its literal absolute path, which the helper refuses when it is missing or empty:
 
 ```bash
-adf_path="{absolute path from the write step}"
-[ -s "$adf_path" ] || { echo "Comment file missing or empty: $adf_path" >&2; exit 1; }
-acli jira workitem comment create --key "{ticket_id}" --body-file "$adf_path"
+node {harness_home_dir}/scripts/manage-jira-ticket.mjs comment --key {ticket_id} --post {absolute comment path}
 ```
+
+A non-zero exit that prints a `fallback` posted nothing: Return the comment skipped with the helper's warning. One without a `fallback` failed after the check: Return the comment failed with stderr, and do not post again.
 
 <!-- include: ../_partials/gh-body-file.md / -->

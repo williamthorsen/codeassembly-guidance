@@ -1,18 +1,18 @@
 ---
 name: update-jira-ticket
-description: 'Use whenever creating or updating a Jira issue description or comment, whether through acli, a contentFormat-based tool (createJiraIssue taking description, editJiraIssue taking fields.description, both with contentFormat markdown/adf), or an HTML-based tool (create_jira_issue / update_jira_issue, taking description_html / comment_html). Jira stores a Markdown or HTML body with its task-list syntax escaped, so checklists go in as plain bullets on those surfaces and as real task items through acli. The HTML tools additionally need the bundled pre-flight checker to catch INVALID_INPUT triggers (composition rules, named entities, Confluence macros, multi-line <pre>, disallowed elements) before any MCP round-trip; the contentFormat tools take Markdown directly, and acli takes plain text or ADF and parses Markdown as wiki markup. Also use to identify the Jira client for reading a ticket, including a client that the machine adds through the `jira-clients` guidance hook.'
+description: 'Use whenever creating or updating a Jira issue description or comment, whether through twg, a contentFormat-based tool (createJiraIssue taking description, editJiraIssue taking fields.description, both with contentFormat markdown/adf), or an HTML-based tool (create_jira_issue / update_jira_issue, taking description_html / comment_html). Jira stores a Markdown or HTML body with its task-list syntax escaped, so checklists go in as plain bullets on those surfaces and as real task items in a description written through twg. The HTML tools additionally need the bundled pre-flight checker to catch INVALID_INPUT triggers (composition rules, named entities, Confluence macros, multi-line <pre>, disallowed elements) before any MCP round-trip; the contentFormat tools take Markdown directly, and twg is reached through the bundled manage-jira-ticket helper, which converts Markdown itself. Also use to identify the Jira client for reading a ticket, including a client that the machine adds through the `jira-clients` guidance hook.'
 user-invocable: true
 ---
 
 # Update Jira ticket
 
-The same constraint applies to creating a Jira issue and to updating one: Whatever the client, what you submit is stored as Atlassian Document Format (ADF). What differs is the format that the client takes, and there are three of them. `acli` takes ADF, the `contentFormat` tools take Markdown, and the HTML tools take HTML that Jira converts for you, a conversion that frequently rejects valid-looking HTML with an opaque `INVALID_INPUT` error. Read the checklist rule below, identify your client, then follow its path.
+The same constraint applies to creating a Jira issue and to updating one: Whatever the client, what you submit is stored as Atlassian Document Format (ADF). What differs is the format that the client takes, and there are three of them. `twg` takes the ADF that the `manage-jira-ticket.mjs` helper converts from Markdown, the `contentFormat` tools take Markdown, and the HTML tools take HTML that Jira converts for you, a conversion that frequently rejects valid-looking HTML with an opaque `INVALID_INPUT` error. Read the checklist rule below, identify your client, then follow its path.
 
 ## Checklists
 
 <!-- include: ../_partials/jira-task-list-flattening.md / -->
 
-Native checkboxes exist only as ADF `taskList` / `taskItem` nodes, which makes the [ADF path](#adf-path) the one exception. A body submitted as ADF contains real task items and keeps them. That is not a reason to use ADF elsewhere: Because `contentFormat` applies to the whole field rather than a section of it, a checklist never justifies authoring an entire description as ADF on a client that takes Markdown.
+Native checkboxes exist only as ADF `taskList` / `taskItem` nodes, which makes a description on the [TWG path](#twg-path) the one exception. A body submitted as ADF contains real task items and keeps them. That is not a reason to use ADF elsewhere: Because `contentFormat` applies to the whole field rather than a section of it, a checklist never justifies authoring an entire description as ADF on a client that takes Markdown.
 
 Artefact-sourced content is in scope, and it is the most common source of unconverted task-list syntax: The ticket-artefact templates of `design-and-plan` and `create-ticket` write acceptance criteria as `- [ ]` checkboxes. A body forwarded verbatim from such an artefact contains them.
 
@@ -20,40 +20,38 @@ Artefact-sourced content is in scope, and it is the most common source of unconv
 
 Match your client to one of these shapes:
 
-- **`acli`**: `acli jira workitem create` / `acli jira workitem edit`, whose `--description` and `--description-file` are documented as plain text or ADF. A Markdown body is not merely left unrendered there: It is parsed as Jira wiki markup, so headings become nested ordered list items and punctuation comes back backslash-escaped. → Follow the [ADF path](#adf-path).
+- **`twg`**: Atlassian's TWG CLI, detected with `command -v twg`, reached through the bundled `manage-jira-ticket.mjs` helper rather than directly. → Follow the [TWG path](#twg-path).
 - **`contentFormat`-based tool**, e.g. `createJiraIssue` / `editJiraIssue` (Atlassian Rovo): Takes the description together with `contentFormat: "markdown" | "adf"` -- top-level on `createJiraIssue`, under `fields` on `editJiraIssue`. Doesn't offer an HTML surface. → Follow the [Markdown path](#markdown-path).
 - **`description_html`-based tool**: `create_jira_issue` / `update_jira_issue` with `description_html` / `comment_html`. → Follow the [HTML path](#html-path).
 
-If more than one is available, prefer the `contentFormat` tool: It takes Markdown directly, whereas `acli` needs ADF. Because the `contentFormat` tool needs a connected Jira server, `acli` is the fallback for a machine without one.
+If more than one is available, prefer `twg`: It reaches every site that its token reaches, and its helper keeps a description's checkboxes. A connected `contentFormat` tool is the second choice, and the HTML tool the last.
 
 When the machine adds a client of its own, a section after this one describes it, with the sites to which it connects and where it ranks among these.
 
 <!-- guidance-hook: jira-clients -->
 
-## ADF path
+## TWG path
 
-Use this branch when the client is `acli`.
+Use this branch when the client is `twg`.
 
-1. **Check `acli`'s active site before the first `acli` call.** `acli` acts on whichever site it is signed in to. Compare that site with the ticket's host, taken from the ticket URL, or from `ticket_base_url` when the ticket URL is not known:
-
-   ```bash
-   node {harness_home_dir}/scripts/manage-jira-ticket.mjs check-site --target {ticket URL or ticket_base_url}
-   ```
-
-   The helper prints `{"activeSite": ..., "targetSite": ..., "match": ...}` and exits non-zero unless the two match. On a mismatch, use another client from [Identify your client](#identify-your-client); when none remains, report the wrong site by repeating the helper's stderr line, which names both sites and the `acli jira auth switch` command. Never run that command, because the active site is shared by every session on the machine. A non-zero exit without JSON means that `acli` is unavailable. Skip the check when neither URL is known. `manage-jira-ticket.mjs create` runs the same check itself.
-
-2. **Author Markdown, then convert it to ADF with the helper.** Prefer a local Markdown artefact when one exists; otherwise compose in Markdown and write it to a scratch file. Then run:
+1. **Author Markdown.** Prefer a local Markdown artefact when one exists; otherwise compose in Markdown and write it to a scratch file.
+2. **Write through the helper.** Pass the path as a literal absolute path, unquoted; the helper refuses a missing or empty file. For a description:
 
    ```bash
-   node {harness_home_dir}/scripts/manage-jira-ticket.mjs convert-body --body-file {absolute Markdown path} --out {absolute ADF path}
+   node {harness_home_dir}/scripts/manage-jira-ticket.mjs update --key {key} --body-file {absolute Markdown path}
    ```
 
-   Pass both paths as literal absolute paths, unquoted; the helper refuses a missing or empty body file. It writes the ADF document to `--out` and prints `{"adfPath": "..."}`. Pass that path to `--description-file`, or to `--body-file` for a comment. Never hand-write the ADF.
+   For a comment:
 
-3. **Never pass Markdown to `--description` or `--description-file`.** `acli` parses it as Jira wiki markup, in which `#` opens an ordered list, so `## Problem` becomes a nested numbered item and every backtick, tilde, underscore, and bracket comes back backslash-escaped. Because the command reports success, only reading the work item back reveals the damage.
-4. **Reserve plain text for a body without any structure to lose**, such as a one-line comment. Submit anything containing headings, lists, or inline marks as ADF.
-5. **Keep your checkboxes**, per [Checklists](#checklists). The helper converts task-list syntax to `taskList` / `taskItem` nodes, so leave it in the Markdown rather than flattening it to plain bullets.
-6. **Do not sanitize.** The HTML allowlist, the composition rules, and the pre-flight checker under [HTML path](#html-path) **do not apply** here, and you must **not** run `update-jira-ticket.mjs`, the HTML checker. `manage-jira-ticket.mjs` is the converter.
+   ```bash
+   node {harness_home_dir}/scripts/manage-jira-ticket.mjs comment --key {key} --post {absolute Markdown path}
+   ```
+
+   `update` converts the Markdown to ADF and prints `{"updated": true, ...}`. `comment` posts the Markdown unless a comment already opens with its first line and prints `{"posted": "made" | "skipped", "commentId": ..., ...}`.
+
+3. **Read a non-zero exit.** A printed `fallback` (`wrong-site` or `site-unreadable`) means that the token does not reach the ticket's site, or that `twg` could not report the sites that it reaches, and nothing was written: Use the next client from [Identify your client](#identify-your-client). When none remains, report the refusal by repeating the helper's stderr line, which names the step that fixes it, such as `twg login --site {site}`, for the developer to run in a terminal. A non-zero exit without a `fallback` means that the write failed after the check, as stderr states: Report it, and do not write through another client or run the helper again, because the write may have been applied.
+4. **Keep your checkboxes**, per [Checklists](#checklists). `update` converts task-list syntax to `taskList` / `taskItem` nodes, and `comment` flattens it to plain bullets itself, so leave it in the Markdown on both.
+5. **Do not sanitize.** The HTML allowlist, the composition rules, and the pre-flight checker under [HTML path](#html-path) **do not apply** here, and you must **not** run `update-jira-ticket.mjs`, the HTML checker.
 
 ## Markdown path
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type CloseRequest, closeWorkItem, readFirstLine } from '../close-work-item.ts';
-import { convertMarkdownToAdf } from '../convert-body.ts';
+import { type CloseRequest, closeWorkItem } from '../close-work-item.ts';
 import type { CommandResult } from '../twg.ts';
 
 // The shapes follow `twg`'s JSON output: `comment query` gives each body as ADF, with `pageInfo` at the top level, and
@@ -177,38 +176,6 @@ describe(closeWorkItem, () => {
       posted: 'made',
       transitioned: 'not-run',
     });
-  });
-});
-
-describe(readFirstLine, () => {
-  it('reads the first block as plain text, without its Markdown marks', () => {
-    const adf = convertMarkdownToAdf('**Conclusion** of the `spike`\n\nSecond paragraph.\n');
-
-    expect(readFirstLine(adf)).toBe('Conclusion of the spike');
-  });
-
-  it('reads a heading or a list item as the first block', () => {
-    expect(readFirstLine(convertMarkdownToAdf('## Spike  findings\n\nBody.\n'))).toBe('Spike findings');
-    expect(readFirstLine(convertMarkdownToAdf('- first item\n- second item\n'))).toBe('first item second item');
-  });
-
-  it('reads a hard break as a space', () => {
-    const adf = {
-      content: [
-        {
-          content: [{ text: 'one', type: 'text' }, { type: 'hardBreak' }, { text: 'two', type: 'text' }],
-          type: 'paragraph',
-        },
-      ],
-      type: 'doc',
-      version: 1,
-    };
-
-    expect(readFirstLine(adf)).toBe('one two');
-  });
-
-  it('returns an empty string for a document without a block', () => {
-    expect(readFirstLine({ content: [], type: 'doc', version: 1 })).toBe('');
   });
 });
 

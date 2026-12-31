@@ -25,7 +25,7 @@ For each item, find the strongest argument against its disposition and against e
 The dispositions are `ticket` (a new ticket, under the triage's umbrella), `comment` (a note on an existing issue), `merge` (folded into another item's ticket), and `drop`.
 
 <HARD-GATE>
-Never write to the tracker: Do not comment, edit, label, close, or create anything, through `gh`, `acli`, or any other means. Run only `gh` and `acli` commands that read.
+Never write to the tracker: Do not comment, edit, label, close, or create anything, through `gh`, `twg`, or any other means. Run only `gh` and `twg` commands that read.
 
 Never write to the working tree or to git: Do not create, edit, or delete a file, and do not run a git command that changes a ref, the index, or the working tree.
 </HARD-GATE>
@@ -36,7 +36,7 @@ Work in rounds, where a round is one turn of tool calls. Batch every read and ch
 
 For each item:
 
-1. **Check the claim.** Read the code that the finding names and confirm that the problem exists as described, or that it does not. Search the open issues with `gh issue list --search`, or on Jira with `acli jira workitem search --jql 'project = {project key} AND statusCategory != Done AND text ~ "{terms}"' --json --paginate`, taking the project key from a key that the recommendations name, and read each candidate's body and comments per the platform-specific fetch in `{harness_home_dir}/skills/_data/ticket-source-resolution.md`. When no client can read the tracker, say so in the item's `Evidence` line rather than treat its issues as checked: An item that an open issue already covers is a `comment` or a `drop`, not a `ticket`, and a `comment` whose issue is closed or does not cover it is wrong.
+1. **Check the claim.** Read the code that the finding names and confirm that the problem exists as described, or that it does not. Search the open issues with `gh issue list --search`, or on Jira with `twg jira workitem query --jql 'project = {project key} AND statusCategory != Done AND text ~ "{terms}"' --fields summary,status --first 100 -o json --output-summary none`, reading `.data.issues[]`, taking the project key from a key that the recommendations name, and read each candidate's body and comments per the platform-specific fetch in `{harness_home_dir}/skills/_data/ticket-source-resolution.md`. When no client can read the tracker, say so in the item's `Evidence` line rather than treat its issues as checked: An item that an open issue already covers is a `comment` or a `drop`, not a `ticket`, and a `comment` whose issue is closed or does not cover it is wrong.
 2. **Argue against the disposition.** Ask whether the item is worth a ticket at all, whether it belongs inside another item's ticket, whether the issue that it would comment on owns the file or the behavior, and whether the finding is a design decision that the repository records rather than a defect.
 3. **Argue against each grade.** Ask what makes the item less advisable than its confidence says, and less important than its value says: the reach of the problem, the cost of the fix (never for a code-health item, which the definitions above grade by the code that the change leaves), a decision that already settled it, a user that it never affects. Argue the grade up when the evidence supports that instead.
 4. **Propose.** State `keep` when every argument fails on the evidence, and otherwise the disposition and grades that you would set.

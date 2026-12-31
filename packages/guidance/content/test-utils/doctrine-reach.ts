@@ -127,7 +127,7 @@ export const DOCTRINE_REACH: Readonly<Record<string, DoctrineReach>> = {
     phrases: [
       '**Flatten task lists for Markdown and HTML clients.**',
       'convert task-list syntax (`- [ ]` / `- [x]`) to plain `-` bullets',
-      'The `acli` path is the exception and keeps its checkboxes',
+      'A description written through `manage-jira-ticket.mjs` is the exception and keeps its checkboxes',
     ],
     carriers: [
       'skills/_data/ticket-platform-jira.md',

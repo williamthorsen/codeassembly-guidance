@@ -131,7 +131,7 @@ const HOOK_GUARDS: ReadonlyArray<HookGuard> = [
     boundRulebooks: [],
     spliceProbe: {
       body: { label: 'update-jira-ticket', relativePath: 'skills/update-jira-ticket/SKILL.md' },
-      coexisting: ['## ADF path'],
+      coexisting: ['## TWG path'],
     },
   },
   {

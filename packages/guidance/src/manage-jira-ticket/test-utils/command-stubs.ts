@@ -29,7 +29,7 @@ if (process.env.STUB_THOR_ERROR) {
 // text), to the log as one JSON line, then answers with TWG's JSON envelopes. `access` reports `STUB_SITES`, a JSON
 // array of site URLs that defaults to the example site, or fails as a signed-out `twg` when `STUB_SIGNED_OUT` is set;
 // `consent --status` reports `STUB_CONSENT`, which defaults to true. `comment query` reports `STUB_COMMENTS`, a JSON
-// array of plain-text bodies, one page per comment when `STUB_COMMENTS_PAGED` is set. `get` reports
+// array of plain-text bodies with ids from 10000, one page per comment when `STUB_COMMENTS_PAGED` is set. `get` reports
 // `STUB_STATUS_CATEGORY` and an issue type at `STUB_HIERARCHY_LEVEL`.
 export const TWG_STUB = String.raw`#!${process.execPath}
 const fs = require('node:fs');
@@ -58,8 +58,9 @@ if (args[0] === 'access') {
   write({ accepted: process.env.STUB_CONSENT !== 'false' });
 } else if (command === 'jira workitem comment query') {
   const bodies = JSON.parse(process.env.STUB_COMMENTS || '[]');
-  const comments = bodies.map((text) => ({
+  const comments = bodies.map((text, index) => ({
     body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] },
+    id: String(10000 + index),
   }));
   if (process.env.STUB_COMMENTS_PAGED) {
     const index = Number(flag('--after') || '0');

@@ -155,7 +155,7 @@ describe('bash-invocation conventions', () => {
     });
 
     it('does not flag a capture of an unexcluded command', () => {
-      expect(containsExcludedSubstitution('output=$(acli jira workitem create --json)')).toBe(false);
+      expect(containsExcludedSubstitution('output=$(twg jira workitem get ABC-1 -o json)')).toBe(false);
     });
 
     it('does not flag a command whose name merely starts with an excluded one', () => {
@@ -236,7 +236,7 @@ describe('bash-invocation conventions', () => {
 
     it('does not flag a read assigned on an indented line', () => {
       const fence = [
-        { line: 1, text: '  output=$(acli jira workitem create --json)' },
+        { line: 1, text: '  output=$(twg jira workitem get ABC-1 -o json)' },
         { line: 2, text: '  printf \'%s\' "$output"' },
       ];
       expect(listFenceUnassignedReads(fence)).toEqual([]);

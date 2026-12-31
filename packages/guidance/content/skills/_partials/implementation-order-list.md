@@ -20,7 +20,7 @@ Print open tickets that have work of their own as a flat list for a narrow colum
 
 3. **Propose the blockers.** When `proposals` is not empty, ask once whether to record them as native blockers, listing each one as the blocked ticket, its blocker, and the reason. That ask is the turn's ask, in the calling skill's action-items block or its canonical block, and the list prints after the answer. Record each approved proposal with the command for its `tracker`:
    - `github`: `gh issue edit {number} --repo {repository} --add-blocked-by {blockerUrl}`
-   - `jira`: `acli jira workitem link create --out {blockedKey} --in {blockerKey} --type Blocks --yes`
+   - `jira`: `twg jira workitem link workitem --id {blockerKey} --target-id {blockedKey} --link-type-id Blocks -o json --output-summary none`, adding `--site {host}` when `ticket.base_url` is set
 
    Report each failure with the tool's error. Then run the helper again with the same flags, adding an `--edge` for each dependency recorded on Jira, and ignore `proposals` in its output. A declined or failed proposal stays a `🔗` note. When `proposals` is empty, skip this step.
 
