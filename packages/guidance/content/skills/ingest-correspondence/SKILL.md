@@ -98,6 +98,8 @@ cat <<'EOF' | node {harness_home_dir}/skills/ingest-correspondence/ingest-corres
 EOF
 ```
 
+On success the result contains `path`, the assertion's absolute path, `sourceLink`, the source record's link, `record`, the assertion in `kb`'s layout-independent model, with `sources` citing the source record and `path` relative to the KB's root, and `placement` when the write declared a domain.
+
 Act on a failure by its `error`:
 
 - `quote-not-found`: The quote does not occur in the sender's own text of the source record. Copy it again from the record's document, outside its quoted history, and retry once; report the assertion unwritten if it still fails.
