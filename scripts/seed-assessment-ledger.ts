@@ -75,7 +75,7 @@ interface RegistryEntry {
 function collectRuns(ticketDir: string, ticketId: string): Run[] {
   const runs: Run[] = [];
   for (const file of readDirectoryNames(ticketDir)) {
-    if (file.endsWith('_code-health-findings.md')) runs.push(readCodeHealthRun(ticketDir, file, ticketId));
+    if (file.endsWith('_code-health-findings.md')) runs.push(...readCodeHealthRuns(ticketDir, file, ticketId));
     if (file.endsWith('_usability-findings.md')) runs.push(readUsabilityRun(ticketDir, file, ticketId));
   }
   const securityDir = path.join(ticketDir, 'security');
@@ -119,24 +119,48 @@ function readFrontmatterValue(text: string, key: string): string | undefined {
 /**
  * Reconstructs a code-health run from its findings artifact and the ticket directory's `code-health/`: the unit and
  * commit from `sense.json`, and the ranked count as the merged `proposals.json` less the entries of `tracked.json`.
+ * Returns one run per scope that the brief narrows the unit to, or one for the unit.
  */
-function readCodeHealthRun(ticketDir: string, file: string, ticketId: string): Run {
+function readCodeHealthRuns(ticketDir: string, file: string, ticketId: string): Run[] {
   const source = path.join(ticketDir, file);
   const run: Run = { kind: 'code-health', source, ticketId };
   const runDir = path.join(ticketDir, 'code-health');
   const sensePath = path.join(runDir, 'sense.json');
-  if (!existsSync(sensePath)) return { ...run, problem: 'the run does not have code-health/sense.json' };
+  if (!existsSync(sensePath)) return [{ ...run, problem: 'the run does not have code-health/sense.json' }];
   const proposalsPath = path.join(runDir, 'proposals.json');
-  if (!existsSync(proposalsPath)) return { ...run, problem: 'the run does not have code-health/proposals.json' };
+  if (!existsSync(proposalsPath)) return [{ ...run, problem: 'the run does not have code-health/proposals.json' }];
   const sense: unknown = JSON.parse(readFileSync(sensePath, 'utf8'));
   const unit = readStringField(sense, 'unit');
   const commit = readStringField(sense, 'commit');
-  if (unit === undefined || commit === undefined) return { ...run, problem: 'sense.json lacks unit or commit' };
+  if (unit === undefined || commit === undefined) return [{ ...run, problem: 'sense.json lacks unit or commit' }];
   const proposals: unknown = JSON.parse(readFileSync(proposalsPath, 'utf8'));
-  if (!Array.isArray(proposals)) return { ...run, problem: 'proposals.json is not an array' };
+  if (!Array.isArray(proposals)) return [{ ...run, problem: 'proposals.json is not an array' }];
   const findingsCount = proposals.length - readTrackedCount(path.join(runDir, 'tracked.json'));
-  const time = readRunTime(readFileSync(source, 'utf8'), file);
-  return { ...run, fields: { scope: unit, time, commit, findings: source, findingsCount } };
+  const text = readFileSync(source, 'utf8');
+  const time = readRunTime(text, file);
+  const scopes = readBriefScopes(ticketDir, readFrontmatterValue(text, 'brief'), unit);
+  return scopes.map((scope) => ({ ...run, fields: { scope, time, commit, findings: source, findingsCount } }));
+}
+
+/**
+ * Returns the paths that a code-health brief's `## Unit` sentence names beneath a unit other than `.`, when every one
+ * of them is narrower than the unit, and otherwise the unit: The sensors take one unit path, so a run over several
+ * packages states the broader unit in `sense.json` and its real scope in the brief.
+ */
+function readBriefScopes(ticketDir: string, briefName: string | undefined, unit: string): string[] {
+  if (unit === '.') return [unit];
+  const briefs = readDirectoryNames(ticketDir).filter((name) => name.endsWith('_code-health-brief.md'));
+  const brief = briefName !== undefined && briefs.includes(briefName) ? briefName : briefs.at(-1);
+  if (brief === undefined) return [unit];
+  const text = readFileSync(path.join(ticketDir, brief), 'utf8');
+  const sentence = /^## Unit\s*\n+(.+)$/m.exec(text)?.[1]?.split(/\. (?=[A-Z])/, 1)[0] ?? '';
+  const paths = sentence
+    .matchAll(/`([^`\s*?]+)`/g)
+    .map((match) => (match[1] ?? '').replace(/\/$/, ''))
+    .filter((candidate) => candidate === unit || candidate.startsWith(`${unit}/`))
+    .toArray();
+  if (paths.length === 0 || paths.includes(unit)) return [unit];
+  return [...new Set(paths)];
 }
 
 /** Returns the sorted entry names of a directory, or none when it cannot be read. */
@@ -188,7 +212,8 @@ function readSecurityRuns(runDir: string, ticketId: string): Run[] {
   if (!existsSync(reportPath)) return [{ ...base, problem: 'the run is unfinished: it does not have report.md' }];
   if (commit === undefined) return [{ ...base, problem: 'run.json lacks export.commit' }];
   if (time === undefined) return [{ ...base, problem: 'run.json lacks a stage end time' }];
-  const report = readFileSync(reportPath, 'utf8');
+  // Count only the rows of the findings section: a later section lists the items that the review disposed of.
+  const report = /^## Findings\b[\s\S]*?(?=^## )/m.exec(readFileSync(reportPath, 'utf8'))?.[0] ?? '';
   const findingsCount = new Set(report.matchAll(/^\|\s*(M\d+)\s*\|/gm).map((match) => match[1])).size;
   const runs = scopes
     .filter((scope) => typeof scope === 'string')
@@ -211,8 +236,9 @@ function readStringField(value: unknown, key: string): string | undefined {
 }
 
 /**
- * Reconstructs a usability run from its findings artifact, whose count is the first "{N} findings" in its body, or
- * else the number of distinct finding IDs (`F1`, `F01`); its commit is expanded once the clone is known.
+ * Reconstructs a usability run from its findings artifact, whose count is the merged count that its body states, or
+ * else its first "{N} findings", or else the number of distinct finding IDs (`F1`, `F01`); its commit is expanded
+ * once the clone is known.
  */
 function readUsabilityRun(ticketDir: string, file: string, ticketId: string): Run {
   const source = path.join(ticketDir, file);
@@ -221,7 +247,9 @@ function readUsabilityRun(ticketDir: string, file: string, ticketId: string): Ru
   const body = text.replace(/^---\n[\s\S]*?\n---/, '');
   const commit = readFrontmatterValue(text, 'commit');
   if (commit === undefined) return { ...run, problem: 'the findings artifact does not state a commit' };
-  const stated = /\b(\d+) (?:merged )?findings\b/.exec(body)?.[1];
+  const stated =
+    /\bmerged\b[^.]*?\b(\d+) (?:findings|problems)\b/i.exec(body)?.[1] ??
+    /\b(\d+) (?:merged )?findings\b/.exec(body)?.[1];
   const ids = new Set(body.matchAll(/\bF(\d+)\b/g).map((match) => Number(match[1] ?? ''))).size;
   const findingsCount = stated === undefined ? ids : Number(stated);
   if (findingsCount === 0) return { ...run, problem: 'the findings artifact states neither a count nor finding IDs' };
