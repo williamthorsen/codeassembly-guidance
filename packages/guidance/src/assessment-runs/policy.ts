@@ -24,7 +24,7 @@ export const AssessmentPolicySchema = z
   .strictObject({
     kind: z.string().regex(KEBAB_CASE, 'must be kebab-case'),
     skill: z.string().regex(KEBAB_CASE, 'must be kebab-case'),
-    inventory: z.enum(['workspace-packages', 'repository']),
+    inventory: z.enum(['workspace-packages', 'repository', 'recorded']),
     probe: z.strictObject({ command: z.array(z.string().min(1)).min(1) }).optional(),
     signals: z.record(
       z.string().regex(KEBAB_CASE, 'must be kebab-case'),

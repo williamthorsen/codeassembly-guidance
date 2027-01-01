@@ -63,6 +63,7 @@ export interface ProbeRequest {
   repositoryPath: string;
   repository: string;
   kind: string;
+  /** The inventory's scopes; empty under the `recorded` inventory, whose scopes are those that the store holds. */
   scopes: string[];
   signals: Record<string, ProbeSignalConfig>;
 }

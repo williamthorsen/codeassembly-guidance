@@ -55,6 +55,19 @@ describe('runCli rank', () => {
     expect(warnings).toContain('the scope packages/gone does not exist at HEAD');
   });
 
+  it('lists only the recorded scopes under the recorded inventory', async () => {
+    const { context, repo } = makeFixture();
+    writeFileSync(
+      path.join(context.home, 'harness', 'skills', 'assess-code-health', 'assessment-policy.json'),
+      JSON.stringify({ ...POLICY, inventory: 'recorded' }),
+    );
+
+    const result = await runCli(['rank', '--harness-dir', 'harness', '--json'], { ...context, stdin: `${repo}\n` });
+
+    const entries = result.ok ? result['entries'] : undefined;
+    expect(entries).toMatchObject([{ scope: 'packages/churned', status: 'scored' }]);
+  });
+
   it('applies a threshold override from the global preferences', async () => {
     const { context, repo } = makeFixture(
       'assessment_records:\n  store: records\n  thresholds:\n    code-health:\n      churn: 0.8\n',
