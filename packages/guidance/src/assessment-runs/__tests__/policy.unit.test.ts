@@ -24,6 +24,12 @@ describe(parsePolicy, () => {
     expect(result.ok ? '' : result.message).toMatch(/inventory.*signals\.churn\.threshold/s);
   });
 
+  it('refuses a watched-files signal that does not declare the paths that it watches', () => {
+    const result = parsePolicy(JSON.stringify({ ...POLICY, signals: { 'watched-files': { threshold: 1 } } }));
+
+    expect(result.ok ? '' : result.message).toContain('signals.watched-files.include');
+  });
+
   it('reports malformed JSON', () => {
     expect(parsePolicy('{').ok).toBe(false);
   });
@@ -69,6 +75,18 @@ describe(resolveSignals, () => {
     expect(resolveSignals(POLICY, preferences)).toStrictEqual({
       signals: { churn: { threshold: 0.5, exclude: ['**/pnpm-lock.yaml'] }, age: { threshold: 180, exclude: [] } },
       warnings: [],
+    });
+  });
+
+  it('passes on the globs that a signal watches, whatever threshold the machine sets', () => {
+    const policy: AssessmentPolicy = {
+      ...POLICY,
+      signals: { 'watched-files': { threshold: 1, include: ['**/pnpm-lock.yaml'] } },
+    };
+    const preferences = { assessment_records: { thresholds: { 'code-health': { 'watched-files': 3 } } } };
+
+    expect(resolveSignals(policy, preferences).signals).toStrictEqual({
+      'watched-files': { threshold: 3, include: ['**/pnpm-lock.yaml'], exclude: [] },
     });
   });
 

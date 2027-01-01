@@ -134,6 +134,44 @@ describe(runRecordProbe, () => {
     expect(output.scopes[0]).not.toHaveProperty('movedFrom');
   });
 
+  it('counts the watched files changed inside the scope, and names them', () => {
+    const git = fakeGit({
+      'diff --name-only -z': {
+        ok: true,
+        stdout: 'packages/guidance/pnpm-lock.yaml\0packages/other/pnpm-lock.yaml\0packages/guidance/auth/a.ts\0',
+      },
+    });
+    const output = runRecordProbe(
+      makeInput({
+        records: [recorded('packages/guidance')],
+        signals: { 'watched-files': { threshold: 1, include: ['**/pnpm-lock.yaml', '**/auth/**'], exclude: [] } },
+        git,
+      }),
+    );
+
+    expect(output.scopes[0]?.signals['watched-files']).toEqual({
+      value: 2,
+      detail: 'packages/guidance/auth/a.ts, packages/guidance/pnpm-lock.yaml',
+    });
+  });
+
+  it('counts every watched file for the whole repository, and names at most five', () => {
+    const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => `${name}/pnpm-lock.yaml`);
+    const git = fakeGit({ 'diff --name-only -z': { ok: true, stdout: `${files.join('\0')}\0` } });
+    const output = runRecordProbe(
+      makeInput({
+        records: [recorded('.')],
+        signals: { 'watched-files': { threshold: 1, include: ['**/pnpm-lock.yaml'], exclude: [] } },
+        git,
+      }),
+    );
+
+    expect(output.scopes[0]?.signals['watched-files']).toEqual({
+      value: 7,
+      detail: `${files.slice(0, 5).join(', ')}, and 2 more`,
+    });
+  });
+
   it('passes on the warnings that reading a scope raised', () => {
     const output = runRecordProbe(
       makeInput({

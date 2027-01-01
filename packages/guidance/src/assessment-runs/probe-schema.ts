@@ -48,9 +48,13 @@ export const ProbeOutputSchema = z.strictObject({
 
 export type ProbeOutput = z.infer<typeof ProbeOutputSchema>;
 
-/** A signal as a probe receives it: the resolved threshold, after the machine's overrides, and its exclusions. */
+/**
+ * A signal as a probe receives it: the resolved threshold, after the machine's overrides, the globs of the paths that
+ * it watches when the policy declares them, and its exclusions.
+ */
 export interface ProbeSignalConfig {
   threshold: number;
+  include?: string[];
   exclude: string[];
 }
 

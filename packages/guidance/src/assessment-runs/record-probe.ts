@@ -1,7 +1,8 @@
 /**
- * The default probe: measures each scope against its newest record in the store, computing churn, age, and changed
- * rulebook versions against the clone's `HEAD`.
+ * The default probe: measures each scope against its newest record in the store, computing churn, age, changed
+ * rulebook versions, and changed watched files against the clone's `HEAD`.
  */
+import { WATCHED_FILES } from './policy.ts';
 import {
   PROBE_VERSION,
   type ProbeOutput,
@@ -13,11 +14,15 @@ import {
 import type { AssessmentRun } from './schema.ts';
 import type { ScopeRecords } from './store.ts';
 import type { GitRunner } from './sync.ts';
+import { measureWatchedFiles } from './watched-files.ts';
 
 /** The SHA of git's empty tree, against which a diff counts every line of a scope. */
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
 const DAY_MS = 86_400_000;
+
+/** The signals that the record probe measures against the record's base commit. */
+const BASE_SIGNALS: ReadonlySet<string> = new Set(['age', 'churn', WATCHED_FILES]);
 
 /** The suffix that makes `git cat-file -e` require the object to be a commit. */
 const PEEL_TO_COMMIT = '^{commit}';
@@ -249,6 +254,20 @@ function measureRulebooks(record: AssessmentRun, current: ReadonlyMap<string, st
   return { value: changed.length, ...(changed.length > 0 && { detail: changed.join(', ') }) };
 }
 
+/** Measures one of `BASE_SIGNALS` over the scope's paths since the base. */
+function measureSinceBase(
+  name: string,
+  paths: readonly string[],
+  base: string,
+  record: AssessmentRun,
+  input: RecordProbeInput,
+): SignalMeasurement {
+  if (name === 'churn') return measureChurn(paths, base, input);
+  if (name === 'age') return measureAge(paths, base, record, input);
+  const signal = input.request.signals[WATCHED_FILES];
+  return measureWatchedFiles({ cwd: input.request.repositoryPath, git: input.git, paths, base, signal });
+}
+
 /** Builds the pathspecs of a scope's paths with its exclusion globs. */
 function pathspecs(scopes: readonly string[], exclude: readonly string[]): string[] {
   return [...scopes, ...exclude.map((pattern) => `:(exclude,glob)${pattern}`)];
@@ -286,9 +305,11 @@ function probeScope(
   for (const name of Object.keys(input.request.signals)) {
     if (name === 'rulebook-versions') {
       signals[name] = measureRulebooks(record, input.currentRulebooks);
-    } else if (name === 'churn' || name === 'age') {
-      if (base === undefined) signals[name] = { value: null, detail: 'no base commit to measure from' };
-      else signals[name] = name === 'churn' ? measureChurn(paths, base, input) : measureAge(paths, base, record, input);
+    } else if (BASE_SIGNALS.has(name)) {
+      signals[name] =
+        base === undefined
+          ? { value: null, detail: 'no base commit to measure from' }
+          : measureSinceBase(name, paths, base, record, input);
     } else {
       signals[name] = { value: null, detail: `the record probe does not measure ${name}` };
     }
