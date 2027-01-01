@@ -76,7 +76,7 @@ describe(runRecordProbe, () => {
 
     expect(missing.scopes[0]).toMatchObject({ exists: false, signals: {} });
     expect(missing.warnings).toEqual([
-      { scope: 'packages/gone', message: 'the scope packages/gone does not exist at HEAD' },
+      { code: 'scope-not-at-head', scope: 'packages/gone', message: 'the scope packages/gone does not exist at HEAD' },
     ]);
     expect(unmeasured.scopes[0]?.signals['size']?.value).toBeNull();
   });
@@ -104,7 +104,11 @@ describe(runRecordProbe, () => {
         scopes: ['packages/new'],
         records: [
           { scope: 'packages/new', newest: own, warnings: [] },
-          { scope: 'packages/old', newest: moved, warnings: ['a stale record does not parse'] },
+          {
+            scope: 'packages/old',
+            newest: moved,
+            warnings: [{ code: 'record-unparseable', message: 'a stale record does not parse' }],
+          },
         ],
         git: movedGit,
       }),
@@ -113,7 +117,11 @@ describe(runRecordProbe, () => {
     expect(output.scopes.map((scope) => [scope.scope, scope.movedFrom, scope.lastRecord?.time])).toEqual([
       ['packages/new', 'packages/old', moved.time],
     ]);
-    expect(output.warnings).toContainEqual({ scope: 'packages/new', message: 'a stale record does not parse' });
+    expect(output.warnings).toContainEqual({
+      code: 'record-unparseable',
+      scope: 'packages/new',
+      message: 'a stale record does not parse',
+    });
   });
 
   it("keeps the current path's own record when it is newer, and drops the moved path", () => {
@@ -175,11 +183,19 @@ describe(runRecordProbe, () => {
   it('passes on the warnings that reading a scope raised', () => {
     const output = runRecordProbe(
       makeInput({
-        records: [{ scope: 'packages/guidance', newest: undefined, warnings: ['a record does not parse'] }],
+        records: [
+          {
+            scope: 'packages/guidance',
+            newest: undefined,
+            warnings: [{ code: 'record-unparseable', message: 'a record does not parse' }],
+          },
+        ],
       }),
     );
 
-    expect(output.warnings).toEqual([{ scope: 'packages/guidance', message: 'a record does not parse' }]);
+    expect(output.warnings).toEqual([
+      { code: 'record-unparseable', scope: 'packages/guidance', message: 'a record does not parse' },
+    ]);
     expect(output.scopes[0]?.lastRecord).toBeNull();
   });
 });

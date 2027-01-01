@@ -9,7 +9,8 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 import { z } from 'zod';
 
 import { isRecord } from '../lib/type-guards.ts';
-import type { ProbeSignalConfig, ProbeWarning } from './probe-schema.ts';
+import type { ProbeSignalConfig } from './probe-schema.ts';
+import type { CodedWarning } from './warning-codes.ts';
 
 /** The file name of a kind's policy, in its skill's directory. */
 export const POLICY_FILE = 'assessment-policy.json';
@@ -59,10 +60,10 @@ export interface DiscoveredPolicy {
 export function discoverPolicies(
   harnessDir: string,
   kind?: string,
-): { policies: DiscoveredPolicy[]; warnings: ProbeWarning[] } {
+): { policies: DiscoveredPolicy[]; warnings: CodedWarning[] } {
   const skillsDir = path.join(harnessDir, 'skills');
   const policies: DiscoveredPolicy[] = [];
-  const warnings: ProbeWarning[] = [];
+  const warnings: CodedWarning[] = [];
   let entries: string[];
   try {
     entries = readdirSync(skillsDir).toSorted();
@@ -79,7 +80,7 @@ export function discoverPolicies(
     }
     const parsed = parsePolicy(text);
     if (!parsed.ok) {
-      warnings.push({ message: `${file}: ${parsed.message}` });
+      warnings.push({ code: 'invalid-policy', message: `${file}: ${parsed.message}` });
       continue;
     }
     if (kind !== undefined && parsed.policy.kind !== kind) continue;
@@ -115,11 +116,11 @@ export function parsePolicy(text: string): { ok: true; policy: AssessmentPolicy 
 export function resolveSignals(
   policy: AssessmentPolicy,
   globalPreferences: Record<string, unknown>,
-): { signals: Record<string, ProbeSignalConfig>; warnings: ProbeWarning[] } {
+): { signals: Record<string, ProbeSignalConfig>; warnings: CodedWarning[] } {
   const section = globalPreferences['assessment_records'];
   const thresholds = isRecord(section) ? section['thresholds'] : undefined;
   const overrides = isRecord(thresholds) ? thresholds[policy.kind] : undefined;
-  const warnings: ProbeWarning[] = [];
+  const warnings: CodedWarning[] = [];
   const signals: Record<string, ProbeSignalConfig> = {};
   for (const [name, signal] of Object.entries(policy.signals)) {
     signals[name] = {
@@ -133,11 +134,14 @@ export function resolveSignals(
     const key = `assessment_records.thresholds.${policy.kind}.${name}`;
     const signal = signals[name];
     if (signal === undefined) {
-      warnings.push({ message: `${key} names a signal that the ${policy.kind} policy does not declare` });
+      warnings.push({
+        code: 'unknown-threshold-signal',
+        message: `${key} names a signal that the ${policy.kind} policy does not declare`,
+      });
     } else if (typeof value === 'number' && value > 0) {
       signal.threshold = value;
     } else {
-      warnings.push({ message: `${key} must be a positive number` });
+      warnings.push({ code: 'invalid-threshold', message: `${key} must be a positive number` });
     }
   }
   return { signals, warnings };

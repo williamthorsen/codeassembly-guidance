@@ -76,7 +76,9 @@ describe(listScopeRecords, () => {
       ['.', '2026-07-01T00:00:00Z'],
       ['packages/guidance', '2026-09-01T00:00:00Z'],
     ]);
-    expect(scopes[1]?.warnings).toEqual([expect.stringContaining('20261201-000000Z.json')]);
+    expect(scopes[1]?.warnings).toEqual([
+      { code: 'record-unparseable', message: expect.stringContaining('20261201-000000Z.json') },
+    ]);
   });
 
   it('returns nothing for a repository or kind without records', () => {

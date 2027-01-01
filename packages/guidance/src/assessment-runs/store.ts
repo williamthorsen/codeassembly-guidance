@@ -9,6 +9,7 @@ import { readGlobalPreferences } from '../derive-session-context/read-preference
 import { resolveStoreByName } from '../kb-shared/resolve-store-by-name.ts';
 import { isErrorCode, isRecord } from '../lib/type-guards.ts';
 import { type AssessmentRun, AssessmentRunSchema } from './schema.ts';
+import type { RecordReadWarning } from './warning-codes.ts';
 
 /** The directory under a store's root that contains the records. */
 export const RECORDS_DIR = path.join('content', 'assessment-runs');
@@ -25,7 +26,7 @@ export type ResolveRunStoreOutcome =
 export interface ScopeRecords {
   scope: string;
   newest: AssessmentRun | undefined;
-  warnings: string[];
+  warnings: RecordReadWarning[];
 }
 
 /**
@@ -38,7 +39,7 @@ export function listScopeRecords(storePath: string, repository: string, kind: st
   const scopes: ScopeRecords[] = [];
   for (const scopeKey of readDirectoryNames(kindDir)) {
     const scope = decodeScopeKey(scopeKey);
-    const warnings: string[] = [];
+    const warnings: RecordReadWarning[] = [];
     let newest: AssessmentRun | undefined;
     const files = readDirectoryNames(path.join(kindDir, scopeKey))
       .filter((file) => file.endsWith('.json'))
@@ -49,7 +50,10 @@ export function listScopeRecords(storePath: string, repository: string, kind: st
         newest = record;
         break;
       }
-      warnings.push(`the record ${path.join(kindDir, scopeKey, file)} does not parse; reading an older one`);
+      warnings.push({
+        code: 'record-unparseable',
+        message: `the record ${path.join(kindDir, scopeKey, file)} does not parse; reading an older one`,
+      });
     }
     scopes.push({ scope, newest, warnings });
   }

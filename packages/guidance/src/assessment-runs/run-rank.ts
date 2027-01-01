@@ -25,10 +25,10 @@ import { runRecordProbe } from './record-probe.ts';
 import { listScopeRecords, resolveRunStore } from './store.ts';
 import { type GitRunner, refreshStore } from './sync.ts';
 import { type GhRunner, listOpenRunTickets, type OpenRunTicket, readIssueState } from './ticket-state.ts';
+import type { CodedWarning } from './warning-codes.ts';
 
-/** A warning about the run, a repository, a kind, or one scope. */
-export interface RankWarning {
-  message: string;
+/** A warning about the run, a repository, a kind, or one scope, with its code from `WARNING_CODES`. */
+export interface RankWarning extends CodedWarning {
   repository?: string | undefined;
   kind?: string | undefined;
   scope?: string | undefined;
@@ -85,7 +85,10 @@ export async function runRank(
   for (const repositoryPath of readClonePaths(context.stdin, context.home)) {
     const repository = readRepository(repositoryPath, context.git);
     if (repository === undefined) {
-      warnings.push({ message: `${repositoryPath} does not have a GitHub origin remote; skipped` });
+      warnings.push({
+        code: 'no-github-origin',
+        message: `${repositoryPath} does not have a GitHub origin remote; skipped`,
+      });
       continue;
     }
     for (const { found, signals } of kinds) {
@@ -98,10 +101,17 @@ export async function runRank(
       };
       const output = runProbe(found, request, { storePath, currentRulebooks, context });
       if (!output.ok) {
-        warnings.push({ repository, kind: request.kind, message: output.message });
+        warnings.push({ code: output.code, repository, kind: request.kind, message: output.message });
         continue;
       }
-      warnings.push(...output.output.warnings.map((warning) => ({ ...warning, repository, kind: request.kind })));
+      warnings.push(
+        ...output.output.warnings.map((warning): RankWarning => ({
+          ...warning,
+          code: warning.code ?? 'probe-warning',
+          repository,
+          kind: request.kind,
+        })),
+      );
       entries.push(...classifyProbed(output.output, found, signals, context.gh, warnings));
     }
   }
@@ -109,12 +119,7 @@ export async function runRank(
   const ranked = orderEntries(entries.filter((entry) => RANKED_STATUSES.has(entry.status)));
   const apart = entries.filter((entry) => !RANKED_STATUSES.has(entry.status)).toSorted(compareNames);
   for (const entry of apart) {
-    warnings.push({
-      repository: entry.repository,
-      kind: entry.kind,
-      scope: entry.scope,
-      message: describeApart(entry),
-    });
+    warnings.push({ ...describeApart(entry), repository: entry.repository, kind: entry.kind, scope: entry.scope });
   }
   return { ok: true, generatedAt: context.now.toISOString(), entries: ranked, apart, warnings };
 }
@@ -136,13 +141,19 @@ function classifyProbed(
     openTickets = listed.tickets;
     if (listed.truncated) {
       warnings.push({
+        code: 'open-issue-listing-truncated',
         repository,
         kind,
         message: 'the open-issue listing reached its limit; a pending run may be missed',
       });
     }
   } else {
-    warnings.push({ repository, kind, message: `the pending check did not run: ${listed.message}` });
+    warnings.push({
+      code: 'pending-check-not-run',
+      repository,
+      kind,
+      message: `the pending check did not run: ${listed.message}`,
+    });
   }
   return output.scopes.map((probed) => {
     let lastTicket: LastTicketState = 'none';
@@ -153,6 +164,7 @@ function classifyProbed(
       } else {
         lastTicket = 'unknown';
         warnings.push({
+          code: 'gated-check-not-run',
           repository,
           kind,
           scope: probed.scope,
@@ -165,10 +177,13 @@ function classifyProbed(
 }
 
 /** States why an entry is set apart from the ranking. */
-function describeApart(entry: RankEntry): string {
-  if (entry.status === 'pending') return 'an open ticket schedules a run of this scope; not ranked';
-  if (entry.status === 'gated') return "the last run's triage is open; not ranked";
-  return 'the scope does not exist at HEAD; not ranked';
+function describeApart(entry: RankEntry): CodedWarning {
+  if (entry.status === 'pending') {
+    return { code: 'set-apart-pending', message: 'an open ticket schedules a run of this scope; not ranked' };
+  }
+  if (entry.status === 'gated')
+    return { code: 'set-apart-gated', message: "the last run's triage is open; not ranked" };
+  return { code: 'set-apart-missing', message: 'the scope does not exist at HEAD; not ranked' };
 }
 
 /** Names the `repository` or `kind` of a probe's output that differs from the request's, or returns undefined. */
@@ -188,6 +203,7 @@ async function openStore(context: RankContext, warnings: RankWarning[]): Promise
   const refreshed = refreshStore(store.path, context.git);
   if (refreshed.reason === 'failed') {
     warnings.push({
+      code: 'store-not-refreshed',
       message: `the store ${store.name} was read without a refresh: ${refreshed.step ?? ''} failed: ${refreshed.detail ?? ''}`,
     });
   }
@@ -216,7 +232,7 @@ function runProbe(
   found: DiscoveredPolicy,
   request: ProbeRequest,
   input: { storePath: string | undefined; currentRulebooks: ReadonlyMap<string, string | null>; context: RankContext },
-): { ok: true; output: ProbeOutput } | { ok: false; message: string } {
+): { ok: true; output: ProbeOutput } | ({ ok: false } & CodedWarning) {
   const { context } = input;
   if (found.policy.probe === undefined) {
     const records =
@@ -228,24 +244,32 @@ function runProbe(
       now: context.now,
       git: context.git,
     });
-    return parseProbeOutput(output);
+    const parsed = parseProbeOutput(output);
+    return parsed.ok ? parsed : { ok: false, code: 'probe-output-invalid', message: parsed.message };
   }
   const command = expandProbeCommand(found.policy.probe.command, found.skillDir);
   const result = context.runProbeCommand(command, JSON.stringify(request), request.repositoryPath);
-  if (!result.ok) return { ok: false, message: `the probe ${command.join(' ')} failed: ${result.message}` };
+  if (!result.ok) {
+    return { ok: false, code: 'probe-failed', message: `the probe ${command.join(' ')} failed: ${result.message}` };
+  }
   let value: unknown;
   try {
     value = JSON.parse(result.stdout);
   } catch (error) {
     return {
       ok: false,
+      code: 'probe-output-not-json',
       message: `the probe ${command.join(' ')} printed output that is not JSON: ${describeError(error)}`,
     };
   }
   const parsed = parseProbeOutput(value);
   const issue = parsed.ok ? describeIdentityMismatch(parsed.output, request) : parsed.message;
-  if (issue !== undefined) {
-    return { ok: false, message: `the probe ${command.join(' ')} printed a non-conforming output: ${issue}` };
+  if (!parsed.ok || issue !== undefined) {
+    return {
+      ok: false,
+      code: 'probe-output-invalid',
+      message: `the probe ${command.join(' ')} printed a non-conforming output: ${issue ?? ''}`,
+    };
   }
   return parsed;
 }

@@ -71,7 +71,9 @@ describe('runRecordProbe against a real repository', () => {
     });
 
     expect(output.scopes[0]?.signals['churn']?.value).toBeCloseTo(10 / 40);
-    expect(output.warnings).toEqual([{ scope: 'pkg', message: expect.stringContaining('is not reachable') }]);
+    expect(output.warnings).toEqual([
+      { code: 'assessed-commit-unreachable', scope: 'pkg', message: expect.stringContaining('is not reachable') },
+    ]);
   });
 });
 
@@ -98,7 +100,7 @@ describe('runRecordProbe on a recorded scope that is missing at HEAD', () => {
     expect(output.scopes[0]?.signals['churn']?.value).toBeCloseTo(2 / 42);
     expect(output.scopes[0]?.signals['age']?.value).toBe(306);
     expect(output.warnings).toEqual([
-      { scope: 'moved', message: 'the scope pkg moved to moved; measured from its record at pkg' },
+      { code: 'scope-moved', scope: 'moved', message: 'the scope pkg moved to moved; measured from its record at pkg' },
     ]);
   });
 
@@ -153,7 +155,9 @@ describe('runRecordProbe on a recorded scope that is missing at HEAD', () => {
     const output = probeAll(repo, buildRunRecord({ scope: 'pkg', commit: first, time: '2026-03-01T00:00:00Z' }));
 
     expect(output.scopes[0]).toMatchObject({ scope: 'pkg', exists: false, signals: {} });
-    expect(output.warnings).toEqual([{ scope: 'pkg', message: 'the scope pkg does not exist at HEAD' }]);
+    expect(output.warnings).toEqual([
+      { code: 'scope-not-at-head', scope: 'pkg', message: 'the scope pkg does not exist at HEAD' },
+    ]);
   });
 
   it('sets a scope apart as missing when its files split with no majority', () => {
@@ -170,6 +174,7 @@ describe('runRecordProbe on a recorded scope that is missing at HEAD', () => {
     expect(output.scopes[0]).toMatchObject({ scope: 'pkg', exists: false });
     expect(output.warnings).toEqual([
       {
+        code: 'scope-moved-without-majority',
         scope: 'pkg',
         message:
           'the scope pkg does not exist at HEAD; its files moved to left (1 of 2), right (1 of 2), with no majority',

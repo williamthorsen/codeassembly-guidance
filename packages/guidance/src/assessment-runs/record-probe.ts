@@ -15,6 +15,7 @@ import {
 import type { AssessmentRun } from './schema.ts';
 import type { ScopeRecords } from './store.ts';
 import type { GitRunner } from './sync.ts';
+import type { RecordReadWarning } from './warning-codes.ts';
 import { measureWatchedFiles } from './watched-files.ts';
 
 const DAY_MS = 86_400_000;
@@ -47,7 +48,7 @@ export function runRecordProbe(input: RecordProbeInput): ProbeOutput {
   for (const scope of scopes) {
     const target = targets.get(scope);
     const readWarnings = target?.readWarnings ?? [];
-    for (const message of readWarnings) warnings.push({ scope, message });
+    for (const warning of readWarnings) warnings.push({ ...warning, scope });
     output.push(probeScope(scope, target, input, warnings));
   }
   return { probeVersion: PROBE_VERSION, kind: request.kind, repository: request.repository, scopes: output, warnings };
@@ -58,16 +59,16 @@ export function runRecordProbe(input: RecordProbeInput): ProbeOutput {
 /** A recorded scope as the probe measures it, under the path at which its code is now. */
 interface ProbeTarget {
   record: AssessmentRun | undefined;
-  readWarnings: readonly string[];
+  readWarnings: readonly RecordReadWarning[];
   /** Present when the record was taken at another path: that path, and the base resolved while following it. */
   move?: { from: string; base: string; baseWarnings: ProbeWarning[] };
   /** The warning for a scope that is missing at `HEAD`, when it is more specific than the default. */
-  missingMessage?: string;
+  missingWarning?: RecordReadWarning;
 }
 
 /** The outcome of following a missing scope's files from its record's base to `HEAD`. */
 type MoveResolution =
-  { ok: true; path: string; base: string; baseWarnings: ProbeWarning[] } | { ok: false; message?: string };
+  { ok: true; path: string; base: string; baseWarnings: ProbeWarning[] } | { ok: false; warning?: RecordReadWarning };
 
 /** Counts the paths inside a scope, each starting with `/`, that exist under `directory` at `HEAD`. */
 function countPresent(directory: string, inner: readonly string[], input: RecordProbeInput): number {
@@ -99,15 +100,24 @@ function findBase(
   const before = input.git(cwd, ['rev-list', '-1', `--before=${record.time}`, 'HEAD']);
   const fallback = before.ok && before.stdout !== '' ? before.stdout : undefined;
   if (record.commit === undefined) {
-    warnings.push({ scope, message: `the record has no commit; measuring from the last commit before ${record.time}` });
+    warnings.push({
+      code: 'record-without-commit',
+      scope,
+      message: `the record has no commit; measuring from the last commit before ${record.time}`,
+    });
   } else {
     warnings.push({
+      code: 'assessed-commit-unreachable',
       scope,
       message: `the assessed commit ${record.commit} is not reachable; measuring from the last commit before ${record.time}`,
     });
   }
   if (fallback === undefined)
-    warnings.push({ scope, message: `no commit precedes ${record.time}; churn and age are unknown` });
+    warnings.push({
+      code: 'no-base-commit',
+      scope,
+      message: `no commit precedes ${record.time}; churn and age are unknown`,
+    });
   return fallback;
 }
 
@@ -149,7 +159,10 @@ function followMove(scope: string, record: AssessmentRun, input: RecordProbeInpu
     const moved = ranked.map(([candidate, n]) => `${candidate} (${n} of ${inner.length})`).join(', ');
     return {
       ok: false,
-      message: `the scope ${scope} does not exist at HEAD; its files moved to ${moved}, with no majority`,
+      warning: {
+        code: 'scope-moved-without-majority',
+        message: `the scope ${scope} does not exist at HEAD; its files moved to ${moved}, with no majority`,
+      },
     };
   }
   return { ok: true, path: winner, base, baseWarnings: baseWarnings.map((warning) => ({ ...warning, scope: winner })) };
@@ -260,7 +273,11 @@ function probeScope(
   const move = target?.move;
   const exists = move !== undefined || scope === '.' || input.git(cwd, ['cat-file', '-e', `HEAD:${scope}`]).ok;
   if (!exists) {
-    warnings.push({ scope, message: target?.missingMessage ?? `the scope ${scope} does not exist at HEAD` });
+    const missing = target?.missingWarning ?? {
+      code: 'scope-not-at-head',
+      message: `the scope ${scope} does not exist at HEAD`,
+    };
+    warnings.push({ ...missing, scope });
     return { scope, exists, lastRecord: record ?? null, signals: {} };
   }
   if (record === undefined) return { scope, exists, lastRecord: null, signals: {} };
@@ -271,6 +288,7 @@ function probeScope(
   } else {
     base = move.base;
     warnings.push(...move.baseWarnings, {
+      code: 'scope-moved',
       scope,
       message: `the scope ${move.from} moved to ${scope}; measured from its record at ${move.from}`,
     });
@@ -320,19 +338,19 @@ function resolveTargets(
     } else {
       targets.set(entry.scope, {
         ...target,
-        ...(resolution.message !== undefined && { missingMessage: resolution.message }),
+        ...(resolution.warning !== undefined && { missingWarning: resolution.warning }),
       });
     }
   }
   for (const { scope, target, path } of moved) {
     const current = targets.get(path);
     if (current?.record !== undefined && !isNewer(target.record, current.record)) {
-      for (const message of target.readWarnings) warnings.push({ scope, message });
+      for (const warning of target.readWarnings) warnings.push({ ...warning, scope });
       continue;
     }
     if (current !== undefined) {
       const dropped = current.move?.from ?? path;
-      for (const message of current.readWarnings) warnings.push({ scope: dropped, message });
+      for (const warning of current.readWarnings) warnings.push({ ...warning, scope: dropped });
     }
     targets.set(path, target);
   }

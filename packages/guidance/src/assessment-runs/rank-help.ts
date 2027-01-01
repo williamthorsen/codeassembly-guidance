@@ -1,6 +1,8 @@
 /**
  * The help text of the `rank` subcommand.
  */
+import { WARNING_CODES } from './warning-codes.ts';
+
 /** Returns the usage text that `rank --help` prints. */
 export function buildRankHelp(): string {
   return [
@@ -27,7 +29,25 @@ export function buildRankHelp(): string {
     "scope that its policy's include globs match.",
     'assessment_records.thresholds.<kind>.<signal> in ~/.agents/preferences.yaml overrides a threshold.',
     '',
+    'Warning codes: each warning under --json contains a code. An unsafe code means that an entry which the warning',
+    'concerns, by its repository, kind, and scope, may be pending or gated in fact; an unsafe warning without a',
+    'repository concerns every entry.',
+    ...listWarningCodes(),
+    '',
     'Exit codes: 0 on success, 1 on a refusal (such as no policy or no store), 2 on a usage error.',
     '',
   ].join('\n');
 }
+
+// region | Helpers
+
+/** Lists each warning code with its effect and meaning, in columns. */
+function listWarningCodes(): string[] {
+  const codeWidth = Math.max(...WARNING_CODES.map(({ code }) => code.length)) + 2;
+  const effectWidth = Math.max(...WARNING_CODES.map(({ effect }) => effect.length)) + 2;
+  return WARNING_CODES.map(
+    ({ code, effect, meaning }) => `  ${code.padEnd(codeWidth)}${effect.padEnd(effectWidth)}${meaning}`,
+  );
+}
+
+// endregion | Helpers
