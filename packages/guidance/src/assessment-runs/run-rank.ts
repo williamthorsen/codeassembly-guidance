@@ -171,6 +171,16 @@ function describeApart(entry: RankEntry): string {
   return 'the scope does not exist at HEAD; not ranked';
 }
 
+/** Names the `repository` or `kind` of a probe's output that differs from the request's, or returns undefined. */
+function describeIdentityMismatch(output: ProbeOutput, request: ProbeRequest): string | undefined {
+  const issues: string[] = [];
+  if (output.repository !== request.repository) {
+    issues.push(`repository: expected ${request.repository}, got ${output.repository}`);
+  }
+  if (output.kind !== request.kind) issues.push(`kind: expected ${request.kind}, got ${output.kind}`);
+  return issues.length === 0 ? undefined : issues.join('; ');
+}
+
 /** Resolves the store for reading and refreshes it, turning a failed refresh into a warning. */
 async function openStore(context: RankContext, warnings: RankWarning[]): Promise<string> {
   const store = await resolveRunStore(context.home, 'read');
@@ -233,9 +243,11 @@ function runProbe(
     };
   }
   const parsed = parseProbeOutput(value);
-  return parsed.ok
-    ? parsed
-    : { ok: false, message: `the probe ${command.join(' ')} printed a non-conforming output: ${parsed.message}` };
+  const issue = parsed.ok ? describeIdentityMismatch(parsed.output, request) : parsed.message;
+  if (issue !== undefined) {
+    return { ok: false, message: `the probe ${command.join(' ')} printed a non-conforming output: ${issue}` };
+  }
+  return parsed;
 }
 
 // endregion | Helpers

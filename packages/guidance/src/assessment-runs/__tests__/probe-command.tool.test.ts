@@ -35,6 +35,21 @@ describe('rank with a policy that names a probe command', () => {
     expect(JSON.stringify(malformed)).toContain('printed a non-conforming output');
     expect(JSON.stringify(failing)).toContain('exited 3: boom');
   });
+
+  it('reports an output for another repository or kind than the request as non-conforming', async () => {
+    const result = await rank(
+      makeHarness(`
+        process.stdout.write(JSON.stringify({
+          probeVersion: 1, kind: 'other-kind', repository: 'someone/else', warnings: [],
+          scopes: [{ scope: '.', exists: true, lastRecord: null, signals: {} }],
+        }));
+      `),
+    );
+
+    expect(result).toMatchObject({ ok: true, entries: [] });
+    expect(JSON.stringify(result)).toContain('repository: expected owner/repo, got someone/else');
+    expect(JSON.stringify(result)).toContain('kind: expected fixture, got other-kind');
+  });
 });
 
 // region | Helpers
