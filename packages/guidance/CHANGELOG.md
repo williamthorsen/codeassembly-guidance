@@ -2,6 +2,48 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.20.0 — 2027-01-01
+
+### 🎉 Features
+
+- Adds a rule to the `williamthorsen-ticketing-preferences` rulebook that assigns a new package's or repository's design doc to its scaffold ticket when the design can already be written at filing time, so that reviewers can comment on the design in the scaffold's pull request before any of it is implemented. (#651)
+- Extends `kb-retrieve` to return assertion candidates from the records of a memex-layout store, and resolves supersession in a memex store from the `supersedes` field of the successor record. (#660)
+- Extends `kb-retrieve-events` to return event candidates from the observation records of either store layout, which take the summary from the record's title and `capturedAt` from its creation time. (#660)
+- Adds store-health warnings to the `warnings` output of both skills, which name a store that could not be opened and a file in a store's records folders that is not a readable record. (#660)
+- Lets the `lesson-clusters` and `curate-feedback` skill helpers and the `select-lede-exemplars` script read a knowledge store in `kb`'s `memex` layout as well as in the legacy layout, which they previously read by listing its `content/events/` directory. (#662)
+- Extends `kb-curate`'s verification and supersede checks to memex-layout stores, reporting an assertion that the store's reader cannot read as `assertion.unreadable`. (#663)
+- Extends `kb-add`'s survey to count the folders of a memex-layout store, and stops a legacy store's `targets`, `exclude`, and git-ignore settings from narrowing the count. (#663)
+- Extends the ingestion status read by `ingest-correspondence` to memex-layout stores and adds a `problems` list of the assertion files that the store's reader could not read; while that list is not empty, the skill skips every `uncited` and `partial` message. (#663)
+- Makes `capture-event`, `capture-lede-decision`, and `kb-update-events` write through `@williamthorsen/kb` in the layout of each store, under `records/observations/` in a memex store and under `content/events/` in a legacy store, for new captures, for `capture-event --amend`, and for the curatorial edits of `kb-update-events`. (#669)
+- Names the memex record type and fields, such as `observation`, `title`, and `created-at`, in the instructions of the observation skills, such as `capture-event` and `kb-retrieve-events`, which keep the legacy terms only where they describe the legacy layout. (#669)
+- Extends `kb-edit`'s single-note operations and `--add-addressed-by` to write a memex store through `kb`'s `updateAssertion`, and keeps the existing rewrite for a legacy store. (#672)
+- Changes `kb-edit --supersede-with` in a memex store to set the new record's `supersedes` to the old record's filename stem and leave the old record unchanged. (#672)
+- Changes the records in `kb-edit`'s JSON output to `kb`'s layout-independent model, which names the dates `createdAt`, `updatedAt`, and `verifiedAt` and puts `superseded-by` in `extra`. (#672)
+- Adds tag canonicalization in a memex store to `kb-curate --apply`, which writes the canonical tags of each assertion and observation that has a tag-alias finding, and reports any other record as a fix with `ok: false` that it did not write. (#673)
+- Makes the `kb-add` and `ingest-correspondence` skills write a new assertion in the layout of the target KB, which in a memex KB is a `<slug>--<ULID>.md` file under `records/assertions/` whose `sources` list cites other records as typed references. (#676)
+- Changes the `record` that `kb-add` and `ingest-correspondence` return on success to `kb`'s layout-independent model, with fields such as `createdAt` and `verifiedAt` in place of `created` and `lastVerified`, and `path` relative to the KB's root. (#676)
+- Moves the `create` and `close` commands of `manage-jira-ticket` from `acli` to `twg`, which passes the ticket's site with each call, so that filing or closing a work item on one Jira site no longer requires switching the active site that every other session on the machine shares. (#682)
+- Changes `manage-jira-ticket check-site` to report whether the `twg` token reaches the ticket's site, and to name the command that fixes a missing sign-in, unrecorded consent, or a site that the token cannot reach. (#682)
+- Makes `manage-jira-ticket close` turn the task lists in a closing comment into plain bullets before `twg` creates the comment, because `twg` creates the comment from Markdown and does not convert task lists. (#682)
+- Adds the `update` and `comment` subcommands to `manage-jira-ticket.mjs`: `update` replaces a work item's description with ADF converted from a Markdown file, and `comment` posts a Markdown file as a comment unless an existing comment already opens with its first line. (#683)
+- Switches `update-jira-ticket`, `create-jira-ticket`, the Jira platform document, and the other skills that call Jira from `acli` to `twg`, ranks `twg` ahead of the connected Jira tools, and replaces the `acli jira auth switch` warning with the `twg login --site {site}` step that the guidance names when the token does not reach a ticket's site. (#683)
+
+### 🐛 Bug fixes
+
+- Fixes the issue that `kb-retrieve` could not follow a legacy `superseded-by` reference written relative to the store root (`content/...`), which is the form that kb's own writers write. (#660)
+- Fixes the issue that `kb-curate` reported both halves of a pair recorded by `kb`'s `supersedeAssertion` as `supersede.dangling`, because it resolved their store-relative references against the note's directory rather than the store root. (#663)
+- Fixes the issue that `capture-event` and `kb-add` accepted a write into a memex store whose `store.yaml` declares it `shared` without `--shared`, because the guard read the visibility only from `.kb/config.yaml`. (#670)
+- Fixes the issue that the `kb-add` survey and its list of knowledge bases reported a memex store's `scope` as undeclared and its `visibility` as `private`, by reading both from `store.yaml` while still reading `kind` and `repo` from `.kb/config.yaml`. (#670)
+- Fixes the issue that `kb-retrieve` and `kb-retrieve-events` ignored the visibility declared in a memex store's `store.yaml` when they listed the private stores that a recall did not search. (#670)
+- Fixes the issue that `kb-curate --apply` ran the legacy tag fix and the path-only wikilink rewrite in a memex store, whose wikilinks name filename stems rather than paths. (#673)
+- Fixes the issue that `kb-retrieve` and `kb-retrieve-events` described recall as limited to the files that a store's `targets`/`exclude` select, whereas their helpers search every Markdown file outside `.kb/` and keep the hits that the store's reader lists as assertions or observations. (#677)
+- Fixes the issue that `create-ticket` printed `Remote ticket created:` with the local fallback ID after the no-remote fallback, which reported a remote ticket that had never been created. (#684)
+
+### 📦 Dependencies
+
+- Upgrades `@williamthorsen/kb` from 0.18.0 to 0.20.0 in the bundled KB skill helpers and raises `engines.node` in both manifests, along with the Node prerequisite of the KB skills, to `>=24.16.0`, the floor that kb requires. (#656)
+- Upgrades `@williamthorsen/kb` from 0.21.1 to 0.22.0 and moves the citation count of the `ingest-correspondence` skill to the typed `sources` field, counting only the sources that name a record, because with `extra.sources` the skill reports every cited message as uncited. (#675)
+
 ## 0.19.0 — 2026-12-28
 
 ### 🎉 Features
