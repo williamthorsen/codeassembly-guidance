@@ -71,6 +71,19 @@ describe('runRecordProbe on a recorded scope that is missing at HEAD', () => {
     ]);
   });
 
+  it('does not count a move without edits as touching the scope', () => {
+    const { repo } = makeHistory();
+    const before = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['mv', 'pkg', 'moved']);
+    commit(repo, '2026-07-01T00:00:00Z');
+
+    const output = probeAll(repo, buildRunRecord({ scope: 'pkg', commit: before, time: '2026-03-01T00:00:00Z' }));
+
+    expect(output.scopes[0]).toMatchObject({ scope: 'moved', movedFrom: 'pkg' });
+    expect(output.scopes[0]?.signals['churn']?.value).toBe(0);
+    expect(output.scopes[0]?.signals['age']).toEqual({ value: 0, detail: 'no commit touched the scope since the run' });
+  });
+
   it('counts toward the majority a file that was edited too much for rename detection', () => {
     const { repo } = makeHistory();
     writeLines(repo, 'svc/index.ts', 20);

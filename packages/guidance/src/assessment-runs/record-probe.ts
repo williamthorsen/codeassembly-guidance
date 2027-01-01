@@ -152,18 +152,8 @@ function followMove(scope: string, record: AssessmentRun, input: RecordProbeInpu
   return { ok: true, path: winner, base, baseWarnings: baseWarnings.map((warning) => ({ ...warning, scope: winner })) };
 }
 
-/** Reports whether record `a` was taken after record `b`. */
-function isNewer(a: AssessmentRun | undefined, b: AssessmentRun): boolean {
-  return a !== undefined && Date.parse(a.time) > Date.parse(b.time);
-}
-
-/** Measures the days since the record, counted only when a commit touched the scope after the base. */
-function measureAge(
-  scopes: readonly string[],
-  base: string,
-  record: AssessmentRun,
-  input: RecordProbeInput,
-): SignalMeasurement {
+/** Reports whether a commit after the base touched the paths; returns git's message when the call failed. */
+function hasCommitSince(scopes: readonly string[], base: string, input: RecordProbeInput): boolean | string {
   const exclude = input.request.signals['age']?.exclude ?? [];
   const count = input.git(input.request.repositoryPath, [
     'rev-list',
@@ -172,8 +162,53 @@ function measureAge(
     '--',
     ...pathspecs(scopes, exclude),
   ]);
-  if (!count.ok) return { value: null, detail: count.message };
-  if (count.stdout === '0') return { value: 0, detail: 'no commit touched the scope since the run' };
+  if (!count.ok) return count.message;
+  return count.stdout !== '0';
+}
+
+/**
+ * Reports whether a commit after the base changed the paths other than by a pure rename (`R100`); returns git's message
+ * when the call failed.
+ */
+function hasEditSince(scopes: readonly string[], base: string, input: RecordProbeInput): boolean | string {
+  const exclude = input.request.signals['age']?.exclude ?? [];
+  const log = input.git(input.request.repositoryPath, [
+    'log',
+    '--find-renames',
+    '--format=',
+    '--name-status',
+    `${base}..HEAD`,
+    '--',
+    ...pathspecs(scopes, exclude),
+  ]);
+  if (!log.ok) return log.message;
+  // Each line is a status, a tab, and the paths; a commit that edits any file lists a status other than R100.
+  const statuses = log.stdout
+    .split('\n')
+    .map((line) => line.split('\t', 1)[0]?.trim() ?? '')
+    .filter((status) => status !== '');
+  return statuses.some((status) => status !== 'R100');
+}
+
+/** Reports whether record `a` was taken after record `b`. */
+function isNewer(a: AssessmentRun | undefined, b: AssessmentRun): boolean {
+  return a !== undefined && Date.parse(a.time) > Date.parse(b.time);
+}
+
+/**
+ * Measures the days since the record, counted only when a commit touched the scope after the base. The first of
+ * `scopes` is the current path; when a path that the scope moved from follows it, a commit that only renames files
+ * without editing them does not count.
+ */
+function measureAge(
+  scopes: readonly string[],
+  base: string,
+  record: AssessmentRun,
+  input: RecordProbeInput,
+): SignalMeasurement {
+  const touched = scopes.length > 1 ? hasEditSince(scopes, base, input) : hasCommitSince(scopes, base, input);
+  if (typeof touched === 'string') return { value: null, detail: touched };
+  if (!touched) return { value: 0, detail: 'no commit touched the scope since the run' };
   return { value: Math.max(0, Math.floor((input.now.getTime() - Date.parse(record.time)) / DAY_MS)) };
 }
 
