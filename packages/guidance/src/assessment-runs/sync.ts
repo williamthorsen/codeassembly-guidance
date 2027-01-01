@@ -29,6 +29,15 @@ export interface SyncResult {
   detail?: string;
 }
 
+/** What a refresh of the store did, and where and why it stopped when it did not fast-forward. */
+export interface RefreshResult {
+  refreshed: boolean;
+  step?: 'fetch' | 'merge';
+  reason?: 'not-a-repository' | 'no-upstream' | 'failed';
+  /** Git's message for a failed step. */
+  detail?: string;
+}
+
 /** Runs the real git with terminal prompts disabled, so that a credential prompt fails rather than waits. */
 export const realGitRunner: GitRunner = (cwd, args) => {
   try {
@@ -81,6 +90,22 @@ export function syncRecord(input: { storePath: string; file: string; title: stri
   const pushed = git(root, ['push', '--quiet']);
   if (!pushed.ok) return fail(true, 'push', pushed.message);
   return { committed: true, pushed: true };
+}
+
+/**
+ * Fetches the store and fast-forwards it to its upstream, so that a reader sees the other clones' records. A store
+ * that is not a git work tree, or whose branch has no upstream, is read as it is.
+ */
+export function refreshStore(storePath: string, git: GitRunner): RefreshResult {
+  if (!git(storePath, ['rev-parse', '--show-toplevel']).ok) return { refreshed: false, reason: 'not-a-repository' };
+  if (!git(storePath, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).ok) {
+    return { refreshed: false, reason: 'no-upstream' };
+  }
+  const fetched = git(storePath, ['fetch', '--quiet']);
+  if (!fetched.ok) return { refreshed: false, step: 'fetch', reason: 'failed', detail: fetched.message };
+  const merged = git(storePath, ['merge', '--ff-only', '--quiet', '@{u}']);
+  if (!merged.ok) return { refreshed: false, step: 'merge', reason: 'failed', detail: merged.message };
+  return { refreshed: true };
 }
 
 // region | Helpers

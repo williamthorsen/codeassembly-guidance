@@ -140,7 +140,19 @@ async function makeContext(
     calls.push([...args]);
     return { ok: true, stdout: args[0] === 'rev-parse' && args[1] === '--show-toplevel' ? store : '0' };
   };
-  return { context: { cwd: home, home, now: NOW, git }, store, calls };
+  return {
+    context: {
+      cwd: home,
+      home,
+      now: NOW,
+      git,
+      gh: () => ({ ok: false, message: 'gh is not available in this test' }),
+      runProbeCommand: () => ({ ok: false, message: 'probes are not available in this test' }),
+      stdin: '',
+    },
+    store,
+    calls,
+  };
 }
 
 /** Returns the arguments of a valid `record` call whose findings file is under `home`. */

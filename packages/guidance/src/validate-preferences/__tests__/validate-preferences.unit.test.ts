@@ -105,6 +105,13 @@ describe(validatePreferences, () => {
     ]);
   });
 
+  it('enforces `exclusiveMinimum`', () => {
+    const document = { assessment_records: { thresholds: { 'code-health': { age: 0, churn: 0.25 } } } };
+    expect(validatePreferences(document, preferencesSchema).map(formatFinding)).toEqual([
+      'error assessment_records.thresholds.code-health.age: must be greater than 0 (got 0)',
+    ]);
+  });
+
   it('reports an invalid `project.stages` entry by its indexed key path', () => {
     const document = { project: { stages: [{ path: 'apps/a', maturity: 'early' }, { path: 'apps/b' }] } };
     expect(validatePreferences(document, preferencesSchema).map(formatFinding)).toEqual([

@@ -1,11 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
-import { buildRecordPath, resolveRunStore, toHomeForm, writeRecordFile } from '../store.ts';
+import { buildRecordPath, listScopeRecords, resolveRunStore, toHomeForm, writeRecordFile } from '../store.ts';
 import { buildRunRecord } from '../test-utils/build-run-record.ts';
 
 describe(buildRecordPath, () => {
@@ -46,6 +46,41 @@ describe(resolveRunStore, () => {
       'unknown-store',
       'readonly-store',
     ]);
+  });
+});
+
+describe('resolveRunStore in read mode', () => {
+  it('resolves a read-only store', async () => {
+    const home = await makeHome({
+      store: 'assessment-records',
+      registry: 'kbs:\n  assessment-records:\n    path: /kb\n    readonly: true\n',
+    });
+    expect(await resolveRunStore(home, 'read')).toEqual({ ok: true, name: 'assessment-records', path: '/kb' });
+  });
+});
+
+describe(listScopeRecords, () => {
+  it('decodes each scope key and returns its newest valid record, warning about a newer unparsable one', () => {
+    const store = makeScratchDir('assessment-runs-list-');
+    const older = buildRunRecord({ time: '2026-06-01T00:00:00Z' });
+    const newer = buildRunRecord({ time: '2026-09-01T00:00:00Z' });
+    const root = buildRunRecord({ scope: '.', time: '2026-07-01T00:00:00Z' });
+    for (const record of [older, newer, root]) writeRecordFile(buildRecordPath(store, record), record);
+    const broken = path.join(path.dirname(buildRecordPath(store, newer)), '20261201-000000Z.json');
+    writeFileSync(broken, '{"schemaVersion": 1}');
+    writeRecordFile(buildRecordPath(store, buildRunRecord({ kind: 'security' })), buildRunRecord({ kind: 'security' }));
+
+    const scopes = listScopeRecords(store, 'owner/repo', 'code-health');
+
+    expect(scopes.map(({ scope, newest }) => [scope, newest?.time])).toEqual([
+      ['.', '2026-07-01T00:00:00Z'],
+      ['packages/guidance', '2026-09-01T00:00:00Z'],
+    ]);
+    expect(scopes[1]?.warnings).toEqual([expect.stringContaining('20261201-000000Z.json')]);
+  });
+
+  it('returns nothing for a repository or kind without records', () => {
+    expect(listScopeRecords(makeScratchDir('assessment-runs-list-'), 'owner/repo', 'code-health')).toEqual([]);
   });
 });
 

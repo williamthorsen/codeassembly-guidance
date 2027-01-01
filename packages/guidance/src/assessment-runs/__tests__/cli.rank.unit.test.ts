@@ -1,0 +1,221 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
+import { type CommandContext, executeCli, runCli } from '../cli.ts';
+import { buildRankHelp } from '../rank-help.ts';
+import { buildRecordPath, writeRecordFile } from '../store.ts';
+import type { GitResult, GitRunner } from '../sync.ts';
+import { buildRunRecord } from '../test-utils/build-run-record.ts';
+import type { GhRunner } from '../ticket-state.ts';
+
+const NOW = new Date('2027-01-01T00:00:00Z');
+const POLICY = {
+  kind: 'code-health',
+  skill: 'assess-code-health',
+  inventory: 'workspace-packages',
+  signals: { churn: { threshold: 0.25 }, age: { threshold: 180 }, 'rulebook-versions': { threshold: 1 } },
+};
+
+describe('runCli rank', () => {
+  it('ranks never-assessed scopes first, scores the rest, and sets apart pending, gated, and missing scopes', async () => {
+    const { context, repo, orphan } = makeFixture();
+
+    const result = await runCli(['rank', '--harness-dir', 'harness', '--json'], {
+      ...context,
+      stdin: `${repo}\n\n${orphan}\n`,
+    });
+
+    expect(result).toMatchObject({ ok: true, generatedAt: NOW.toISOString() });
+    const entries = result.ok ? result['entries'] : undefined;
+    const apart = result.ok ? result['apart'] : undefined;
+    expect(entries).toMatchObject([
+      { scope: '.', status: 'never-assessed', score: null, lastRecord: null },
+      {
+        scope: 'packages/churned',
+        status: 'scored',
+        due: true,
+        score: 1.6,
+        signals: [
+          { name: 'age', value: 200, threshold: 180 },
+          { name: 'churn', value: 0.4, threshold: 0.25, ratio: 1.6 },
+          { name: 'rulebook-versions', value: 1, threshold: 1, ratio: 1 },
+        ],
+      },
+    ]);
+    expect(apart).toMatchObject([
+      { scope: 'packages/gated', status: 'gated' },
+      { scope: 'packages/gone', status: 'missing' },
+      { scope: 'packages/pending', status: 'pending' },
+    ]);
+    const warnings = JSON.stringify(result.ok ? result['warnings'] : []);
+    expect(warnings).toContain(`${orphan} does not have a GitHub origin remote; skipped`);
+    expect(warnings).toContain('the scope packages/gone does not exist at HEAD');
+  });
+
+  it('applies a threshold override from the global preferences', async () => {
+    const { context, repo } = makeFixture(
+      'assessment_records:\n  store: records\n  thresholds:\n    code-health:\n      churn: 0.8\n',
+    );
+
+    const result = await runCli(['rank', '--harness-dir', 'harness', '--kind', 'code-health'], {
+      ...context,
+      stdin: repo,
+    });
+
+    const entries = result.ok ? result['entries'] : [];
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          scope: 'packages/churned',
+          signals: expect.arrayContaining([
+            { name: 'churn', value: 0.4, threshold: 0.8, ratio: 0.5, detail: '40 of 100 lines changed' },
+          ]),
+        }),
+      ]),
+    );
+  });
+
+  it('refuses a harness without a policy for the kind, and a missing --harness-dir as a usage error', async () => {
+    const { context } = makeFixture();
+
+    expect(await runCli(['rank', '--harness-dir', 'harness', '--kind', 'security'], context)).toMatchObject({
+      ok: false,
+      error: 'no-policies',
+    });
+    expect(await executeCli(['rank', '--json'], context)).toMatchObject({ exitCode: 2 });
+  });
+
+  it('returns an empty ranking for empty stdin', async () => {
+    const { context } = makeFixture();
+
+    expect(await runCli(['rank', '--harness-dir', 'harness', '--json'], context)).toMatchObject({
+      ok: true,
+      entries: [],
+      apart: [],
+    });
+  });
+
+  it('prints a table without --json', async () => {
+    const { context, repo } = makeFixture();
+
+    const { stdout, exitCode } = await executeCli(['rank', '--harness-dir', 'harness'], { ...context, stdin: repo });
+
+    expect(exitCode).toBe(0);
+    expect(stdout).toMatch(/^#\s+Repository\s+Scope\s+Kind\s+Status\s+Score\s+Due\s+Highest signal$/m);
+    expect(stdout).toMatch(
+      /^2\s+owner\/repo\s+packages\/churned\s+code-health\s+scored\s+1\.60\s+yes\s+churn 0\.40\/0\.25$/m,
+    );
+    expect(stdout).toContain('Set apart:');
+    expect(stdout).toContain('Warnings:');
+  });
+
+  it('prints a multi-line warning on one line', async () => {
+    const { context, repo } = makeFixture();
+    const gh: GhRunner = () => ({
+      ok: false,
+      message: 'HTTP 401: Requires authentication\nTry authenticating with: gh auth login',
+    });
+
+    const { stdout } = await executeCli(['rank', '--harness-dir', 'harness'], { ...context, gh, stdin: repo });
+
+    expect(stdout).toContain(
+      'owner/repo (code-health): the pending check did not run: HTTP 401: Requires authentication Try authenticating with: gh auth login\n',
+    );
+  });
+});
+
+describe(buildRankHelp, () => {
+  it('documents every option of rank and its stdin', () => {
+    const help = buildRankHelp();
+    for (const option of ['--harness-dir', '--kind', '--json', 'Stdin', 'Exit codes']) expect(help).toContain(option);
+  });
+});
+
+// region | Helpers
+
+/**
+ * Builds a home with a store of records, a harness with the code-health policy and one deployed rulebook, a clone of
+ * `owner/repo` without a workspace, and a clone without an origin, with git and gh answering from tables.
+ */
+function makeFixture(preferences = 'assessment_records:\n  store: records\n'): {
+  context: CommandContext;
+  repo: string;
+  orphan: string;
+} {
+  const home = makeScratchDir('assessment-runs-rank-');
+  const store = path.join(home, 'store');
+  mkdirSync(path.join(home, '.agents'), { recursive: true });
+  writeFileSync(path.join(home, '.agents', 'kb.yaml'), `kbs:\n  records:\n    path: ${store}\n`);
+  writeFileSync(path.join(home, '.agents', 'preferences.yaml'), preferences);
+  mkdirSync(path.join(home, 'harness', 'skills', 'assess-code-health'), { recursive: true });
+  writeFileSync(
+    path.join(home, 'harness', 'skills', 'assess-code-health', 'assessment-policy.json'),
+    JSON.stringify(POLICY),
+  );
+  writeFileSync(
+    path.join(home, 'harness', 'CLAUDE.md'),
+    '<!-- rulebook:testing-conventions -->\n<!-- rulebook-version: 4 -->\n',
+  );
+  const repo = path.join(home, 'repo');
+  const orphan = path.join(home, 'orphan');
+  mkdirSync(repo);
+  mkdirSync(orphan);
+  writeFileSync(path.join(repo, 'package.json'), '{"name": "repo"}');
+
+  const records = [
+    buildRunRecord({ scope: 'packages/churned', time: '2026-06-15T00:00:00Z', ticket: '#1' }),
+    buildRunRecord({ scope: 'packages/gated', ticket: '#5' }),
+    buildRunRecord({ scope: 'packages/pending', ticket: '#1' }),
+    buildRunRecord({ scope: 'packages/gone', ticket: '#1' }),
+  ];
+  for (const record of records) writeRecordFile(buildRecordPath(store, record), record);
+
+  const git: GitRunner = (cwd, args) => {
+    const joined = args.join(' ');
+    if (joined === 'remote get-url origin') {
+      return cwd === repo ? ok('git@github.com:owner/repo.git') : { ok: false, message: 'no such remote' };
+    }
+    if (joined === 'rev-parse --show-toplevel') return { ok: false, message: 'not a git repository' };
+    if (joined === 'cat-file -e HEAD:packages/gone') return { ok: false, message: 'not in HEAD' };
+    if (joined.startsWith('diff --numstat 4b825dc')) return ok('100\t0\tsrc.ts');
+    if (joined.startsWith('diff --numstat')) return ok('30\t10\tsrc.ts');
+    if (joined.startsWith('rev-list --count')) return ok('3');
+    return ok('');
+  };
+  const gh: GhRunner = (args) => {
+    if (args[1] === 'list') {
+      return ok(
+        JSON.stringify([
+          {
+            number: 9,
+            url: 'https://github.com/owner/repo/issues/9',
+            body: 'Run `assess-code-health` on `packages/pending`.',
+          },
+        ]),
+      );
+    }
+    return ok(args[2] === 'https://github.com/owner/repo/issues/5' ? '{"state":"OPEN"}' : '{"state":"CLOSED"}');
+  };
+  return {
+    context: {
+      cwd: home,
+      home,
+      now: NOW,
+      git,
+      gh,
+      runProbeCommand: () => ({ ok: false, message: 'the fixture policy does not name a probe command' }),
+      stdin: '',
+    },
+    repo,
+    orphan,
+  };
+}
+
+function ok(stdout: string): GitResult {
+  return { ok: true, stdout };
+}
+
+// endregion | Helpers
