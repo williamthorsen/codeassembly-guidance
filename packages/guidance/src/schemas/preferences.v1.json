@@ -16,6 +16,14 @@
           "type": "string",
           "minLength": 1,
           "description": "The store of the records about assessments: a name in the `kb.yaml` registry, which resolves it to a path on each machine."
+        },
+        "thresholds": {
+          "type": "object",
+          "description": "This machine's thresholds for `assessment-runs rank`, by kind and then by signal, each a number above 0 that replaces the threshold which the kind's policy declares; `rank` warns about and ignores any other value.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": { "type": "number" }
+          }
         }
       }
     },

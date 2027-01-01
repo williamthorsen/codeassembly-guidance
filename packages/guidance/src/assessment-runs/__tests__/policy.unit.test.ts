@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -26,6 +26,14 @@ describe(parsePolicy, () => {
 
   it('reports malformed JSON', () => {
     expect(parsePolicy('{').ok).toBe(false);
+  });
+});
+
+describe('the code-health policy that the library ships', () => {
+  it('passes the policy schema', () => {
+    const file = path.join(import.meta.dirname, '../../../content/skills/assess-code-health/assessment-policy.json');
+
+    expect(parsePolicy(readFileSync(file, 'utf8'))).toMatchObject({ ok: true, policy: { kind: 'code-health' } });
   });
 });
 

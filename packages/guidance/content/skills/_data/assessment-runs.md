@@ -1,6 +1,6 @@
 # Assessment runs
 
-The `assessment-runs` helper records each assessment run in one store that every machine reads, so that a later check can tell when a repository's unit last ran and against which commit and rulebook versions. Its source is `src/assessment-runs/`, and the bundle is deployed as `{harness_home_dir}/scripts/assessment-runs.mjs`.
+The `assessment-runs` helper records each assessment run in one store that every machine reads, and ranks the units of a set of clones by how far each is past due for another run. Its source is `src/assessment-runs/`, and the bundle is deployed as `{harness_home_dir}/scripts/assessment-runs.mjs`.
 
 ## The store
 
@@ -28,11 +28,11 @@ The scope key is the scope passed through `encodeURIComponent`, with the whole r
 4. It fetches, and when the upstream is ahead, it rebases onto it: This is its pull. It does not rebase a tree with uncommitted changes to tracked files, and it aborts a rebase that stops on a conflict.
 5. It pushes.
 
-A record file never conflicts with another, because each run writes a new file; a rebase therefore fails only on an unrelated change. A failed step leaves the file and any commit in place, and a later `record` pushes a commit that an earlier one left behind. A reader of the store, such as a check of which units are due, fetches and fast-forwards before it reads.
+A record file never conflicts with another, because each run writes a new file; a rebase therefore fails only on an unrelated change. A failed step leaves the file and any commit in place, and a later `record` pushes a commit that an earlier one left behind. A reader of the store, such as `rank`, fetches and fast-forwards before it reads.
 
 ## Commands
 
-Every command prints one JSON result. `--help` documents the helper's commands, and `record --help` every flag of `record`.
+`record` prints one JSON result, and `rank` a table or, under `--json`, one JSON result. `--help` documents the helper's commands, and `record --help` every flag of `record`.
 
 ```bash
 node {harness_home_dir}/scripts/assessment-runs.mjs record --kind <kind> --repository <owner/name> --scope <path> \
@@ -47,3 +47,18 @@ node {harness_home_dir}/scripts/assessment-runs.mjs record --kind <kind> --repos
 On success: `{ ok: true, store, path, record, skippedRulebooks, sync }`, where `sync` is `{ committed, pushed, step?, reason?, detail? }`. `step` is `commit`, `fetch`, `rebase`, or `push`; `reason` is `not-a-repository`, `no-upstream`, `dirty-tree`, or `failed`, with git's message in `detail`. A sync that does not push is still a success, exit 0. Under `--dry-run`, `dryRun: true` replaces `sync`.
 
 On a refusal, `{ ok: false, error, message }`, exit 1, with `error` one of `store-not-configured`, `unknown-store`, `readonly-store`, `invalid-record`, `record-exists`, and `rulebook-unreadable`. A usage error is `invalid-args`, exit 2.
+
+## Ranking
+
+```bash
+thor-repo list --json | jq -r '.repos[].path' | node {harness_home_dir}/scripts/assessment-runs.mjs rank \
+  --harness-dir {harness_home_dir} [--kind <kind>] [--json]
+```
+
+`rank` reads one clone path per line on stdin and reads each clone's `owner/name` from its `origin` remote on GitHub; it does not read the repo registry. `rank --help` documents its flags, its statuses, and its exit codes.
+
+**Policies.** Each kind is declared by an `assessment-policy.json` in its skill's directory, which `rank` finds under `{harness-dir}/skills/*/`. `src/assessment-runs/policy.ts` defines its shape: the kind, the skill that its assessment tickets name, the scope inventory, an optional probe command, and each signal's threshold and exclusion globs. `assessment_records.thresholds` in the global preferences replaces a threshold on one machine, per [preferences](preferences.md#assessmentrecords).
+
+**Probes.** A probe measures each scope of one clone. A policy without a `probe` uses the record probe, which compares each scope's newest record in the store with the clone's `HEAD`: `churn` is the lines changed since the assessed commit over the scope's lines, `age` the days since the run when a commit has touched the scope since, and `rulebook-versions` the recorded rulebooks whose deployed version has changed. A policy's `probe.command` names any other probe: `rank` writes the request to its stdin and reads one object from its stdout. `src/assessment-runs/probe-schema.ts` defines both shapes.
+
+**Status and score.** A signal's ratio is its value over its threshold, and a scope's score is its highest ratio, so that several signals below their thresholds never add up to due; an unknown signal does not count. A scope never assessed ranks above every scored scope. A scope is set apart, not ranked, when it is missing at `HEAD`, when the ticket that its last record cites is open (its triage is open), or when another open ticket opens with its [`Run` line](spike-conventions.md#assessment-tickets). A lookup that cannot run is a warning, and the scope is ranked on its signals.

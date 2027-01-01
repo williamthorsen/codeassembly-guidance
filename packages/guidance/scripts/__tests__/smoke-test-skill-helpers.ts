@@ -29,7 +29,10 @@ import { makeAssessCodeHealthSmokeTest } from '../test-utils/make-assess-code-he
 import { makeAssessCustomerInsightsSmokeTest } from '../test-utils/make-assess-customer-insights-smoke-test.ts';
 import { makeAssessSecuritySmokeTest } from '../test-utils/make-assess-security-smoke-test.ts';
 import { makeAssessUsabilitySmokeTest } from '../test-utils/make-assess-usability-smoke-test.ts';
-import { makeAssessmentRunsSmokeTest } from '../test-utils/make-assessment-runs-smoke-test.ts';
+import {
+  makeAssessmentRunsRankSmokeTest,
+  makeAssessmentRunsSmokeTest,
+} from '../test-utils/make-assessment-runs-smoke-test.ts';
 import { makeCaptureEventSmokeTest } from '../test-utils/make-capture-event-smoke-test.ts';
 import { makeCheckBranchCurrencySmokeTest } from '../test-utils/make-check-branch-currency-smoke-test.ts';
 import { makeCheckProseSmokeTest } from '../test-utils/make-check-prose-smoke-test.ts';
@@ -141,7 +144,7 @@ function buildSmokeTests(): Record<string, SmokeTestInvocation | readonly SmokeT
     '../src/assess-customer-insights/cli.ts': makeAssessCustomerInsightsSmokeTest(),
     '../src/assess-security/cli.ts': makeAssessSecuritySmokeTest(),
     '../src/assess-usability/cli.ts': makeAssessUsabilitySmokeTest(),
-    '../src/assessment-runs/cli.ts': makeAssessmentRunsSmokeTest(),
+    '../src/assessment-runs/cli.ts': [makeAssessmentRunsSmokeTest(), makeAssessmentRunsRankSmokeTest()],
     '../src/capture-event/cli.ts': [makeCaptureEventSmokeTest('legacy'), makeCaptureEventSmokeTest('memex')],
     '../src/check-branch-currency/cli.ts': makeCheckBranchCurrencySmokeTest(),
     '../src/check-prose/cli.ts': makeCheckProseSmokeTest(),

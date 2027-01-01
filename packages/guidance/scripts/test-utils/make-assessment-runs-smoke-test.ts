@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
@@ -23,6 +23,7 @@ export function makeAssessmentRunsSmokeTest(): SmokeTestInvocation {
   );
 
   return {
+    label: 'record',
     args: [
       'record',
       '--kind',
@@ -48,6 +49,36 @@ export function makeAssessmentRunsSmokeTest(): SmokeTestInvocation {
   };
 }
 
+/**
+ * Builds an isolated home with a registered store and a harness holding the shipped code-health policy, then returns
+ * an invocation that ranks an empty set of clones. Exercises policy discovery and validation, the read of the store,
+ * and the JSON result of `rank`.
+ */
+export function makeAssessmentRunsRankSmokeTest(): SmokeTestInvocation {
+  const home = makeSmokeScratchDir('assessment-runs-rank-home-');
+  mkdirSync(path.join(home, '.agents'), { recursive: true });
+  writeFileSync(
+    path.join(home, '.agents', 'kb.yaml'),
+    `kbs:\n  assessment-records:\n    path: ${path.join(home, 'store')}\n`,
+  );
+  writeFileSync(path.join(home, '.agents', 'preferences.yaml'), 'assessment_records:\n  store: assessment-records\n');
+  const skillDir = path.join(home, 'harness', 'skills', 'assess-code-health');
+  mkdirSync(skillDir, { recursive: true });
+  copyFileSync(
+    path.join(import.meta.dirname, '../../content/skills/assess-code-health/assessment-policy.json'),
+    path.join(skillDir, 'assessment-policy.json'),
+  );
+
+  return {
+    label: 'rank',
+    args: ['rank', '--harness-dir', path.join(home, 'harness'), '--json'],
+    stdin: '',
+    cwd: home,
+    env: { ...process.env, HOME: home },
+    assertResult: assertRankSmokeResult,
+  };
+}
+
 // region | Helpers
 
 /** Asserts that the record was written and that the sync reports the store as outside a repository. */
@@ -61,6 +92,16 @@ function assertAssessmentRunsSmokeResult(result: unknown): void {
   const sync = result['sync'];
   if (!isRecord(sync) || sync['reason'] !== 'not-a-repository') {
     throw new Error(`expected a sync skipped as not-a-repository, got ${JSON.stringify(sync)}`);
+  }
+}
+
+/** Asserts that `rank` found the policy and returned an empty ranking without a warning. */
+function assertRankSmokeResult(result: unknown): void {
+  if (!isRecord(result) || result['ok'] !== true || !Array.isArray(result['entries']) || result['entries'].length > 0) {
+    throw new Error(`expected ok: true with no entries, got ${JSON.stringify(result)}`);
+  }
+  if (!Array.isArray(result['warnings']) || result['warnings'].length > 0) {
+    throw new Error(`expected no warnings, got ${JSON.stringify(result['warnings'])}`);
   }
 }
 
