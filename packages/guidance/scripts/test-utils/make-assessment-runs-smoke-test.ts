@@ -49,9 +49,12 @@ export function makeAssessmentRunsSmokeTest(): SmokeTestInvocation {
   };
 }
 
+/** The skills that ship an assessment policy. */
+const POLICY_SKILLS = ['assess-code-health', 'assess-security', 'assess-usability'];
+
 /**
- * Builds an isolated home with a registered store and a harness holding the shipped code-health policy, then returns
- * an invocation that ranks an empty set of clones. Exercises policy discovery and validation, the read of the store,
+ * Builds an isolated home with a registered store and a harness holding every shipped policy, then returns an
+ * invocation that ranks an empty set of clones. Exercises policy discovery and validation, the read of the store,
  * and the JSON result of `rank`.
  */
 export function makeAssessmentRunsRankSmokeTest(): SmokeTestInvocation {
@@ -62,12 +65,14 @@ export function makeAssessmentRunsRankSmokeTest(): SmokeTestInvocation {
     `kbs:\n  assessment-records:\n    path: ${path.join(home, 'store')}\n`,
   );
   writeFileSync(path.join(home, '.agents', 'preferences.yaml'), 'assessment_records:\n  store: assessment-records\n');
-  const skillDir = path.join(home, 'harness', 'skills', 'assess-code-health');
-  mkdirSync(skillDir, { recursive: true });
-  copyFileSync(
-    path.join(import.meta.dirname, '../../content/skills/assess-code-health/assessment-policy.json'),
-    path.join(skillDir, 'assessment-policy.json'),
-  );
+  for (const skill of POLICY_SKILLS) {
+    const skillDir = path.join(home, 'harness', 'skills', skill);
+    mkdirSync(skillDir, { recursive: true });
+    copyFileSync(
+      path.join(import.meta.dirname, '../../content/skills', skill, 'assessment-policy.json'),
+      path.join(skillDir, 'assessment-policy.json'),
+    );
+  }
 
   return {
     label: 'rank',
@@ -95,7 +100,7 @@ function assertAssessmentRunsSmokeResult(result: unknown): void {
   }
 }
 
-/** Asserts that `rank` found the policy and returned an empty ranking without a warning. */
+/** Asserts that `rank` found the policies and returned an empty ranking without a warning. */
 function assertRankSmokeResult(result: unknown): void {
   if (!isRecord(result) || result['ok'] !== true || !Array.isArray(result['entries']) || result['entries'].length > 0) {
     throw new Error(`expected ok: true with no entries, got ${JSON.stringify(result)}`);

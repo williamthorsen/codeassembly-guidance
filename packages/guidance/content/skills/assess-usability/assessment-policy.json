@@ -1,0 +1,13 @@
+{
+  "kind": "usability",
+  "skill": "assess-usability",
+  "inventory": "recorded",
+  "signals": {
+    "age": { "threshold": 180 },
+    "churn": {
+      "threshold": 0.25,
+      "exclude": ["**/CHANGELOG.md", "**/dist/**", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
+    },
+    "rulebook-versions": { "threshold": 1 }
+  }
+}
