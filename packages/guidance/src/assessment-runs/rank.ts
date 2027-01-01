@@ -28,6 +28,8 @@ export interface RankEntry {
   due: boolean;
   signals: RankSignal[];
   lastRecord: AssessmentRun | null;
+  /** The path at which `lastRecord` was taken, when the scope has since moved. */
+  movedFrom?: string;
 }
 
 /** The state of the ticket that a scope's last run cites. */
@@ -63,6 +65,7 @@ export function classifyScope(input: ScopeInput): RankEntry {
     due: status === 'scored' && score !== null && score >= 1,
     signals,
     lastRecord: probed.lastRecord,
+    ...(probed.movedFrom !== undefined && { movedFrom: probed.movedFrom }),
   };
 }
 
@@ -93,7 +96,8 @@ function decideStatus(input: ScopeInput): RankStatus {
   if (!probed.exists) return 'missing';
   if (probed.lastRecord !== null && input.lastTicket === 'open') return 'gated';
   const cited = probed.lastRecord === null ? undefined : toIssueUrl(probed.lastRecord.ticket, input.repository);
-  const pending = input.openTickets?.some((ticket) => ticket.unit === probed.scope && ticket.url !== cited) ?? false;
+  const units = new Set([probed.scope, probed.movedFrom]);
+  const pending = input.openTickets?.some((ticket) => units.has(ticket.unit) && ticket.url !== cited) ?? false;
   if (pending) return 'pending';
   return probed.lastRecord === null ? 'never-assessed' : 'scored';
 }

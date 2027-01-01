@@ -44,6 +44,13 @@ describe(classifyScope, () => {
     expect(classifyScope(input({ lastRecord: null, openTickets: openTicket })).status).toBe('pending');
   });
 
+  it('sets apart a moved scope as pending when an open ticket names its earlier path, and keeps that path', () => {
+    const openTicket = [{ url: 'https://github.com/owner/repo/issues/9', unit: 'packages/old' }];
+    const entry = classifyScope(input({ movedFrom: 'packages/old', openTickets: openTicket }));
+
+    expect(entry).toMatchObject({ status: 'pending', movedFrom: 'packages/old' });
+  });
+
   it('does not count the ticket that the last record cites as pending', () => {
     const cited = [{ url: 'https://github.com/owner/repo/issues/1', unit: 'packages/guidance' }];
 
@@ -95,6 +102,7 @@ function input(overrides: {
   signals?: ProbeScope['signals'];
   openTickets?: ScopeInput['openTickets'];
   lastTicket?: ScopeInput['lastTicket'];
+  movedFrom?: string;
 }): ScopeInput {
   const scope = overrides.scope ?? 'packages/guidance';
   return {
@@ -105,6 +113,7 @@ function input(overrides: {
       exists: overrides.exists ?? true,
       lastRecord: overrides.lastRecord === undefined ? buildRunRecord({ scope }) : overrides.lastRecord,
       signals: overrides.signals ?? {},
+      ...(overrides.movedFrom !== undefined && { movedFrom: overrides.movedFrom }),
     },
     signals: SIGNALS,
     openTickets: 'openTickets' in overrides ? overrides.openTickets : [],
