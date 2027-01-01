@@ -31,23 +31,40 @@ export interface RecordProbeInput {
   git: GitRunner;
 }
 
-/** Runs the record probe over the request's scopes and every recorded scope. */
+/**
+ * Runs the record probe over the request's scopes and every recorded scope. A recorded scope that is missing at `HEAD`
+ * and whose files moved is reported under its current path, from the newer of its record and the current path's own.
+ */
 export function runRecordProbe(input: RecordProbeInput): ProbeOutput {
   const { request, records } = input;
   const warnings: ProbeWarning[] = [];
-  const byScope = new Map(records.map((entry) => [entry.scope, entry]));
-  const scopes = [...new Set([...request.scopes, ...byScope.keys()])].toSorted();
+  const targets = resolveTargets(records, input, warnings);
+  const scopes = [...new Set([...request.scopes, ...targets.keys()])].toSorted();
   const output: ProbeScope[] = [];
   for (const scope of scopes) {
-    const entry = byScope.get(scope);
-    const readWarnings = entry?.warnings ?? [];
+    const target = targets.get(scope);
+    const readWarnings = target?.readWarnings ?? [];
     for (const message of readWarnings) warnings.push({ scope, message });
-    output.push(probeScope(scope, entry?.newest, input, warnings));
+    output.push(probeScope(scope, target, input, warnings));
   }
   return { probeVersion: PROBE_VERSION, kind: request.kind, repository: request.repository, scopes: output, warnings };
 }
 
 // region | Helpers
+
+/** A recorded scope as the probe measures it, under the path at which its code is now. */
+interface ProbeTarget {
+  record: AssessmentRun | undefined;
+  readWarnings: readonly string[];
+  /** Present when the record was taken at another path: that path, and the base resolved while following it. */
+  move?: { from: string; base: string; baseWarnings: ProbeWarning[] };
+  /** The warning for a scope that is missing at `HEAD`, when it is more specific than the default. */
+  missingMessage?: string;
+}
+
+/** The outcome of following a missing scope's files from its record's base to `HEAD`. */
+type MoveResolution =
+  { ok: true; path: string; base: string; baseWarnings: ProbeWarning[] } | { ok: false; message?: string };
 
 /** Resolves the commit against which a record's scope is measured, warning when it falls back to the record's time. */
 function findBase(
@@ -75,32 +92,87 @@ function findBase(
   return fallback;
 }
 
+/**
+ * Follows git's renames from the record's base to `HEAD` to the directory that received more than half of the scope's
+ * files at the base; deleted files count against the majority.
+ */
+function followMove(scope: string, record: AssessmentRun, input: RecordProbeInput): MoveResolution {
+  const cwd = input.request.repositoryPath;
+  const old = scope.replace(/\/+$/, '');
+  const baseWarnings: ProbeWarning[] = [];
+  const base = findBase(record, input, old, baseWarnings);
+  if (base === undefined) return { ok: false };
+  const listed = input.git(cwd, ['ls-tree', '-r', '-z', '--name-only', base, '--', old]);
+  const total = listed.ok ? splitNul(listed.stdout).length : 0;
+  if (total === 0) return { ok: false };
+  // A pathspec would hide each rename's destination, so the diff covers the whole tree.
+  const renames = input.git(cwd, ['diff', '-z', '--name-status', '--find-renames', '--diff-filter=R', base, 'HEAD']);
+  if (!renames.ok) return { ok: false };
+
+  const counts = new Map<string, number>();
+  const tokens = splitNul(renames.stdout);
+  for (let index = 0; index + 2 < tokens.length; index += 3) {
+    const from = tokens[index + 1] ?? '';
+    if (!from.startsWith(`${old}/`)) continue;
+    const to = tokens[index + 2] ?? '';
+    const inner = from.slice(old.length);
+    if (!to.endsWith(inner)) continue;
+    const candidate = to.slice(0, -inner.length);
+    counts.set(candidate, (counts.get(candidate) ?? 0) + 1);
+  }
+  const ranked = [...counts].toSorted(([a, m], [b, n]) => n - m || a.localeCompare(b));
+  const [winner, count] = ranked[0] ?? [];
+  if (winner === undefined || count === undefined || count * 2 <= total) {
+    if (ranked.length === 0) return { ok: false };
+    const moved = ranked.map(([candidate, n]) => `${candidate} (${n} of ${total})`).join(', ');
+    return {
+      ok: false,
+      message: `the scope ${scope} does not exist at HEAD; its files moved to ${moved}, with no majority`,
+    };
+  }
+  if (winner === old || !input.git(cwd, ['cat-file', '-e', `HEAD:${winner}`]).ok) return { ok: false };
+  return { ok: true, path: winner, base, baseWarnings: baseWarnings.map((warning) => ({ ...warning, scope: winner })) };
+}
+
+/** Reports whether record `a` was taken after record `b`. */
+function isNewer(a: AssessmentRun | undefined, b: AssessmentRun): boolean {
+  return a !== undefined && Date.parse(a.time) > Date.parse(b.time);
+}
+
 /** Measures the days since the record, counted only when a commit touched the scope after the base. */
-function measureAge(scope: string, base: string, record: AssessmentRun, input: RecordProbeInput): SignalMeasurement {
+function measureAge(
+  scopes: readonly string[],
+  base: string,
+  record: AssessmentRun,
+  input: RecordProbeInput,
+): SignalMeasurement {
   const exclude = input.request.signals['age']?.exclude ?? [];
   const count = input.git(input.request.repositoryPath, [
     'rev-list',
     '--count',
     `${base}..HEAD`,
     '--',
-    ...pathspecs(scope, exclude),
+    ...pathspecs(scopes, exclude),
   ]);
   if (!count.ok) return { value: null, detail: count.message };
   if (count.stdout === '0') return { value: 0, detail: 'no commit touched the scope since the run' };
   return { value: Math.max(0, Math.floor((input.now.getTime() - Date.parse(record.time)) / DAY_MS)) };
 }
 
-/** Measures the lines changed in the scope since the base, over the scope's line count at `HEAD`. */
-function measureChurn(scope: string, base: string, input: RecordProbeInput): SignalMeasurement {
+/**
+ * Measures the lines changed in the scope since the base, over the scope's line count at `HEAD`. The first of `scopes`
+ * is the current path; a path that the scope moved from follows it, so that a renamed file counts only its edits.
+ */
+function measureChurn(scopes: readonly string[], base: string, input: RecordProbeInput): SignalMeasurement {
   const exclude = input.request.signals['churn']?.exclude ?? [];
   const cwd = input.request.repositoryPath;
   const changed = sumNumstat(
-    input.git(cwd, ['diff', '--numstat', base, 'HEAD', '--', ...pathspecs(scope, exclude)]),
+    input.git(cwd, ['diff', '--numstat', '--find-renames', base, 'HEAD', '--', ...pathspecs(scopes, exclude)]),
     'both',
   );
   if (typeof changed === 'string') return { value: null, detail: changed };
   const size = sumNumstat(
-    input.git(cwd, ['diff', '--numstat', EMPTY_TREE, 'HEAD', '--', ...pathspecs(scope, exclude)]),
+    input.git(cwd, ['diff', '--numstat', EMPTY_TREE, 'HEAD', '--', ...pathspecs(scopes.slice(0, 1), exclude)]),
     'added',
   );
   if (typeof size === 'string') return { value: null, detail: size };
@@ -124,39 +196,103 @@ function measureRulebooks(record: AssessmentRun, current: ReadonlyMap<string, st
   return { value: changed.length, ...(changed.length > 0 && { detail: changed.join(', ') }) };
 }
 
-/** Builds the pathspecs of a scope with its exclusion globs. */
-function pathspecs(scope: string, exclude: readonly string[]): string[] {
-  return [scope, ...exclude.map((pattern) => `:(exclude,glob)${pattern}`)];
+/** Builds the pathspecs of a scope's paths with its exclusion globs. */
+function pathspecs(scopes: readonly string[], exclude: readonly string[]): string[] {
+  return [...scopes, ...exclude.map((pattern) => `:(exclude,glob)${pattern}`)];
 }
 
 /** Measures one scope: whether it exists at `HEAD`, its newest record, and each requested signal. */
 function probeScope(
   scope: string,
-  record: AssessmentRun | undefined,
+  target: ProbeTarget | undefined,
   input: RecordProbeInput,
   warnings: ProbeWarning[],
 ): ProbeScope {
   const cwd = input.request.repositoryPath;
-  const exists = scope === '.' || input.git(cwd, ['cat-file', '-e', `HEAD:${scope}`]).ok;
+  const record = target?.record;
+  const move = target?.move;
+  const exists = move !== undefined || scope === '.' || input.git(cwd, ['cat-file', '-e', `HEAD:${scope}`]).ok;
   if (!exists) {
-    warnings.push({ scope, message: `the scope ${scope} does not exist at HEAD` });
+    warnings.push({ scope, message: target?.missingMessage ?? `the scope ${scope} does not exist at HEAD` });
     return { scope, exists, lastRecord: record ?? null, signals: {} };
   }
   if (record === undefined) return { scope, exists, lastRecord: null, signals: {} };
 
-  const base = findBase(record, input, scope, warnings);
+  let base: string | undefined;
+  if (move === undefined) {
+    base = findBase(record, input, scope, warnings);
+  } else {
+    base = move.base;
+    warnings.push(...move.baseWarnings, {
+      scope,
+      message: `the scope ${move.from} moved to ${scope}; measured from its record at ${move.from}`,
+    });
+  }
+  const paths = move === undefined ? [scope] : [scope, move.from.replace(/\/+$/, '')];
   const signals: Record<string, SignalMeasurement> = {};
   for (const name of Object.keys(input.request.signals)) {
     if (name === 'rulebook-versions') {
       signals[name] = measureRulebooks(record, input.currentRulebooks);
     } else if (name === 'churn' || name === 'age') {
       if (base === undefined) signals[name] = { value: null, detail: 'no base commit to measure from' };
-      else signals[name] = name === 'churn' ? measureChurn(scope, base, input) : measureAge(scope, base, record, input);
+      else signals[name] = name === 'churn' ? measureChurn(paths, base, input) : measureAge(paths, base, record, input);
     } else {
       signals[name] = { value: null, detail: `the record probe does not measure ${name}` };
     }
   }
-  return { scope, exists, lastRecord: record, signals };
+  return { scope, exists, lastRecord: record, ...(move !== undefined && { movedFrom: move.from }), signals };
+}
+
+/**
+ * Keys each recorded scope by the path at which its code is now. A moved record replaces the current path's own record
+ * only when it is newer; the old path then drops out, and its read warnings are reported under it.
+ */
+function resolveTargets(
+  records: readonly ScopeRecords[],
+  input: RecordProbeInput,
+  warnings: ProbeWarning[],
+): Map<string, ProbeTarget> {
+  const cwd = input.request.repositoryPath;
+  const targets = new Map<string, ProbeTarget>();
+  const moved: { scope: string; target: ProbeTarget; path: string }[] = [];
+  for (const entry of records) {
+    const target: ProbeTarget = { record: entry.newest, readWarnings: entry.warnings };
+    const record = entry.newest;
+    const missing =
+      record !== undefined && entry.scope !== '.' && !input.git(cwd, ['cat-file', '-e', `HEAD:${entry.scope}`]).ok;
+    if (!missing) {
+      targets.set(entry.scope, target);
+      continue;
+    }
+    const resolution = followMove(entry.scope, record, input);
+    if (resolution.ok) {
+      const move = { from: entry.scope, base: resolution.base, baseWarnings: resolution.baseWarnings };
+      moved.push({ scope: entry.scope, target: { ...target, move }, path: resolution.path });
+    } else {
+      targets.set(entry.scope, {
+        ...target,
+        ...(resolution.message !== undefined && { missingMessage: resolution.message }),
+      });
+    }
+  }
+  for (const { scope, target, path } of moved) {
+    const current = targets.get(path);
+    if (current?.record !== undefined && !isNewer(target.record, current.record)) {
+      for (const message of target.readWarnings) warnings.push({ scope, message });
+      continue;
+    }
+    if (current !== undefined) {
+      const dropped = current.move?.from ?? path;
+      for (const message of current.readWarnings) warnings.push({ scope: dropped, message });
+    }
+    targets.set(path, target);
+  }
+  return targets;
+}
+
+/** Splits NUL-separated git output into its non-empty fields. */
+function splitNul(stdout: string): string[] {
+  return stdout.split('\0').filter((field) => field !== '');
 }
 
 /** Sums a `--numstat` result's added lines, or added plus deleted; returns git's message when the call failed. */
