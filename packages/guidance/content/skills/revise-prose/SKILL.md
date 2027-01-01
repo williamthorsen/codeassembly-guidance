@@ -2,6 +2,7 @@
 name: revise-prose
 description: Sweep a repository's prose against the writing rule set, repair it through dispatched subagents, and record what was swept
 user-invocable: true
+publishes-branch: false
 ---
 
 # Revise prose
@@ -45,6 +46,8 @@ Both come from this document, never from a list kept elsewhere. Because a rule d
 **The unrecorded rules** are the rules that nothing records: each marker without a sweep version, each heading without a marker, and each rule in a block that is not a unit, whose id is its marker's id or, without a marker, its heading's id derived as above. Keep their ids for step 4, which dispatches them with every batch.
 
 The record keys coverage and rejections on each rule's sweep version. A unit's version is passed only to convert a record written before rules had versions.
+
+The helper's `probe` command reads the same markers, each on a line of its own, and the record, to report to `rank` how many versioned rules a repository has not been swept for; [assessment runs](../_data/assessment-runs.md#ranking) states the contract.
 
 If the fills are empty, nothing is bound here: The run sweeps `plain-speech` alone.
 

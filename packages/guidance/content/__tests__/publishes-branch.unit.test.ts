@@ -16,13 +16,14 @@ import { renderLibrary } from '../test-utils/rendered-library.ts';
 // publishing skill from most of the library. Includes are not expanded either: A shared partial names publishing
 // commands as examples.
 
-/** The skills that `start-ticket` routes by a ticket's directory, each of which is also a directive target. */
-const ASSESSMENT_SKILLS = [
+/** The skills to which `start-ticket` routes a ticket's directive: the assessment skills and the prose sweep. */
+const DIRECTIVE_SKILLS = [
   'analyze-performance',
   'assess-code-health',
   'assess-customer-insights',
   'assess-security',
   'assess-usability',
+  'revise-prose',
   'triage-spike-findings',
 ];
 
@@ -33,10 +34,10 @@ const PUBLISHING_SKILLS = new Set(['create-gh-pr', 'create-pr', 'merge-gh-pr', '
 const PUBLISHING_COMMAND = /\bgit push\b|\bgh pr (?:create|merge)\b/;
 
 describe('the publishes-branch declaration', () => {
-  it('is made by exactly the assessment skills', async () => {
+  it('is made by exactly the directive skills', async () => {
     const declaring = await listDeclaringSkills();
 
-    expect(declaring.map((skill) => skill.slug)).toEqual(ASSESSMENT_SKILLS);
+    expect(declaring.map((skill) => skill.slug)).toEqual(DIRECTIVE_SKILLS);
   });
 
   it('reaches the deployed skills, where the helper of `start-ticket` reads it', async () => {
@@ -51,7 +52,7 @@ describe('the publishes-branch declaration', () => {
 
     const result = listDirectiveSkills({ harnessDir, home: path.dirname(harnessDir), projectRoot: undefined });
 
-    expect(result.skills.map((skill) => skill.name)).toEqual(ASSESSMENT_SKILLS);
+    expect(result.skills.map((skill) => skill.name)).toEqual(DIRECTIVE_SKILLS);
     expect(result.unreadable).toEqual([]);
   });
 

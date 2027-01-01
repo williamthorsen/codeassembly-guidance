@@ -1,0 +1,11 @@
+{
+  "kind": "prose",
+  "skill": "revise-prose",
+  "inventory": "recorded",
+  "probe": {
+    "command": ["node", "{skill_dir}/revise-prose.mjs", "probe", "--skill-doc", "{skill_dir}/SKILL.md"]
+  },
+  "signals": {
+    "rule-versions": { "threshold": 1 }
+  }
+}

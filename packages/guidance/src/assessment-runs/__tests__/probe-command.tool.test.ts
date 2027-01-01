@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -8,6 +8,7 @@ import { runCli } from '../cli.ts';
 import { realProbeCommandRunner } from '../probe-command.ts';
 
 const NOW = new Date('2027-01-01T00:00:00Z');
+const SKILLS_DIR = path.join(import.meta.dirname, '../../../content/skills');
 
 describe('rank with a policy that names a probe command', () => {
   it('accepts the output of any probe that emits the probe schema', async () => {
@@ -49,6 +50,57 @@ describe('rank with a policy that names a probe command', () => {
     expect(result).toMatchObject({ ok: true, entries: [] });
     expect(JSON.stringify(result)).toContain('repository: expected owner/repo, got someone/else');
     expect(JSON.stringify(result)).toContain('kind: expected fixture, got other-kind');
+  });
+});
+
+describe('rank with the prose policy that revise-prose ships', () => {
+  it('ranks a clone whose sweep record lacks a rule version as due, and skips a clone without a record', async () => {
+    const home = makeScratchDir('probe-prose-');
+    const skillDir = path.join(home, 'harness', 'skills', 'revise-prose');
+    mkdirSync(skillDir, { recursive: true });
+    for (const file of ['assessment-policy.json', 'revise-prose.mjs']) {
+      copyFileSync(path.join(SKILLS_DIR, 'revise-prose', file), path.join(skillDir, file));
+    }
+    writeFileSync(
+      path.join(skillDir, 'SKILL.md'),
+      '<!-- unit-version: plain-speech 9 -->\n<!-- rule: overused-word 1 -->\n',
+    );
+    const behind = path.join(home, 'behind');
+    const unswept = path.join(home, 'unswept');
+    mkdirSync(path.join(behind, '.agents'), { recursive: true });
+    mkdirSync(unswept);
+    writeFileSync(
+      path.join(behind, '.agents', 'revise-prose.yaml'),
+      "rules:\n  plain-speech:\n    version: '9'\n    swept-at: 2026-12-27\n    detected: true\n    roots: [.]\nrejections: []\n",
+    );
+
+    const result = await runCli(['rank', '--harness-dir', path.join(home, 'harness'), '--json'], {
+      cwd: home,
+      home,
+      now: NOW,
+      git: (cwd) => ({ ok: true, stdout: `https://github.com/owner/${path.basename(cwd)}.git` }),
+      gh: () => ({ ok: true, stdout: '[]' }),
+      runProbeCommand: realProbeCommandRunner,
+      stdin: `${behind}\n${unswept}\n`,
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      entries: [
+        {
+          repository: 'owner/behind',
+          kind: 'prose',
+          skill: 'revise-prose',
+          scope: '.',
+          status: 'scored',
+          due: true,
+          lastRun: { time: '2026-12-27' },
+          lastRecord: null,
+        },
+      ],
+      warnings: [],
+    });
+    expect(result.ok ? result['entries'] : undefined).toHaveLength(1);
   });
 });
 
