@@ -44,6 +44,8 @@ node {harness_home_dir}/scripts/assessment-runs.mjs record --kind <kind> --repos
 
 ## Results
 
+These are the results of `record`; [Ranking](#ranking) states those of `rank`.
+
 On success: `{ ok: true, store, path, record, skippedRulebooks, sync }`, where `sync` is `{ committed, pushed, step?, reason?, detail? }`. `step` is `commit`, `fetch`, `rebase`, or `push`; `reason` is `not-a-repository`, `no-upstream`, `dirty-tree`, or `failed`, with git's message in `detail`. A sync that does not push is still a success, exit 0. Under `--dry-run`, `dryRun: true` replaces `sync`.
 
 On a refusal, `{ ok: false, error, message }`, exit 1, with `error` one of `store-not-configured`, `unknown-store`, `readonly-store`, `invalid-record`, `record-exists`, and `rulebook-unreadable`. A usage error is `invalid-args`, exit 2.
@@ -62,3 +64,5 @@ thor-repo list --json | jq -r '.repos[].path' | node {harness_home_dir}/scripts/
 **Probes.** A probe measures each scope of one clone. A policy without a `probe` uses the record probe, which compares each scope's newest record in the store with the clone's `HEAD`: `churn` is the lines changed since the assessed commit over the scope's lines, `age` the days since the run when a commit has touched the scope since, and `rulebook-versions` the recorded rulebooks whose deployed version has changed. A policy's `probe.command` names any other probe: `rank` writes the request to its stdin and reads one object from its stdout. `src/assessment-runs/probe-schema.ts` defines both shapes.
 
 **Status and score.** A signal's ratio is its value over its threshold, and a scope's score is its highest ratio, so that several signals below their thresholds never add up to due; an unknown signal does not count. A scope never assessed ranks above every scored scope. A scope is set apart, not ranked, when it is missing at `HEAD`, when the ticket that its last record cites is open (its triage is open), or when another open ticket opens with its [`Run` line](spike-conventions.md#assessment-tickets). A lookup that cannot run is a warning, and the scope is ranked on its signals.
+
+**Result.** Under `--json`, `{ ok: true, generatedAt, entries, apart, warnings }`, which `src/assessment-runs/run-rank.ts` and `rank.ts` define: `entries` holds the ranked scopes in order, `apart` the scopes set apart, and each entry its status, score, `due`, each signal's value, threshold, and ratio, and its last record. On a refusal, `{ ok: false, error, message }`, exit 1, with `error` one of `no-policies`, `store-not-configured`, and `unknown-store`. A usage error is `invalid-args`, exit 2.

@@ -41,8 +41,8 @@ export interface DiscoveredPolicy {
 }
 
 /**
- * Finds every `skills/*\/assessment-policy.json` under `harnessDir`, narrowed to `kind` when given. A file that does not
- * parse or validate becomes a warning naming its path.
+ * Finds every `skills/*\/assessment-policy.json` under `harnessDir`, narrowed to `kind` when given. A file that does
+ * not parse or validate becomes a warning naming its path.
  */
 export function discoverPolicies(
   harnessDir: string,
