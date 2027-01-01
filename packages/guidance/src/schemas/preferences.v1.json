@@ -8,6 +8,17 @@
       "type": "string",
       "description": "JSON Schema reference URI for editor tooling."
     },
+    "assessment_records": {
+      "type": "object",
+      "description": "Settings of the store of records about assessments, which the `assessment-runs` helper reads from the global preferences file alone.",
+      "properties": {
+        "store": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The store of the records about assessments: a name in the `kb.yaml` registry, which resolves it to a path on each machine."
+        }
+      }
+    },
     "artifacts": {
       "type": "object",
       "description": "Artifact storage configuration: where generated artifacts live and how they are categorized.",

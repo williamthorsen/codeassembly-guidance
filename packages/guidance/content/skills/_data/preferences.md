@@ -234,6 +234,16 @@ Settings of the `triage-feedback` skill. See the [feedback triage helpers](https
 
 The project and global values resolve per the [cascade](#resolution).
 
+### `assessment_records`
+
+Settings of the store of records about assessments, such as the record of each run that the assessment skills write. See [assessment runs](assessment-runs.md) for what the helper does with them.
+
+| Key                        | Type   | Default | Description                                                                                              |
+| -------------------------- | ------ | ------- | -------------------------------------------------------------------------------------------------------- |
+| `assessment_records.store` | string | none    | The store of the records: a name in the `kb.yaml` registry, which resolves it to a path on each machine. |
+
+Read from the global preferences file alone, because the records of every repository on the machine share one store, and a project value would split it.
+
 ### `correspondence`
 
 The feeds that the `ingest-correspondence` skill records in a knowledge base. Read from the repository's preferences alone, because a feed names one repository's correspondents. The skill's `SKILL.md` describes what it does with each feed.

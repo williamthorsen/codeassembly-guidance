@@ -29,6 +29,16 @@ import {
 import type { MergeApproval, PreferencesReadResult, PrInitialState, ResolvedPreferences } from './types.ts';
 
 /**
+ * Reads the global preferences file under `home`, without the project file and without projecting or validating any
+ * field. The function returns an empty object for a missing or non-object file and throws on malformed YAML, naming
+ * the file.
+ */
+export async function readGlobalPreferences(home: string = homedir()): Promise<Record<string, unknown>> {
+  const global = await readOptionalYaml(path.join(home, '.agents', 'preferences.yaml'));
+  return isRecord(global?.value) ? global.value : {};
+}
+
+/**
  * Reads the project and global preferences files, merges them with the project's values taking precedence, and projects
  * the result to the fields that the deriver consumes. A missing file is not an error; the function throws on malformed
  * YAML and on a wrong-typed consumed field, naming the offending file and, for a field, its key path.
