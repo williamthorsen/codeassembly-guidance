@@ -19,10 +19,10 @@
         },
         "thresholds": {
           "type": "object",
-          "description": "This machine's thresholds for `assessment-runs rank`, by kind and then by signal, each a number above 0 that replaces the threshold which the kind's policy declares; `rank` warns about and ignores any other value.",
+          "description": "This machine's thresholds for `assessment-runs rank`, by kind and then by signal, each a number above 0 that replaces the threshold which the kind's policy declares; `rank` also warns about and ignores any other value.",
           "additionalProperties": {
             "type": "object",
-            "additionalProperties": { "type": "number" }
+            "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
           }
         }
       }

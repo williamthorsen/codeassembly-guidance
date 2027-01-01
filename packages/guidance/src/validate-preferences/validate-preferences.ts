@@ -16,6 +16,7 @@ export interface Finding {
 export const HANDLED_KEYWORDS: readonly string[] = [
   'additionalProperties',
   'enum',
+  'exclusiveMinimum',
   'items',
   'minimum',
   'minLength',
@@ -36,6 +37,21 @@ export function validatePreferences(document: unknown, schema: unknown): Finding
 }
 
 // region | Helpers
+
+/** Checks a number against the schema node's `minimum` and `exclusiveMinimum`. */
+function checkNumberBounds(
+  value: number,
+  schema: Record<string, unknown>,
+  segments: readonly (string | number)[],
+  findings: Finding[],
+): void {
+  if (typeof schema['minimum'] === 'number' && value < schema['minimum']) {
+    report(findings, 'error', segments, `must be at least ${schema['minimum']} (got ${value})`);
+  }
+  if (typeof schema['exclusiveMinimum'] === 'number' && value <= schema['exclusiveMinimum']) {
+    report(findings, 'error', segments, `must be greater than ${schema['exclusiveMinimum']} (got ${value})`);
+  }
+}
 
 /** Renders a key path as dotted keys with bracketed array indices, or `(root)` for the document itself. */
 function formatPath(segments: readonly (string | number)[]): string {
@@ -148,9 +164,7 @@ function walkValue(value: unknown, schema: unknown, segments: readonly (string |
   if (typeof schema['minLength'] === 'number' && typeof value === 'string' && value.length < schema['minLength']) {
     report(findings, 'error', segments, `must be at least ${schema['minLength']} characters long`);
   }
-  if (typeof schema['minimum'] === 'number' && typeof value === 'number' && value < schema['minimum']) {
-    report(findings, 'error', segments, `must be at least ${schema['minimum']} (got ${value})`);
-  }
+  if (typeof value === 'number') checkNumberBounds(value, schema, segments, findings);
   if (typeof schema['minProperties'] === 'number' && isRecord(value)) {
     const count = Object.keys(value).length;
     if (count < schema['minProperties']) {
