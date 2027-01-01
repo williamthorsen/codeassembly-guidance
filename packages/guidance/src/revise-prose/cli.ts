@@ -3,9 +3,10 @@
 /**
  * CLI entry for the prose sweep.
  *
- * Two commands. `detect` (the default) sweeps, batches, and reports; `record` folds one run's outcome into the
- * repository's record and is the only command that writes it. Positional arguments narrow the sweep to the files that
- * they name or contain; with none, the sweep covers the whole repository.
+ * Three commands. `detect` (the default) sweeps, batches, and reports; `record` folds one run's outcome into the
+ * repository's record and is the only command that writes it; `probe` reports a clone's record to the assessment
+ * ledger's `rank` in the ledger's probe shape. Positional arguments narrow the sweep to the files that they name or
+ * contain; with none, the sweep covers the whole repository.
  *
  * When the invocation does not declare any unit, `detect` runs the reduced-object-relative detector alone and does not
  * read the record, which keeps the pre-rules invocation stable. A rule cannot be named without its unit, so an
@@ -31,6 +32,7 @@ import { realGit, type ReviseProseGit } from './git.ts';
 import { hashFileProse } from './hash-prose.ts';
 import { parseArgs, stripCommand } from './parse-args.ts';
 import { parseRecord, parseRunFold, RECORD_PATH } from './parse-record.ts';
+import { type ProbeCommandResult, runProbe } from './probe.ts';
 import {
   applyRejections,
   composeRecord,
@@ -71,6 +73,10 @@ const LEGACY_RULES: ReadonlyArray<RuleId> = ['reduced-object-relative'];
 async function main(): Promise<void> {
   try {
     const argv = process.argv.slice(2);
+    if (argv[0] === 'probe') {
+      writeProbeResult(runProbe({ argv: argv.slice(1), stdinText: await readStdin(), readFile: readOptionalFile }));
+      return;
+    }
     const result =
       argv[0] === 'record'
         ? await runRecord({ foldJson: await readStdin(), root: process.cwd() })
@@ -296,6 +302,15 @@ async function hashProseUnder(
   return hashFileProse(spans, scannedFiles);
 }
 
+/** Reads a file, or returns undefined when it cannot be read. */
+function readOptionalFile(file: string): string | undefined {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
 /** Reads the repository's record, treating an absent file as the empty record and converting a legacy one. */
 function readRecordFile(root: string, versions: SweepVersions): ProseRecord {
   let content: string;
@@ -387,6 +402,16 @@ function summarize(input: {
     byRule,
     byShape,
   };
+}
+
+/** Writes a probe result: its output or help to stdout, or its failure to stderr with the failure's exit code. */
+function writeProbeResult(result: ProbeCommandResult): void {
+  if (result.kind === 'failure') {
+    process.stderr.write(`revise-prose probe: ${result.message}\n`);
+    process.exitCode = result.exitCode;
+    return;
+  }
+  process.stdout.write(result.kind === 'help' ? result.text : `${JSON.stringify(result.output)}\n`);
 }
 
 // endregion | Helpers

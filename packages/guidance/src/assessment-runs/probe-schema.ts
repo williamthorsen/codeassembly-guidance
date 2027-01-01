@@ -75,26 +75,40 @@ export type ProbeOutput = z.infer<typeof ProbeOutputSchema>;
  * A signal as a probe receives it: the resolved threshold, after the machine's overrides, the globs of the paths that
  * it watches when the policy declares them, and its exclusions.
  */
-export interface ProbeSignalConfig {
-  threshold: number;
-  include?: string[];
-  exclude: string[];
-}
+export const ProbeSignalConfigSchema = z.object({
+  threshold: z.number().positive(),
+  include: z.array(z.string()).optional(),
+  exclude: z.array(z.string()),
+});
+
+export type ProbeSignalConfig = z.infer<typeof ProbeSignalConfigSchema>;
 
 /** The request that `rank` writes to a probe's stdin. */
-export interface ProbeRequest {
-  repositoryPath: string;
-  repository: string;
-  kind: string;
+export const ProbeRequestSchema = z.object({
+  repositoryPath: z.string().min(1),
+  repository: z.string().min(1),
+  kind: z.string().min(1),
   /** The inventory's scopes; empty under the `recorded` inventory, whose scopes are those that the store holds. */
-  scopes: string[];
-  signals: Record<string, ProbeSignalConfig>;
-}
+  scopes: z.array(z.string()),
+  signals: z.record(z.string(), ProbeSignalConfigSchema),
+});
+
+export type ProbeRequest = z.infer<typeof ProbeRequestSchema>;
 
 /** Parses a probe's output, returning every issue as one message when it does not conform. */
 export function parseProbeOutput(value: unknown): { ok: true; output: ProbeOutput } | { ok: false; message: string } {
   const parsed = ProbeOutputSchema.safeParse(value);
   if (parsed.success) return { ok: true, output: parsed.data };
   const issues = parsed.error.issues.map((issue) => `${issue.path.join('.') || '(output)'}: ${issue.message}`);
+  return { ok: false, message: issues.join('; ') };
+}
+
+/** Parses a probe request, as a probe command reads it from its stdin, returning every issue as one message. */
+export function parseProbeRequest(
+  value: unknown,
+): { ok: true; request: ProbeRequest } | { ok: false; message: string } {
+  const parsed = ProbeRequestSchema.safeParse(value);
+  if (parsed.success) return { ok: true, request: parsed.data };
+  const issues = parsed.error.issues.map((issue) => `${issue.path.join('.') || '(request)'}: ${issue.message}`);
   return { ok: false, message: issues.join('; ') };
 }
