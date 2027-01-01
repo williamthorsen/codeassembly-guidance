@@ -15,6 +15,7 @@ import { describeError } from '@williamthorsen/toolbelt.errors';
 
 import { isEntryPoint } from '../lib/is-entry-point.ts';
 import { type FlagSpec, scanFlags } from '../lib/parse-flags.ts';
+import { readAll } from '../lib/stream-helpers.ts';
 import { CommandError } from './command-error.ts';
 import { formatRankTable } from './format-rank-table.ts';
 import { type ProbeCommandRunner, realProbeCommandRunner } from './probe-command.ts';
@@ -107,7 +108,7 @@ async function main(): Promise<void> {
       git: realGitRunner,
       gh: realGhRunner,
       runProbeCommand: realProbeCommandRunner,
-      stdin: argv[0] === 'rank' && !process.stdin.isTTY ? readFileSync(0, 'utf8') : '',
+      stdin: argv[0] === 'rank' && !process.stdin.isTTY ? await readAll(process.stdin) : '',
     });
     process.stdout.write(stdout);
     process.exitCode = exitCode;
