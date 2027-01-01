@@ -16,20 +16,32 @@ export const POLICY_FILE = 'assessment-policy.json';
 
 const KEBAB_CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+/** The signal that fires on any change to a path that its `include` globs match. */
+export const WATCHED_FILES = 'watched-files';
+
 /** One kind's policy, as its skill ships it. */
-export const AssessmentPolicySchema = z.strictObject({
-  kind: z.string().regex(KEBAB_CASE, 'must be kebab-case'),
-  skill: z.string().regex(KEBAB_CASE, 'must be kebab-case'),
-  inventory: z.enum(['workspace-packages', 'repository']),
-  probe: z.strictObject({ command: z.array(z.string().min(1)).min(1) }).optional(),
-  signals: z.record(
-    z.string().regex(KEBAB_CASE, 'must be kebab-case'),
-    z.strictObject({
-      threshold: z.number().positive(),
-      exclude: z.array(z.string().min(1)).optional(),
-    }),
-  ),
-});
+export const AssessmentPolicySchema = z
+  .strictObject({
+    kind: z.string().regex(KEBAB_CASE, 'must be kebab-case'),
+    skill: z.string().regex(KEBAB_CASE, 'must be kebab-case'),
+    inventory: z.enum(['workspace-packages', 'repository', 'recorded']),
+    probe: z.strictObject({ command: z.array(z.string().min(1)).min(1) }).optional(),
+    signals: z.record(
+      z.string().regex(KEBAB_CASE, 'must be kebab-case'),
+      z.strictObject({
+        threshold: z.number().positive(),
+        include: z.array(z.string().min(1)).min(1).optional(),
+        exclude: z.array(z.string().min(1)).optional(),
+      }),
+    ),
+  })
+  .refine(
+    (policy) => policy.signals[WATCHED_FILES] === undefined || policy.signals[WATCHED_FILES].include !== undefined,
+    {
+      error: `${WATCHED_FILES} must declare the paths that it watches`,
+      path: ['signals', WATCHED_FILES, 'include'],
+    },
+  );
 
 export type AssessmentPolicy = z.infer<typeof AssessmentPolicySchema>;
 
@@ -96,9 +108,9 @@ export function parsePolicy(text: string): { ok: true; policy: AssessmentPolicy 
 }
 
 /**
- * Returns each signal's threshold and exclusions, with `assessment_records.thresholds.{kind}.{signal}` from the global
- * preferences replacing the policy's threshold. An override that is not a positive number, or that names a signal
- * which the policy does not declare, becomes a warning.
+ * Returns each signal's threshold, inclusions, and exclusions, with `assessment_records.thresholds.{kind}.{signal}`
+ * from the global preferences replacing the policy's threshold. An override that is not a positive number, or that
+ * names a signal which the policy does not declare, becomes a warning.
  */
 export function resolveSignals(
   policy: AssessmentPolicy,
@@ -110,7 +122,11 @@ export function resolveSignals(
   const warnings: ProbeWarning[] = [];
   const signals: Record<string, ProbeSignalConfig> = {};
   for (const [name, signal] of Object.entries(policy.signals)) {
-    signals[name] = { threshold: signal.threshold, exclude: signal.exclude ?? [] };
+    signals[name] = {
+      threshold: signal.threshold,
+      ...(signal.include !== undefined && { include: signal.include }),
+      exclude: signal.exclude ?? [],
+    };
   }
   if (!isRecord(overrides)) return { signals, warnings };
   for (const [name, value] of Object.entries(overrides)) {

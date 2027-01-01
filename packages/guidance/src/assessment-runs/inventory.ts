@@ -8,9 +8,11 @@ import type { AssessmentPolicy } from './policy.ts';
 
 /**
  * Returns the inventory's scopes as repository-relative paths: the workspace packages, or the whole repository (`.`)
- * when the inventory is `repository` or the clone does not declare a workspace.
+ * when the inventory is `repository` or the clone does not declare a workspace. The `recorded` inventory lists none,
+ * so that the probe measures only the scopes that the store holds records of.
  */
 export function listInventoryScopes(repositoryPath: string, inventory: AssessmentPolicy['inventory']): string[] {
+  if (inventory === 'recorded') return [];
   if (inventory === 'repository') return ['.'];
   const root = path.resolve(repositoryPath);
   const scopes = discoverWorkspaceDirs(root)

@@ -1,0 +1,39 @@
+{
+  "kind": "security",
+  "skill": "assess-security",
+  "inventory": "repository",
+  "signals": {
+    "age": { "threshold": 90 },
+    "churn": {
+      "threshold": 0.25,
+      "exclude": ["**/CHANGELOG.md", "**/dist/**", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
+    },
+    "watched-files": {
+      "threshold": 1,
+      "include": [
+        "**/.github/workflows/**",
+        "**/Cargo.lock",
+        "**/Dockerfile*",
+        "**/Gemfile.lock",
+        "**/app/**/route.*",
+        "**/app/api/**",
+        "**/auth/**",
+        "**/bun.lock*",
+        "**/docker-compose*.y*ml",
+        "**/go.sum",
+        "**/middleware.*",
+        "**/migrations/**",
+        "**/package-lock.json",
+        "**/pages/api/**",
+        "**/pnpm-lock.yaml",
+        "**/poetry.lock",
+        "**/routes/**",
+        "**/supabase/migrations/**",
+        "**/uv.lock",
+        "**/vercel.json",
+        "**/yarn.lock",
+        "**/*.tf"
+      ]
+    }
+  }
+}

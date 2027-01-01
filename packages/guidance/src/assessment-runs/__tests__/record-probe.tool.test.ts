@@ -27,6 +27,37 @@ describe('runRecordProbe against a real repository', () => {
     expect(untouched.signals['age']?.value).toBe(0);
   });
 
+  it('counts a changed watched file inside the scope, honouring exclusions and ignoring other paths', () => {
+    const { repo, first } = makeHistory();
+    writeLines(repo, 'pkg/auth/session.ts', 2);
+    writeLines(repo, 'pkg/vendor/auth/x.ts', 2);
+    writeLines(repo, 'other/pnpm-lock.yaml', 2);
+    commit(repo, '2026-07-01T00:00:00Z');
+    const record = buildRunRecord({ scope: 'pkg', commit: first, time: '2026-03-01T00:00:00Z', rulebooks: [] });
+
+    const output = runRecordProbe({
+      request: {
+        ...request(repo, []),
+        signals: {
+          'watched-files': {
+            threshold: 1,
+            include: ['**/pnpm-lock.yaml', '**/auth/**'],
+            exclude: ['**/vendor/**'],
+          },
+        },
+      },
+      records: [{ scope: 'pkg', newest: record, warnings: [] }],
+      currentRulebooks: new Map(),
+      now: NOW,
+      git: realGitRunner,
+    });
+
+    expect(output.scopes[0]?.signals['watched-files']).toEqual({
+      value: 2,
+      detail: 'pkg/auth/session.ts, pkg/pnpm-lock.yaml',
+    });
+  });
+
   it('falls back from an unreachable commit to the last commit before the record time', () => {
     const { repo } = makeHistory();
     const record = buildRunRecord({ scope: 'pkg', commit: 'f'.repeat(40), time: '2026-03-01T00:00:00Z' });

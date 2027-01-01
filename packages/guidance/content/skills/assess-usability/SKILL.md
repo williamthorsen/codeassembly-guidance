@@ -10,7 +10,7 @@ supported-harnesses: [claude]
 
 Find where a product would lead its users to conclude that it is broken or unfinished. Each lens is a {subagent:usability-assessor} that walks its use cases in a browser or, for a command-line product, in a shell, without seeing any other lens's report. You prepare the targets, write the brief that every lens reads, dispatch the lenses one at a time, and merge their reports into the run's output, the report file `{ticket_dir}/usability/report.json`. A bundled helper writes the report file's skeleton, validates it, and renders it as pages; you write the report's data and never a page's markup or styles.
 
-When the findings leave nothing to triage, or the ticket is not on a [triage platform](../_data/spike-conventions.md#triage-platforms), the skill's remote writes are the [closing post](../_data/spike-conventions.md#closing-post) on the ticket and the ticket's close, both made on one consent from the developer; otherwise the triage round makes both. It does not create a ticket or edit any other issue. The findings artifact, which names the report file, is the input of `triage-spike-findings`, which decides what becomes a ticket.
+When the findings leave nothing to triage, or the ticket is not on a [triage platform](../_data/spike-conventions.md#triage-platforms), the skill's remote writes, beside the record of the run that it pushes to the store of assessment runs, are the [closing post](../_data/spike-conventions.md#closing-post) on the ticket and the ticket's close, both made on one consent from the developer; otherwise the triage round makes both. It does not create a ticket or edit any other issue. The findings artifact, which names the report file, is the input of `triage-spike-findings`, which decides what becomes a ticket.
 
 ## Inputs
 
@@ -67,7 +67,7 @@ Save the brief with {skill:save-artifact} as a ticket-level `usability-brief` ar
 
 ### 4. Dispatch the lenses
 
-Before the first dispatch, note the short SHA of the assessed repository's `HEAD` and the UTC date, which step 5 writes to the report's subject. Dispatch one lens at a time, under either medium, in the order of the brief's lens table, and wait for each to return before dispatching the next. Create `{ticket_dir}/usability/{lens slug}/` before dispatching each lens. Send one {tool:Task} call, `subagent_type: usability-assessor`, with this block and nothing else composed into it:
+Before the first dispatch, note the full and the short SHA of the assessed repository's `HEAD` and the UTC date: Step 5 writes the short SHA and the date to the report's subject, and step 7 records the full SHA. Dispatch one lens at a time, under either medium, in the order of the brief's lens table, and wait for each to return before dispatching the next. Create `{ticket_dir}/usability/{lens slug}/` before dispatching each lens. Send one {tool:Task} call, `subagent_type: usability-assessor`, with this block and nothing else composed into it:
 
 ```dispatch
 brief: {path to the saved brief}
@@ -126,9 +126,28 @@ Counts: {n} use cases exercised; {n} findings ({n} blocks, {n} slows, {n} confus
 
 Take the counts from the last `validate` result's `counts`; a use case is exercised when its outcome is not `not-exercised`.
 
-### 7. Report
+### 7. Record the run
 
-Give the developer the report file's path, the findings artifact's path, the page's URL or local path, the client report's path, and the record's counts line.
+Record the run in the store of assessment runs:
+
+```bash
+node {harness_home_dir}/scripts/assessment-runs.mjs record --kind usability --repository {owner/name} --scope . \
+  --commit {sha} --target {targets} --ticket {ticket} --findings {findings path} --findings-count {findings} \
+  --rulebook {path}...
+```
+
+- `--repository`: the report's `subject.repository`.
+- `--commit`: the full SHA that step 4 noted.
+- `--target`: each target's URL or binary, without what it serves, joined with `; `.
+- `--ticket`: `ticket_url` from `node {harness_home_dir}/skills/derive-session-context/derive-session-context.mjs`, else `ticket_ref`, else the ticket ID that {skill:save-artifact} generated.
+- `--findings`: the path at which step 6 saved the `usability-findings` artifact, and `--findings-count` the findings in the last `validate` result's `counts`.
+- `--rulebook`: the deployed file that delivers {rulebook:accessibility-conventions}, and the one that delivers {rulebook:visual-design-conventions}, such as a skill's `SKILL.md` under `{harness_home_dir}/skills/`.
+
+<!-- include: ../_partials/assessment-record-failures.md / -->
+
+### 8. Report
+
+Give the developer the report file's path, the findings artifact's path, the page's URL or local path, the client report's path, the record's counts line, and the lines that step 7 reported.
 
 When the artifact has any finding or idea and the ticket is on a [triage platform](../_data/spike-conventions.md#triage-platforms), name `triage-spike-findings` as the next step, with the findings artifact's path as its input, and do not offer the closing post: The triage round ends the spike and offers it, as [Closing post](../_data/spike-conventions.md#closing-post) states. Findings above the ceiling of a [findings batch](../_data/spike-conventions.md#findings-batches) are triaged in several batches, each on its own ticket.
 

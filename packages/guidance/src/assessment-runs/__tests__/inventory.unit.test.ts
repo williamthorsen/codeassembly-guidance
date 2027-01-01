@@ -18,6 +18,7 @@ describe(listInventoryScopes, () => {
 
     expect(listInventoryScopes(repo, 'workspace-packages')).toEqual(['packages/a', 'packages/b']);
     expect(listInventoryScopes(repo, 'repository')).toEqual(['.']);
+    expect(listInventoryScopes(repo, 'recorded')).toEqual([]);
   });
 
   it('yields the whole repository for a clone without a workspace', () => {
