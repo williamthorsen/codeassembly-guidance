@@ -119,9 +119,33 @@ Write every evidence path relative to the repository root.
 
 Save the document with {skill:save-artifact} as a ticket-level `code-health-findings` artifact.
 
-### 7. Report
+### 7. Record the run
 
-Give the developer the findings artifact's path and one line of counts: proposals ranked, tracked, and dropped.
+Record the run in the store of assessment runs:
+
+```bash
+node {harness_home_dir}/scripts/assessment-runs.mjs record --kind code-health --repository {owner/name} \
+  --scope {unit} --commit {sense commit} --ticket {ticket} --findings {findings path} --findings-count {ranked} \
+  --rulebook {path}...
+```
+
+- `--repository`: `nameWithOwner` from `gh repo view --json nameWithOwner`.
+- `--scope`: the unit, as one repository-relative path without a leading `./` or a trailing `/`.
+- `--commit`: the sense document's `commit`.
+- `--ticket`: `ticket_url` from the step 1 deriver call, or `ticket_ref` when `ticket_url` is null.
+- `--findings`: the path at which step 6 saved the findings artifact, and `--findings-count` the proposals that it ranks.
+- `--rulebook`: one per path that the brief's **Lenses** section names.
+
+[Assessment runs](../_data/assessment-runs.md) states the store, the git rules, and the results. The run's findings do not depend on the record, so a failure here does not stop the skill:
+
+- On `store-not-configured`, report in one line that the run was not recorded because `assessment_runs.store` is not set.
+- On any other `ok: false`, report its `error` and `message`.
+- When `sync.pushed` is false, report `sync.reason`, and `sync.detail` when present, in one line.
+- When `skippedRulebooks` is not empty, name those paths in one line as not recorded, because they do not contain any rulebook marker.
+
+### 8. Report
+
+Give the developer the findings artifact's path, one line of counts (proposals ranked, tracked, and dropped), and the lines that step 7 reported.
 
 When the findings rank any proposal and the ticket is on a [triage platform](../_data/spike-conventions.md#triage-platforms), name `triage-spike-findings` as the next step, with the findings artifact's path as its input, and do not offer the closing post: The triage round ends the spike and offers it, as [Closing post](../_data/spike-conventions.md#closing-post) states.
 
