@@ -86,6 +86,12 @@ function countPresent(directory: string, inner: readonly string[], input: Record
   return inner.filter((suffix) => present.has(suffix)).length;
 }
 
+/** States a scope's last run from its newest record, which the output also reports whole. */
+function describeLastRun(record: AssessmentRun | undefined): Pick<ProbeScope, 'lastRecord' | 'lastRun'> {
+  if (record === undefined) return { lastRun: null };
+  return { lastRun: { time: record.time, ticket: record.ticket }, lastRecord: record };
+}
+
 /** Resolves the commit against which a record's scope is measured, warning when it falls back to the record's time. */
 function findBase(
   record: AssessmentRun,
@@ -278,9 +284,9 @@ function probeScope(
       message: `the scope ${scope} does not exist at HEAD`,
     };
     warnings.push({ ...missing, scope });
-    return { scope, exists, lastRecord: record ?? null, signals: {} };
+    return { scope, exists, ...describeLastRun(record), signals: {} };
   }
-  if (record === undefined) return { scope, exists, lastRecord: null, signals: {} };
+  if (record === undefined) return { scope, exists, lastRun: null, signals: {} };
 
   let base: string | undefined;
   if (move === undefined) {
@@ -307,7 +313,7 @@ function probeScope(
       signals[name] = { value: null, detail: `the record probe does not measure ${name}` };
     }
   }
-  return { scope, exists, lastRecord: record, ...(move !== undefined && { movedFrom: move.from }), signals };
+  return { scope, exists, ...describeLastRun(record), ...(move !== undefined && { movedFrom: move.from }), signals };
 }
 
 /**

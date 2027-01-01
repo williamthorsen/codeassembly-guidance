@@ -157,8 +157,9 @@ function classifyProbed(
   }
   return output.scopes.map((probed) => {
     let lastTicket: LastTicketState = 'none';
-    if (probed.exists && probed.lastRecord !== null) {
-      const state = readIssueState(probed.lastRecord.ticket, repository, gh);
+    const ticket = probed.lastRun?.ticket;
+    if (probed.exists && ticket !== undefined) {
+      const state = readIssueState(ticket, repository, gh);
       if (state.ok) {
         lastTicket = state.open ? 'open' : 'closed';
       } else {

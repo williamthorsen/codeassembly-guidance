@@ -14,8 +14,8 @@ describe('rank with a policy that names a probe command', () => {
     const home = makeHarness(`
       const request = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
       process.stdout.write(JSON.stringify({
-        probeVersion: 1, kind: request.kind, repository: request.repository, warnings: [],
-        scopes: request.scopes.map((scope) => ({ scope, exists: true, lastRecord: null, signals: {} })),
+        probeVersion: 2, kind: request.kind, repository: request.repository, warnings: [],
+        scopes: request.scopes.map((scope) => ({ scope, exists: true, lastRun: null, signals: {} })),
       }));
     `);
 
@@ -40,8 +40,8 @@ describe('rank with a policy that names a probe command', () => {
     const result = await rank(
       makeHarness(`
         process.stdout.write(JSON.stringify({
-          probeVersion: 1, kind: 'other-kind', repository: 'someone/else', warnings: [],
-          scopes: [{ scope: '.', exists: true, lastRecord: null, signals: {} }],
+          probeVersion: 2, kind: 'other-kind', repository: 'someone/else', warnings: [],
+          scopes: [{ scope: '.', exists: true, lastRun: null, signals: {} }],
         }));
       `),
     );

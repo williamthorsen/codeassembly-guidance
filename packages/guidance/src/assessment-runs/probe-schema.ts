@@ -8,7 +8,7 @@ import { AssessmentRunSchema } from './schema.ts';
 import { PROBE_WARNING_CODES } from './warning-codes.ts';
 
 /** The version of the probe output's shape, which every probe output contains. */
-export const PROBE_VERSION = 1;
+export const PROBE_VERSION = 2;
 
 /** One signal's measurement; a null value is unknown and never contributes to a score. */
 export const SignalMeasurementSchema = z.strictObject({
@@ -27,11 +27,32 @@ export const ProbeWarningSchema = z.strictObject({
 
 export type ProbeWarning = z.infer<typeof ProbeWarningSchema>;
 
+const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const SECOND_PRECISION_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+/**
+ * A scope's last run as every probe states it, whether or not a ledger record describes it. Its ticket, when the run
+ * cites one, is the ticket whose open state gates the scope.
+ */
+export const LastRunSchema = z.strictObject({
+  time: z
+    .string()
+    .refine(
+      (time) => (CALENDAR_DATE.test(time) || SECOND_PRECISION_UTC.test(time)) && !Number.isNaN(Date.parse(time)),
+      'must be `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SSZ`',
+    ),
+  ticket: z.string().min(1).optional(),
+});
+
+export type LastRun = z.infer<typeof LastRunSchema>;
+
 /** What a probe reports for one scope. */
 export const ProbeScopeSchema = z.strictObject({
   scope: z.string().min(1),
   exists: z.boolean(),
-  lastRecord: AssessmentRunSchema.nullable(),
+  lastRun: LastRunSchema.nullable(),
+  /** The ledger record of the last run, which only a probe that reads the ledger reports. */
+  lastRecord: AssessmentRunSchema.optional(),
   /** The path at which `lastRecord` was taken, when the scope has since moved to `scope`. */
   movedFrom: z.string().min(1).optional(),
   signals: z.record(z.string(), SignalMeasurementSchema),
