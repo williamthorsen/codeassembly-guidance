@@ -56,7 +56,7 @@ export function buildRecordPath(storePath: string, record: AssessmentRun): strin
   return path.join(storePath, RECORDS_DIR, owner, name, record.kind, scopeKey, `${stamp}.json`);
 }
 
-/** Rewrites a path under `home` in `~/` form, so that it reads the same on every machine, and leaves others as given. */
+/** Rewrites a path under `home` in `~/` form, so that it reads the same on every machine; leaves another as given. */
 export function toHomeForm(filePath: string, home: string): string {
   if (filePath === home) return '~';
   return filePath.startsWith(home + path.sep) ? `~/${filePath.slice(home.length + 1)}` : filePath;

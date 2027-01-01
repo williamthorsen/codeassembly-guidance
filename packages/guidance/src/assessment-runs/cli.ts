@@ -107,7 +107,7 @@ export function buildHelp(): string {
 /** Returns the usage text that `record --help` prints. */
 export function buildRecordHelp(): string {
   return [
-    'assessment-runs record: validate one run, write it to the store as a new file, then commit and push only that file',
+    'assessment-runs record: validate one run, write it to the store as a new file, then commit and push that file',
     '',
     'Usage:',
     '  assessment-runs record --kind <kind> --repository <owner/name> --scope <path> --ticket <url|ref>',
