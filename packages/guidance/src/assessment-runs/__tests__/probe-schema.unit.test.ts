@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+
+import { parseProbeOutput, PROBE_VERSION } from '../probe-schema.ts';
+import { buildRunRecord } from '../test-utils/build-run-record.ts';
+
+describe(parseProbeOutput, () => {
+  it('accepts a conforming output with known and unknown signals', () => {
+    const output = {
+      probeVersion: PROBE_VERSION,
+      kind: 'code-health',
+      repository: 'owner/repo',
+      scopes: [
+        {
+          scope: 'packages/guidance',
+          exists: true,
+          lastRecord: buildRunRecord(),
+          signals: { churn: { value: 0.4 }, 'rulebook-versions': { value: null, detail: 'no rulebooks recorded' } },
+        },
+        { scope: 'packages/other', exists: true, lastRecord: null, signals: {} },
+      ],
+      warnings: [{ scope: 'packages/other', message: 'never assessed' }],
+    };
+
+    expect(parseProbeOutput(output)).toStrictEqual({ ok: true, output });
+  });
+
+  it('names each issue of a non-conforming output', () => {
+    const result = parseProbeOutput({
+      probeVersion: 2,
+      kind: 'code-health',
+      repository: 'owner/repo',
+      scopes: [{ scope: 'a', exists: true, lastRecord: null, signals: { churn: { value: -1 } } }],
+      warnings: [],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.ok ? '' : result.message).toMatch(/probeVersion.*scopes\.0\.signals\.churn\.value/s);
+  });
+});

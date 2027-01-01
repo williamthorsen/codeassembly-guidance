@@ -1,0 +1,70 @@
+/**
+ * The probe contract: the request that `rank` sends to a kind's probe, and the one JSON shape that every probe emits,
+ * whether it is the built-in record probe or a command that a policy names.
+ */
+import { z } from 'zod';
+
+import { AssessmentRunSchema } from './schema.ts';
+
+/** The version of the probe output's shape, which every probe output contains. */
+export const PROBE_VERSION = 1;
+
+/** One signal's measurement; a null value is unknown and never contributes to a score. */
+export const SignalMeasurementSchema = z.strictObject({
+  value: z.number().nonnegative().nullable(),
+  detail: z.string().optional(),
+});
+
+export type SignalMeasurement = z.infer<typeof SignalMeasurementSchema>;
+
+/** A warning from a probe, about one scope or the whole repository. */
+export const ProbeWarningSchema = z.strictObject({
+  scope: z.string().optional(),
+  message: z.string().min(1),
+});
+
+export type ProbeWarning = z.infer<typeof ProbeWarningSchema>;
+
+/** What a probe reports for one scope. */
+export const ProbeScopeSchema = z.strictObject({
+  scope: z.string().min(1),
+  exists: z.boolean(),
+  lastRecord: AssessmentRunSchema.nullable(),
+  signals: z.record(z.string(), SignalMeasurementSchema),
+});
+
+export type ProbeScope = z.infer<typeof ProbeScopeSchema>;
+
+/** The output of one probe run over one clone and one kind. */
+export const ProbeOutputSchema = z.strictObject({
+  probeVersion: z.literal(PROBE_VERSION),
+  kind: z.string().min(1),
+  repository: z.string().min(1),
+  scopes: z.array(ProbeScopeSchema),
+  warnings: z.array(ProbeWarningSchema),
+});
+
+export type ProbeOutput = z.infer<typeof ProbeOutputSchema>;
+
+/** A signal as a probe receives it: the resolved threshold, after the machine's overrides, and its exclusions. */
+export interface ProbeSignalConfig {
+  threshold: number;
+  exclude: string[];
+}
+
+/** The request that `rank` writes to a probe's stdin. */
+export interface ProbeRequest {
+  repositoryPath: string;
+  repository: string;
+  kind: string;
+  scopes: string[];
+  signals: Record<string, ProbeSignalConfig>;
+}
+
+/** Parses a probe's output, returning every issue as one message when it does not conform. */
+export function parseProbeOutput(value: unknown): { ok: true; output: ProbeOutput } | { ok: false; message: string } {
+  const parsed = ProbeOutputSchema.safeParse(value);
+  if (parsed.success) return { ok: true, output: parsed.data };
+  const issues = parsed.error.issues.map((issue) => `${issue.path.join('.') || '(output)'}: ${issue.message}`);
+  return { ok: false, message: issues.join('; ') };
+}
