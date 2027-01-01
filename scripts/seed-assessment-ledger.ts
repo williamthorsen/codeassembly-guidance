@@ -108,12 +108,30 @@ function formatOutcome(outcome: Outcome): string {
   return `${outcome.status}: ${run.kind} ${where}${fields}${detail} (${source})`;
 }
 
-/** Returns the value of a top-level or indented `key: value` line in a Markdown file's frontmatter, unquoted. */
-function readFrontmatterValue(text: string, key: string): string | undefined {
-  const frontmatter = /^---\n([\s\S]*?)\n---/.exec(text)?.[1];
-  if (frontmatter === undefined) return undefined;
-  const match = new RegExp(String.raw`^\s*${key}:\s*(.+)$`, 'm').exec(frontmatter);
-  return match?.[1]?.trim().replaceAll(/^['"]|['"]$/g, '');
+/** True for a non-null object that is not an array. */
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Returns the paths that a code-health brief's `## Unit` sentence names beneath a unit other than `.`, when every one
+ * of them is narrower than the unit, and otherwise the unit: The sensors take one unit path, so a run over several
+ * packages states the broader unit in `sense.json` and its real scope in the brief.
+ */
+function readBriefScopes(ticketDir: string, briefName: string | undefined, unit: string): string[] {
+  if (unit === '.') return [unit];
+  const briefs = readDirectoryNames(ticketDir).filter((name) => name.endsWith('_code-health-brief.md'));
+  const brief = briefName !== undefined && briefs.includes(briefName) ? briefName : briefs.at(-1);
+  if (brief === undefined) return [unit];
+  const text = readFileSync(path.join(ticketDir, brief), 'utf8');
+  const sentence = /^## Unit\s*\n+(.+)$/m.exec(text)?.[1]?.split(/\. (?=[A-Z])/, 1)[0] ?? '';
+  const paths = sentence
+    .matchAll(/`([^`\s*?]+)`/g)
+    .map((match) => (match[1] ?? '').replace(/\/$/, ''))
+    .filter((candidate) => candidate === unit || candidate.startsWith(`${unit}/`))
+    .toArray();
+  if (paths.length === 0 || paths.includes(unit)) return [unit];
+  return [...new Set(paths)];
 }
 
 /**
@@ -142,27 +160,6 @@ function readCodeHealthRuns(ticketDir: string, file: string, ticketId: string): 
   return scopes.map((scope) => ({ ...run, fields: { scope, time, commit, findings: source, findingsCount } }));
 }
 
-/**
- * Returns the paths that a code-health brief's `## Unit` sentence names beneath a unit other than `.`, when every one
- * of them is narrower than the unit, and otherwise the unit: The sensors take one unit path, so a run over several
- * packages states the broader unit in `sense.json` and its real scope in the brief.
- */
-function readBriefScopes(ticketDir: string, briefName: string | undefined, unit: string): string[] {
-  if (unit === '.') return [unit];
-  const briefs = readDirectoryNames(ticketDir).filter((name) => name.endsWith('_code-health-brief.md'));
-  const brief = briefName !== undefined && briefs.includes(briefName) ? briefName : briefs.at(-1);
-  if (brief === undefined) return [unit];
-  const text = readFileSync(path.join(ticketDir, brief), 'utf8');
-  const sentence = /^## Unit\s*\n+(.+)$/m.exec(text)?.[1]?.split(/\. (?=[A-Z])/, 1)[0] ?? '';
-  const paths = sentence
-    .matchAll(/`([^`\s*?]+)`/g)
-    .map((match) => (match[1] ?? '').replace(/\/$/, ''))
-    .filter((candidate) => candidate === unit || candidate.startsWith(`${unit}/`))
-    .toArray();
-  if (paths.length === 0 || paths.includes(unit)) return [unit];
-  return [...new Set(paths)];
-}
-
 /** Returns the sorted entry names of a directory, or none when it cannot be read. */
 function readDirectoryNames(dir: string): string[] {
   try {
@@ -170,6 +167,14 @@ function readDirectoryNames(dir: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** Returns the value of a top-level or indented `key: value` line in a Markdown file's frontmatter, unquoted. */
+function readFrontmatterValue(text: string, key: string): string | undefined {
+  const frontmatter = /^---\n([\s\S]*?)\n---/.exec(text)?.[1];
+  if (frontmatter === undefined) return undefined;
+  const match = new RegExp(String.raw`^\s*${key}:\s*(.+)$`, 'm').exec(frontmatter);
+  return match?.[1]?.trim().replaceAll(/^['"]|['"]$/g, '');
 }
 
 /** Reads the repo registry, keyed by entry name. */
@@ -221,18 +226,18 @@ function readSecurityRuns(runDir: string, ticketId: string): Run[] {
   return runs.length > 0 ? runs : [{ ...base, problem: 'run.json lacks export.scope' }];
 }
 
-/** Returns the number of proposals that a `tracked.json` moved out of the ranking, or 0 when the file is absent. */
-function readTrackedCount(file: string): number {
-  if (!existsSync(file)) return 0;
-  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
-  return isObject(parsed) && Array.isArray(parsed['tracked']) ? parsed['tracked'].length : 0;
-}
-
 /** Returns a string property of a value, or undefined when the value is not an object or the property not a string. */
 function readStringField(value: unknown, key: string): string | undefined {
   if (!isObject(value)) return undefined;
   const field = value[key];
   return typeof field === 'string' ? field : undefined;
+}
+
+/** Returns the number of proposals that a `tracked.json` moved out of the ranking, or 0 when the file is absent. */
+function readTrackedCount(file: string): number {
+  if (!existsSync(file)) return 0;
+  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
+  return isObject(parsed) && Array.isArray(parsed['tracked']) ? parsed['tracked'].length : 0;
 }
 
 /**
@@ -319,11 +324,6 @@ function resolveAndRecord(run: Run, slug: string, registry: Map<string, Registry
   if (error === 'record-exists') return { run: resolved, status: 'already recorded', repository };
   const detail = `${error ?? 'unknown'}: ${readStringField(parsed, 'message') ?? ''}`;
   return { run: resolved, status: 'refused', repository, detail };
-}
-
-/** True for a non-null object that is not an array. */
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 // endregion | Helpers
