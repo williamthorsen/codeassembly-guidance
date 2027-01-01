@@ -78,7 +78,7 @@ export function discoverPolicies(
 
 /** Expands `{skill_dir}` in each element of a policy's probe command. */
 export function expandProbeCommand(command: readonly string[], skillDir: string): string[] {
-  return command.map((part) => part.replaceAll('{skill_dir}', skillDir));
+  return command.map((part) => part.split('{skill_dir}').join(skillDir));
 }
 
 /** Parses and validates a policy file's text, returning every issue as one message when it does not conform. */
