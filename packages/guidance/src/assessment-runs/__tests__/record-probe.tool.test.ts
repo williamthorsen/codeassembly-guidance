@@ -44,6 +44,109 @@ describe('runRecordProbe against a real repository', () => {
   });
 });
 
+describe('runRecordProbe on a recorded scope that is missing at HEAD', () => {
+  it('ranks a moved scope under its current path from its record, counting only the edits after the move', () => {
+    const { repo } = makeHistory();
+    const before = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['mv', 'pkg', 'moved']);
+    writeLines(repo, 'moved/src.ts', 12);
+    commit(repo, '2026-07-01T00:00:00Z');
+    const record = buildRunRecord({ scope: 'pkg', commit: before, time: '2026-03-01T00:00:00Z', rulebooks: [] });
+
+    const output = runRecordProbe({
+      request: { ...request(repo, []), scopes: ['moved'] },
+      records: [{ scope: 'pkg', newest: record, warnings: [] }],
+      currentRulebooks: new Map(),
+      now: NOW,
+      git: realGitRunner,
+    });
+
+    expect(output.scopes.map((scope) => scope.scope)).toEqual(['moved']);
+    expect(output.scopes[0]).toMatchObject({ exists: true, movedFrom: 'pkg', lastRecord: record });
+    // After the move, the source gained 2 lines, over 42 lines at HEAD.
+    expect(output.scopes[0]?.signals['churn']?.value).toBeCloseTo(2 / 42);
+    expect(output.scopes[0]?.signals['age']?.value).toBe(306);
+    expect(output.warnings).toEqual([
+      { scope: 'moved', message: 'the scope pkg moved to moved; measured from its record at pkg' },
+    ]);
+  });
+
+  it('does not count a move without edits as touching the scope', () => {
+    const { repo } = makeHistory();
+    const before = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['mv', 'pkg', 'moved']);
+    commit(repo, '2026-07-01T00:00:00Z');
+
+    const output = probeAll(repo, buildRunRecord({ scope: 'pkg', commit: before, time: '2026-03-01T00:00:00Z' }));
+
+    expect(output.scopes[0]).toMatchObject({ scope: 'moved', movedFrom: 'pkg' });
+    expect(output.scopes[0]?.signals['churn']?.value).toBe(0);
+    expect(output.scopes[0]?.signals['age']).toEqual({ value: 0, detail: 'no commit touched the scope since the run' });
+  });
+
+  it('counts toward the majority a file that was edited too much for rename detection', () => {
+    const { repo } = makeHistory();
+    writeLines(repo, 'svc/index.ts', 20);
+    writeFileSync(path.join(repo, 'svc/package.json'), '{"name": "svc"}\n');
+    commit(repo, '2026-06-15T00:00:00Z');
+    const before = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['mv', 'svc', 'service']);
+    writeFileSync(path.join(repo, 'service/package.json'), '{"name": "service"}\n');
+    commit(repo, '2026-07-01T00:00:00Z');
+
+    const output = probeAll(repo, buildRunRecord({ scope: 'svc', commit: before, time: '2026-03-01T00:00:00Z' }));
+
+    // Rename detection follows only index.ts, 1 of the 2 files; package.json counts once service is found.
+    expect(output.scopes.map((scope) => [scope.scope, scope.movedFrom])).toEqual([['service', 'svc']]);
+  });
+
+  it('follows a chain of moves to the last path', () => {
+    const { repo } = makeHistory();
+    const before = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['mv', 'pkg', 'middle']);
+    commit(repo, '2026-07-01T00:00:00Z');
+    mkdirSync(path.join(repo, 'apps'));
+    git(repo, ['mv', 'middle', 'apps/last']);
+    commit(repo, '2026-08-01T00:00:00Z');
+
+    const output = probeAll(repo, buildRunRecord({ scope: 'pkg', commit: before, time: '2026-03-01T00:00:00Z' }));
+
+    expect(output.scopes.map((scope) => [scope.scope, scope.movedFrom])).toEqual([['apps/last', 'pkg']]);
+  });
+
+  it('sets a deleted scope apart as missing', () => {
+    const { repo, first } = makeHistory();
+    git(repo, ['rm', '-r', '--quiet', 'pkg']);
+    commit(repo, '2026-07-01T00:00:00Z');
+
+    const output = probeAll(repo, buildRunRecord({ scope: 'pkg', commit: first, time: '2026-03-01T00:00:00Z' }));
+
+    expect(output.scopes[0]).toMatchObject({ scope: 'pkg', exists: false, signals: {} });
+    expect(output.warnings).toEqual([{ scope: 'pkg', message: 'the scope pkg does not exist at HEAD' }]);
+  });
+
+  it('sets a scope apart as missing when its files split with no majority', () => {
+    const { repo } = makeHistory();
+    const before = git(repo, ['rev-parse', 'HEAD']);
+    mkdirSync(path.join(repo, 'left'));
+    mkdirSync(path.join(repo, 'right'));
+    git(repo, ['mv', 'pkg/src.ts', 'left/src.ts']);
+    git(repo, ['mv', 'pkg/pnpm-lock.yaml', 'right/pnpm-lock.yaml']);
+    commit(repo, '2026-07-01T00:00:00Z');
+
+    const output = probeAll(repo, buildRunRecord({ scope: 'pkg', commit: before, time: '2026-03-01T00:00:00Z' }));
+
+    expect(output.scopes[0]).toMatchObject({ scope: 'pkg', exists: false });
+    expect(output.warnings).toEqual([
+      {
+        scope: 'pkg',
+        message:
+          'the scope pkg does not exist at HEAD; its files moved to left (1 of 2), right (1 of 2), with no majority',
+      },
+    ]);
+  });
+});
+
 // region | Helpers
 
 /** Builds a repository with two commits in `pkg` (January and June 2026) and one in `other` (January). */
@@ -90,6 +193,17 @@ function probe(repo: string, record: ReturnType<typeof buildRunRecord>, exclude:
   const scope = output.scopes.find((entry) => entry.scope === record.scope);
   if (scope === undefined) throw new Error(`the probe did not report ${record.scope}`);
   return scope;
+}
+
+/** Probes one record with the churn and age signals, returning the whole output. */
+function probeAll(repo: string, record: ReturnType<typeof buildRunRecord>) {
+  return runRecordProbe({
+    request: request(repo, []),
+    records: [{ scope: record.scope, newest: record, warnings: [] }],
+    currentRulebooks: new Map(),
+    now: NOW,
+    git: realGitRunner,
+  });
 }
 
 /** Builds a request for churn and age, with `exclude` on both. */

@@ -112,6 +112,30 @@ describe('runCli rank', () => {
     expect(stdout).toContain('Warnings:');
   });
 
+  it('ranks a moved scope under its current path and names the path of its record', async () => {
+    const { context, repo } = makeFixture();
+    const moved = buildRunRecord({ scope: 'packages/old', time: '2026-06-15T00:00:00Z', ticket: '#1' });
+    writeRecordFile(buildRecordPath(path.join(context.home, 'store'), moved), moved);
+    const git: GitRunner = (cwd, args) => {
+      const joined = args.join(' ');
+      if (joined === 'cat-file -e HEAD:packages/old') return { ok: false, message: 'not in HEAD' };
+      if (joined.startsWith('ls-tree -r -z --name-only HEAD')) return ok('packages/moved/a.ts\0');
+      if (joined.startsWith('ls-tree')) return ok('packages/old/a.ts\0');
+      if (joined.startsWith('diff -z --name-status')) return ok('R100\0packages/old/a.ts\0packages/moved/a.ts\0');
+      return context.git(cwd, args);
+    };
+
+    const json = await runCli(['rank', '--harness-dir', 'harness', '--json'], { ...context, git, stdin: repo });
+    const table = await executeCli(['rank', '--harness-dir', 'harness'], { ...context, git, stdin: repo });
+
+    const entries = json.ok ? json['entries'] : undefined;
+    expect(entries).toContainEqual(
+      expect.objectContaining({ scope: 'packages/moved', status: 'scored', movedFrom: 'packages/old' }),
+    );
+    expect(JSON.stringify(json.ok ? json['apart'] : [])).not.toContain('packages/old');
+    expect(table.stdout).toMatch(/^\d+\s+owner\/repo\s+packages\/moved \(recorded at packages\/old\)\s+code-health/m);
+  });
+
   it('prints a multi-line warning on one line', async () => {
     const { context, repo } = makeFixture();
     const gh: GhRunner = () => ({

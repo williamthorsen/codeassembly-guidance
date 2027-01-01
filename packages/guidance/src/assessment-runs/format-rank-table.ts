@@ -1,7 +1,7 @@
 /**
  * Renders the result of `rank` as text for a person: the ranked scopes, the scopes set apart, and the warnings.
  */
-import type { RankSignal } from './rank.ts';
+import type { RankEntry, RankSignal } from './rank.ts';
 import type { RankResult, RankWarning } from './run-rank.ts';
 
 /** Renders the ranked entries as a table, followed by the set-apart entries and the warnings. */
@@ -14,7 +14,7 @@ export function formatRankTable(result: RankResult): string {
     const rows = result.entries.map((entry, index) => [
       String(index + 1),
       entry.repository,
-      entry.scope,
+      describeScope(entry),
       entry.kind,
       entry.status,
       entry.score === null ? '-' : entry.score.toFixed(2),
@@ -24,7 +24,7 @@ export function formatRankTable(result: RankResult): string {
     sections.push(renderColumns([header, ...rows]));
   }
   if (result.apart.length > 0) {
-    const rows = result.apart.map((entry) => [entry.repository, entry.scope, entry.kind, entry.status]);
+    const rows = result.apart.map((entry) => [entry.repository, describeScope(entry), entry.kind, entry.status]);
     sections.push(`Set apart:\n${indent(renderColumns(rows))}`);
   }
   if (result.warnings.length > 0) {
@@ -45,6 +45,11 @@ function describeHighestSignal(signals: readonly RankSignal[]): string {
   }
   if (highest === undefined || highest.value === null) return '-';
   return `${highest.name} ${formatNumber(highest.value)}/${formatNumber(highest.threshold)}`;
+}
+
+/** Names an entry's scope, with the path at which its record was taken when the scope has since moved. */
+function describeScope(entry: RankEntry): string {
+  return entry.movedFrom === undefined ? entry.scope : `${entry.scope} (recorded at ${entry.movedFrom})`;
 }
 
 /**

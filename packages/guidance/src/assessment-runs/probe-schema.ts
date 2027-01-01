@@ -30,6 +30,8 @@ export const ProbeScopeSchema = z.strictObject({
   scope: z.string().min(1),
   exists: z.boolean(),
   lastRecord: AssessmentRunSchema.nullable(),
+  /** The path at which `lastRecord` was taken, when the scope has since moved to `scope`. */
+  movedFrom: z.string().min(1).optional(),
   signals: z.record(z.string(), SignalMeasurementSchema),
 });
 

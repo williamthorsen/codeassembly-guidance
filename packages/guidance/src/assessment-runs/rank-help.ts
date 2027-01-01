@@ -1,8 +1,6 @@
 /**
  * The help text of the `rank` subcommand.
  */
-import { STORE_PREFERENCE } from './store.ts';
-
 /** Returns the usage text that `rank --help` prints. */
 export function buildRankHelp(): string {
   return [
@@ -21,9 +19,11 @@ export function buildRankHelp(): string {
     '  -h, --help             Print this help',
     '',
     'Each scope is never-assessed or scored, and ranked, or set apart as pending (an open ticket schedules its run),',
-    "gated (its last run's ticket is open), or missing (its path does not exist at HEAD). A signal's ratio is its value",
-    "over its threshold, and a scope's score is its highest ratio; a score of 1 or more is due. Never-assessed scopes",
-    `rank first. ${STORE_PREFERENCE}.thresholds.<kind>.<signal> in ~/.agents/preferences.yaml overrides a threshold.`,
+    "gated (its last run's ticket is open), or missing (its path does not exist at HEAD). A recorded scope that git",
+    'renames point to a directory holding more than half of its files is ranked under that directory from its record,',
+    "shown as `(recorded at <path>)`. A signal's ratio is its value over its threshold, and a scope's score is its",
+    'highest ratio; a score of 1 or more is due. Never-assessed scopes rank first.',
+    'assessment_records.thresholds.<kind>.<signal> in ~/.agents/preferences.yaml overrides a threshold.',
     '',
     'Exit codes: 0 on success, 1 on a refusal (such as no policy or no store), 2 on a usage error.',
     '',

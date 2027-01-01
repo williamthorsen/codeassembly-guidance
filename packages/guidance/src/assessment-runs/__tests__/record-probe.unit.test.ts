@@ -9,6 +9,14 @@ import { buildRunRecord } from '../test-utils/build-run-record.ts';
 const NOW = new Date('2027-01-01T00:00:00Z');
 const OK: GitResult = { ok: true, stdout: '' };
 
+/** A clone in which `packages/old`, one file at the base, was renamed to `packages/new`. */
+const movedGit = fakeGit({
+  'cat-file -e HEAD:packages/old': { ok: false, message: 'no' },
+  'ls-tree -r -z --name-only HEAD': { ok: true, stdout: 'packages/new/a.ts\0' },
+  'ls-tree': { ok: true, stdout: 'packages/old/a.ts\0' },
+  'diff -z --name-status': { ok: true, stdout: 'R100\0packages/old/a.ts\0packages/new/a.ts\0' },
+});
+
 describe(runRecordProbe, () => {
   it('reports the inventory and every recorded scope, with a never-assessed scope unmeasured', () => {
     const output = runRecordProbe(
@@ -86,6 +94,44 @@ describe(runRecordProbe, () => {
       expect.stringContaining('is not reachable'),
       expect.stringContaining('no commit precedes'),
     ]);
+  });
+
+  it("measures a moved scope from its record when the record is newer than the current path's own", () => {
+    const moved = buildRunRecord({ scope: 'packages/old', time: '2026-06-01T00:00:00Z' });
+    const own = buildRunRecord({ scope: 'packages/new', time: '2026-01-01T00:00:00Z' });
+    const output = runRecordProbe(
+      makeInput({
+        scopes: ['packages/new'],
+        records: [
+          { scope: 'packages/new', newest: own, warnings: [] },
+          { scope: 'packages/old', newest: moved, warnings: ['a stale record does not parse'] },
+        ],
+        git: movedGit,
+      }),
+    );
+
+    expect(output.scopes.map((scope) => [scope.scope, scope.movedFrom, scope.lastRecord?.time])).toEqual([
+      ['packages/new', 'packages/old', moved.time],
+    ]);
+    expect(output.warnings).toContainEqual({ scope: 'packages/new', message: 'a stale record does not parse' });
+  });
+
+  it("keeps the current path's own record when it is newer, and drops the moved path", () => {
+    const moved = buildRunRecord({ scope: 'packages/old', time: '2026-01-01T00:00:00Z' });
+    const own = buildRunRecord({ scope: 'packages/new', time: '2026-06-01T00:00:00Z' });
+    const output = runRecordProbe(
+      makeInput({
+        records: [
+          { scope: 'packages/new', newest: own, warnings: [] },
+          { scope: 'packages/old', newest: moved, warnings: [] },
+        ],
+        git: movedGit,
+      }),
+    );
+
+    expect(output.scopes).toHaveLength(1);
+    expect(output.scopes[0]).toMatchObject({ scope: 'packages/new', lastRecord: own });
+    expect(output.scopes[0]).not.toHaveProperty('movedFrom');
   });
 
   it('passes on the warnings that reading a scope raised', () => {
