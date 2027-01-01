@@ -47,12 +47,20 @@ function describeHighestSignal(signals: readonly RankSignal[]): string {
   return `${highest.name} ${formatNumber(highest.value)}/${formatNumber(highest.threshold)}`;
 }
 
-/** Prefixes a warning with the repository, kind, and scope that it concerns, when known. */
+/**
+ * Prefixes a warning with the repository, kind, and scope that it concerns, when known, and joins a multi-line message,
+ * such as a tool's error output, onto one line.
+ */
 function describeWarning(warning: RankWarning): string {
   const subject = [warning.repository, warning.scope, warning.kind === undefined ? undefined : `(${warning.kind})`]
     .filter((part) => part !== undefined)
     .join(' ');
-  return subject === '' ? warning.message : `${subject}: ${warning.message}`;
+  const message = warning.message
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .join(' ');
+  return subject === '' ? message : `${subject}: ${message}`;
 }
 
 /** Formats a number with at most two decimals. */

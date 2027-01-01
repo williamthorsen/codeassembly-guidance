@@ -111,6 +111,20 @@ describe('runCli rank', () => {
     expect(stdout).toContain('Set apart:');
     expect(stdout).toContain('Warnings:');
   });
+
+  it('prints a multi-line warning on one line', async () => {
+    const { context, repo } = makeFixture();
+    const gh: GhRunner = () => ({
+      ok: false,
+      message: 'HTTP 401: Requires authentication\nTry authenticating with: gh auth login',
+    });
+
+    const { stdout } = await executeCli(['rank', '--harness-dir', 'harness'], { ...context, gh, stdin: repo });
+
+    expect(stdout).toContain(
+      'owner/repo (code-health): the pending check did not run: HTTP 401: Requires authentication Try authenticating with: gh auth login\n',
+    );
+  });
 });
 
 describe(buildRankHelp, () => {
