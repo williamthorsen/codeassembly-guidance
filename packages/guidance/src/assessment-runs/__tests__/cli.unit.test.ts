@@ -44,7 +44,7 @@ describe(runCli, () => {
   it('prints the record and its path under --dry-run without writing or syncing', async () => {
     const { context, calls } = await makeContext();
     const result = await runCli([...recordArgs(context.home), '--dry-run'], context);
-    expect(result).toMatchObject({ ok: true, dryRun: true, store: 'assessments' });
+    expect(result).toMatchObject({ ok: true, dryRun: true, store: 'assessment-records' });
     expect(result.ok && typeof result['path'] === 'string' && existsSync(result['path'])).toBe(false);
     expect(calls).toEqual([]);
   });
@@ -112,13 +112,13 @@ describe('help', () => {
  * returns a context over the home with a recording git runner.
  */
 async function makeContext(
-  storeName = 'assessments',
+  storeName = 'assessment-records',
 ): Promise<{ context: CommandContext; store: string; calls: string[][] }> {
   const home = makeScratchDir('assessment-runs-cli-');
   const store = path.join(home, 'kb');
   await mkdir(path.join(home, '.agents'), { recursive: true });
-  await writeFile(path.join(home, '.agents', 'kb.yaml'), `kbs:\n  assessments:\n    path: ${store}\n`, 'utf8');
-  const preferences = storeName === '' ? '' : `assessment_runs:\n  store: ${storeName}\n`;
+  await writeFile(path.join(home, '.agents', 'kb.yaml'), `kbs:\n  assessment-records:\n    path: ${store}\n`, 'utf8');
+  const preferences = storeName === '' ? '' : `assessment_records:\n  store: ${storeName}\n`;
   await writeFile(path.join(home, '.agents', 'preferences.yaml'), preferences, 'utf8');
   const calls: string[][] = [];
   const git: GitRunner = (_cwd, args) => {

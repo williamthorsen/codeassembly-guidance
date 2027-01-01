@@ -91,7 +91,7 @@ if (isEntryPoint(import.meta.url, 'assessment-runs')) {
 /** Returns the usage text that `--help` prints. */
 export function buildHelp(): string {
   return [
-    'assessment-runs: record assessment runs in the store that assessment_runs.store names; prints a JSON result',
+    'assessment-runs: record assessment runs in the store that assessment_records.store names; prints a JSON result',
     '',
     'Usage:',
     '  assessment-runs record --kind <kind> --repository <owner/name> --scope <path> ... [--dry-run]',

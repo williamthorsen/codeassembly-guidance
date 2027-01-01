@@ -352,8 +352,8 @@ describe(readGlobalPreferences, () => {
 
   it('returns the global file unprojected, including keys that the deriver does not consume', async () => {
     // The global file has the same `.agents/preferences.yaml` layout under the home directory.
-    await writeProjectYaml(homeRoot, 'assessment_runs:\n  store: assessments\n');
-    expect(await readGlobalPreferences(homeRoot)).toEqual({ assessment_runs: { store: 'assessments' } });
+    await writeProjectYaml(homeRoot, 'assessment_records:\n  store: assessment-records\n');
+    expect(await readGlobalPreferences(homeRoot)).toEqual({ assessment_records: { store: 'assessment-records' } });
   });
 
   it('returns an empty object when the global file is absent', async () => {

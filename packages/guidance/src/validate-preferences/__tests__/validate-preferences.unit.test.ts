@@ -16,10 +16,10 @@ describe(validatePreferences, () => {
   });
 
   it('accepts an assessment-run store and rejects a non-string one', () => {
-    expect(validatePreferences({ assessment_runs: { store: 'assessments' } }, preferencesSchema)).toEqual([]);
+    expect(validatePreferences({ assessment_records: { store: 'assessment-records' } }, preferencesSchema)).toEqual([]);
     expect(
-      validatePreferences({ assessment_runs: { store: 3 } }, preferencesSchema).map((finding) => finding.path),
-    ).toEqual(['assessment_runs.store']);
+      validatePreferences({ assessment_records: { store: 3 } }, preferencesSchema).map((finding) => finding.path),
+    ).toEqual(['assessment_records.store']);
   });
 
   it('accepts a triage_feedback deferral interval and rejects one below 1', () => {

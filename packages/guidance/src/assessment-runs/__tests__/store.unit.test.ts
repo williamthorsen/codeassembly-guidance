@@ -26,16 +26,19 @@ describe(buildRecordPath, () => {
 
 describe(resolveRunStore, () => {
   it('resolves the store that the global preferences name through the registry', async () => {
-    const home = await makeHome({ store: 'assessments', registry: 'kbs:\n  assessments:\n    path: /kb\n' });
-    expect(await resolveRunStore(home)).toEqual({ ok: true, name: 'assessments', path: '/kb' });
+    const home = await makeHome({
+      store: 'assessment-records',
+      registry: 'kbs:\n  assessment-records:\n    path: /kb\n',
+    });
+    expect(await resolveRunStore(home)).toEqual({ ok: true, name: 'assessment-records', path: '/kb' });
   });
 
   it('refuses an unset preference, an unregistered name, and a read-only store', async () => {
     const unset = await makeHome({ registry: 'kbs: {}\n' });
     const unknown = await makeHome({ store: 'missing', registry: 'kbs: {}\n' });
     const readonly = await makeHome({
-      store: 'assessments',
-      registry: 'kbs:\n  assessments:\n    path: /kb\n    readonly: true\n',
+      store: 'assessment-records',
+      registry: 'kbs:\n  assessment-records:\n    path: /kb\n    readonly: true\n',
     });
     const errors = await Promise.all([unset, unknown, readonly].map(async (home) => resolveRunStore(home)));
     expect(errors.map((outcome) => (outcome.ok ? 'ok' : outcome.error))).toEqual([
@@ -72,7 +75,7 @@ async function makeHome(input: { store?: string; registry: string }): Promise<st
   const agents = path.join(home, '.agents');
   await mkdir(agents, { recursive: true });
   await writeFile(path.join(agents, 'kb.yaml'), input.registry, 'utf8');
-  const preferences = input.store === undefined ? '' : `assessment_runs:\n  store: ${input.store}\n`;
+  const preferences = input.store === undefined ? '' : `assessment_records:\n  store: ${input.store}\n`;
   await writeFile(path.join(agents, 'preferences.yaml'), preferences, 'utf8');
   return home;
 }

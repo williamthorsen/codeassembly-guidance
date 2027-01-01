@@ -14,7 +14,7 @@ import type { AssessmentRun } from './schema.ts';
 export const RECORDS_DIR = path.join('content', 'assessment-runs');
 
 /** The preference that names the store, as the global preferences file states it. */
-export const STORE_PREFERENCE = 'assessment_runs.store';
+export const STORE_PREFERENCE = 'assessment_records.store';
 
 /** The store resolved for writing, or the reason that it could not be. */
 export type ResolveRunStoreOutcome =
@@ -22,12 +22,12 @@ export type ResolveRunStoreOutcome =
   | { ok: false; error: 'store-not-configured' | 'unknown-store' | 'readonly-store'; message: string };
 
 /**
- * Resolves the store that `assessment_runs.store` names in the global preferences under `home`, through the KB
+ * Resolves the store that `assessment_records.store` names in the global preferences under `home`, through the KB
  * registry under the same `home`, refusing one that the registry marks read-only.
  */
 export async function resolveRunStore(home: string): Promise<ResolveRunStoreOutcome> {
   const preferences = await readGlobalPreferences(home);
-  const section = preferences['assessment_runs'];
+  const section = preferences['assessment_records'];
   const name = isRecord(section) ? section['store'] : undefined;
   if (typeof name !== 'string' || name === '') {
     return {

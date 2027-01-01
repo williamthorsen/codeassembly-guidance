@@ -234,13 +234,13 @@ Settings of the `triage-feedback` skill. See the [feedback triage helpers](https
 
 The project and global values resolve per the [cascade](#resolution).
 
-### `assessment_runs`
+### `assessment_records`
 
-Settings of the records in which the assessment skills record each run. See [assessment runs](assessment-runs.md) for what the helper does with them.
+Settings of the store of records about assessments, such as the record of each run that the assessment skills write. See [assessment runs](assessment-runs.md) for what the helper does with them.
 
-| Key                     | Type   | Default | Description                                                                                              |
-| ----------------------- | ------ | ------- | -------------------------------------------------------------------------------------------------------- |
-| `assessment_runs.store` | string | none    | The store of the records: a name in the `kb.yaml` registry, which resolves it to a path on each machine. |
+| Key                        | Type   | Default | Description                                                                                              |
+| -------------------------- | ------ | ------- | -------------------------------------------------------------------------------------------------------- |
+| `assessment_records.store` | string | none    | The store of the records: a name in the `kb.yaml` registry, which resolves it to a path on each machine. |
 
 Read from the global preferences file alone, because the records of every repository on the machine share one store, and a project value would split it.
 

@@ -15,8 +15,12 @@ export function makeAssessmentRunsSmokeTest(): SmokeTestInvocation {
   const home = makeSmokeScratchDir('assessment-runs-home-');
   const storePath = path.join(home, 'store');
   mkdirSync(path.join(home, '.agents'), { recursive: true });
-  writeFileSync(path.join(home, '.agents', 'kb.yaml'), `kbs:\n  assessments:\n    path: ${storePath}\n`, 'utf8');
-  writeFileSync(path.join(home, '.agents', 'preferences.yaml'), 'assessment_runs:\n  store: assessments\n', 'utf8');
+  writeFileSync(path.join(home, '.agents', 'kb.yaml'), `kbs:\n  assessment-records:\n    path: ${storePath}\n`, 'utf8');
+  writeFileSync(
+    path.join(home, '.agents', 'preferences.yaml'),
+    'assessment_records:\n  store: assessment-records\n',
+    'utf8',
+  );
 
   return {
     args: [

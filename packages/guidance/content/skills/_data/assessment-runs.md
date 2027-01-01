@@ -4,7 +4,7 @@ The `assessment-runs` helper records each assessment run in one store that every
 
 ## The store
 
-The store is the knowledge base that `assessment_runs.store` names in the global preferences file, per [preferences](preferences.md#assessmentruns). The helper uses the KB registry only to turn that name into a path on each machine, and the store's git remote to share the records; the records are JSON files, not notes, and the KB skills do not read them. A store that the registry marks `readonly` is refused.
+The store is the git repository of records about assessments that `assessment_records.store` names in the global preferences file, per [preferences](preferences.md#assessmentrecords). The store is not a knowledge base: The helper uses the KB registry only to turn that name into a path on each machine, and the store's git remote to share the records. The records are JSON files, not notes, and the KB skills do not read them. A store that the registry marks `readonly` is refused.
 
 Each run is one new file:
 
