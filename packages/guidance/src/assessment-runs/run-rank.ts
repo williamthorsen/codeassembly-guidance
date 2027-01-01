@@ -172,7 +172,7 @@ function classifyProbed(
         });
       }
     }
-    return classifyScope({ repository, kind, probed, signals, openTickets, lastTicket });
+    return classifyScope({ repository, kind, skill: found.policy.skill, probed, signals, openTickets, lastTicket });
   });
 }
 

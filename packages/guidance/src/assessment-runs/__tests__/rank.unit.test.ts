@@ -65,6 +65,10 @@ describe(classifyScope, () => {
     expect(entry).toMatchObject({ status: 'scored', score: 2 });
   });
 
+  it("names the skill of the entry's kind", () => {
+    expect(classifyScope(input({})).skill).toBe('assess-code-health');
+  });
+
   it('reports a never-assessed scope without a score', () => {
     expect(classifyScope(input({ lastRecord: null, signals: {} }))).toMatchObject({
       status: 'never-assessed',
@@ -108,6 +112,7 @@ function input(overrides: {
   return {
     repository: 'owner/repo',
     kind: 'code-health',
+    skill: 'assess-code-health',
     probed: {
       scope,
       exists: overrides.exists ?? true,

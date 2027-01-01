@@ -33,9 +33,10 @@ describe('runCli rank', () => {
     const entries = result.ok ? result['entries'] : undefined;
     const apart = result.ok ? result['apart'] : undefined;
     expect(entries).toMatchObject([
-      { scope: '.', status: 'never-assessed', score: null, lastRecord: null },
+      { scope: '.', skill: 'assess-code-health', status: 'never-assessed', score: null, lastRecord: null },
       {
         scope: 'packages/churned',
+        skill: 'assess-code-health',
         status: 'scored',
         due: true,
         score: 1.6,
@@ -47,9 +48,9 @@ describe('runCli rank', () => {
       },
     ]);
     expect(apart).toMatchObject([
-      { scope: 'packages/gated', status: 'gated' },
-      { scope: 'packages/gone', status: 'missing' },
-      { scope: 'packages/pending', status: 'pending' },
+      { scope: 'packages/gated', skill: 'assess-code-health', status: 'gated' },
+      { scope: 'packages/gone', skill: 'assess-code-health', status: 'missing' },
+      { scope: 'packages/pending', skill: 'assess-code-health', status: 'pending' },
     ]);
     const warnings = result.ok ? result['warnings'] : undefined;
     expect(warnings).toEqual(
@@ -248,6 +249,7 @@ describe(buildRankHelp, () => {
   it('documents every option of rank and its stdin', () => {
     const help = buildRankHelp();
     for (const option of ['--harness-dir', '--kind', '--json', 'Stdin', 'Exit codes']) expect(help).toContain(option);
+    expect(help).toContain('each entry contains skill');
   });
 
   it('lists every warning code with its effect', () => {
