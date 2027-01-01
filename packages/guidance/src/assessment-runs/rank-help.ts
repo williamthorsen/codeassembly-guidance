@@ -20,7 +20,7 @@ export function buildRankHelp(): string {
     '',
     'Each scope is never-assessed or scored, and ranked, or set apart as pending (an open ticket schedules its run),',
     "gated (its last run's ticket is open), or missing (its path does not exist at HEAD). A recorded scope that git",
-    'renames moved, more than half of its files to one directory, is ranked under that directory from its record,',
+    'renames point to a directory holding more than half of its files is ranked under that directory from its record,',
     "shown as `(recorded at <path>)`. A signal's ratio is its value over its threshold, and a scope's score is its",
     'highest ratio; a score of 1 or more is due. Never-assessed scopes rank first.',
     'assessment_records.thresholds.<kind>.<signal> in ~/.agents/preferences.yaml overrides a threshold.',

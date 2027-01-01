@@ -12,6 +12,7 @@ const OK: GitResult = { ok: true, stdout: '' };
 /** A clone in which `packages/old`, one file at the base, was renamed to `packages/new`. */
 const movedGit = fakeGit({
   'cat-file -e HEAD:packages/old': { ok: false, message: 'no' },
+  'ls-tree -r -z --name-only HEAD': { ok: true, stdout: 'packages/new/a.ts\0' },
   'ls-tree': { ok: true, stdout: 'packages/old/a.ts\0' },
   'diff -z --name-status': { ok: true, stdout: 'R100\0packages/old/a.ts\0packages/new/a.ts\0' },
 });

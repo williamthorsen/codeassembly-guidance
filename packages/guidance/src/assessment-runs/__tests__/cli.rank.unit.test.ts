@@ -119,6 +119,7 @@ describe('runCli rank', () => {
     const git: GitRunner = (cwd, args) => {
       const joined = args.join(' ');
       if (joined === 'cat-file -e HEAD:packages/old') return { ok: false, message: 'not in HEAD' };
+      if (joined.startsWith('ls-tree -r -z --name-only HEAD')) return ok('packages/moved/a.ts\0');
       if (joined.startsWith('ls-tree')) return ok('packages/old/a.ts\0');
       if (joined.startsWith('diff -z --name-status')) return ok('R100\0packages/old/a.ts\0packages/moved/a.ts\0');
       return context.git(cwd, args);

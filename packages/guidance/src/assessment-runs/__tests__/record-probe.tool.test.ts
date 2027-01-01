@@ -71,6 +71,22 @@ describe('runRecordProbe on a recorded scope that is missing at HEAD', () => {
     ]);
   });
 
+  it('counts toward the majority a file that was edited too much for rename detection', () => {
+    const { repo } = makeHistory();
+    writeLines(repo, 'svc/index.ts', 20);
+    writeFileSync(path.join(repo, 'svc/package.json'), '{"name": "svc"}\n');
+    commit(repo, '2026-06-15T00:00:00Z');
+    const before = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['mv', 'svc', 'service']);
+    writeFileSync(path.join(repo, 'service/package.json'), '{"name": "service"}\n');
+    commit(repo, '2026-07-01T00:00:00Z');
+
+    const output = probeAll(repo, buildRunRecord({ scope: 'svc', commit: before, time: '2026-03-01T00:00:00Z' }));
+
+    // Rename detection follows only index.ts, 1 of the 2 files; package.json counts once service is found.
+    expect(output.scopes.map((scope) => [scope.scope, scope.movedFrom])).toEqual([['service', 'svc']]);
+  });
+
   it('follows a chain of moves to the last path', () => {
     const { repo } = makeHistory();
     const before = git(repo, ['rev-parse', 'HEAD']);

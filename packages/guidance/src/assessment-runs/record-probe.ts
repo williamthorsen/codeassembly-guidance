@@ -66,6 +66,22 @@ interface ProbeTarget {
 type MoveResolution =
   { ok: true; path: string; base: string; baseWarnings: ProbeWarning[] } | { ok: false; message?: string };
 
+/** Counts the paths inside a scope, each starting with `/`, that exist under `directory` at `HEAD`. */
+function countPresent(directory: string, inner: readonly string[], input: RecordProbeInput): number {
+  const listed = input.git(input.request.repositoryPath, [
+    'ls-tree',
+    '-r',
+    '-z',
+    '--name-only',
+    'HEAD',
+    '--',
+    directory,
+  ]);
+  if (!listed.ok) return 0;
+  const present = new Set(splitNul(listed.stdout).map((file) => file.slice(directory.length)));
+  return inner.filter((suffix) => present.has(suffix)).length;
+}
+
 /** Resolves the commit against which a record's scope is measured, warning when it falls back to the record's time. */
 function findBase(
   record: AssessmentRun,
@@ -93,8 +109,9 @@ function findBase(
 }
 
 /**
- * Follows git's renames from the record's base to `HEAD` to the directory that received more than half of the scope's
- * files at the base; deleted files count against the majority.
+ * Follows a scope to the directory that git's renames from the record's base to `HEAD` point to and that holds, at
+ * `HEAD`, more than half of the scope's files at the base under their paths inside the scope. A file edited too much
+ * for rename detection still counts once its directory is found; a deleted file counts against the majority.
  */
 function followMove(scope: string, record: AssessmentRun, input: RecordProbeInput): MoveResolution {
   const cwd = input.request.repositoryPath;
@@ -103,34 +120,35 @@ function followMove(scope: string, record: AssessmentRun, input: RecordProbeInpu
   const base = findBase(record, input, old, baseWarnings);
   if (base === undefined) return { ok: false };
   const listed = input.git(cwd, ['ls-tree', '-r', '-z', '--name-only', base, '--', old]);
-  const total = listed.ok ? splitNul(listed.stdout).length : 0;
-  if (total === 0) return { ok: false };
+  const inner = listed.ok ? splitNul(listed.stdout).map((file) => file.slice(old.length)) : [];
+  if (inner.length === 0) return { ok: false };
   // A pathspec would hide each rename's destination, so the diff covers the whole tree.
   const renames = input.git(cwd, ['diff', '-z', '--name-status', '--find-renames', '--diff-filter=R', base, 'HEAD']);
   if (!renames.ok) return { ok: false };
 
-  const counts = new Map<string, number>();
+  const candidates = new Set<string>();
   const tokens = splitNul(renames.stdout);
   for (let index = 0; index + 2 < tokens.length; index += 3) {
     const from = tokens[index + 1] ?? '';
     if (!from.startsWith(`${old}/`)) continue;
     const to = tokens[index + 2] ?? '';
-    const inner = from.slice(old.length);
-    if (!to.endsWith(inner)) continue;
-    const candidate = to.slice(0, -inner.length);
-    counts.set(candidate, (counts.get(candidate) ?? 0) + 1);
+    const suffix = from.slice(old.length);
+    if (to.endsWith(suffix)) candidates.add(to.slice(0, -suffix.length));
   }
-  const ranked = [...counts].toSorted(([a, m], [b, n]) => n - m || a.localeCompare(b));
+  candidates.delete(old);
+  const ranked = [...candidates]
+    .map((candidate): [string, number] => [candidate, countPresent(candidate, inner, input)])
+    .filter(([, count]) => count > 0)
+    .toSorted(([a, m], [b, n]) => n - m || a.localeCompare(b));
   const [winner, count] = ranked[0] ?? [];
-  if (winner === undefined || count === undefined || count * 2 <= total) {
-    if (ranked.length === 0) return { ok: false };
-    const moved = ranked.map(([candidate, n]) => `${candidate} (${n} of ${total})`).join(', ');
+  if (winner === undefined || count === undefined) return { ok: false };
+  if (count * 2 <= inner.length) {
+    const moved = ranked.map(([candidate, n]) => `${candidate} (${n} of ${inner.length})`).join(', ');
     return {
       ok: false,
       message: `the scope ${scope} does not exist at HEAD; its files moved to ${moved}, with no majority`,
     };
   }
-  if (winner === old || !input.git(cwd, ['cat-file', '-e', `HEAD:${winner}`]).ok) return { ok: false };
   return { ok: true, path: winner, base, baseWarnings: baseWarnings.map((warning) => ({ ...warning, scope: winner })) };
 }
 
