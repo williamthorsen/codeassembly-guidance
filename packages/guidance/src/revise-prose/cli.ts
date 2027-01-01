@@ -41,6 +41,7 @@ import {
   stringifyRecord,
 } from './record.ts';
 import { detectRules, isRuleId } from './rules.ts';
+import { buildArgVersions, selectRuleVersions } from './sweep-versions.ts';
 import type {
   Batch,
   Candidate,
@@ -58,7 +59,6 @@ import type {
   SkipReason,
   SubjectShape,
   SweepVersions,
-  VersionedRule,
 } from './types.ts';
 
 /** What an invocation that does not declare any unit reads in place of the repository's record. */
@@ -228,15 +228,6 @@ export async function runRecord(
 
 // region | Helpers
 
-/** Builds the versions that an invocation declares, keeping only the named rules that declare a sweep version. */
-function buildArgVersions(args: ParsedArgs): SweepVersions {
-  const rules = new Map<string, VersionedRule>();
-  for (const { rule, unit, version } of args.rules) {
-    if (version !== undefined) rules.set(rule, { unit, version });
-  }
-  return { units: args.units, rules };
-}
-
 /**
  * Builds the predicate that decides whether a site belongs to a reported batch: Its file is in one, and that batch
  * applies its rule, which is either unswept there or not versioned by the run.
@@ -345,11 +336,6 @@ async function readStdin(): Promise<string> {
 /** Returns the named rules for which the helper has a detector. */
 function selectDetectorRules(rules: readonly NamedRule[]): RuleId[] {
   return rules.map((named) => named.rule).filter(isRuleId);
-}
-
-/** Returns each versioned rule's sweep version, by rule. */
-function selectRuleVersions(versions: SweepVersions): ReadonlyMap<string, string> {
-  return new Map(versions.rules.entries().map(([rule, { version }]) => [rule, version]));
 }
 
 /**
