@@ -236,7 +236,7 @@ The project and global values resolve per the [cascade](#resolution).
 
 ### `assessment_runs`
 
-Settings of the records in which the assessment skills record each run.
+Settings of the records in which the assessment skills record each run. See [assessment runs](assessment-runs.md) for what the helper does with them.
 
 | Key                     | Type   | Default | Description                                                                                              |
 | ----------------------- | ------ | ------- | -------------------------------------------------------------------------------------------------------- |
