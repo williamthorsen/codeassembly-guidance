@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type GitResult, type GitRunner, syncRecord } from '../sync.ts';
+import { type GitResult, type GitRunner, refreshStore, syncRecord } from '../sync.ts';
 
 const INPUT = { storePath: '/kb/content', file: '/kb/content/assessment-runs/r.json', title: 'content: record' };
 const OK: GitResult = { ok: true, stdout: '' };
@@ -73,6 +73,34 @@ describe(syncRecord, () => {
       reason: 'failed',
       detail: 'hook failed',
     });
+  });
+});
+
+describe(refreshStore, () => {
+  it('fetches and fast-forwards a store with an upstream', () => {
+    const { git, calls } = makeFakeGit({});
+    expect(refreshStore('/kb', git)).toEqual({ refreshed: true });
+    expect(calls).toContainEqual(['merge', '--ff-only', '--quiet', '@{u}']);
+  });
+
+  it('reads a store without a repository or an upstream as it is', () => {
+    const outside = makeFakeGit({ 'rev-parse --show-toplevel': { ok: false, message: 'not a git repository' } });
+    const noUpstream = makeFakeGit({ 'rev-parse --abbrev-ref': { ok: false, message: 'no upstream' } });
+    expect(refreshStore('/kb', outside.git)).toEqual({ refreshed: false, reason: 'not-a-repository' });
+    expect(refreshStore('/kb', noUpstream.git)).toEqual({ refreshed: false, reason: 'no-upstream' });
+    expect(noUpstream.calls.map((args) => args[0])).not.toContain('fetch');
+  });
+
+  it("reports a failed fetch or fast-forward with git's message", () => {
+    const offline = makeFakeGit({ fetch: { ok: false, message: 'could not resolve host' } });
+    const diverged = makeFakeGit({ merge: { ok: false, message: 'not possible to fast-forward' } });
+    expect(refreshStore('/kb', offline.git)).toEqual({
+      refreshed: false,
+      step: 'fetch',
+      reason: 'failed',
+      detail: 'could not resolve host',
+    });
+    expect(refreshStore('/kb', diverged.git)).toMatchObject({ step: 'merge', detail: 'not possible to fast-forward' });
   });
 });
 
