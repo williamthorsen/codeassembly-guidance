@@ -36,11 +36,11 @@ A record file never conflicts with another, because each run writes a new file; 
 
 ```bash
 node {harness_home_dir}/scripts/assessment-runs.mjs record --kind <kind> --repository <owner/name> --scope <path> \
-  --ticket <url|ref> --findings <path> --findings-count <n> (--commit <sha> | --target <target>) \
+  --ticket <url|ref> --findings <path> --findings-count <n> [--commit <sha>] [--target <target>] \
   [--accepted-count <n>] [--time <iso>] [--rulebook <path>]... [--rulebook-version <slug>=<version>]... [--dry-run]
 ```
 
-`--rulebook` names a deployed guidance file, and `record` stores each rulebook that the file marks with its slug line, with the version on the line below it, or `null` when the rulebook declares none. A file without any marker is listed in `skippedRulebooks` and not stored. `--rulebook-version` states a rulebook's version directly, for a run whose files are gone. `--dry-run` resolves the store, validates the record, and refuses an existing file, then prints the record and its path without writing.
+A record names `--commit`, `--target`, or both. `--rulebook` names a deployed guidance file, and `record` stores each rulebook that the file marks with its slug line, with the version on the line below it, or `null` when the rulebook declares none. A file without any marker is listed in `skippedRulebooks` and not stored. `--rulebook-version` states a rulebook's version directly, for a run whose files are gone. `--dry-run` resolves the store, validates the record, and refuses an existing file, then prints the record and its path without writing.
 
 ## Results
 

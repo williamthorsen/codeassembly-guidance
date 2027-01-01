@@ -2,6 +2,7 @@
  * The default probe: measures each scope against its newest record in the store, computing churn, age, changed
  * rulebook versions, and changed watched files against the clone's `HEAD`.
  */
+import { buildPathspecs, measureChurn } from './churn.ts';
 import { WATCHED_FILES } from './policy.ts';
 import {
   PROBE_VERSION,
@@ -15,9 +16,6 @@ import type { AssessmentRun } from './schema.ts';
 import type { ScopeRecords } from './store.ts';
 import type { GitRunner } from './sync.ts';
 import { measureWatchedFiles } from './watched-files.ts';
-
-/** The SHA of git's empty tree, against which a diff counts every line of a scope. */
-const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
 const DAY_MS = 86_400_000;
 
@@ -165,7 +163,7 @@ function hasCommitSince(scopes: readonly string[], base: string, input: RecordPr
     '--count',
     `${base}..HEAD`,
     '--',
-    ...pathspecs(scopes, exclude),
+    ...buildPathspecs(scopes, exclude),
   ]);
   if (!count.ok) return count.message;
   return count.stdout !== '0';
@@ -184,7 +182,7 @@ function hasEditSince(scopes: readonly string[], base: string, input: RecordProb
     '--name-status',
     `${base}..HEAD`,
     '--',
-    ...pathspecs(scopes, exclude),
+    ...buildPathspecs(scopes, exclude),
   ]);
   if (!log.ok) return log.message;
   // Each line is a status, a tab, and the paths; a commit that edits any file lists a status other than R100.
@@ -217,27 +215,6 @@ function measureAge(
   return { value: Math.max(0, Math.floor((input.now.getTime() - Date.parse(record.time)) / DAY_MS)) };
 }
 
-/**
- * Measures the lines changed in the scope since the base, over the scope's line count at `HEAD`. The first of `scopes`
- * is the current path; a path that the scope moved from follows it, so that a renamed file counts only its edits.
- */
-function measureChurn(scopes: readonly string[], base: string, input: RecordProbeInput): SignalMeasurement {
-  const exclude = input.request.signals['churn']?.exclude ?? [];
-  const cwd = input.request.repositoryPath;
-  const changed = sumNumstat(
-    input.git(cwd, ['diff', '--numstat', '--find-renames', base, 'HEAD', '--', ...pathspecs(scopes, exclude)]),
-    'both',
-  );
-  if (typeof changed === 'string') return { value: null, detail: changed };
-  const size = sumNumstat(
-    input.git(cwd, ['diff', '--numstat', EMPTY_TREE, 'HEAD', '--', ...pathspecs(scopes.slice(0, 1), exclude)]),
-    'added',
-  );
-  if (typeof size === 'string') return { value: null, detail: size };
-  if (size === 0) return { value: null, detail: 'the scope has no lines to measure' };
-  return { value: changed / size, detail: `${changed} of ${size} lines changed` };
-}
-
 /** Counts the record's rulebooks whose deployed version differs; unknown when none of them can be compared. */
 function measureRulebooks(record: AssessmentRun, current: ReadonlyMap<string, string | null>): SignalMeasurement {
   if (record.rulebooks.length === 0)
@@ -262,15 +239,13 @@ function measureSinceBase(
   record: AssessmentRun,
   input: RecordProbeInput,
 ): SignalMeasurement {
-  if (name === 'churn') return measureChurn(paths, base, input);
+  if (name === 'churn') {
+    const exclude = input.request.signals['churn']?.exclude ?? [];
+    return measureChurn({ cwd: input.request.repositoryPath, git: input.git, paths, base, exclude });
+  }
   if (name === 'age') return measureAge(paths, base, record, input);
   const signal = input.request.signals[WATCHED_FILES];
   return measureWatchedFiles({ cwd: input.request.repositoryPath, git: input.git, paths, base, signal });
-}
-
-/** Builds the pathspecs of a scope's paths with its exclusion globs. */
-function pathspecs(scopes: readonly string[], exclude: readonly string[]): string[] {
-  return [...scopes, ...exclude.map((pattern) => `:(exclude,glob)${pattern}`)];
 }
 
 /** Measures one scope: whether it exists at `HEAD`, its newest record, and each requested signal. */
@@ -367,23 +342,6 @@ function resolveTargets(
 /** Splits NUL-separated git output into its non-empty fields. */
 function splitNul(stdout: string): string[] {
   return stdout.split('\0').filter((field) => field !== '');
-}
-
-/** Sums a `--numstat` result's added lines, or added plus deleted; returns git's message when the call failed. */
-function sumNumstat(result: ReturnType<GitRunner>, columns: 'added' | 'both'): number | string {
-  if (!result.ok) return result.message;
-  let total = 0;
-  for (const line of result.stdout.split('\n')) {
-    const [added, deleted] = line.split('\t', 2);
-    if (added === undefined || deleted === undefined) continue;
-    total += toCount(added) + (columns === 'both' ? toCount(deleted) : 0);
-  }
-  return total;
-}
-
-/** Parses a numstat column, counting a binary file's `-` as zero. */
-function toCount(column: string): number {
-  return /^\d+$/.test(column) ? Number.parseInt(column, 10) : 0;
 }
 
 // endregion | Helpers
