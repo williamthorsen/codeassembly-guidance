@@ -93,7 +93,7 @@ describe('runCli rank', () => {
     expect(codesOf(truncated)).toContain('open-issue-listing-truncated');
   });
 
-  it("passes a probe's warning code through, gives a warning without one probe-warning, and codes a failed probe", async () => {
+  it("passes a probe's code through, codes an uncoded probe warning, and codes a failed probe", async () => {
     const { context, repo } = makeFixture();
     writeFileSync(
       path.join(context.home, 'harness', 'skills', 'assess-code-health', 'assessment-policy.json'),
