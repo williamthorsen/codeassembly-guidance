@@ -113,6 +113,12 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** True when a proposal's `paths` name the scope or a path beneath it. */
+function namesPathUnder(proposal: unknown, scope: string): boolean {
+  const paths = isObject(proposal) && Array.isArray(proposal['paths']) ? proposal['paths'] : [];
+  return paths.some((entry) => typeof entry === 'string' && (entry === scope || entry.startsWith(`${scope}/`)));
+}
+
 /**
  * Returns the paths that a code-health brief's `## Unit` sentence names beneath a unit other than `.`, when every one
  * of them is narrower than the unit, and otherwise the unit: The sensors take one unit path, so a run over several
@@ -136,8 +142,9 @@ function readBriefScopes(ticketDir: string, briefName: string | undefined, unit:
 
 /**
  * Reconstructs a code-health run from its findings artifact and the ticket directory's `code-health/`: the unit and
- * commit from `sense.json`, and the ranked count as the merged `proposals.json` less the entries of `tracked.json`.
- * Returns one run per scope that the brief narrows the unit to, or one for the unit.
+ * commit from `sense.json`, and the ranked proposals as the merged `proposals.json` less the entries of
+ * `tracked.json`. Returns one run per scope that the brief narrows the unit to, each counting the ranked proposals
+ * that name a path under it, or one run for the unit, counting every ranked proposal.
  */
 function readCodeHealthRuns(ticketDir: string, file: string, ticketId: string): Run[] {
   const source = path.join(ticketDir, file);
@@ -153,11 +160,16 @@ function readCodeHealthRuns(ticketDir: string, file: string, ticketId: string): 
   if (unit === undefined || commit === undefined) return [{ ...run, problem: 'sense.json lacks unit or commit' }];
   const proposals: unknown = JSON.parse(readFileSync(proposalsPath, 'utf8'));
   if (!Array.isArray(proposals)) return [{ ...run, problem: 'proposals.json is not an array' }];
-  const findingsCount = proposals.length - readTrackedCount(path.join(runDir, 'tracked.json'));
+  const trackedIds = readTrackedIds(path.join(runDir, 'tracked.json'));
+  const ranked = proposals.filter((proposal) => !trackedIds.has(readStringField(proposal, 'id') ?? ''));
   const text = readFileSync(source, 'utf8');
   const time = readRunTime(text, file);
   const scopes = readBriefScopes(ticketDir, readFrontmatterValue(text, 'brief'), unit);
-  return scopes.map((scope) => ({ ...run, fields: { scope, time, commit, findings: source, findingsCount } }));
+  return scopes.map((scope) => {
+    const findingsCount =
+      scope === unit ? ranked.length : ranked.filter((proposal) => namesPathUnder(proposal, scope)).length;
+    return { ...run, fields: { scope, time, commit, findings: source, findingsCount } };
+  });
 }
 
 /** Returns the sorted entry names of a directory, or none when it cannot be read. */
@@ -233,11 +245,12 @@ function readStringField(value: unknown, key: string): string | undefined {
   return typeof field === 'string' ? field : undefined;
 }
 
-/** Returns the number of proposals that a `tracked.json` moved out of the ranking, or 0 when the file is absent. */
-function readTrackedCount(file: string): number {
-  if (!existsSync(file)) return 0;
+/** Returns the IDs of the proposals that a `tracked.json` moved out of the ranking, or none when the file is absent. */
+function readTrackedIds(file: string): Set<string> {
+  if (!existsSync(file)) return new Set();
   const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
-  return isObject(parsed) && Array.isArray(parsed['tracked']) ? parsed['tracked'].length : 0;
+  const tracked = isObject(parsed) && Array.isArray(parsed['tracked']) ? parsed['tracked'] : [];
+  return new Set(tracked.map((entry) => readStringField(entry, 'id')).filter((id) => id !== undefined));
 }
 
 /**
