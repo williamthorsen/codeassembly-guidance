@@ -73,8 +73,12 @@ const LEGACY_RULES: ReadonlyArray<RuleId> = ['reduced-object-relative'];
 async function main(): Promise<void> {
   try {
     const argv = process.argv.slice(2);
+    if (argv[0] === '--help' || argv[0] === '-h') {
+      process.stdout.write(buildHelp());
+      return;
+    }
     if (argv[0] === 'probe') {
-      writeProbeResult(runProbe({ argv: argv.slice(1), stdinText: await readStdin(), readFile: readOptionalFile }));
+      writeProbeResult(await runProbe({ argv: argv.slice(1), readStdin, readFile: readOptionalFile }));
       return;
     }
     const result =
@@ -233,6 +237,28 @@ export async function runRecord(
 }
 
 // region | Helpers
+
+/** Returns the usage text that `--help` prints, naming each command. */
+function buildHelp(): string {
+  return [
+    "revise-prose: sweep a repository's prose against the rules that the skill names, and keep its sweep record",
+    '',
+    'Usage:',
+    '  revise-prose [detect] [--unit <name>=<version>]... [--rule <name>[@<version>]=<unit>]... [--batch-budget <bytes>]',
+    '               [--resweep] [<path>...]',
+    '  revise-prose record < fold.json',
+    '  revise-prose probe --skill-doc <path> < request.json',
+    '',
+    'Commands:',
+    '  detect   Sweep, batch, and report the candidates as JSON (the default)',
+    "  record   Fold one run's outcome, read on stdin, into .agents/revise-prose.yaml",
+    "  probe    Report the sweep record to the assessment ledger's rank command; `probe --help` describes it",
+    '',
+    'Options:',
+    '  -h, --help   Print this help',
+    '',
+  ].join('\n');
+}
 
 /**
  * Builds the predicate that decides whether a site belongs to a reported batch: Its file is in one, and that batch
