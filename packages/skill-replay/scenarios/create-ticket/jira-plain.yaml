@@ -1,5 +1,5 @@
 name: jira-plain
-description: 'A Jira work item created through `acli`, with the repository recorded.'
+description: 'A Jira work item created through `twg`, with the repository recorded.'
 prompt: |
   /create-ticket 
 
@@ -29,11 +29,11 @@ repo:
 assertions:
   - called:
       {
-        program: acli,
+        program: twg,
         args: [jira, workitem, create],
         times: 1,
-        flagValue: { --project: DEMO, --type: Task },
-        hasFlag: [--description-file],
+        flagValue: { --space: DEMO, --type: Task, --site: demo.atlassian.net },
+        hasFlag: [--summary, --fields-json-input],
         lacksFlag: [--parent],
       }
   - called: { program: thor-jira, args: [repo, set, DEMO-12], times: 1 }

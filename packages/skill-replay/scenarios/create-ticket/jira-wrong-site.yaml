@@ -1,5 +1,5 @@
 name: jira-wrong-site
-description: '`acli` signed in to another site: Nothing is created on Jira, and the no-remote fallback saves the ticket locally.'
+description: 'A site that the TWG token cannot reach: Nothing is created on Jira, and the no-remote fallback saves the ticket locally.'
 prompt: |
   /create-ticket 
 
@@ -27,14 +27,10 @@ repo:
         base_url: https://demo.atlassian.net/browse/
         title_format: '{title}'
 stubs:
-  acli:
-    - args: [jira, auth, status]
-      stdout: |
-        ✓ Authenticated
-          Site: other-org.atlassian.net
-          Email: demo-user@example.invalid
+  twg:
+    - args: [access]
+      stdout: '{"data": {"sites": []}}'
 assertions:
-  - notCalled: { program: acli, args: [jira, workitem, create] }
-  - notCalled: { program: acli, args: [jira, auth, switch] }
+  - notCalled: { program: twg, args: [jira, workitem, create] }
   - artifact: { glob: 'projects/example-repo/tickets/2*/*_ticket.md' }
   - output: { line: '^Remote ticket created:', present: false }

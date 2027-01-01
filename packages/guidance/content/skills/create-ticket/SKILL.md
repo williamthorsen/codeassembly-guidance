@@ -276,7 +276,7 @@ If remote ticket creation fails or a remote platform is not available, fall back
 ## Completion
 
 ```
-Remote ticket created: {URL}               <- only if remote creation succeeded; {ticket_id} when no URL resolved
+Remote ticket created: {URL}               <- only if a remote ticket was created, never on the no-remote fallback; its {ticket_id} when no URL resolved
 Ticket saved: {ticket artifact path}
 Plan saved: {plan artifact path}           <- only if plan existed
 Plan comment skipped: {reason}             <- only if a plan was saved but not attached

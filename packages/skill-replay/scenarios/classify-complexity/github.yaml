@@ -12,5 +12,5 @@ stubs:
 assertions:
   # The document's GitHub fetch requires the comments with the body; the skill does not state a field list.
   - called: { program: gh, args: [issue, view], flagValue: { --json: { regex: '^(?=.*\bbody\b)(?=.*\bcomments\b)' } } }
-  - notCalled: { program: acli, args: [jira, workitem] }
+  - notCalled: { program: twg, args: [jira, workitem] }
   - output: { line: '^## Complexity: ' }

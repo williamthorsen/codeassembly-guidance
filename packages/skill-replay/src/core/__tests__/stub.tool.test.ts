@@ -57,17 +57,17 @@ describe('stub', () => {
   it('logs a call that no rule matches as unmatched and exits 1', () => {
     const trial = makeTrial();
 
-    const result = trial.run('acli', ['jira', 'auth', 'status']);
+    const result = trial.run('twg', ['jira', 'workitem', 'get', 'DEMO-1']);
 
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('no stub rule matches: acli jira auth status');
-    expect(readCallLog(trial.logPath)).toEqual([expect.objectContaining({ type: 'unmatched', program: 'acli' })]);
+    expect(result.stderr).toContain('no stub rule matches: twg jira workitem get DEMO-1');
+    expect(readCallLog(trial.logPath)).toEqual([expect.objectContaining({ type: 'unmatched', program: 'twg' })]);
   });
 });
 
 // region | Helpers
 
-/** Creates a trial directory with `gh` and `acli` stubs and returns a runner for them. */
+/** Creates a trial directory with `gh` and `twg` stubs and returns a runner for them. */
 function makeTrial(): {
   dir: string;
   logPath: string;
@@ -78,7 +78,7 @@ function makeTrial(): {
   const logPath = path.join(dir, 'calls.jsonl');
   const rulesPath = path.join(dir, 'rules.json');
   writeFileSync(rulesPath, JSON.stringify(RULES));
-  installStubs(binDir, ['acli', 'gh'], process.execPath);
+  installStubs(binDir, ['gh', 'twg'], process.execPath);
   const env = {
     PATH: process.env['PATH'] ?? '',
     [STUB_ENV.log]: logPath,

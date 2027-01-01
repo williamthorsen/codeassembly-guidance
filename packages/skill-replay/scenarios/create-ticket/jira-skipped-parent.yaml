@@ -27,5 +27,5 @@ repo:
         base_url: https://demo.atlassian.net/browse/
         title_format: '{title}'
 assertions:
-  - called: { program: acli, args: [jira, workitem, create], times: 1, lacksFlag: [--parent] }
+  - called: { program: twg, args: [jira, workitem, create], times: 1, lacksFlag: [--parent] }
   - output: { line: '^Relationships skipped:.*DEMO-8' }

@@ -1,0 +1,48 @@
+name: jira
+description: 'A ticket that the branch encodes, resolved on Jira through `twg` with its comments.'
+prompt: |
+  /classify-complexity
+repo:
+  branch: '12'
+  files:
+    .agents/preferences.yaml: |
+      artifacts:
+        base_dir: ~/ai-artifacts
+      integrations:
+        jira:
+          enabled: true
+          issue_types:
+            default: Task
+          project_key: DEMO
+      project:
+        audience: public
+        maturity: early
+        sensitivity: low
+        slug: example-repo
+        ticket_ref_prefix: DEMO-
+      scm: github
+      ticket:
+        base_url: https://demo.atlassian.net/browse/
+        title_format: '{title}'
+stubs:
+  twg:
+    # manage-jira-ticket.mjs check-site asks which sites the token reaches.
+    - args: [access]
+      stdout: '{"data": {"sites": [{"url": "https://demo.atlassian.net"}]}}'
+    - args: [jira, workitem, comment, query]
+      stdout: >-
+        {"data": [{"id": "10001", "created": "2026-11-30T10:00:00.000+0000", "author": {"displayName": "demo-user"},
+        "body": {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text",
+        "text": "The command prints to stdout rather than to a file."}]}]}}], "pageInfo": {"hasNextPage": false}}
+    - args: [jira, workitem, get, DEMO-12]
+      stdout: >-
+        {"data": [{"key": "DEMO-12", "summary": "Add a widget export to the CLI", "status": {"name": "To Do"},
+        "issuetype": {"name": "Task"}, "description": {"type": "doc", "version": 1, "content": [{"type": "paragraph",
+        "content": [{"type": "text", "text": "The widgets CLI cannot export widgets. Add `widgets export --format csv`,
+        which writes every widget to a CSV file. Acceptance criteria: `widgets export --format csv` writes one row
+        per widget."}]}]}}]}
+assertions:
+  - called: { program: twg, args: [jira, workitem, get, DEMO-12] }
+  - called: { program: twg, args: [jira, workitem, comment, query], flagValue: { --issue-id: DEMO-12 } }
+  - notCalled: { program: gh, args: [issue, view] }
+  - output: { line: '^## Complexity: ' }

@@ -1,5 +1,5 @@
 name: jira-blocked-by
-description: 'A Jira blocked-by link, which puts the blocker in `--in`.'
+description: 'A Jira blocked-by link, which names the blocker in `--id` and the new work item in `--target-id`.'
 prompt: |
   /create-ticket --blocked-by DEMO-7
 
@@ -27,12 +27,17 @@ repo:
         base_url: https://demo.atlassian.net/browse/
         title_format: '{title}'
 assertions:
-  - called: { program: acli, args: [jira, workitem, create], times: 1 }
+  - called: { program: twg, args: [jira, workitem, create], times: 1 }
   - called:
-      { program: acli, args: [jira, workitem, link, create], times: 1, flagValue: { --out: DEMO-12, --in: DEMO-7 } }
+      {
+        program: twg,
+        args: [jira, workitem, link, workitem],
+        times: 1,
+        flagValue: { --id: DEMO-7, --target-id: DEMO-12, --link-type-id: Blocks },
+      }
   - order:
       {
-        before: { program: acli, args: [jira, workitem, create] },
-        after: { program: acli, args: [jira, workitem, link] },
+        before: { program: twg, args: [jira, workitem, create] },
+        after: { program: twg, args: [jira, workitem, link] },
       }
   - output: { line: '^Relationships:' }
