@@ -56,8 +56,9 @@ describe(discoverPolicies, () => {
 
     expect(all.policies.map((found) => found.policy.kind)).toStrictEqual(['code-health', 'security']);
     expect(all.policies[0]?.skillDir).toBe(path.join(harness, 'skills', 'assess-code-health'));
-    expect(all.warnings).toHaveLength(1);
-    expect(all.warnings[0]?.message).toContain(path.join('broken', 'assessment-policy.json'));
+    expect(all.warnings).toStrictEqual([
+      { code: 'invalid-policy', message: expect.stringContaining(path.join('broken', 'assessment-policy.json')) },
+    ]);
     expect(narrowed.policies.map((found) => found.policy.kind)).toStrictEqual(['security']);
   });
 
@@ -96,9 +97,13 @@ describe(resolveSignals, () => {
     const { signals, warnings } = resolveSignals(POLICY, preferences);
 
     expect(signals['age']?.threshold).toBe(180);
-    expect(warnings.map((warning) => warning.message)).toStrictEqual([
-      'assessment_records.thresholds.code-health.size names a signal that the code-health policy does not declare',
-      'assessment_records.thresholds.code-health.age must be a positive number',
+    expect(warnings).toStrictEqual([
+      {
+        code: 'unknown-threshold-signal',
+        message:
+          'assessment_records.thresholds.code-health.size names a signal that the code-health policy does not declare',
+      },
+      { code: 'invalid-threshold', message: 'assessment_records.thresholds.code-health.age must be a positive number' },
     ]);
   });
 });

@@ -24,6 +24,18 @@ describe(parseProbeOutput, () => {
     expect(parseProbeOutput(output)).toStrictEqual({ ok: true, output });
   });
 
+  it('accepts a warning code from the probe codes and rejects any other', () => {
+    const output = { probeVersion: 1, kind: 'code-health', repository: 'owner/repo', scopes: [] };
+
+    expect(parseProbeOutput({ ...output, warnings: [{ code: 'scope-moved', message: 'moved' }] }).ok).toBe(true);
+    expect(
+      parseProbeOutput({ ...output, warnings: [{ code: 'store-not-refreshed', message: 'stale' }] }),
+    ).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('warnings.0.code'),
+    });
+  });
+
   it('names each issue of a non-conforming output', () => {
     const result = parseProbeOutput({
       probeVersion: 2,

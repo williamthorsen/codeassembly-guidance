@@ -1,6 +1,8 @@
 /**
  * The help text of the `rank` subcommand.
  */
+import { WARNING_CODES } from './warning-codes.ts';
+
 /** Returns the usage text that `rank --help` prints. */
 export function buildRankHelp(): string {
   return [
@@ -25,9 +27,29 @@ export function buildRankHelp(): string {
     'highest ratio; a score of 1 or more is due. Never-assessed scopes rank first. A policy whose inventory is',
     '`recorded` lists only the scopes that have a record. The watched-files signal counts the changed files inside the',
     "scope that its policy's include globs match.",
-    'assessment_records.thresholds.<kind>.<signal> in ~/.agents/preferences.yaml overrides a threshold.',
+    'assessment_records.thresholds.<kind>.<signal> in ~/.agents/preferences.yaml overrides a threshold. Under --json,',
+    "each entry contains skill, the skill that its kind's policy names.",
+    '',
+    'Warning codes: each warning under --json contains a code. An unsafe code means that an entry which the warning',
+    'concerns, by its repository, kind, and scope, may be pending or gated in fact. A field that an unsafe warning',
+    'omits matches every value: a warning without a scope concerns every entry of its repository and kind, and one',
+    'without a repository concerns every entry.',
+    ...listWarningCodes(),
     '',
     'Exit codes: 0 on success, 1 on a refusal (such as no policy or no store), 2 on a usage error.',
     '',
   ].join('\n');
 }
+
+// region | Helpers
+
+/** Lists each warning code with its effect and meaning, in columns. */
+function listWarningCodes(): string[] {
+  const codeWidth = Math.max(...WARNING_CODES.map(({ code }) => code.length)) + 2;
+  const effectWidth = Math.max(...WARNING_CODES.map(({ effect }) => effect.length)) + 2;
+  return WARNING_CODES.map(
+    ({ code, effect, meaning }) => `  ${code.padEnd(codeWidth)}${effect.padEnd(effectWidth)}${meaning}`,
+  );
+}
+
+// endregion | Helpers

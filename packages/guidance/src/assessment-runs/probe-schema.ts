@@ -5,6 +5,7 @@
 import { z } from 'zod';
 
 import { AssessmentRunSchema } from './schema.ts';
+import { PROBE_WARNING_CODES } from './warning-codes.ts';
 
 /** The version of the probe output's shape, which every probe output contains. */
 export const PROBE_VERSION = 1;
@@ -19,6 +20,7 @@ export type SignalMeasurement = z.infer<typeof SignalMeasurementSchema>;
 
 /** A warning from a probe, about one scope or the whole repository. */
 export const ProbeWarningSchema = z.strictObject({
+  code: z.enum(PROBE_WARNING_CODES).optional(),
   scope: z.string().optional(),
   message: z.string().min(1),
 });

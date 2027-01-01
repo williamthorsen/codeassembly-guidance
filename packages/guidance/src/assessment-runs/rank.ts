@@ -22,6 +22,8 @@ export interface RankSignal {
 export interface RankEntry {
   repository: string;
   kind: string;
+  /** The skill that the kind's policy names, which the kind's assessment tickets run. */
+  skill: string;
   scope: string;
   status: RankStatus;
   score: number | null;
@@ -39,6 +41,7 @@ export type LastTicketState = 'closed' | 'none' | 'open' | 'unknown';
 export interface ScopeInput {
   repository: string;
   kind: string;
+  skill: string;
   probed: ProbeScope;
   signals: Readonly<Record<string, ProbeSignalConfig>>;
   /** The open run tickets of the repository, or undefined when they could not be listed. */
@@ -59,6 +62,7 @@ export function classifyScope(input: ScopeInput): RankEntry {
   return {
     repository: input.repository,
     kind: input.kind,
+    skill: input.skill,
     scope: probed.scope,
     status,
     score: status === 'scored' ? score : null,

@@ -9,7 +9,8 @@ import { buildRankHelp } from '../rank-help.ts';
 import { buildRecordPath, writeRecordFile } from '../store.ts';
 import type { GitResult, GitRunner } from '../sync.ts';
 import { buildRunRecord } from '../test-utils/build-run-record.ts';
-import type { GhRunner } from '../ticket-state.ts';
+import { type GhRunner, ISSUE_LIST_LIMIT } from '../ticket-state.ts';
+import { WARNING_CODES } from '../warning-codes.ts';
 
 const NOW = new Date('2027-01-01T00:00:00Z');
 const POLICY = {
@@ -32,9 +33,10 @@ describe('runCli rank', () => {
     const entries = result.ok ? result['entries'] : undefined;
     const apart = result.ok ? result['apart'] : undefined;
     expect(entries).toMatchObject([
-      { scope: '.', status: 'never-assessed', score: null, lastRecord: null },
+      { scope: '.', skill: 'assess-code-health', status: 'never-assessed', score: null, lastRecord: null },
       {
         scope: 'packages/churned',
+        skill: 'assess-code-health',
         status: 'scored',
         due: true,
         score: 1.6,
@@ -46,13 +48,89 @@ describe('runCli rank', () => {
       },
     ]);
     expect(apart).toMatchObject([
-      { scope: 'packages/gated', status: 'gated' },
-      { scope: 'packages/gone', status: 'missing' },
-      { scope: 'packages/pending', status: 'pending' },
+      { scope: 'packages/gated', skill: 'assess-code-health', status: 'gated' },
+      { scope: 'packages/gone', skill: 'assess-code-health', status: 'missing' },
+      { scope: 'packages/pending', skill: 'assess-code-health', status: 'pending' },
     ]);
-    const warnings = JSON.stringify(result.ok ? result['warnings'] : []);
-    expect(warnings).toContain(`${orphan} does not have a GitHub origin remote; skipped`);
-    expect(warnings).toContain('the scope packages/gone does not exist at HEAD');
+    const warnings = result.ok ? result['warnings'] : undefined;
+    expect(warnings).toEqual(
+      expect.arrayContaining([
+        { code: 'no-github-origin', message: `${orphan} does not have a GitHub origin remote; skipped` },
+        expect.objectContaining({ code: 'scope-not-at-head', scope: 'packages/gone' }),
+        expect.objectContaining({ code: 'set-apart-gated', scope: 'packages/gated' }),
+        expect.objectContaining({ code: 'set-apart-missing', scope: 'packages/gone' }),
+        expect.objectContaining({ code: 'set-apart-pending', scope: 'packages/pending' }),
+      ]),
+    );
+  });
+
+  it('codes the warnings that leave an entry unsafe to act on', async () => {
+    const { context, repo } = makeFixture();
+    const git: GitRunner = (cwd, args) => {
+      const joined = args.join(' ');
+      if (joined === 'rev-parse --show-toplevel' || joined.startsWith('rev-parse --abbrev-ref')) return ok('');
+      if (joined === 'fetch --quiet') return { ok: false, message: 'could not resolve host' };
+      return context.git(cwd, args);
+    };
+    const failing: GhRunner = () => ({ ok: false, message: 'HTTP 401' });
+    const full: GhRunner = (args) =>
+      args[1] === 'list' ? ok(JSON.stringify(Array.from({ length: ISSUE_LIST_LIMIT }, () => ({})))) : context.gh(args);
+
+    const stale = await runCli(['rank', '--harness-dir', 'harness', '--json'], { ...context, git, stdin: repo });
+    const unchecked = await runCli(['rank', '--harness-dir', 'harness', '--json'], {
+      ...context,
+      gh: failing,
+      stdin: repo,
+    });
+    const truncated = await runCli(['rank', '--harness-dir', 'harness', '--json'], {
+      ...context,
+      gh: full,
+      stdin: repo,
+    });
+
+    expect(codesOf(stale)).toContain('store-not-refreshed');
+    expect(codesOf(unchecked)).toEqual(expect.arrayContaining(['pending-check-not-run', 'gated-check-not-run']));
+    expect(codesOf(truncated)).toContain('open-issue-listing-truncated');
+  });
+
+  it("passes a probe's code through, codes an uncoded probe warning, and codes a failed probe", async () => {
+    const { context, repo } = makeFixture();
+    writeFileSync(
+      path.join(context.home, 'harness', 'skills', 'assess-code-health', 'assessment-policy.json'),
+      JSON.stringify({ ...POLICY, probe: { command: ['probe'] } }),
+    );
+    const output = {
+      probeVersion: 1,
+      kind: 'code-health',
+      repository: 'owner/repo',
+      scopes: [],
+      warnings: [{ code: 'no-base-commit', message: 'no base' }, { message: 'uncoded' }],
+    };
+
+    const probed = await runCli(['rank', '--harness-dir', 'harness', '--json'], {
+      ...context,
+      runProbeCommand: () => ({ ok: true, stdout: JSON.stringify(output) }),
+      stdin: repo,
+    });
+    const failed = await runCli(['rank', '--harness-dir', 'harness', '--json'], { ...context, stdin: repo });
+    const garbled = await runCli(['rank', '--harness-dir', 'harness', '--json'], {
+      ...context,
+      runProbeCommand: () => ({ ok: true, stdout: 'not json' }),
+      stdin: repo,
+    });
+    const invalid = await runCli(['rank', '--harness-dir', 'harness', '--json'], {
+      ...context,
+      runProbeCommand: () => ({ ok: true, stdout: JSON.stringify({ ...output, kind: 'security' }) }),
+      stdin: repo,
+    });
+
+    expect(probed.ok ? probed['warnings'] : undefined).toEqual([
+      { code: 'no-base-commit', message: 'no base', repository: 'owner/repo', kind: 'code-health' },
+      { code: 'probe-warning', message: 'uncoded', repository: 'owner/repo', kind: 'code-health' },
+    ]);
+    expect(codesOf(failed)).toStrictEqual(['probe-failed']);
+    expect(codesOf(garbled)).toStrictEqual(['probe-output-not-json']);
+    expect(codesOf(invalid)).toStrictEqual(['probe-output-invalid']);
   });
 
   it('lists only the recorded scopes under the recorded inventory', async () => {
@@ -146,6 +224,9 @@ describe('runCli rank', () => {
       expect.objectContaining({ scope: 'packages/moved', status: 'scored', movedFrom: 'packages/old' }),
     );
     expect(JSON.stringify(json.ok ? json['apart'] : [])).not.toContain('packages/old');
+    expect(json.ok ? json['warnings'] : undefined).toContainEqual(
+      expect.objectContaining({ code: 'scope-moved', scope: 'packages/moved' }),
+    );
     expect(table.stdout).toMatch(/^\d+\s+owner\/repo\s+packages\/moved \(recorded at packages\/old\)\s+code-health/m);
   });
 
@@ -168,6 +249,13 @@ describe(buildRankHelp, () => {
   it('documents every option of rank and its stdin', () => {
     const help = buildRankHelp();
     for (const option of ['--harness-dir', '--kind', '--json', 'Stdin', 'Exit codes']) expect(help).toContain(option);
+    expect(help).toContain('each entry contains skill');
+  });
+
+  it('lists every warning code with its effect', () => {
+    const help = buildRankHelp();
+    for (const { code, effect } of WARNING_CODES)
+      expect(help).toMatch(new RegExp(String.raw`^  ${code}\s+${effect}\s`, 'm'));
   });
 });
 
@@ -249,6 +337,12 @@ function makeFixture(preferences = 'assessment_records:\n  store: records\n'): {
     repo,
     orphan,
   };
+}
+
+/** Returns the code of each warning in a rank result. */
+function codesOf(result: Awaited<ReturnType<typeof runCli>>): unknown[] {
+  const warnings = result.ok ? result['warnings'] : undefined;
+  return Array.isArray(warnings) ? warnings.map((warning: { code?: unknown }) => warning.code) : [];
 }
 
 function ok(stdout: string): GitResult {
