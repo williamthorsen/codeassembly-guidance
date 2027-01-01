@@ -17,10 +17,24 @@ describe(runCli, () => {
       'cli-conventions.md',
       '<!-- rulebook:cli-conventions -->\n<!-- rulebook-version: 12 -->\n',
     );
+    const consultSkill = await writeGuidance(
+      'consult-shell-conventions.md',
+      '<!-- codeassembly-rulebook:shell-conventions -->\n<!-- rulebook-version: 4 -->\n',
+    );
     const skill = await writeGuidance('testing-conventions.md', '# Testing conventions\n');
 
     const result = await runCli(
-      [...recordArgs(context.home), '--rulebook', rulebook, '--rulebook', skill, '--rulebook-version', 'old-rules=2'],
+      [
+        ...recordArgs(context.home),
+        '--rulebook',
+        rulebook,
+        '--rulebook',
+        consultSkill,
+        '--rulebook',
+        skill,
+        '--rulebook-version',
+        'old-rules=2',
+      ],
       context,
     );
 
@@ -35,6 +49,7 @@ describe(runCli, () => {
       rulebooks: [
         { slug: 'cli-conventions', version: '12' },
         { slug: 'old-rules', version: '2' },
+        { slug: 'shell-conventions', version: '4' },
       ],
       outcome: { findings: 3 },
     });

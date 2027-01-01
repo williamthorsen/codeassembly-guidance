@@ -1,10 +1,11 @@
 /**
  * Reads the rulebooks that a deployed guidance file contains, from the markers that name each rulebook's slug and its
- * declared version.
+ * declared version. Ambient and hook delivery name the slug as `rulebook:{slug}`, and skill delivery as
+ * `codeassembly-rulebook:{slug}`.
  */
 import type { RulebookVersion } from './schema.ts';
 
-const SLUG_LINE = /^<!-- rulebook:([a-z0-9-]+) -->$/;
+const SLUG_LINE = /^<!-- (?:codeassembly-)?rulebook:([a-z0-9-]+) -->$/;
 const VERSION_LINE = /^<!-- rulebook-version: (.+) -->$/;
 
 /** Returns each rulebook that `text` names, with the version on the line below its slug line, or null without one. */
