@@ -5,7 +5,7 @@ import { captureStdio } from '@williamthorsen/toolbelt.testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { makeScratchDir } from '../../test-utils/make-scratch-dir.ts';
-import { readPreferences, readProjectPreferences } from '../read-preferences.ts';
+import { readGlobalPreferences, readPreferences, readProjectPreferences } from '../read-preferences.ts';
 
 describe(readPreferences, () => {
   let workRoot: string;
@@ -340,6 +340,24 @@ describe(readPreferences, () => {
     await expect(readPreferences({ cwd: projectDir, home: homeDir })).rejects.toThrow(
       /'triage_feedback\.defer_days' must be a positive integer/,
     );
+  });
+});
+
+describe(readGlobalPreferences, () => {
+  let homeRoot: string;
+
+  beforeEach(() => {
+    homeRoot = makeScratchDir('read-global-preferences-');
+  });
+
+  it('returns the global file unprojected, including keys that the deriver does not consume', async () => {
+    // The global file has the same `.agents/preferences.yaml` layout under the home directory.
+    await writeProjectYaml(homeRoot, 'assessment_runs:\n  store: assessments\n');
+    expect(await readGlobalPreferences(homeRoot)).toEqual({ assessment_runs: { store: 'assessments' } });
+  });
+
+  it('returns an empty object when the global file is absent', async () => {
+    expect(await readGlobalPreferences(homeRoot)).toEqual({});
   });
 });
 

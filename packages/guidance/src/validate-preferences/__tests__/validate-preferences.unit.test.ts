@@ -15,6 +15,13 @@ describe(validatePreferences, () => {
     expect(validatePreferences(document, preferencesSchema)).toEqual([]);
   });
 
+  it('accepts an assessment-run store and rejects a non-string one', () => {
+    expect(validatePreferences({ assessment_runs: { store: 'assessments' } }, preferencesSchema)).toEqual([]);
+    expect(
+      validatePreferences({ assessment_runs: { store: 3 } }, preferencesSchema).map((finding) => finding.path),
+    ).toEqual(['assessment_runs.store']);
+  });
+
   it('accepts a triage_feedback deferral interval and rejects one below 1', () => {
     expect(validatePreferences({ triage_feedback: { defer_days: 14 } }, preferencesSchema)).toEqual([]);
     expect(
