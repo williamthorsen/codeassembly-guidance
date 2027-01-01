@@ -2,7 +2,7 @@
  * Classifies each probed scope, scores the ones that are ranked, and orders the entries: never-assessed scopes first,
  * then scored scopes by how far past due each is.
  */
-import type { ProbeScope, ProbeSignalConfig } from './probe-schema.ts';
+import type { LastRun, ProbeScope, ProbeSignalConfig } from './probe-schema.ts';
 import type { AssessmentRun } from './schema.ts';
 import { type OpenRunTicket, toIssueUrl } from './ticket-state.ts';
 
@@ -29,6 +29,8 @@ export interface RankEntry {
   score: number | null;
   due: boolean;
   signals: RankSignal[];
+  lastRun: LastRun | null;
+  /** The ledger record of the last run, or null when the probe does not read the ledger. */
   lastRecord: AssessmentRun | null;
   /** The path at which `lastRecord` was taken, when the scope has since moved. */
   movedFrom?: string;
@@ -68,7 +70,8 @@ export function classifyScope(input: ScopeInput): RankEntry {
     score: status === 'scored' ? score : null,
     due: status === 'scored' && score !== null && score >= 1,
     signals,
-    lastRecord: probed.lastRecord,
+    lastRun: probed.lastRun,
+    lastRecord: probed.lastRecord ?? null,
     ...(probed.movedFrom !== undefined && { movedFrom: probed.movedFrom }),
   };
 }
@@ -98,12 +101,13 @@ export function compareNames(a: RankEntry, b: RankEntry): number {
 function decideStatus(input: ScopeInput): RankStatus {
   const { probed } = input;
   if (!probed.exists) return 'missing';
-  if (probed.lastRecord !== null && input.lastTicket === 'open') return 'gated';
-  const cited = probed.lastRecord === null ? undefined : toIssueUrl(probed.lastRecord.ticket, input.repository);
+  const { lastRun } = probed;
+  if (lastRun !== null && input.lastTicket === 'open') return 'gated';
+  const cited = lastRun?.ticket === undefined ? undefined : toIssueUrl(lastRun.ticket, input.repository);
   const units = new Set([probed.scope, probed.movedFrom]);
   const pending = input.openTickets?.some((ticket) => units.has(ticket.unit) && ticket.url !== cited) ?? false;
   if (pending) return 'pending';
-  return probed.lastRecord === null ? 'never-assessed' : 'scored';
+  return lastRun === null ? 'never-assessed' : 'scored';
 }
 
 /** Pairs each policy signal with the probe's measurement; a signal that the probe omits is unknown. */

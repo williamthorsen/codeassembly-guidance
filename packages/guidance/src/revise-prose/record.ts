@@ -161,6 +161,11 @@ export function isStaleRejection(rejection: RecordedRejection, ruleVersions: Rea
   return current !== undefined && current !== rejection['rule-version'];
 }
 
+/** Reports whether a repository-relative path lies under a recorded root, `.` covering the whole repository. */
+export function isUnderRoot(file: string, root: string): boolean {
+  return root === '.' || file === root || file.startsWith(`${root}/`);
+}
+
 /**
  * Lists the rules that the run versions and for which the record does not cover `file`, in the run's order. A rule
  * covers the file at the rule's current version, under one of its roots, if the helper has a detector for the rule
@@ -315,11 +320,6 @@ function coversPhrase(recorded: string, detected: string): boolean {
   const left = normalizeForMatch(recorded);
   const right = normalizeForMatch(detected);
   return left.includes(right) || right.includes(left);
-}
-
-/** Reports whether a repository-relative path lies under a recorded root, `.` covering the whole repository. */
-function isUnderRoot(file: string, root: string): boolean {
-  return root === '.' || file === root || file.startsWith(`${root}/`);
 }
 
 /**

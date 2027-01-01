@@ -18,7 +18,7 @@ export const WARNING_CODES = [
   {
     code: 'gated-check-not-run',
     effect: 'unsafe',
-    meaning: 'the state of the ticket that the last record cites could not be read',
+    meaning: 'the state of the ticket that the last run cites could not be read',
   },
   { code: 'invalid-policy', effect: 'informational', meaning: 'a policy file does not parse or validate; skipped' },
   {

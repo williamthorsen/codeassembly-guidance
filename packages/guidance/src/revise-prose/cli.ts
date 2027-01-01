@@ -3,9 +3,10 @@
 /**
  * CLI entry for the prose sweep.
  *
- * Two commands. `detect` (the default) sweeps, batches, and reports; `record` folds one run's outcome into the
- * repository's record and is the only command that writes it. Positional arguments narrow the sweep to the files that
- * they name or contain; with none, the sweep covers the whole repository.
+ * Three commands. `detect` (the default) sweeps, batches, and reports; `record` folds one run's outcome into the
+ * repository's record and is the only command that writes it; `probe` reports a clone's record to the assessment
+ * ledger's `rank` in the ledger's probe shape. Positional arguments narrow the sweep to the files that they name or
+ * contain; with none, the sweep covers the whole repository.
  *
  * When the invocation does not declare any unit, `detect` runs the reduced-object-relative detector alone and does not
  * read the record, which keeps the pre-rules invocation stable. A rule cannot be named without its unit, so an
@@ -31,6 +32,7 @@ import { realGit, type ReviseProseGit } from './git.ts';
 import { hashFileProse } from './hash-prose.ts';
 import { parseArgs, stripCommand } from './parse-args.ts';
 import { parseRecord, parseRunFold, RECORD_PATH } from './parse-record.ts';
+import { type ProbeCommandResult, runProbe } from './probe.ts';
 import {
   applyRejections,
   composeRecord,
@@ -41,6 +43,7 @@ import {
   stringifyRecord,
 } from './record.ts';
 import { detectRules, isRuleId } from './rules.ts';
+import { buildArgVersions, selectRuleVersions } from './sweep-versions.ts';
 import type {
   Batch,
   Candidate,
@@ -58,7 +61,6 @@ import type {
   SkipReason,
   SubjectShape,
   SweepVersions,
-  VersionedRule,
 } from './types.ts';
 
 /** What an invocation that does not declare any unit reads in place of the repository's record. */
@@ -71,6 +73,14 @@ const LEGACY_RULES: ReadonlyArray<RuleId> = ['reduced-object-relative'];
 async function main(): Promise<void> {
   try {
     const argv = process.argv.slice(2);
+    if (argv[0] === '--help' || argv[0] === '-h') {
+      process.stdout.write(buildHelp());
+      return;
+    }
+    if (argv[0] === 'probe') {
+      writeProbeResult(await runProbe({ argv: argv.slice(1), readStdin, readFile: readOptionalFile }));
+      return;
+    }
     const result =
       argv[0] === 'record'
         ? await runRecord({ foldJson: await readStdin(), root: process.cwd() })
@@ -228,13 +238,26 @@ export async function runRecord(
 
 // region | Helpers
 
-/** Builds the versions that an invocation declares, keeping only the named rules that declare a sweep version. */
-function buildArgVersions(args: ParsedArgs): SweepVersions {
-  const rules = new Map<string, VersionedRule>();
-  for (const { rule, unit, version } of args.rules) {
-    if (version !== undefined) rules.set(rule, { unit, version });
-  }
-  return { units: args.units, rules };
+/** Returns the usage text that `--help` prints, naming each command. */
+function buildHelp(): string {
+  return [
+    "revise-prose: sweep a repository's prose against the rules that the skill names, and keep its sweep record",
+    '',
+    'Usage:',
+    '  revise-prose [detect] [--unit <name>=<version>]... [--rule <name>[@<version>]=<unit>]... [--batch-budget <bytes>]',
+    '               [--resweep] [<path>...]',
+    '  revise-prose record < fold.json',
+    '  revise-prose probe --skill-doc <path> < request.json',
+    '',
+    'Commands:',
+    '  detect   Sweep, batch, and report the candidates as JSON (the default)',
+    "  record   Fold one run's outcome, read on stdin, into .agents/revise-prose.yaml",
+    "  probe    Report the sweep record to the assessment ledger's rank command; `probe --help` describes it",
+    '',
+    'Options:',
+    '  -h, --help   Print this help',
+    '',
+  ].join('\n');
 }
 
 /**
@@ -305,6 +328,15 @@ async function hashProseUnder(
   return hashFileProse(spans, scannedFiles);
 }
 
+/** Reads a file, or returns undefined when it cannot be read. */
+function readOptionalFile(file: string): string | undefined {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
 /** Reads the repository's record, treating an absent file as the empty record and converting a legacy one. */
 function readRecordFile(root: string, versions: SweepVersions): ProseRecord {
   let content: string;
@@ -345,11 +377,6 @@ async function readStdin(): Promise<string> {
 /** Returns the named rules for which the helper has a detector. */
 function selectDetectorRules(rules: readonly NamedRule[]): RuleId[] {
   return rules.map((named) => named.rule).filter(isRuleId);
-}
-
-/** Returns each versioned rule's sweep version, by rule. */
-function selectRuleVersions(versions: SweepVersions): ReadonlyMap<string, string> {
-  return new Map(versions.rules.entries().map(([rule, { version }]) => [rule, version]));
 }
 
 /**
@@ -401,6 +428,16 @@ function summarize(input: {
     byRule,
     byShape,
   };
+}
+
+/** Writes a probe result: its output or help to stdout, or its failure to stderr with the failure's exit code. */
+function writeProbeResult(result: ProbeCommandResult): void {
+  if (result.kind === 'failure') {
+    process.stderr.write(`revise-prose probe: ${result.message}\n`);
+    process.exitCode = result.exitCode;
+    return;
+  }
+  process.stdout.write(result.kind === 'help' ? result.text : `${JSON.stringify(result.output)}\n`);
 }
 
 // endregion | Helpers

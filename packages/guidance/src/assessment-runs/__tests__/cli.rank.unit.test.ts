@@ -33,7 +33,14 @@ describe('runCli rank', () => {
     const entries = result.ok ? result['entries'] : undefined;
     const apart = result.ok ? result['apart'] : undefined;
     expect(entries).toMatchObject([
-      { scope: '.', skill: 'assess-code-health', status: 'never-assessed', score: null, lastRecord: null },
+      {
+        scope: '.',
+        skill: 'assess-code-health',
+        status: 'never-assessed',
+        score: null,
+        lastRun: null,
+        lastRecord: null,
+      },
       {
         scope: 'packages/churned',
         skill: 'assess-code-health',
@@ -100,7 +107,7 @@ describe('runCli rank', () => {
       JSON.stringify({ ...POLICY, probe: { command: ['probe'] } }),
     );
     const output = {
-      probeVersion: 1,
+      probeVersion: 2,
       kind: 'code-health',
       repository: 'owner/repo',
       scopes: [],
@@ -131,6 +138,38 @@ describe('runCli rank', () => {
     expect(codesOf(failed)).toStrictEqual(['probe-failed']);
     expect(codesOf(garbled)).toStrictEqual(['probe-output-not-json']);
     expect(codesOf(invalid)).toStrictEqual(['probe-output-invalid']);
+  });
+
+  it('scores a probed scope whose last run cites no ticket without reading any ticket state', async () => {
+    const { context, repo } = makeFixture();
+    writeFileSync(
+      path.join(context.home, 'harness', 'skills', 'assess-code-health', 'assessment-policy.json'),
+      JSON.stringify({ ...POLICY, inventory: 'recorded', probe: { command: ['probe'] } }),
+    );
+    const viewed: string[][] = [];
+    const output = {
+      probeVersion: 2,
+      kind: 'code-health',
+      repository: 'owner/repo',
+      scopes: [{ scope: '.', exists: true, lastRun: { time: '2026-12-27' }, signals: { age: { value: 360 } } }],
+      warnings: [],
+    };
+
+    const result = await runCli(['rank', '--harness-dir', 'harness', '--json'], {
+      ...context,
+      gh: (args) => {
+        if (args[1] === 'view') viewed.push([...args]);
+        return context.gh(args);
+      },
+      runProbeCommand: () => ({ ok: true, stdout: JSON.stringify(output) }),
+      stdin: repo,
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      entries: [{ scope: '.', status: 'scored', score: 2, lastRun: { time: '2026-12-27' }, lastRecord: null }],
+    });
+    expect(viewed).toStrictEqual([]);
   });
 
   it('lists only the recorded scopes under the recorded inventory', async () => {

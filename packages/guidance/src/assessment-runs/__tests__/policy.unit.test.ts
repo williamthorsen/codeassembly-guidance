@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -35,11 +35,13 @@ describe(parsePolicy, () => {
   });
 });
 
-describe('the code-health policy that the library ships', () => {
-  it('passes the policy schema', () => {
-    const file = path.join(import.meta.dirname, '../../../content/skills/assess-code-health/assessment-policy.json');
+describe('the policies that the library ships', () => {
+  it('pass the policy schema, each naming the skill beside which it ships', () => {
+    const { policies, warnings } = discoverPolicies(path.join(import.meta.dirname, '../../../content'));
 
-    expect(parsePolicy(readFileSync(file, 'utf8'))).toMatchObject({ ok: true, policy: { kind: 'code-health' } });
+    expect(warnings).toStrictEqual([]);
+    expect(policies.map(({ policy }) => policy.kind)).toStrictEqual(['code-health', 'security', 'usability', 'prose']);
+    for (const { policy, skillDir } of policies) expect(policy.skill).toBe(path.basename(skillDir));
   });
 });
 

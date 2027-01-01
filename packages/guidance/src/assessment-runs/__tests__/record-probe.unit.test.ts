@@ -23,7 +23,7 @@ describe(runRecordProbe, () => {
       makeInput({ scopes: ['packages/a', 'packages/b'], records: [recorded('packages/c')] }),
     );
 
-    expect(output.scopes.map((scope) => [scope.scope, scope.lastRecord === null])).toEqual([
+    expect(output.scopes.map((scope) => [scope.scope, scope.lastRun === null])).toEqual([
       ['packages/a', true],
       ['packages/b', true],
       ['packages/c', false],
@@ -138,7 +138,11 @@ describe(runRecordProbe, () => {
     );
 
     expect(output.scopes).toHaveLength(1);
-    expect(output.scopes[0]).toMatchObject({ scope: 'packages/new', lastRecord: own });
+    expect(output.scopes[0]).toMatchObject({
+      scope: 'packages/new',
+      lastRun: { time: own.time, ticket: own.ticket },
+      lastRecord: own,
+    });
     expect(output.scopes[0]).not.toHaveProperty('movedFrom');
   });
 
@@ -196,7 +200,7 @@ describe(runRecordProbe, () => {
     expect(output.warnings).toEqual([
       { code: 'record-unparseable', scope: 'packages/guidance', message: 'a record does not parse' },
     ]);
-    expect(output.scopes[0]?.lastRecord).toBeNull();
+    expect(output.scopes[0]?.lastRun).toBeNull();
   });
 });
 

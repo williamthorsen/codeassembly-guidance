@@ -58,6 +58,7 @@ import { makePullFromBacklogSmokeTest } from '../test-utils/make-pull-from-backl
 import { makeRecordExternalOperationSmokeTest } from '../test-utils/make-record-external-operation-smoke-test.ts';
 import { makeResolveReviewRunSmokeTest } from '../test-utils/make-resolve-review-run-smoke-test.ts';
 import { makeResolveTicketTargetSmokeTest } from '../test-utils/make-resolve-ticket-target-smoke-test.ts';
+import { makeReviseProseProbeSmokeTest } from '../test-utils/make-revise-prose-probe-smoke-test.ts';
 import { makeReviseProseSmokeTest } from '../test-utils/make-revise-prose-smoke-test.ts';
 import { makeSelectLedeExemplarsSmokeTest } from '../test-utils/make-select-lede-exemplars-smoke-test.ts';
 import { makeSelectPrTicketSmokeTest } from '../test-utils/make-select-pr-ticket-smoke-test.ts';
@@ -170,7 +171,7 @@ function buildSmokeTests(): Record<string, SmokeTestInvocation | readonly SmokeT
     '../src/record-external-operation/cli.ts': makeRecordExternalOperationSmokeTest(),
     '../src/resolve-review-run/cli.ts': makeResolveReviewRunSmokeTest(),
     '../src/resolve-ticket-target/cli.ts': makeResolveTicketTargetSmokeTest(),
-    '../src/revise-prose/cli.ts': makeReviseProseSmokeTest(),
+    '../src/revise-prose/cli.ts': [makeReviseProseSmokeTest(), makeReviseProseProbeSmokeTest()],
     '../src/select-lede-exemplars/cli.ts': makeSelectLedeExemplarsSmokeTest(),
     '../src/select-pr-ticket/cli.ts': makeSelectPrTicketSmokeTest(),
     '../src/streamline-guidance/cli.ts': makeStreamlineGuidanceSmokeTest(),

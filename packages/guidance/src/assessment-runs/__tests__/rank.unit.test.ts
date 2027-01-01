@@ -41,7 +41,7 @@ describe(classifyScope, () => {
     expect(classifyScope(input({ exists: false, lastTicket: 'open' })).status).toBe('missing');
     expect(classifyScope(input({ lastTicket: 'open', openTickets: openTicket })).status).toBe('gated');
     expect(classifyScope(input({ openTickets: openTicket })).status).toBe('pending');
-    expect(classifyScope(input({ lastRecord: null, openTickets: openTicket })).status).toBe('pending');
+    expect(classifyScope(input({ lastRun: null, openTickets: openTicket })).status).toBe('pending');
   });
 
   it('sets apart a moved scope as pending when an open ticket names its earlier path, and keeps that path', () => {
@@ -65,12 +65,19 @@ describe(classifyScope, () => {
     expect(entry).toMatchObject({ status: 'scored', score: 2 });
   });
 
+  it('scores a scope whose last run has neither a ticket nor a ledger record, and never gates it', () => {
+    const lastRun = { time: '2026-12-27' };
+    const entry = classifyScope(input({ lastRun, lastTicket: 'none', signals: { churn: { value: 0.5 } } }));
+
+    expect(entry).toMatchObject({ status: 'scored', score: 2, lastRun, lastRecord: null });
+  });
+
   it("names the skill of the entry's kind", () => {
     expect(classifyScope(input({})).skill).toBe('assess-code-health');
   });
 
   it('reports a never-assessed scope without a score', () => {
-    expect(classifyScope(input({ lastRecord: null, signals: {} }))).toMatchObject({
+    expect(classifyScope(input({ lastRun: null, signals: {} }))).toMatchObject({
       status: 'never-assessed',
       score: null,
       due: false,
@@ -84,7 +91,7 @@ describe(orderEntries, () => {
       classifyScope(input({ scope: 'packages/low', signals: { churn: { value: 0.1 } } })),
       classifyScope(input({ scope: 'packages/unknown', signals: {} })),
       classifyScope(input({ scope: 'packages/high', signals: { churn: { value: 10 } } })),
-      classifyScope(input({ scope: 'packages/new', lastRecord: null, signals: {} })),
+      classifyScope(input({ scope: 'packages/new', lastRun: null, signals: {} })),
     ];
 
     expect(orderEntries(entries).map((entry) => entry.scope)).toEqual([
@@ -102,7 +109,7 @@ describe(orderEntries, () => {
 function input(overrides: {
   scope?: string;
   exists?: boolean;
-  lastRecord?: ProbeScope['lastRecord'];
+  lastRun?: ProbeScope['lastRun'];
   signals?: ProbeScope['signals'];
   openTickets?: ScopeInput['openTickets'];
   lastTicket?: ScopeInput['lastTicket'];
@@ -116,7 +123,7 @@ function input(overrides: {
     probed: {
       scope,
       exists: overrides.exists ?? true,
-      lastRecord: overrides.lastRecord === undefined ? buildRunRecord({ scope }) : overrides.lastRecord,
+      ...recordedRun(scope, overrides.lastRun),
       signals: overrides.signals ?? {},
       ...(overrides.movedFrom !== undefined && { movedFrom: overrides.movedFrom }),
     },
@@ -124,6 +131,16 @@ function input(overrides: {
     openTickets: 'openTickets' in overrides ? overrides.openTickets : [],
     lastTicket: overrides.lastTicket ?? 'closed',
   };
+}
+
+/** States a recorded scope's last run from a built record, or the given last run without a ledger record. */
+function recordedRun(
+  scope: string,
+  lastRun: ProbeScope['lastRun'] | undefined,
+): Pick<ProbeScope, 'lastRecord' | 'lastRun'> {
+  if (lastRun !== undefined) return { lastRun };
+  const record = buildRunRecord({ scope });
+  return { lastRun: { time: record.time, ticket: record.ticket }, lastRecord: record };
 }
 
 // endregion | Helpers
