@@ -13,7 +13,7 @@ dependencies:
 
 Run the security-review procedure in [the brief](../_data/security-review/brief.md) from stage 0 to stage 6. The brief states what each stage produces, the notification triggers, and the human-review triggers; this skill states how you carry each one out. A bundled helper does every mechanical step, and you do the judgment: the reconciliation of the inputs, the split of the work, the merge of the map, the decisions of the merge, the recommendations, and the reviewer's dispositions. The {subagent:security-mapper}, {subagent:security-assessor}, {subagent:security-refuter}, {subagent:security-reading-guide}, and {subagent:security-challenger} subagents read the code, and the {subagent:security-deliverable-reviewer} subagent reads the deliverable.
 
-The skill does not write anything remote other than a ticket about this skill's own text, which the closing review files only on approval: Never post a finding to a ticket, close a ticket, or send anything to a client. It does not commit either. A finding is not final before the reviewer disposes of it at stage 5.
+The skill does not write anything remote other than the record of a review without an engagement, which it pushes to the store of assessment runs, and a ticket about this skill's own text, which the closing review files only on approval: Never post a finding to a ticket, close a ticket, or send anything to a client. It does not commit to the reviewed repository either. A finding is not final before the reviewer disposes of it at stage 5.
 
 ## Inputs
 
@@ -42,7 +42,7 @@ node {harness_home_dir}/skills/assess-security/assess-security.mjs {command} {fl
 
 ### Resolve the run
 
-1. **Ticket directory.** Read `ticket_dir` from the manifest that `node {harness_home_dir}/skills/derive-session-context/derive-session-context.mjs` prints. It is null when the branch does not encode a ticket. Read `{repository root}`, wherever this skill names it, from `git rev-parse --show-toplevel`.
+1. **Ticket directory.** Read `ticket_dir`, `ticket_url`, and `ticket_ref` from the manifest that `node {harness_home_dir}/skills/derive-session-context/derive-session-context.mjs` prints. `ticket_dir` is null when the branch does not encode a ticket. Read `{repository root}`, wherever this skill names it, from `git rev-parse --show-toplevel`.
 2. **Resume.** When the invocation names a run directory, run `locate-run --run-dir {run dir} --probe-write`, take the [grant step](#grant-step) when `writable` is false, then resume it, per [Resume](#resume). Otherwise, when `ticket_dir` is set, run `locate-run --ticket-dir {ticket_dir} --probe-write`: When `found` and `exists` are true and `finished` is false, take the [grant step](#grant-step) when `writable` is false, then resume `runDir`; when `exists` is false, report that the run directory no longer exists and that a new run is needed, and stop. Without a ticket, resume the newest run by name in the output location below whose `run.json` has no `report` section, and name that run when announcing the resume, because a KB's output location also holds the runs of other tickets.
 3. **Engagement.** When the invocation names a KB, run `node {harness_home_dir}/skills/kb-add/kb-add.mjs --survey --kb {name}`. Take `kb.path` and `visibility` from its top level, and `readonly` from the `knowledgeBases` entry whose `path` matches `kb.path`. Refuse a read-only KB, and stop. When the invocation does not name a KB and the session is in a client's repository, as the `engagement-conduct` rulebook's presence shows, ask once which KB, as that rulebook states, and do not start without one. Resolve a terms KB with the same survey, and accept a read-only one.
 4. **Output location.** With a KB, the run directory is `{kb.path}/content/security-reviews/{run id}/`. The KB lies outside the session's repository, and writing the run there from the ticket's worktree, such as a worktree of the client's durable KB repository, is the run's normal case, not work in another repository. Without a KB, the run directory is `{ticket_dir}/security/{run id}/`, and when `ticket_dir` is null, resolve the ticket directory per {skill:save-artifact}. The run ID is `{timestamp}_{scope slug}`, with the timestamp from `date -u +%Y%m%d-%H%M%SZ` and the slug the kebab-cased last segment of the first scope path. Create the run directory and its `run.json` with `init-run --run-dir {run dir} --brief {absolute path of the brief}`, adding `--ticket-dir {ticket_dir} --kb {name} --kb-path {kb.path}` when the run has a KB and `ticket_dir` is set, so that `locate-run` finds the run from the ticket. `merge`, `match`, `add`, `queue`, `report`, and `check-deliverable` read the brief that `run.json` records; a run whose `run.json` does not record `brief`, which an earlier helper started, passes `--brief {absolute path of the brief}` to each of them. On `run-dir-not-writable`, take the [grant step](#grant-step), then run `init-run` again.
@@ -261,6 +261,21 @@ Draft a text for each finding row that `untexted` names, where the row `M{nn}` r
 9. **Approval.** Give the reviewer the run directory, the paths of `deliverable.pdf` and `deliverable.html`, the deliverable that the client receives, with the PDF's page count, the report's path, the path of `report.sarif`, the SARIF log of the final findings, the path of `journal.md`, one line of counts (findings confirmed or changed, findings rejected, findings that the seal minted, sensitive files read of those queued, and other rows), each notification trigger of the run from `notifications.md`, and the deletion paths that `inputs.md`'s **Preflight** lists, which the end-of-engagement deletion covers. When the result's `deliverableFiles` has a `reason` in place of the PDF or of both files, give that reason. When the result's `sarif.provenance` is false, say that the SARIF log does not name the reviewed repository, because its `origin` remote could not be read. Give the check's `passed`, each `skipped` block, each problem that you put to the reviewer, with its `where` and `found`, and the count of the review's points with the decision on each, and halt for the reviewer's approval of the deliverable. Journal the reviewer's decision on each such problem as a `ruling` with the same subject; a decision to change the text returns to step 7. Do not offer a closing post or a ticket close.
 
 On the reviewer's approval, `clock` the end. Then remove the scratch tree that stage 1 created, because the exported tree can contain the reviewed repository's secrets.
+
+**Record the run.** When `inputs.md`'s `purpose` is `rehearsal`, or its `kb` is not null, do not record the run, and say why in one line: A rehearsal does not deliver its findings, and the store's remote lies outside an engagement's terms. Otherwise record the run in the store of assessment runs, once for each path of `inputs.md`'s `scope`, whatever its `exclude` globs removed from the path:
+
+```bash
+node {harness_home_dir}/scripts/assessment-runs.mjs record --kind security --repository {owner/name} \
+  --scope {path} --commit {sha} --ticket {ticket} --findings {run dir}/report.md --findings-count {final findings}
+```
+
+- `--repository`: `nameWithOwner` from `gh repo view --json nameWithOwner`.
+- `--scope`: the path, as one repository-relative path without a leading `./` or a trailing `/`, or `.` for the whole repository.
+- `--commit`: the full SHA of `inputs.md`'s `commit`, from `git rev-parse {commit}`.
+- `--ticket`: `ticket_url` from step 1, else `ticket_ref`, else the ticket ID that {skill:save-artifact} generated when `ticket_dir` was null.
+- `--findings-count`: the count of `findings` in the last `report` result, the report's final findings.
+
+<!-- include: ../_partials/assessment-record-failures.md / -->
 
 Then run {skill:review-skill-run} with `--skill assess-security --exclude "the reviewed codebase: its names, paths, code, and findings"`.
 
