@@ -2,6 +2,7 @@
 name: streamline-guidance
 description: Reduce bloat in guidance files (skills, subagents, rulebooks, partials, AGENTS.md) in gradual steps, proposing cuts at a chosen level, applying the approved ones, and recording the review and the declined ones
 user-invocable: true
+publishes-branch: false
 ---
 
 # Streamline guidance
@@ -128,6 +129,8 @@ EOF
 ```
 
 `date` is today's ISO calendar date. `declined` lists each row that the user declined, its `phrase` as the text reads in the file, and is empty when the user declined none. `reviewed` names every target and every transitive file from step 1: A transitive file is read whole, so it was reviewed. `record` measures each reviewed file as it now stands, so the record states the size at which this run left it, the baseline for the growth that a later run reports.
+
+The helper's `probe` command reads the same record to report each reviewed file's growth to `rank`; [assessment runs](../_data/assessment-runs.md#ranking) states the contract.
 
 ### 8. Commit
 

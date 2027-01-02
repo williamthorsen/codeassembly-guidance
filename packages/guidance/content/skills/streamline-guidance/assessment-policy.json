@@ -1,0 +1,11 @@
+{
+  "kind": "streamline",
+  "skill": "streamline-guidance",
+  "inventory": "recorded",
+  "probe": {
+    "command": ["node", "{skill_dir}/streamline-guidance.mjs", "probe"]
+  },
+  "signals": {
+    "growth": { "threshold": 0.25 }
+  }
+}

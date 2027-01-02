@@ -2,12 +2,13 @@
 
 `src/streamline-guidance/` contains the helper that the `streamline-guidance` skill runs, bundled to `content/skills/streamline-guidance/streamline-guidance.mjs`. It resolves the files that a run may cut, reports the evidence against candidate cuts, and writes the record of declined cuts and reviews. It does not edit any guidance: The skill applies cuts through the agent's own editing tool.
 
-Every command works on one repository, found from the working directory with `git rev-parse --show-toplevel`, and prints one JSON object on stdout. A recoverable failure exits 0 with `{ "ok": false, "error": "<code>", "message": "<text>" }`; an unexpected error exits 1 with a message on stderr.
+Every command works on one repository, found with `git rev-parse --show-toplevel` from the working directory, or for `probe` from the request's `repositoryPath`, and prints one JSON object on stdout. `probe` reports failures as the [`probe`](#probe) section states; the other commands report them as follows. A recoverable failure exits 0 with `{ "ok": false, "error": "<code>", "message": "<text>" }`; an unexpected error exits 1 with a message on stderr.
 
 ```bash
 streamline-guidance.mjs resolve <path>...
 streamline-guidance.mjs check < cuts.json
 streamline-guidance.mjs record < fold.json
+streamline-guidance.mjs probe < request.json
 ```
 
 | Error              | Cause                                                                                                     |
@@ -97,3 +98,9 @@ reviewed:
 ```
 
 The command prints `{ "ok": true, "path": ".agents/streamline-guidance.yaml", "declined": <count>, "reviewed": <count> }`, each count being the entries in that section of the written record.
+
+## `probe`
+
+`probe` reports the record to the assessment ledger's `rank`, which names it in the `streamline` policy that the skill ships. It reads the probe request on standard input and prints one probe output, in the shapes that `src/assessment-runs/probe-schema.ts` defines. Each reviewed file is a scope whose `lastRun` is its `reviewed-at` date. Its `growth` signal is the file's deployed bytes now, measured as `record` measures them, over its `deployed-bytes`, minus 1 and floored at 0; `growth` is null with a `detail` when the review lacks `deployed-bytes` or stores 0, when the file cannot be measured, or when it no longer exists, which the scope also reports as `exists: false`. A repository without a record reports no scopes, and a record that does not parse reports a `record-unparseable` warning.
+
+An invalid invocation or request exits 2, and a `repositoryPath` outside a git working tree exits 1, each with a message on stderr. `probe --help` describes the command.
