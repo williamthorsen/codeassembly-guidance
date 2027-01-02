@@ -62,6 +62,7 @@ import { makeReviseProseProbeSmokeTest } from '../test-utils/make-revise-prose-p
 import { makeReviseProseSmokeTest } from '../test-utils/make-revise-prose-smoke-test.ts';
 import { makeSelectLedeExemplarsSmokeTest } from '../test-utils/make-select-lede-exemplars-smoke-test.ts';
 import { makeSelectPrTicketSmokeTest } from '../test-utils/make-select-pr-ticket-smoke-test.ts';
+import { makeStreamlineGuidanceProbeSmokeTest } from '../test-utils/make-streamline-guidance-probe-smoke-test.ts';
 import { makeStreamlineGuidanceSmokeTest } from '../test-utils/make-streamline-guidance-smoke-test.ts';
 import { makeTriageFeedbackSmokeTest } from '../test-utils/make-triage-feedback-smoke-test.ts';
 import { makeTriageSpikeFindingsSmokeTest } from '../test-utils/make-triage-spike-findings-smoke-test.ts';
@@ -174,7 +175,7 @@ function buildSmokeTests(): Record<string, SmokeTestInvocation | readonly SmokeT
     '../src/revise-prose/cli.ts': [makeReviseProseSmokeTest(), makeReviseProseProbeSmokeTest()],
     '../src/select-lede-exemplars/cli.ts': makeSelectLedeExemplarsSmokeTest(),
     '../src/select-pr-ticket/cli.ts': makeSelectPrTicketSmokeTest(),
-    '../src/streamline-guidance/cli.ts': makeStreamlineGuidanceSmokeTest(),
+    '../src/streamline-guidance/cli.ts': [makeStreamlineGuidanceSmokeTest(), makeStreamlineGuidanceProbeSmokeTest()],
     '../src/triage-feedback/cli.ts': makeTriageFeedbackSmokeTest(),
     '../src/triage-spike-findings/cli.ts': makeTriageSpikeFindingsSmokeTest(),
     '../src/update-jira-ticket/cli.ts': makeUpdateJiraTicketSmokeTest(),

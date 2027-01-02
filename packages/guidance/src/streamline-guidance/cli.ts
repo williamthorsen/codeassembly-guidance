@@ -3,8 +3,9 @@
 /**
  * CLI entry for the streamline-guidance helper.
  *
- * Each command writes its JSON result on stdout, and the helper does not edit any guidance: The agent applies every
- * cut through its own editing tool.
+ * `check`, `record`, and `resolve` write their JSON result on stdout, and the helper does not edit any guidance: The
+ * agent applies every cut through its own editing tool. `probe` reports the review record to the assessment ledger's
+ * `rank` in the ledger's probe shape.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -18,6 +19,7 @@ import { scanFlags } from '../lib/parse-flags.ts';
 import { checkCuts, parseCheckInput } from './check.ts';
 import { realGit, type StreamlineGit } from './git.ts';
 import { measureDeployedBytes } from './measure.ts';
+import { type ProbeCommandResult, runProbe } from './probe.ts';
 import { composeRecord, parseFold, parseRecord, RECORD_PATH, stringifyRecord } from './record.ts';
 import { findRepositoryRoot, NotARepositoryError, resolveGuidance } from './resolve.ts';
 import type {
@@ -33,7 +35,16 @@ import type {
 /** Executes the helper from `process.argv` and writes the JSON result to stdout. */
 async function main(): Promise<void> {
   try {
-    const result = await runCommand({ argv: process.argv.slice(2), cwd: process.cwd(), home: homedir(), readStdin });
+    const argv = process.argv.slice(2);
+    if (argv[0] === '--help' || argv[0] === '-h') {
+      process.stdout.write(buildHelp());
+      return;
+    }
+    if (argv[0] === 'probe') {
+      writeProbeResult(await runProbe({ argv: argv.slice(1), readStdin, git: realGit }));
+      return;
+    }
+    const result = await runCommand({ argv, cwd: process.cwd(), home: homedir(), readStdin });
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } catch (error) {
     process.stderr.write(`streamline-guidance: ${describeError(error)}\n`);
@@ -102,7 +113,7 @@ export async function runCommand(
       return {
         ok: false,
         error: 'invalid-args',
-        message: `expected a command (check, record, resolve), got ${command ?? 'none'}`,
+        message: `expected a command (check, probe, record, resolve), got ${command ?? 'none'}`,
       };
   }
 }
@@ -196,6 +207,29 @@ export async function runResolve(
 
 // region | Helpers
 
+/** Returns the usage text that `--help` prints, naming each command. */
+function buildHelp(): string {
+  return [
+    'streamline-guidance: resolve guidance files for a streamline run, check candidate cuts, and keep the review record',
+    '',
+    'Usage:',
+    '  streamline-guidance resolve <path>...',
+    '  streamline-guidance check < cuts.json',
+    '  streamline-guidance record < fold.json',
+    '  streamline-guidance probe < request.json',
+    '',
+    'Commands:',
+    '  resolve   Resolve the named paths into targets and transitive files, as JSON',
+    "  check     Report each candidate cut's history and test assertions, as JSON",
+    `  record    Fold one run's declined cuts and reviews, read on stdin, into ${RECORD_PATH}`,
+    "  probe     Report the review record to the assessment ledger's rank command; `probe --help` describes it",
+    '',
+    'Options:',
+    '  -h, --help   Print this help',
+    '',
+  ].join('\n');
+}
+
 /** Returns a file's content, or undefined when it cannot be read. */
 function readFileIfPresent(absolutePath: string): string | undefined {
   try {
@@ -228,6 +262,16 @@ async function readStdin(): Promise<string> {
 function readRecordFile(root: string): GuidanceRecord {
   const content = readFileIfPresent(path.join(root, RECORD_PATH));
   return content === undefined ? { declined: [], reviewed: [] } : parseRecord(content);
+}
+
+/** Writes a probe result: its output or help to stdout, or its failure to stderr with the failure's exit code. */
+function writeProbeResult(result: ProbeCommandResult): void {
+  if (result.kind === 'failure') {
+    process.stderr.write(`streamline-guidance probe: ${result.message}\n`);
+    process.exitCode = result.exitCode;
+    return;
+  }
+  process.stdout.write(result.kind === 'help' ? result.text : `${JSON.stringify(result.output)}\n`);
 }
 
 // endregion | Helpers
