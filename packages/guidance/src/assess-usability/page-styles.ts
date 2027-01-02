@@ -103,7 +103,7 @@ ${EFFECT_HUES.map(
 `;
 
 /** The tokens of both themes on the document's root. */
-export const TOKEN_STYLES: string = renderThemeTokens(':root');
+export const TOKEN_STYLES = renderThemeTokens(':root');
 
 /** The rules that every report page shares: base, the components, and page layout. */
 export const SHARED_STYLES = `
@@ -217,13 +217,12 @@ const CLIENT_STYLES = `
  * The detailed report page's stylesheet. The page fills the width of a wide screen, and only running text has a
  * line-length cap, set through columns.
  */
-export const DETAILED_PAGE_STYLES: string = [
-  TOKEN_STYLES,
-  `${SHARED_STYLES}${DETAILED_FINDINGS_STYLES}${TABLE_STYLES}`,
-].join('\n');
+export const DETAILED_PAGE_STYLES = [TOKEN_STYLES, `${SHARED_STYLES}${DETAILED_FINDINGS_STYLES}${TABLE_STYLES}`].join(
+  '\n',
+);
 
 /** The client report page's stylesheet, with the print form that produces its PDF. */
-export const CLIENT_PAGE_STYLES: string = [
+export const CLIENT_PAGE_STYLES = [
   TOKEN_STYLES,
   `${SHARED_STYLES}${TABLE_STYLES}${CLIENT_STYLES}${renderPrintStyles(CLIENT_PRINT_RULES)}`,
 ].join('\n');

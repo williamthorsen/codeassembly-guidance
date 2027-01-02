@@ -68,15 +68,13 @@ a.goto:hover { text-decoration-thickness: 2px; }
 `;
 
 /** The stylesheet of the drawer's shadow root: the reset, the tokens of both themes, the components, and the drawer. */
-export const DRAWER_STYLES: string = [HOST_RESET, renderThemeTokens(':host'), COMPONENT_STYLES, DRAWER_RULES].join(
-  '\n',
-);
+export const DRAWER_STYLES = [HOST_RESET, renderThemeTokens(':host'), COMPONENT_STYLES, DRAWER_RULES].join('\n');
 
 /**
  * The stylesheet of a marker's shadow root. A marker is a button labelled with its change's number, which the drawer
  * places at the top right of the element that shows the change.
  */
-export const MARKER_STYLES: string = [
+export const MARKER_STYLES = [
   HOST_RESET,
   renderThemeTokens(':host'),
   `button {

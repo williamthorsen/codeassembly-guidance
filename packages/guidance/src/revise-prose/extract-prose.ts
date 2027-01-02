@@ -110,7 +110,7 @@ function extractMarkdownProse(file: string, content: string): ProseSpan[] {
   const lines = content.split('\n');
 
   let index = skipFrontmatter(lines);
-  const spans: ProseSpan[] = extractFrontmatterProse(file, lines, index);
+  const spans = extractFrontmatterProse(file, lines, index);
   let block: { line: number; texts: string[] } | undefined;
 
   function flush(): void {
