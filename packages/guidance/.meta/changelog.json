@@ -1,5 +1,129 @@
 [
   {
+    "version": "0.21.0",
+    "date": "2027-01-02",
+    "sections": [
+      {
+        "title": "🎉 Features",
+        "audience": "all",
+        "items": [
+          {
+            "description": "Adds the `assessment-runs.mjs` helper, whose `record` subcommand writes an assessment run as a new JSON file in the git store named by the global preference `assessment_records.store`, then commits and pushes that file alone. (#692)",
+            "hash": "d5c69afcb68abe744ac940ebb4cc30dff332b10e",
+            "entry": 1
+          },
+          {
+            "description": "Adds a step to `assess-code-health` that records the run through `assessment-runs.mjs record` and reports a failed or unpushed record in one line without stopping the skill. (#692)",
+            "hash": "d5c69afcb68abe744ac940ebb4cc30dff332b10e",
+            "entry": 2
+          },
+          {
+            "description": "Adds the `rank` subcommand to `assessment-runs.mjs`, which scores each scope of the clones read from stdin by the highest ratio of a signal to its threshold and lists the scopes by how far each is past due, with never-assessed scopes first and a scope set apart when an open ticket already schedules its run or its last run's triage is still open. (#693)",
+            "hash": "46711554280f2a8c83b32e2f90fe2f7337a7a9a8",
+            "entry": 1
+          },
+          {
+            "description": "Adds an `assessment-policy.json` to the `assess-code-health` skill, which declares the `code-health` kind for `rank` with thresholds of 180 days for `age`, 0.25 of a scope's lines for `churn`, and 1 changed rulebook for `rulebook-versions`. (#693)",
+            "hash": "46711554280f2a8c83b32e2f90fe2f7337a7a9a8",
+            "entry": 2
+          },
+          {
+            "description": "Adds the `assessment_records.thresholds` global preference, which replaces a threshold declared by a kind's policy on one machine, as `{kind}.{signal}` set to a number above 0. (#693)",
+            "hash": "46711554280f2a8c83b32e2f90fe2f7337a7a9a8",
+            "entry": 3
+          },
+          {
+            "description": "Makes `assessment-runs rank` report a recorded scope that git renamed at the directory that received more than half of the scope's files, rather than as missing, with the table naming the earlier path as `(recorded at {path})` and with an open ticket for that path counted as pending. (#697)",
+            "hash": "923665f4a44d67cf6d81c8f3b6e7c030f46adebc",
+            "entry": 1
+          },
+          {
+            "description": "Adds a step to `assess-security` that records an approved review in the store of assessment runs, with one record for each scope path, and that skips a rehearsal and a review made for an engagement's KB. (#700)",
+            "hash": "94c2f9260d2c2fe9e897dc491664079d6f3068bc",
+            "entry": 1
+          },
+          {
+            "description": "Adds a step to `assess-usability` that records each run in the store of assessment runs, with the assessed commit, the served targets, and the files that deliver the accessibility and visual-design rulebooks that its lenses read. (#700)",
+            "hash": "94c2f9260d2c2fe9e897dc491664079d6f3068bc",
+            "entry": 2
+          },
+          {
+            "description": "Ships an `assessment-policy.json` in `assess-security` and in `assess-usability`, which `rank` uses to rank security reviews on age, churn, and changed watched files, and usability assessments on age, churn, and changed rulebook versions. (#700)",
+            "hash": "94c2f9260d2c2fe9e897dc491664079d6f3068bc",
+            "entry": 3
+          },
+          {
+            "description": "Adds the `watched-files` signal to assessment policies, which counts the files inside a scope that its required `include` globs match and that changed since the assessed commit, and names the first five of them. (#700)",
+            "hash": "94c2f9260d2c2fe9e897dc491664079d6f3068bc",
+            "entry": 4
+          },
+          {
+            "description": "Adds the `recorded` inventory to assessment policies, with which `rank` lists only the scopes that have records in the store rather than listing every unassessed repository as never assessed. (#700)",
+            "hash": "94c2f9260d2c2fe9e897dc491664079d6f3068bc",
+            "entry": 5
+          },
+          {
+            "description": "Adds a `code` to every warning in `assessment-runs rank --json`, taken from a closed set that `rank --help` lists with each code's effect, which is `unsafe` when an entry that the warning concerns may be pending or gated, or `informational` otherwise. (#701)",
+            "hash": "184725290ef44e697ff457aafad2479900ddee5e",
+            "entry": 1
+          },
+          {
+            "description": "Adds a `skill` field to each entry of `assessment-runs rank --json`, copied from the policy of the entry's kind, which a ticket filer reads to write the `Run` line without looking up the policy. (#701)",
+            "hash": "184725290ef44e697ff457aafad2479900ddee5e",
+            "entry": 2
+          },
+          {
+            "description": "Adds the `revise-prose probe` command and a `prose` assessment policy that points `rank` at it, so that `rank` ranks a repository as due for a prose sweep when its `.agents/revise-prose.yaml` record lacks a versioned rule at that rule's current version or covers the rule under narrower roots than the record's widest ones. (#703)",
+            "hash": "0fa4671128f4907d58985073f63843a711e6086d",
+            "entry": 1
+          },
+          {
+            "description": "Moves the probe contract to version 2, in which each probed scope reports its `lastRun` (a time and an optional ticket) separately from an optional ledger `lastRecord`, and adds `lastRun` to each entry of `rank --json`, whose `lastRecord` is null when the entry's probe does not read the ledger. (#703)",
+            "hash": "0fa4671128f4907d58985073f63843a711e6086d",
+            "entry": 2
+          },
+          {
+            "description": "Adds a top-level `--help` to the `revise-prose` helper that lists its `detect`, `record`, and `probe` commands. (#703)",
+            "hash": "0fa4671128f4907d58985073f63843a711e6086d",
+            "entry": 3
+          },
+          {
+            "description": "Adds a `streamline` kind to the assessment ledger's `rank` command, which ranks each file that a `streamline-guidance` review recorded by how far its deployed bytes have grown since that review and treats 25% growth as due. (#704)",
+            "hash": "89c4da0b3d405fe31000113ce0c662bfd83afa59",
+            "entry": 1
+          }
+        ]
+      },
+      {
+        "title": "🐛 Bug fixes",
+        "audience": "all",
+        "items": [
+          {
+            "description": "Fixes the issue that `rank --help` named the threshold override as `assessment_records.store.thresholds`, a key that the preferences do not read, instead of `assessment_records.thresholds`. (#697)",
+            "hash": "923665f4a44d67cf6d81c8f3b6e7c030f46adebc",
+            "entry": 2
+          },
+          {
+            "description": "Fixes the issue that `assessment-runs rank` failed with `EAGAIN` when it read its clone list from a pipe whose writer had not finished writing. (#698)",
+            "hash": "a792dfbd05a1191a83dd58c4877097634541ea6e",
+            "entry": 1
+          }
+        ]
+      },
+      {
+        "title": "♻️ Refactoring",
+        "audience": "dev",
+        "items": [
+          {
+            "description": "Removes the type annotations that `@typescript-eslint/no-unnecessary-type-annotations` reports, each of which declared the type that TypeScript already infers. (#706)",
+            "hash": "f56c8a8ec0baa90f7ef2ae752a3511d8fcd8c82c",
+            "entry": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.20.0",
     "date": "2027-01-01",
     "sections": [

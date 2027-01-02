@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.21.0 — 2027-01-02
+
+### 🎉 Features
+
+- Adds the `assessment-runs.mjs` helper, whose `record` subcommand writes an assessment run as a new JSON file in the git store named by the global preference `assessment_records.store`, then commits and pushes that file alone. (#692)
+- Adds a step to `assess-code-health` that records the run through `assessment-runs.mjs record` and reports a failed or unpushed record in one line without stopping the skill. (#692)
+- Adds the `rank` subcommand to `assessment-runs.mjs`, which scores each scope of the clones read from stdin by the highest ratio of a signal to its threshold and lists the scopes by how far each is past due, with never-assessed scopes first and a scope set apart when an open ticket already schedules its run or its last run's triage is still open. (#693)
+- Adds an `assessment-policy.json` to the `assess-code-health` skill, which declares the `code-health` kind for `rank` with thresholds of 180 days for `age`, 0.25 of a scope's lines for `churn`, and 1 changed rulebook for `rulebook-versions`. (#693)
+- Adds the `assessment_records.thresholds` global preference, which replaces a threshold declared by a kind's policy on one machine, as `{kind}.{signal}` set to a number above 0. (#693)
+- Makes `assessment-runs rank` report a recorded scope that git renamed at the directory that received more than half of the scope's files, rather than as missing, with the table naming the earlier path as `(recorded at {path})` and with an open ticket for that path counted as pending. (#697)
+- Adds a step to `assess-security` that records an approved review in the store of assessment runs, with one record for each scope path, and that skips a rehearsal and a review made for an engagement's KB. (#700)
+- Adds a step to `assess-usability` that records each run in the store of assessment runs, with the assessed commit, the served targets, and the files that deliver the accessibility and visual-design rulebooks that its lenses read. (#700)
+- Ships an `assessment-policy.json` in `assess-security` and in `assess-usability`, which `rank` uses to rank security reviews on age, churn, and changed watched files, and usability assessments on age, churn, and changed rulebook versions. (#700)
+- Adds the `watched-files` signal to assessment policies, which counts the files inside a scope that its required `include` globs match and that changed since the assessed commit, and names the first five of them. (#700)
+- Adds the `recorded` inventory to assessment policies, with which `rank` lists only the scopes that have records in the store rather than listing every unassessed repository as never assessed. (#700)
+- Adds a `code` to every warning in `assessment-runs rank --json`, taken from a closed set that `rank --help` lists with each code's effect, which is `unsafe` when an entry that the warning concerns may be pending or gated, or `informational` otherwise. (#701)
+- Adds a `skill` field to each entry of `assessment-runs rank --json`, copied from the policy of the entry's kind, which a ticket filer reads to write the `Run` line without looking up the policy. (#701)
+- Adds the `revise-prose probe` command and a `prose` assessment policy that points `rank` at it, so that `rank` ranks a repository as due for a prose sweep when its `.agents/revise-prose.yaml` record lacks a versioned rule at that rule's current version or covers the rule under narrower roots than the record's widest ones. (#703)
+- Moves the probe contract to version 2, in which each probed scope reports its `lastRun` (a time and an optional ticket) separately from an optional ledger `lastRecord`, and adds `lastRun` to each entry of `rank --json`, whose `lastRecord` is null when the entry's probe does not read the ledger. (#703)
+- Adds a top-level `--help` to the `revise-prose` helper that lists its `detect`, `record`, and `probe` commands. (#703)
+- Adds a `streamline` kind to the assessment ledger's `rank` command, which ranks each file that a `streamline-guidance` review recorded by how far its deployed bytes have grown since that review and treats 25% growth as due. (#704)
+
+### 🐛 Bug fixes
+
+- Fixes the issue that `rank --help` named the threshold override as `assessment_records.store.thresholds`, a key that the preferences do not read, instead of `assessment_records.thresholds`. (#697)
+- Fixes the issue that `assessment-runs rank` failed with `EAGAIN` when it read its clone list from a pipe whose writer had not finished writing. (#698)
+
+### ♻️ Refactoring
+
+- Removes the type annotations that `@typescript-eslint/no-unnecessary-type-annotations` reports, each of which declared the type that TypeScript already infers. (#706)
+
 ## 0.20.0 — 2027-01-01
 
 ### 🎉 Features

@@ -1,0 +1,76 @@
+[
+  {
+    "version": "0.1.1",
+    "date": "2027-01-02",
+    "sections": [
+      {
+        "title": "♻️ Refactoring",
+        "audience": "dev",
+        "items": [
+          {
+            "description": "Removes the type annotations that `@typescript-eslint/no-unnecessary-type-annotations` reports, each of which declared the type that TypeScript already infers. (#706)",
+            "hash": "f56c8a8ec0baa90f7ef2ae752a3511d8fcd8c82c",
+            "entry": 2
+          }
+        ]
+      },
+      {
+        "title": "⚙️ Tooling",
+        "audience": "dev",
+        "items": [
+          {
+            "description": "Adds the `skill-replay` package and its `pnpm run replay` script, whose `run` subcommand deploys the library at a given ref, runs each scenario's trials through Claude Code with the agent's shell commands confined to recording stubs and an allowlist, and scores the trials, and whose `compare` subcommand exits 1 when a scenario's pass rate fell between two reports. (#468)",
+            "hash": "925b2f5e09f0f54f21d0ce71ac60f2409516e53a",
+            "entry": 1
+          },
+          {
+            "description": "Adds 17 replay scenarios for the `create-ticket` skill, covering its GitHub and Jira paths, and a baseline in `packages/skill-replay/baselines/create-ticket.json` in which all 51 trials passed against `main`. (#468)",
+            "hash": "925b2f5e09f0f54f21d0ce71ac60f2409516e53a",
+            "entry": 2
+          },
+          {
+            "description": "Removes the `CMUX_` variables and the `cmux-cli-shims` directories on `PATH` from the environment in which `replay run` starts the trial's agent, whose `cmux hooks` commands made every trial of a run started from a cmux terminal fail. (#472)",
+            "hash": "a101683f0a5b23f9c4b563ea54edcbc449c7dcde",
+            "entry": 1
+          },
+          {
+            "description": "Adds a `collections` field to `skill-replay` scenario sets, which names collections that the harness adds to the reference environment's declaration, and sets it to `atlassian` in the `create-ticket` set for its Jira scenarios. (#479)",
+            "hash": "e18d925c2c5fbcbbe6bcf3da33969a39667cc3c9",
+            "entry": 3
+          },
+          {
+            "description": "Adds a `classify-complexity` replay scenario set that resolves the branch's ticket through a stubbed `gh issue view` and a stubbed `acli`, to compare ticket resolution between refs. (#485)",
+            "hash": "cf691ed286b5223880d377d7a6c7cc809db0826e",
+            "entry": 3
+          },
+          {
+            "description": "Makes the `skill-replay` Claude Code adapter's `run()` wait for `stream.jsonl` and `stderr.txt` to finish writing before it resolves, on both the close path and the spawn-error path, and reject when a write to either file fails, rather than resolving when the child process closes and leaving a caller to read a partial file. (#575)",
+            "hash": "99bcd87ab66f6778f036f1693e1da4a9cd4f61d7",
+            "entry": 1
+          },
+          {
+            "description": "Declares the `recommended` and `triage` collections in the `skill-replay` deploy and in the `sync --global` test, because `codeassembly` 0.26.0's `init --global` no longer declares any collection and both environments would otherwise lack global skills such as `create-commit`. (#624)",
+            "hash": "f858957ba7aa0aeaae9a8484376b67e0ce3763b0",
+            "entry": 3
+          },
+          {
+            "description": "Changes every `skill-replay` trial and the Jira scenarios for `create-ticket` and `classify-complexity` to stub and assert `twg` instead of `acli`, and rewrites `jira-wrong-site` to test a TWG token that cannot reach any site. (#684)",
+            "hash": "1cc68344138b649445e52d10a144e59481522dd6",
+            "entry": 2
+          }
+        ]
+      },
+      {
+        "title": "📚 Documentation",
+        "audience": "dev",
+        "items": [
+          {
+            "description": "Adds a \"Scoping a run\" section to the `skill-replay` README, which limits a run to the scenarios that a change can affect, through `--scenario` and `--trials 1`, and asks that a request for a run state its scenarios, trial count, and expected cost. (#479)",
+            "hash": "e18d925c2c5fbcbbe6bcf3da33969a39667cc3c9",
+            "entry": 4
+          }
+        ]
+      }
+    ]
+  }
+]
