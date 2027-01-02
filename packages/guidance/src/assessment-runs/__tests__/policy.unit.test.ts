@@ -40,7 +40,13 @@ describe('the policies that the library ships', () => {
     const { policies, warnings } = discoverPolicies(path.join(import.meta.dirname, '../../../content'));
 
     expect(warnings).toStrictEqual([]);
-    expect(policies.map(({ policy }) => policy.kind)).toStrictEqual(['code-health', 'security', 'usability', 'prose']);
+    expect(policies.map(({ policy }) => policy.kind)).toStrictEqual([
+      'code-health',
+      'security',
+      'usability',
+      'prose',
+      'streamline',
+    ]);
     for (const { policy, skillDir } of policies) expect(policy.skill).toBe(path.basename(skillDir));
   });
 });

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -101,6 +102,78 @@ describe('rank with the prose policy that revise-prose ships', () => {
       warnings: [],
     });
     expect(result.ok ? result['entries'] : undefined).toHaveLength(1);
+  });
+});
+
+describe('rank with the streamline policy that streamline-guidance ships', () => {
+  it('ranks a reviewed file that grew past the threshold as due, and scores one that shrank 0', async () => {
+    const home = makeScratchDir('probe-streamline-');
+    const skillDir = path.join(home, 'harness', 'skills', 'streamline-guidance');
+    mkdirSync(skillDir, { recursive: true });
+    for (const file of ['assessment-policy.json', 'streamline-guidance.mjs']) {
+      copyFileSync(path.join(SKILLS_DIR, 'streamline-guidance', file), path.join(skillDir, file));
+    }
+    const clone = path.join(home, 'guidance');
+    mkdirSync(path.join(clone, '.agents'), { recursive: true });
+    execFileSync('git', ['-C', clone, 'init', '--quiet']);
+    const files = {
+      'codeassembly-content.yaml': 'format: 2\n',
+      'skills/grown/SKILL.md': 'x'.repeat(150),
+      'skills/shrunk/SKILL.md': 'x'.repeat(80),
+    };
+    for (const [file, content] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(clone, file)), { recursive: true });
+      writeFileSync(path.join(clone, file), content);
+    }
+    writeFileSync(
+      path.join(clone, '.agents', 'streamline-guidance.yaml'),
+      [
+        'declined: []',
+        'reviewed:',
+        '  - file: skills/grown/SKILL.md',
+        '    reviewed-at: 2026-11-07',
+        '    deployed-bytes: 100',
+        '  - file: skills/shrunk/SKILL.md',
+        '    reviewed-at: 2026-11-15',
+        '    deployed-bytes: 100',
+        '',
+      ].join('\n'),
+    );
+
+    const result = await runCli(['rank', '--harness-dir', path.join(home, 'harness'), '--json'], {
+      cwd: home,
+      home,
+      now: NOW,
+      git: () => ({ ok: true, stdout: 'https://github.com/owner/guidance.git' }),
+      gh: () => ({ ok: true, stdout: '[]' }),
+      runProbeCommand: realProbeCommandRunner,
+      stdin: `${clone}\n`,
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      entries: [
+        {
+          repository: 'owner/guidance',
+          kind: 'streamline',
+          skill: 'streamline-guidance',
+          scope: 'skills/grown/SKILL.md',
+          status: 'scored',
+          score: 2,
+          due: true,
+          lastRun: { time: '2026-11-07' },
+          lastRecord: null,
+        },
+        {
+          scope: 'skills/shrunk/SKILL.md',
+          status: 'scored',
+          score: 0,
+          due: false,
+          lastRun: { time: '2026-11-15' },
+        },
+      ],
+      warnings: [],
+    });
   });
 });
 
