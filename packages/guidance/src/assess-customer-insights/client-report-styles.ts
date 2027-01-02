@@ -27,7 +27,7 @@ main > table { display: block; overflow-x: auto; }
 `;
 
 /** The client report's stylesheet, with the print form that produces its PDF and keeps a finding on one page. */
-export const CLIENT_REPORT_STYLES: string = [
+export const CLIENT_REPORT_STYLES = [
   TOKEN_STYLES,
   `${SHARED_STYLES}${TABLE_STYLES}${CLIENT_REPORT_RULES}${renderPrintStyles('  .finding, tr { break-inside: avoid; }')}`,
 ].join('\n');

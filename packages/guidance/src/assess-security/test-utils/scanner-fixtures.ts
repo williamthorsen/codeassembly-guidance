@@ -30,7 +30,7 @@ export function readFixture(name: string): unknown {
 /** Returns the captured semgrep report with a planted secret in the fields that a logged-in semgrep fills. */
 export function readSemgrepWithLines(): unknown {
   const report = readFixture('semgrep-1.189.0.json');
-  const results: unknown = isRecord(report) ? report['results'] : undefined;
+  const results = isRecord(report) ? report['results'] : undefined;
   if (!Array.isArray(results)) throw new TypeError('unexpected semgrep fixture');
   for (const result of results) {
     if (!isRecord(result) || !isRecord(result['extra'])) continue;

@@ -80,7 +80,7 @@ describe('report with a SARIF log', () => {
 /** Returns the IDs of the findings that `report` printed, in its order. */
 function readFindingIds(result: ReturnType<typeof runCli>): string[] {
   if (!result.ok) throw new Error(`report failed: ${result.message}`);
-  const findings: unknown = result['findings'];
+  const findings = result['findings'];
   if (!Array.isArray(findings)) throw new TypeError('report printed no findings');
   return findings.map((finding: unknown) =>
     typeof finding === 'object' && finding !== null && 'id' in finding ? String(finding.id) : '',

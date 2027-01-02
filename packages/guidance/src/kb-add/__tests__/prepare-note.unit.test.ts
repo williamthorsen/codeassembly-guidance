@@ -22,7 +22,7 @@ const baseArgs: WriteArgs = {
 };
 
 const emptyAliases: AliasMap = new Map();
-const aliases: AliasMap = parseAliases(`
+const aliases = parseAliases(`
 aliases:
   nodejs: [node.js, node]
 `);

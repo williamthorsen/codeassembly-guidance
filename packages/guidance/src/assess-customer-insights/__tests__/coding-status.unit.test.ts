@@ -123,7 +123,7 @@ function fail(): never {
 /** Returns the step and the distinct coders of the pending batches. */
 async function listPendingCoders(runDir: string): Promise<{ step: unknown; coders: Coder[] }> {
   const result = await run(runDir);
-  const pending: unknown = result['pending'];
+  const pending = result['pending'];
   const coders = Array.isArray(pending)
     ? pending.map((entry: unknown) => (isPending(entry) ? entry.coder : fail()))
     : fail();

@@ -98,7 +98,7 @@ function addToList(filePath: string, kind: 'collections' | 'skills', names: stri
   if (names.length === 0) return;
   const document = parseDocument(readFileSync(filePath, 'utf8'));
   for (const name of names) {
-    const existing: unknown = document.getIn([kind, 'use']);
+    const existing = document.getIn([kind, 'use']);
     if (existing === undefined) document.setIn([kind, 'use'], [name]);
     else if (!isSeq(existing) || existing.items.every((item) => !isScalar(item) || item.value !== name)) {
       document.addIn([kind, 'use'], name);

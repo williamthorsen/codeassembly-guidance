@@ -38,7 +38,3 @@ savePrefix: ''
 # Refuse a release whose provenance is weaker than that of an earlier release of the same package,
 # which can signal a compromised publisher.
 trustPolicy: no-downgrade
-trustPolicyExclude:
-  # A 2023 backport of a ReDoS fix to the v6 line, published without provenance after 7.5.x had it;
-  # Babel, which eslint-plugin-react-hooks uses, requires semver ^6.
-  - semver@6.3.1

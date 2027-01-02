@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import process from 'node:process';
 
@@ -234,7 +233,7 @@ async function readBody(request: IncomingMessage): Promise<string | null> {
 
 /** Returns the port on which the server listens. */
 function readPort(server: Server): number {
-  const address: AddressInfo | string | null = server.address();
+  const address = server.address();
   if (address === null || typeof address === 'string') {
     throw new Error('the server is not listening on a TCP port');
   }
