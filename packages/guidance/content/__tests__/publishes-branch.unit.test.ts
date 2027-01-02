@@ -16,7 +16,10 @@ import { renderLibrary } from '../test-utils/rendered-library.ts';
 // publishing skill from most of the library. Includes are not expanded either: A shared partial names publishing
 // commands as examples.
 
-/** The skills to which `start-ticket` routes a ticket's directive: the assessment skills, the prose sweep, and the streamline review. */
+/**
+ * The skills to which `start-ticket` routes a ticket's directive: the assessment skills, the prose sweep, and the
+ * streamline review.
+ */
 const DIRECTIVE_SKILLS = [
   'analyze-performance',
   'assess-code-health',
