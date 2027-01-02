@@ -6,7 +6,7 @@ allowBuilds:
 catalog:
   '@types/node': '24.19.5'
   '@williamthorsen/change-grammar': '0.5.1'
-  '@williamthorsen/nmr': '2.11.0'
+  '@williamthorsen/nmr': '2.11.1'
   '@williamthorsen/toolbelt.errors': '0.12.1'
   '@williamthorsen/toolbelt.terminal': '0.4.1'
   '@williamthorsen/toolbelt.testing': '0.9.2'
